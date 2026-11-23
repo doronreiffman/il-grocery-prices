@@ -286,7 +286,7 @@ From the repo root:
 python3.13 -m venv .venv && source .venv/bin/activate
 pip install --no-deps --only-binary=:all: -r requirements-dev.txt && pip check
 python3.13 -m venv .venv-dbt && .venv-dbt/bin/pip install --no-deps packaging==26.3 && .venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt && .venv-dbt/bin/pip check
-pytest --cov=collector --cov=src/basket --cov=src/shopper --cov-fail-under=95
+pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95
 cfn-lint --regions il-central-1 -- template.yaml site-template.yaml
 python scripts/mutation_check.py
 ```

@@ -39,5 +39,5 @@ jobs:
       - run: .venv-dbt/bin/pip install --no-deps packaging==26.3 && .venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt && .venv-dbt/bin/pip check
       # The tests first, unchanged: the check counts any failing test as a caught mutation, so a suite that fails on its own
       # (a new Python patch release, an unpinned dependency) would pass every mutation aimed at it.
-      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov-fail-under=95
+      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95
       - run: python scripts/mutation_check.py

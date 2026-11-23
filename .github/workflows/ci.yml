@@ -30,7 +30,7 @@ jobs:
       # the SHA-256 the package carries; packaging goes in first so the build needs nothing unpinned.
       - run: python -m venv .venv-dbt
       - run: .venv-dbt/bin/pip install --no-deps packaging==26.3 && .venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt && .venv-dbt/bin/pip check
-      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov-fail-under=95
+      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95
       # The full mutation check runs weekly (mutations.yml); tests/test_mutation_targets.py, run with the tests above,
       # checks on every push that each planted bug still finds its text, exactly once, and the tests it names.
       - run: cfn-lint --regions il-central-1 -- template.yaml site-template.yaml

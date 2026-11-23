@@ -573,6 +573,9 @@ MUTATION_CHECK = ("scripts/mutation_check.py", ["tests/test_mutation_check.py"])
 SUITE_LIMIT = ("tests/test_mutation_check.py", ["tests/test_suite_time_limit.py"])
 _SUITE_LIMIT_BACK = "max(limit - (time.monotonic() - armed), 0.001))\n"
 CANDIDATES_MAIN = ("src/basket/candidates.py", ["tests/test_candidates.py::test_main_counts_only_the_included_stores_and_writes_the_day_s_table"])
+# The offline names package (q50, docs/product-names-plan.md): a target per module, each with its own tests.
+NAMES_ARCHIVE = ("offline/names/archive.py", ["tests/test_names_archive.py"])
+NAMES_SEARCHES = ("offline/names/searches.py", ["tests/test_names_searches.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5517,6 +5520,26 @@ MUTATIONS = {
     # scoring asks the stream for every day's promotions (q59): an outcome's evidence reads those of the window's days
     "scoring asking for today's promotions alone (q59 scoring)": (
         SHOP_SCORE, "history.pairs(every_day=True)", "history.pairs()"),
+    # the offline names package (q50): the test searches, the Mac's way to the archive, and the registry read back
+    "an excluded product drawn (q50 searches)": (NAMES_SEARCHES, "    order = [code for code in ordered(covered, DRAW_SEED) if code not in exclude]\n", "    order = list(ordered(covered, DRAW_SEED))\n"),
+    "a band's 100 from another band (q50 searches)": (NAMES_SEARCHES, "[code for code in rest if band(covered[code]) == name][:SOURCE2_BAND]", "[code for code in rest][:SOURCE2_BAND]"),
+    "the title searched (q50 searches)": (NAMES_SEARCHES, "        others = [name for name in _names(item) if name != item.title]\n", "        others = _names(item)\n"),
+    "halves by search, not product (q50 searches)": (NAMES_SEARCHES, '        "searches": [{**asdict(search), "half": halves[search.barcode]} for search in searches],\n', '        "searches": [{**asdict(search), "half": (TUNING, HELD_OUT)[index % 2]} for index, search in enumerate(searches)],\n'),
+    "a file with text around its JSON loaded (q50 searches)": (NAMES_SEARCHES, '        body = text.removesuffix("\\n")\n', '        body = text[text.find("["):text.rfind("]") + 1]\n'),
+    "a copied listed name loaded (q50 searches)": (NAMES_SEARCHES, "            if normalize(text) in listed:\n", "            if text in covered[code].names.values():\n"),
+    "a 49-product file loaded (q50 searches)": (NAMES_SEARCHES, '    if [answer["barcode"] for answer in answers] != codes:\n', '    if any(answer["barcode"] != code for answer, code in zip(answers, codes)):\n'),
+    "the freeze's hash unchecked (q50 searches)": (NAMES_SEARCHES, "    if digest != FROZEN_SHA256:\n", "    if FROZEN_SHA256 is None:\n"),
+    "a second freeze put (q50 searches)": (NAMES_SEARCHES, "    if there:\n", "    if False:\n"),
+    "an exclude line of other text read (q50 searches)": (NAMES_SEARCHES, "    if wrong:\n", "    if False:\n"),
+    "an exclude file with no barcode read (q50 searches)": (NAMES_SEARCHES, "    if not codes:\n", "    if False:\n"),
+    "another caller accepted (q50 archive)": (NAMES_ARCHIVE, "    if who != expected:\n", "    if False:\n"),
+    "a bucket of another name accepted (q50 archive)": (NAMES_ARCHIVE, "    if not bucket.startswith(BUCKET_PREFIX) or bucket == BUCKET_PREFIX:\n", "    if False:\n"),
+    "a bucket named the prefix alone accepted (q50 archive)": (NAMES_ARCHIVE, "    if not bucket.startswith(BUCKET_PREFIX) or bucket == BUCKET_PREFIX:\n", "    if not bucket.startswith(BUCKET_PREFIX):\n"),
+    "a profile other than flights-sam (q50 archive)": (NAMES_ARCHIVE, "    session = session_factory(profile_name=PROFILE, region_name=REGION)\n", "    session = session_factory(region_name=REGION)\n"),
+    "a region other than il-central-1 (q50 archive)": (NAMES_ARCHIVE, "    session = session_factory(profile_name=PROFILE, region_name=REGION)\n", "    session = session_factory(profile_name=PROFILE)\n"),
+    "local.env read before the environment (q50 archive)": (NAMES_ARCHIVE, '    arn = environ.get(ARN_VARIABLE, "")\n    if not arn and local_env is not None and local_env.is_file():\n        arn = _local_arn(local_env)\n', '    arn = _local_arn(local_env) if local_env is not None and local_env.is_file() else ""\n    if not arn:\n        arn = environ.get(ARN_VARIABLE, "")\n'),
+    "no ARN let through to AWS (q50 archive)": (NAMES_ARCHIVE, "    if not arn:\n        raise NoArn(", "    if False:\n        raise NoArn("),
+    "read_covered's title the shortest name (q50 history)": (SHOP_HISTORY, "    return _covered(*_read_registry(path))\n", "    return {code: Covered(item.code, min(item.names.values(), key=lambda name: (len(name), name)), item.names, item.size, item.first_covered, item.last_wide) for code, item in _covered(*_read_registry(path)).items()}\n"),
 }
 
 

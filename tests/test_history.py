@@ -20,7 +20,7 @@ from basket.record import money
 from basket.rules import MissingTable
 from shopper.columns import columns_of
 from shopper.history import (BATCH, READ_DAYS, ColumnDay, Covered, History, Pair, Point, Window, counted, covered,
-                             covered_path, load, window)
+                             covered_path, load, read_covered, window)
 from shopper.items import COLUMNS as ITEM_COLUMNS, NULLABLE, ColumnReport, ItemsReport, items_path
 import shopper_random
 
@@ -511,6 +511,23 @@ def test_the_registry_is_written_at_its_key(tmp_path):
     assert _registry(out) == [{"code": A, "column": RAMI, "name": NAME, "size_amount": "1.5", "size_kind": "gml",
                                "last_listed": DAY, "last_wide": DAY, "first_covered": DAY}]
     assert [path.name for path in out.parent.iterdir()] == ["covered.parquet"]   # no staging file left
+
+
+def test_read_covered_is_what_covered_returns(tmp_path):
+    """A registry file as the build carries it, read back by `read_covered` (the offline names package's reader, q50):
+    the same products, titles, names, sizes and days `covered` returned when it wrote the file, a carried product's
+    too."""
+    old = back(100)
+    _table(tmp_path, SHUF, old, [_row(EXPRESS, A, name="מוצר ישן", size=("500", "gml")), _row(EXPRESS, C, name="ג")])
+    first = covered(load(tmp_path, old, [SHUF]), None, covered_path(tmp_path, old))
+    _table(tmp_path, SHUF, DAY, [_row(DEAL, A, name="מוצר"), _row(SHELI, A, name="מוצר ארוך מאוד", size=("1000", "gml")),
+                                 _row(UNIVERSE, A, name="מוצר א", size=("1000", "gml")), _row(DEAL, B, wide=False),
+                                 _row(SHELI, B, name="מוצר ב")])
+    found = covered(load(tmp_path, DAY, [SHUF]), covered_path(tmp_path, old), covered_path(tmp_path, DAY))
+    assert found[A].title == "מוצר ארוך מאוד" and len(found[A].names) == 4   # the premise: a title among names
+    assert set(found) == {A, B, C}                                            # C carried from the registry alone
+    assert read_covered(covered_path(tmp_path, DAY)) == found
+    assert read_covered(covered_path(tmp_path, old)) == first
 
 
 def test_an_empty_read_carries_the_registry_alone(tmp_path):

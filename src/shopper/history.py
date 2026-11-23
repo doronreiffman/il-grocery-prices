@@ -43,7 +43,8 @@ title is the longest of its columns' names, a tie to the first in code-point ord
 of its columns state, a tie to the smaller amount (B7's rule, `basket.rules.most_common_size`, over columns), or None
 when none states one. The registry is written to `tables/covered/date=<d>/covered.parquet` (`covered_path`; the
 archive's key `basket.archive.kind_key("covered", None, d, "covered.parquet")`, the second pre-flight's S4), one row
-per (product, column) by code, then column; `basket.archive.fetch_covered` takes the latest one before the day.
+per (product, column) by code, then column; `basket.archive.fetch_covered` takes the latest one before the day, and
+`read_covered` reads one back as `covered` returned it.
 
 The windows (P6, per column). A window of `length` days (30 or 90) is the `length` calendar days ending the day
 before the page's day, counting only the days on which the pair's column has a record and the pair a listed price;
@@ -389,6 +390,18 @@ def covered(history: History, previous: Path | None, out: Path) -> dict[str, Cov
             columns[column] = _later(columns.get(column), listing)
         entries[code] = dict(sorted(columns.items()))
     _write_registry(entries, first, out)
+    return _covered(entries, first)
+
+
+def read_covered(path: Path) -> dict[str, Covered]:
+    """A registry file as written (`covered_path`), by code: what `covered` returned when it wrote the file, built by
+    the same helper, so the two cannot drift. The offline names package reads the day's registry this way (q50)."""
+    return _covered(*_read_registry(path))
+
+
+def _covered(entries: Mapping[str, Mapping[str, _Listing]], first: Mapping[str, date]) -> dict[str, Covered]:
+    """Each product of the registry's entries, by column, and first covered days: its title, the longest name, its size,
+    the one most of its columns state (the module's docstring), and each column's last wide day."""
     found = {}
     for code, columns in entries.items():
         names = {column: listing.name for column, listing in columns.items()}
