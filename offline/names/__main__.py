@@ -11,7 +11,8 @@ the site run:
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
-build writes it and `scripts/sync.sh` copies it. The trial's list is one barcode a line. `freeze` reaches the archive
+build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes, one a line, each in the registry
+(`names.searches.read_exclude`). `freeze` reaches the archive
 only through `names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
 `scripts/local.env`, beside `--data`.
 """
@@ -52,19 +53,21 @@ def _draw(args, folder: Path) -> None:
     if day is None:
         raise Stop(f"{args.registry}: not in a date=YYYY-MM-DD folder, where the build writes a registry")
     registry, trial = args.registry.read_bytes(), args.exclude.read_bytes()
-    exclude = read_exclude(trial)
     covered = read_covered(args.registry)
+    exclude = read_exclude(trial, covered)
+    removed = len(covered.keys() & exclude)   # the registry's products left out of the draw
     s1, s2 = draw(covered, exclude)
     folder.mkdir(parents=True, exist_ok=True)
     sample = {"registry": str(args.registry.resolve()), "registry_day": date.fromisoformat(day[1]).isoformat(),
-              "registry_sha256": _sha256(registry), "exclude_sha256": _sha256(trial), "excluded": len(exclude),
+              "registry_sha256": _sha256(registry), "exclude_sha256": _sha256(trial), "excluded": removed,
               "source1": s1, "source2": s2}
     (folder / "sample.json").write_text(json.dumps(sample, ensure_ascii=False, indent=1) + "\n")
     for n, body in enumerate(grok_files(covered, s2), 1):
         (folder / f"grok-{n}.json").write_bytes(body)
     (folder / "prompt.txt").write_text(GROK_PROMPT + "\n")
     print(f"{len(s1)} products for source 1 ({len(source1(covered, s1))} searches), "
-          f"{sum(len(codes) for codes in s2.values())} for source 2; {len(exclude)} of the trial's left out; "
+          f"{sum(len(codes) for codes in s2.values())} for source 2; the trial's {removed} left out of the registry's "
+          f"{len(covered)}; "
           f"the prompt and the six files for Cursor in {folder}")
 
 

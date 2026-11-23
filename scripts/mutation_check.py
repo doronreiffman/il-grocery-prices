@@ -576,6 +576,7 @@ CANDIDATES_MAIN = ("src/basket/candidates.py", ["tests/test_candidates.py::test_
 # The offline names package (q50, docs/product-names-plan.md): a target per module, each with its own tests.
 NAMES_ARCHIVE = ("offline/names/archive.py", ["tests/test_names_archive.py"])
 NAMES_SEARCHES = ("offline/names/searches.py", ["tests/test_names_searches.py"])
+NAMES_MAIN = ("offline/names/__main__.py", ["tests/test_names_cli.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5523,7 +5524,22 @@ MUTATIONS = {
     # the offline names package (q50): the test searches, the Mac's way to the archive, and the registry read back
     "an excluded product drawn (q50 searches)": (NAMES_SEARCHES, "    order = [code for code in ordered(covered, DRAW_SEED) if code not in exclude]\n", "    order = list(ordered(covered, DRAW_SEED))\n"),
     "a band's 100 from another band (q50 searches)": (NAMES_SEARCHES, "[code for code in rest if band(covered[code]) == name][:SOURCE2_BAND]", "[code for code in rest][:SOURCE2_BAND]"),
-    "the title searched (q50 searches)": (NAMES_SEARCHES, "        others = [name for name in _names(item) if name != item.title]\n", "        others = _names(item)\n"),
+    "the title searched (q50 searches)": (NAMES_SEARCHES, "    seen = {normalize(item.title)}\n", "    seen = set()\n"),
+    "names counted distinct before normalising (q50 searches)": (NAMES_SEARCHES, "    seen = {normalize(item.title)}\n    found = []\n    for name in _names(item):\n        key = normalize(name)\n", "    seen = {item.title}\n    found = []\n    for name in _names(item):\n        key = name\n"),
+    "a product of one name drawn for source 1 (q50 searches)": (NAMES_SEARCHES, "    source1_codes = [code for code in order if _others(covered[code])][:SOURCE1]\n", "    source1_codes = order[:SOURCE1]\n"),
+    "source 2 drawn from source 1's products too (q50 searches)": (NAMES_SEARCHES, "    rest = [code for code in order if code not in taken]\n", "    rest = order\n"),
+    "a short source 1 drawn (q50 searches)": (NAMES_SEARCHES, "    if len(source1_codes) < SOURCE1:\n", "    if False:\n"),
+    "a short band drawn (q50 searches)": (NAMES_SEARCHES, "        if len(codes) < SOURCE2_BAND:\n", "        if False:\n"),
+    "halves dealt across the two sources as one (q50 searches)": (NAMES_SEARCHES, "    for codes in (list(source1_codes), [code for found in source2.values() for code in found]):\n", "    for codes in ([*source1_codes, *(code for found in source2.values() for code in found)],):\n"),
+    "halves dealt over a whole source, not band by band (q50 searches)": (NAMES_SEARCHES, "        dealt = [code for name, _, _ in BANDS\n                 for code in ordered([code for code in codes if band(covered[code]) == name], HALF_SEED)]\n", "        dealt = ordered(codes, HALF_SEED)\n"),
+    "halves dealt held-out first (q50 searches)": (NAMES_SEARCHES, "            split[code] = (TUNING, HELD_OUT)[index % 2]\n", "            split[code] = (HELD_OUT, TUNING)[index % 2]\n"),
+    "an answer with a key more loaded (q50 searches)": (NAMES_SEARCHES, "set(answer) != set(ANSWER_KEYS)", "not set(ANSWER_KEYS) <= set(answer)"),
+    "an answer's search not text loaded (q50 searches)": (NAMES_SEARCHES, "not all(isinstance(answer[key], str) for key in ANSWER_KEYS)", "not all(key in answer for key in ANSWER_KEYS)"),
+    "a one-character search loaded (q50 searches)": (NAMES_SEARCHES, "            if not low <= len(text) <= high:\n", "            if not len(text) <= high:\n"),
+    "a 61-character search loaded (q50 searches)": (NAMES_SEARCHES, "            if not low <= len(text) <= high:\n", "            if not low <= len(text):\n"),
+    "a search measured before trimming (q50 searches)": (NAMES_SEARCHES, "            text = answer[style].strip()\n", "            text = answer[style]\n"),
+    "an English search with no Latin letter loaded (q50 searches)": (NAMES_SEARCHES, '            if style == "english" and not _LATIN.search(text):\n', "            if False:\n"),
+    "a Hebrew search with no Hebrew letter loaded (q50 searches)": (NAMES_SEARCHES, '            if style != "english" and not _HEBREW.search(text):\n', "            if False:\n"),
     "halves by search, not product (q50 searches)": (NAMES_SEARCHES, '        "searches": [{**asdict(search), "half": halves[search.barcode]} for search in searches],\n', '        "searches": [{**asdict(search), "half": (TUNING, HELD_OUT)[index % 2]} for index, search in enumerate(searches)],\n'),
     "a file with text around its JSON loaded (q50 searches)": (NAMES_SEARCHES, '        body = text.removesuffix("\\n")\n', '        body = text[text.find("["):text.rfind("]") + 1]\n'),
     "a copied listed name loaded (q50 searches)": (NAMES_SEARCHES, "            if normalize(text) in listed:\n", "            if text in covered[code].names.values():\n"),
@@ -5531,7 +5547,8 @@ MUTATIONS = {
     "the freeze's hash unchecked (q50 searches)": (NAMES_SEARCHES, "    if digest != FROZEN_SHA256:\n", "    if FROZEN_SHA256 is None:\n"),
     "a second freeze put (q50 searches)": (NAMES_SEARCHES, "    if there:\n", "    if False:\n"),
     "an exclude line of other text read (q50 searches)": (NAMES_SEARCHES, "    if wrong:\n", "    if False:\n"),
-    "an exclude file with no barcode read (q50 searches)": (NAMES_SEARCHES, "    if not codes:\n", "    if False:\n"),
+    "an exclude list of another count read (q50 searches)": (NAMES_SEARCHES, "    if len(codes) != EXCLUDED:\n", "    if not codes:\n"),
+    "an excluded barcode the registry lacks read (q50 searches)": (NAMES_SEARCHES, "    if missing:\n", "    if False:\n"),
     "another caller accepted (q50 archive)": (NAMES_ARCHIVE, "    if who != expected:\n", "    if False:\n"),
     "a bucket of another name accepted (q50 archive)": (NAMES_ARCHIVE, "    if not bucket.startswith(BUCKET_PREFIX) or bucket == BUCKET_PREFIX:\n", "    if False:\n"),
     "a bucket named the prefix alone accepted (q50 archive)": (NAMES_ARCHIVE, "    if not bucket.startswith(BUCKET_PREFIX) or bucket == BUCKET_PREFIX:\n", "    if not bucket.startswith(BUCKET_PREFIX):\n"),
@@ -5539,6 +5556,13 @@ MUTATIONS = {
     "a region other than il-central-1 (q50 archive)": (NAMES_ARCHIVE, "    session = session_factory(profile_name=PROFILE, region_name=REGION)\n", "    session = session_factory(profile_name=PROFILE)\n"),
     "local.env read before the environment (q50 archive)": (NAMES_ARCHIVE, '    arn = environ.get(ARN_VARIABLE, "")\n    if not arn and local_env is not None and local_env.is_file():\n        arn = _local_arn(local_env)\n', '    arn = _local_arn(local_env) if local_env is not None and local_env.is_file() else ""\n    if not arn:\n        arn = environ.get(ARN_VARIABLE, "")\n'),
     "no ARN let through to AWS (q50 archive)": (NAMES_ARCHIVE, "    if not arn:\n        raise NoArn(", "    if False:\n        raise NoArn("),
+    "the stack read before STS names the caller (q50 archive)": (NAMES_ARCHIVE, '    who = session.client("sts").get_caller_identity()["Arn"]\n    if who != expected:\n        raise WrongCaller(f"profile {PROFILE} is {who}, not {expected}; nothing was put")\n    stacks = session.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"]\n', '    stacks = session.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"]\n    who = session.client("sts").get_caller_identity()["Arn"]\n    if who != expected:\n        raise WrongCaller(f"profile {PROFILE} is {who}, not {expected}; nothing was put")\n'),
+    "a registry changed since the draw loaded (q50 names cli)": (NAMES_MAIN, '    if _sha256(registry.read_bytes()) != sample["registry_sha256"]:\n', "    if False:\n"),
+    "the registry's day taken from any date= folder on its path (q50 names cli)": (NAMES_MAIN, "    day = _DAY_FOLDER.fullmatch(args.registry.parent.name)\n", "    day = _DAY_FOLDER.search(str(args.registry))\n"),
+    "local.env looked for in the working folder, not beside --data (q50 names cli)": (NAMES_MAIN, 'local_env=args.data.absolute().parent / "scripts" / "local.env"', 'local_env=Path("scripts") / "local.env"'),
+    "rate taking held-out searches too (q50 names cli)": (NAMES_MAIN, "              if search.source == 2 and frozen.halves[search.barcode] == TUNING}\n", "              if search.source == 2}\n"),
+    "rate taking source 1's searches too (q50 names cli)": (NAMES_MAIN, "              if search.source == 2 and frozen.halves[search.barcode] == TUNING}\n", "              if frozen.halves[search.barcode] == TUNING}\n"),
+    "rate taking every tuning search, not 30 (q50 names cli)": (NAMES_MAIN, "ordered(tuning, RATE_SEED)[:RATE]", "ordered(tuning, RATE_SEED)"),
     "read_covered's title the shortest name (q50 history)": (SHOP_HISTORY, "    return _covered(*_read_registry(path))\n", "    return {code: Covered(item.code, min(item.names.values(), key=lambda name: (len(name), name)), item.names, item.size, item.first_covered, item.last_wide) for code, item in _covered(*_read_registry(path)).items()}\n"),
 }
 

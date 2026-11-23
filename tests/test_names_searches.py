@@ -13,17 +13,18 @@ import pytest
 
 from collector.store import MemoryStore, Stored
 from names import searches as names_searches
-from names.searches import (BANDS, DRAW_SEED, FREEZE_PREFIX, GROK_PROMPT, HALF_SEED, SOURCE1, SOURCE2_BAND, STYLES,
-                            AlreadyFrozen, BadAnswerFile, BadExclude, Frozen, NotTheFreeze, Search, ShortDraw, band,
-                            draw, freeze_body, grok_files, halves, load, ordered, put_freeze, read_exclude,
+from names.searches import (BANDS, DRAW_SEED, EXCLUDED, FREEZE_PREFIX, GROK_PROMPT, HALF_SEED, SOURCE1, SOURCE2_BAND,
+                            STYLES, AlreadyFrozen, BadAnswerFile, BadExclude, Frozen, NotTheFreeze, Search, ShortDraw,
+                            band, draw, freeze_body, grok_files, halves, load, ordered, put_freeze, read_exclude,
                             read_freeze, source1)
 from shopper.columns import COLUMNS
 from shopper.history import Covered
+from shopper.search import normalize
 
 DAY = date(2026, 11, 22)                                     # the registry's day
 NOW = datetime(2026, 11, 24, 21, 30, tzinfo=timezone.utc)
 STORE_TYPES = [column.key for column in COLUMNS]
-A, B = "2000000000046", "2000000000053"
+A, B, C = "2000000000046", "2000000000053", "2000000000060"
 META = {"model_shown": "Grok 4.7", "cursor_version": "2.1.0", "on": "2026-11-24", "answers_sha256": ["ab" * 32] * 6,
         "registry_sha256": "cd" * 32}
 EXCLUDE_SHA256 = "ef" * 32
@@ -40,18 +41,25 @@ def product(code: str, names: list[str]) -> Covered:
 def population() -> dict[str, Covered]:
     """1,050 products: 150 listed by one store type; 450 by three, 300 of them under two distinct names; 450 by six,
     300 of them under three. So 600 have two names or more, and each band keeps 100 or more after source 1 takes 500,
-    with or without the 50 left out."""
+    with or without the 50 left out. The other 150 of each of the last two bands have two names as published that are
+    one name once normalised (a second space, a quote): one name, as source 1 counts names."""
     found = {}
     for n in range(1050):
         code, base = f"2{n:012d}", f"מוצר {n}"
         if n < 150:
             names = [base]
         elif n < 600:
-            names = [f"{base} גדול", base, base] if n < 450 else [base] * 3
+            names = [f"{base} גדול", base, base] if n < 450 else [f"מוצר  {n}", base, base]
         else:
-            names = [f"{base} גדול מאוד", f"{base} גדול", base, base, base, base] if n < 900 else [base] * 6
+            names = [f"{base} גדול מאוד", f"{base} גדול", base, base, base, base] if n < 900 else \
+                [f'מוצ"ר {n}', base, base, base, base, base]
         found[code] = product(code, names)
     return found
+
+
+def distinct(item: Covered) -> int:
+    """The product's names counted once normalised."""
+    return len({normalize(name) for name in item.names.values()})
 
 
 def answer(code: str) -> dict:
@@ -85,7 +93,7 @@ def test_draw_takes_500_and_100_a_band_and_never_an_excluded_product():
     s1, s2 = draw(covered, exclude)
     assert (SOURCE1, SOURCE2_BAND) == (500, 100)
     assert len(s1) == len(set(s1)) == 500
-    assert all(len(set(covered[code].names.values())) >= 2 for code in s1)
+    assert all(distinct(covered[code]) >= 2 for code in s1)
     assert list(s2) == ["1", "2-4", "5-9"]
     assert all(len(covered[code].names) == 1 for code in s2["1"])
     assert all(2 <= len(covered[code].names) <= 4 for code in s2["2-4"])
@@ -94,14 +102,14 @@ def test_draw_takes_500_and_100_a_band_and_never_an_excluded_product():
     assert len(drawn) == len(set(drawn)) == 800
     assert not set(drawn) & exclude
     rest = [code for code in order if code not in exclude]
-    assert s1 == [code for code in rest if len(set(covered[code].names.values())) >= 2][:500]
+    assert s1 == [code for code in rest if distinct(covered[code]) >= 2][:500]
     assert s2 == {name: [code for code in rest if code not in s1 and low <= len(covered[code].names) <= high][:100]
                   for name, low, high in BANDS}
 
 
 def test_a_short_draw_is_refused():
     covered = population()
-    few_names = {code: item for code, item in covered.items() if len(set(item.names.values())) == 1 or code < "2000000000200"}
+    few_names = {code: item for code, item in covered.items() if distinct(item) == 1 or code < "2000000000200"}
     with pytest.raises(ShortDraw, match="source 1"):
         draw(few_names, set())
     one_band = {code: item for code, item in covered.items() if len(item.names) != 1 or code < "2000000000050"}
@@ -118,14 +126,22 @@ def test_band_counts_the_store_types_listing_the_product():
 
 
 def test_source1_searches_each_name_but_the_title_as_published():
+    """Names count as distinct once normalised: a name equal to the title once normalised (one space for two) is the
+    title's search, and of two names equal once normalised (a quote dropped) only the first in code-point order is
+    searched; each search is the name as published."""
     covered = {A: product(A, ["שוקולד מריר 70% עלית", "שוקו מריר עלית", "שוקו מריר עלית", "שוקולד מריר"]),
-               B: product(B, ['ביסלי גריל  אסם', 'ביסל"י', "ביסלי גריל  אסם"])}
-    assert source1(covered, [B, A]) == [
+               B: product(B, ['ביסלי גריל  אסם', 'ביסל"י', "ביסלי גריל אסם", "ביסלי"]),
+               C: product(C, ["במבה  אסם", "במבה אסם", "במבה אסם"])}
+    assert source1(covered, [B, A, C]) == [
         Search(f"{B}-other_chain-1", B, 1, "other_chain", "2-4", 'ביסל"י'),
         Search(f"{A}-other_chain-1", A, 1, "other_chain", "2-4", "שוקו מריר עלית"),
         Search(f"{A}-other_chain-2", A, 1, "other_chain", "2-4", "שוקולד מריר"),
     ]
     assert STYLES == ("other_chain", "everyday", "brand_variant", "english")
+    # C has two names as published, one once normalised: beside 499 products of two names, source 1 is one short
+    others = {f"2{n:012d}": product(f"2{n:012d}", [f"מוצר {n} גדול", f"מוצר {n}"]) for n in range(2000, 2499)}
+    with pytest.raises(ShortDraw, match="source 1: 499 products"):
+        draw({**others, C: covered[C]}, set())
 
 
 def test_halves_split_by_product_within_source_and_band_exactly():
@@ -314,11 +330,25 @@ def test_read_freeze_refuses_another_hash(tmp_path, monkeypatch):
         read_freeze(body)
 
 
-def test_an_exclude_file_is_one_barcode_a_line():
-    assert read_exclude(b"2000000000046\n\n 2000000000053 \n2000000000046\n") == {A, B}
-    for bad in (b'{"products": []}\n', b"2000000000046,2000000000053\n", b"barcode\n2000000000046\n", "٢٠٠".encode()):
+def _lines(codes) -> bytes:
+    return ("\n".join(codes) + "\n").encode()
+
+
+def test_the_trial_s_list_is_its_50_barcodes_one_a_line_each_in_the_registry():
+    covered = population()
+    trial = ordered(covered, DRAW_SEED)[:50]
+    assert EXCLUDED == 50
+    assert read_exclude(b"\n " + _lines(trial).replace(b"\n", b" \n\n", 3), covered) == set(trial)   # blanks, spaces
+    for bad in (b'{"products": []}', b"2000000000046,2000000000053", b"barcode", "٢٠٠".encode()):
         with pytest.raises(BadExclude, match="not a barcode"):
-            read_exclude(bad)
-    for empty in (b"", b"\n \n"):
-        with pytest.raises(BadExclude, match="no barcode"):
-            read_exclude(empty)
+            read_exclude(_lines(trial[:49]) + bad + b"\n", covered)
+    # the trial's count, 50 distinct barcodes, and no other
+    for codes in (trial[:49], [*trial, ordered(covered, DRAW_SEED)[50]], [*trial[:49], trial[0]], []):
+        with pytest.raises(BadExclude, match=f"holds {len(set(codes))} barcodes, not the trial's 50"):
+            read_exclude(_lines(codes), covered)
+    with pytest.raises(BadExclude, match="holds 0 barcodes"):
+        read_exclude(b"\n \n", covered)
+    # a barcode the registry lacks, as a spreadsheet makes one when it drops a leading digit
+    for lost in ("2999999999999", trial[49][1:]):
+        with pytest.raises(BadExclude, match=f"1 of its barcodes not in the registry: {lost}"):
+            read_exclude(_lines([*trial[:49], lost]), covered)

@@ -110,11 +110,23 @@ def test_load_refuses_a_registry_changed_since_the_draw(tmp_path, capsys):
 
 
 def test_draw_refuses_a_registry_outside_a_day_folder(tmp_path, capsys):
+    """The registry's own folder names its day; one under a day's folder, or under none, is refused."""
     data, registry, covered, trial = setup(tmp_path)
-    moved = tmp_path / "covered.parquet"
-    registry.rename(moved)
-    assert main(["--data", str(data), "searches", "draw", "--registry", str(moved), "--exclude", str(trial)]) == 1
-    assert "date=YYYY-MM-DD" in capsys.readouterr().err
+    for moved in (registry.parent / "copy" / "covered.parquet", tmp_path / "covered.parquet"):
+        moved.parent.mkdir(exist_ok=True)
+        registry.rename(moved)
+        assert main(["--data", str(data), "searches", "draw", "--registry", str(moved), "--exclude", str(trial)]) == 1
+        assert "date=YYYY-MM-DD" in capsys.readouterr().err
+        assert not (data / "names").exists()
+        registry = moved
+
+
+def test_draw_refuses_a_trial_list_the_registry_lacks(tmp_path, capsys):
+    """A list whose barcodes lost their first digit in a spreadsheet leaves nothing out: refused, nothing written."""
+    data, registry, covered, trial = setup(tmp_path)
+    trial.write_text("\n".join(code[1:] for code in trial.read_text().split()) + "\n")
+    assert main(["--data", str(data), "searches", "draw", "--registry", str(registry), "--exclude", str(trial)]) == 1
+    assert "50 of its barcodes not in the registry" in capsys.readouterr().err
     assert not (data / "names").exists()
 
 

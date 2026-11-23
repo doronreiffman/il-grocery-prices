@@ -2,10 +2,13 @@
 of searches, drawn and frozen before any tuning, that the product names are scored on and nobody can tune on.
 
 The draw. Both sources are drawn from one registry day (`shopper.history.read_covered`), each product placed by the
-SHA-256 of DRAW_SEED, a colon and its barcode (`ordered`), the trial's products (`exclude`) left out. Source 1, other
-chains' wording: the first 500 products with two or more distinct published names; each distinct name but the title
-(the longest, `Covered.title`) is one search, as published. Source 2, shopper-style: among the rest, the first 100 of
-each band, by how many of the nine store types list the product (1; 2 to 4; 5 to 9).
+SHA-256 of DRAW_SEED, a colon and its barcode (`ordered`), the trial's products left out: the owner's list of them
+(`read_exclude`) holds exactly the trial's 50 barcodes, each in the registry. Source 1, other chains' wording: the first
+500 products with two or more names, counted once normalised (`shopper.search.normalize`, as search compares them);
+each name that is not the title (the longest, `Covered.title`) once normalised, nor an earlier name, is one search, as
+published (a name equal to the title once normalised is the title's search, which the design leaves out). Source 2,
+shopper-style: among the rest, the first 100 of each band, by how many of the nine store types list the product (1; 2
+to 4; 5 to 9).
 
 Source 2's searches are written in Cursor (the owner's session, a model that is not Claude): `grok_files` makes six
 files of 50 products, each one's barcode and distinct names, in the draw's order, so each file mixes the bands, and the
@@ -37,6 +40,7 @@ BANDS = (("1", 1, 1), ("2-4", 2, 4), ("5-9", 5, 9))   # store types listing the 
 SOURCE1, SOURCE2_BAND = 500, 100
 STYLES = ("other_chain", "everyday", "brand_variant", "english")
 DRAW_SEED, HALF_SEED = "q50-searches", "q50-halves"
+EXCLUDED = 50                                         # the trial's products, every one read: the list's count
 RATE_SEED, RATE = "q50-rate", 30                      # the tuning searches the owner may mark: yes or no
 FREEZE_PREFIX = "names/tests/"
 FROZEN_SHA256: str | None = None                      # set by the commit after the freeze's put
@@ -123,22 +127,40 @@ def _names(item: Covered) -> list[str]:
     return sorted(set(item.names.values()))
 
 
-def read_exclude(body: bytes) -> set[str]:
-    """The trial's barcodes, from the owner's file: one a line, blank lines skipped."""
+def _others(item: Covered) -> list[str]:
+    """The product's names other than its title, counted once normalised (`shopper.search.normalize`): each published
+    name, as published, whose normalised form is neither the title's nor an earlier one's, in code-point order."""
+    seen = {normalize(item.title)}
+    found = []
+    for name in _names(item):
+        key = normalize(name)
+        if key not in seen:
+            seen.add(key)
+            found.append(name)
+    return found
+
+
+def read_exclude(body: bytes, covered: Mapping[str, Covered]) -> set[str]:
+    """The trial's barcodes, from the owner's file: one a line, blank lines skipped; exactly the trial's 50, each in
+    the registry, so each is left out of the draw."""
     lines = [line.strip() for line in body.decode("utf-8", errors="replace").splitlines()]
-    codes = [line for line in lines if line]
-    wrong = [line for line in codes if not _BARCODE.fullmatch(line)]
+    codes = {line for line in lines if line}
+    wrong = sorted(line for line in codes if not _BARCODE.fullmatch(line))
     if wrong:
         raise BadExclude(f"the trial's list: {wrong[0]!r} is not a barcode; one barcode a line")
-    if not codes:
-        raise BadExclude("the trial's list names no barcode")
-    return set(codes)
+    if len(codes) != EXCLUDED:
+        raise BadExclude(f"the trial's list holds {len(codes)} barcodes, not the trial's {EXCLUDED}")
+    missing = sorted(code for code in codes if code not in covered)
+    if missing:
+        raise BadExclude(f"the trial's list: {len(missing)} of its barcodes not in the registry: {', '.join(missing)} "
+                         "(a spreadsheet drops a barcode's leading zeros)")
+    return codes
 
 
 def draw(covered: Mapping[str, Covered], exclude: set[str]) -> tuple[list[str], dict[str, list[str]]]:
     """Source 1's products, and source 2's by band (the module's docstring); ShortDraw when the registry has too few."""
     order = [code for code in ordered(covered, DRAW_SEED) if code not in exclude]
-    source1_codes = [code for code in order if len(_names(covered[code])) >= 2][:SOURCE1]
+    source1_codes = [code for code in order if _others(covered[code])][:SOURCE1]
     taken = set(source1_codes)
     rest = [code for code in order if code not in taken]
     source2 = {name: [code for code in rest if band(covered[code]) == name][:SOURCE2_BAND] for name, _, _ in BANDS}
@@ -151,13 +173,12 @@ def draw(covered: Mapping[str, Covered], exclude: set[str]) -> tuple[list[str], 
 
 
 def source1(covered: Mapping[str, Covered], codes: Iterable[str]) -> list[Search]:
-    """Each distinct published name of each product but its title, as published, in code-point order."""
+    """Each product's names other than its title, counted once normalised (`_others`), as published."""
     found = []
     for code in codes:
         item = covered[code]
-        others = [name for name in _names(item) if name != item.title]
         found.extend(Search(f"{code}-other_chain-{n}", code, 1, "other_chain", band(item), name)
-                     for n, name in enumerate(others, 1))
+                     for n, name in enumerate(_others(item), 1))
     return found
 
 
