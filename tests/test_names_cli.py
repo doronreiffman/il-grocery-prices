@@ -173,9 +173,10 @@ def test_rate_writes_30_tuning_searches_by_seed(tmp_path, monkeypatch):
 
 
 def test_rate_reads_only_the_committed_freeze(tmp_path, capsys):
-    data, _ = _freeze(tmp_path)
-    assert main(["--data", str(data), "searches", "rate"]) == 1    # FROZEN_SHA256 not set yet
-    assert "FROZEN_SHA256 is not set" in capsys.readouterr().err
+    data, body = _freeze(tmp_path)
+    assert hashlib.sha256(body).hexdigest() != names_searches.FROZEN_SHA256    # a fixture's freeze, not the one put
+    assert main(["--data", str(data), "searches", "rate"]) == 1
+    assert f"FROZEN_SHA256 is {names_searches.FROZEN_SHA256}" in capsys.readouterr().err
     assert not (data / "names" / "searches" / "rate.csv").exists()
 
 

@@ -43,7 +43,8 @@ DRAW_SEED, HALF_SEED = "q50-searches", "q50-halves"
 EXCLUDED = 50                                         # the trial's products, every one read: the list's count
 RATE_SEED, RATE = "q50-rate", 30                      # the tuning searches the owner may mark: yes or no
 FREEZE_PREFIX = "names/tests/"
-FROZEN_SHA256: str | None = None                      # set by the commit after the freeze's put
+# The freeze put 2026-11-26 at names/tests/b3faa63abdb6b8ae.json, locked: Cursor's answers from Grok 4.7, Extra High.
+FROZEN_SHA256: str | None = "b3faa63abdb6b8ae2f31dbe240b44e7fbcf79065c34476504dd5e1cd4b52d3a9"
 TUNING, HELD_OUT = "tuning", "held_out"
 FILE_PRODUCTS = 50                                    # products in each file for Cursor
 ANSWER_KEYS = ("barcode", "everyday", "brand_variant", "english")
