@@ -9,11 +9,21 @@ the site run:
     freeze                                                  freeze.json put in the archive, once (the owner's go)
     rate                                                    30 tuning searches into rate.csv, for a yes or no
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data score <options>
+
+    --rows A,B --half tuning|held_out --checkout <path>     the half scored (`names.score`), the table and the misses
+                                                            printed, the scoring written under names/scorings/
+    --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
+
+`score` reads the freeze (freeze.json, only at its committed SHA-256) and the registry of its day, refused unless its
+SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit.
+The scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
+
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
 build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes, one a line, each in the registry
-(`names.searches.read_exclude`). `freeze` reaches the archive
-only through `names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
+(`names.searches.read_exclude`). `freeze` and `score --put` reach the archive only through
+`names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
 `scripts/local.env`, beside `--data`.
 """
 import argparse
@@ -22,17 +32,22 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
+from names.score import (ROW_A_COMMIT, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report, score,
+                         scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
-from shopper.history import read_covered
+from shopper.history import covered_path, read_covered
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
+ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task 14)
 
 
 class Stop(Exception):
@@ -41,11 +56,16 @@ class Stop(Exception):
 
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
-         FileNotFoundError)
+         AlreadyScored, FirstStepDiffers, RowAFailed, FileNotFoundError)
 
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _local_env(data: Path) -> Path:
+    """The main checkout's scripts/local.env, beside --data."""
+    return data.absolute().parent / "scripts" / "local.env"
 
 
 def _draw(args, folder: Path) -> None:
@@ -90,7 +110,7 @@ def _load(args, folder: Path) -> None:
 
 def _freeze(args, folder: Path, environ, archive, now) -> None:
     body = (folder / "freeze.json").read_bytes()
-    store = archive(environ, local_env=args.data.absolute().parent / "scripts" / "local.env")
+    store = archive(environ, local_env=_local_env(args.data))
     key = put_freeze(store, body, now())
     print(f"put {key}, locked; SHA-256 {_sha256(body)}: commit it as names.searches.FROZEN_SHA256")
 
@@ -108,8 +128,56 @@ def _rate(folder: Path) -> None:
     print(f"{RATE} tuning searches in {out}: mark each yes or no")
 
 
+def _git_head(path: Path) -> str:
+    """The commit a git checkout is at, in full."""
+    done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise Stop(f"{path}: not a git checkout ({done.stderr.strip()})")
+    return done.stdout.strip()
+
+
+def _rows(text: str) -> list[str]:
+    rows = text.split(",")
+    if not set(rows) <= set(ROWS):
+        raise argparse.ArgumentTypeError(f"{text!r}: the rows are A and B, comma-separated (row C comes with its "
+                                         "readings)")
+    return rows
+
+
+def _score(args, environ, archive, now, head) -> None:
+    if args.put is not None:
+        body = args.put.read_bytes()
+        record = json.loads(body)
+        store = archive(environ, local_env=_local_env(args.data))
+        key = put_scoring(store, scoring_key(datetime.fromisoformat(record["made"]), record["id"]), body, now())
+        print(f"put {key}, locked")
+        return
+    if args.half is None or args.checkout is None:
+        raise Stop("score: give --half and --checkout, or --put <scoring file>")
+    body = (args.data / "names" / "searches" / "freeze.json").read_bytes()
+    frozen = read_freeze(body)
+    registry = covered_path(args.data / "tables", frozen.registry_day)
+    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:
+        raise Stop(f"{registry}: its SHA-256 is not the freeze's registry's; nothing was scored")
+    at = head(args.checkout)
+    if not at.startswith(ROW_A_COMMIT):
+        raise Stop(f"{args.checkout} is at {at}, not {ROW_A_COMMIT}: row A runs that commit's code; nothing was scored")
+    covered = read_covered(registry)
+    scored = score(frozen, covered, args.half, args.rows, args.checkout)
+    made = now()
+    scoring_id = new_run_id(made, "score")
+    provenance = {"freeze_sha256": _sha256(body), "registry_day": frozen.registry_day.isoformat(),
+                  "registry_sha256": frozen.meta["registry_sha256"], "row_a_commit": at,
+                  "scored_at": head(Path(__file__).resolve().parent)}
+    out = args.data / scoring_key(made, scoring_id)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(scoring_body(scored, args.half, made, scoring_id, provenance, weights(covered)))
+    print(report(scored))
+    print(f"the scoring in {out}: put it with --put {out}")
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
-         now=lambda: datetime.now(timezone.utc)) -> int:
+         now=lambda: datetime.now(timezone.utc), head=_git_head) -> int:
     parser = argparse.ArgumentParser(prog="names", description="The names work on the Mac, never in the site run.")
     parser.add_argument("--data", type=Path, default=Path("data"),
                         help="the main checkout's data/; every file a command writes is under its names/")
@@ -127,10 +195,17 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                          help="the day of the session in Cursor")
     commands.add_parser("freeze", help="put freeze.json in the archive, once (the owner's go)")
     commands.add_parser("rate", help="30 tuning searches into rate.csv, for the owner's yes or no")
+    scoring = groups.add_parser("score", help="score a half of the test searches, or put a scoring")
+    scoring.add_argument("--rows", type=_rows, default=list(ROWS), help="A,B (the default): the rows scored")
+    scoring.add_argument("--half", choices=("tuning", "held_out"))
+    scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
+    scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
-        if args.command == "draw":
+        if args.group == "score":
+            _score(args, environ, archive, now, head)
+        elif args.command == "draw":
             _draw(args, folder)
         elif args.command == "load":
             _load(args, folder)

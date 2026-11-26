@@ -577,6 +577,9 @@ CANDIDATES_MAIN = ("src/basket/candidates.py", ["tests/test_candidates.py::test_
 NAMES_ARCHIVE = ("offline/names/archive.py", ["tests/test_names_archive.py"])
 NAMES_SEARCHES = ("offline/names/searches.py", ["tests/test_names_searches.py"])
 NAMES_MAIN = ("offline/names/__main__.py", ["tests/test_names_cli.py"])
+NAMES_SCORE = ("offline/names/score.py", ["tests/test_names_score.py"])
+# The score command's rules, which its own tests, beside the scorer's, must catch (q50 Task 8).
+NAMES_MAIN_FOR_SCORE = ("offline/names/__main__.py", ["tests/test_names_score.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5559,11 +5562,41 @@ MUTATIONS = {
     "the stack read before STS names the caller (q50 archive)": (NAMES_ARCHIVE, '    who = session.client("sts").get_caller_identity()["Arn"]\n    if who != expected:\n        raise WrongCaller(f"profile {PROFILE} is {who}, not {expected}; nothing was put")\n    stacks = session.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"]\n', '    stacks = session.client("cloudformation").describe_stacks(StackName=STACK)["Stacks"]\n    who = session.client("sts").get_caller_identity()["Arn"]\n    if who != expected:\n        raise WrongCaller(f"profile {PROFILE} is {who}, not {expected}; nothing was put")\n'),
     "a registry changed since the draw loaded (q50 names cli)": (NAMES_MAIN, '    if _sha256(registry.read_bytes()) != sample["registry_sha256"]:\n', "    if False:\n"),
     "the registry's day taken from any date= folder on its path (q50 names cli)": (NAMES_MAIN, "    day = _DAY_FOLDER.fullmatch(args.registry.parent.name)\n", "    day = _DAY_FOLDER.search(str(args.registry))\n"),
-    "local.env looked for in the working folder, not beside --data (q50 names cli)": (NAMES_MAIN, 'local_env=args.data.absolute().parent / "scripts" / "local.env"', 'local_env=Path("scripts") / "local.env"'),
+    "local.env looked for in the working folder, not beside --data (q50 names cli)": (NAMES_MAIN, '    return data.absolute().parent / "scripts" / "local.env"\n', '    return Path("scripts") / "local.env"\n'),
     "rate taking held-out searches too (q50 names cli)": (NAMES_MAIN, "              if search.source == 2 and frozen.halves[search.barcode] == TUNING}\n", "              if search.source == 2}\n"),
     "rate taking source 1's searches too (q50 names cli)": (NAMES_MAIN, "              if search.source == 2 and frozen.halves[search.barcode] == TUNING}\n", "              if frozen.halves[search.barcode] == TUNING}\n"),
     "rate taking every tuning search, not 30 (q50 names cli)": (NAMES_MAIN, "ordered(tuning, RATE_SEED)[:RATE]", "ordered(tuning, RATE_SEED)"),
     "read_covered's title the shortest name (q50 history)": (SHOP_HISTORY, "    return _covered(*_read_registry(path))\n", "    return {code: Covered(item.code, min(item.names.values(), key=lambda name: (len(name), name)), item.names, item.size, item.first_covered, item.last_wide) for code, item in _covered(*_read_registry(path)).items()}\n"),
+    'a hit in the first 11 (q50 score)': (NAMES_SCORE, '        found[search.barcode] = (hits + int(place is not None and place <= depth), count + 1)\n', '        found[search.barcode] = (hits + int(place is not None and place <= depth + 1), count + 1)\n'),
+    'the first-step check skipped (q50 score)': (NAMES_SCORE, '    if differs:\n', '    if False:\n'),
+    'resampling searches (q50 score)': (NAMES_SCORE, '        hits, count = found.get(search.barcode, (0, 0))\n        found[search.barcode] = (', '        hits, count = found.get(search.id, (0, 0))\n        found[search.id] = ('),
+    'an unweighted total (q50 score)': (NAMES_SCORE, '                cells[f"{style}/{measure}"] = _cell([(weights[name], _groups(lists, found, depth))\n                                                     for name, found in by_band.items()])\n', '                cells[f"{style}/{measure}"] = _cell([(1.0, _groups(lists, [s for f in by_band.values() for s in f], depth))])\n'),
+    'a scoring put twice (q50 score)': (NAMES_SCORE, '    if there:\n', '    if False:\n'),
+    "English's first 1 and 3 one place deeper (q50 score)": (NAMES_SCORE, '[(f"first{depth}", depth) for depth in ENGLISH_FIRSTS]', '[(f"first{depth}", depth + 1) for depth in ENGLISH_FIRSTS]'),
+    'the other half scored (q50 score)': (NAMES_SCORE, '    chosen = [search for search in searches if halves[search.barcode] == half]\n', '    chosen = list(searches)\n'),
+    "the other half's misses listed (q50 score)": (NAMES_SCORE, '        if halves[search.barcode] != half:\n            continue\n', '        if False:\n            continue\n'),
+    'a one-character search looked up (q50 score)': (NAMES_SCORE, '    return len(normalize(text)) >= 2\n', '    return len(normalize(text)) >= 1\n'),
+    "the scoring's day in UTC, not Israel (q50 score)": (NAMES_SCORE, 'made.astimezone(ISRAEL).date()', 'made.astimezone(timezone.utc).date()'),
+    "a naive time taken for the scoring's day (q50 score)": (NAMES_SCORE, '    if made.tzinfo is None or made.utcoffset() is None:\n', '    if False:\n'),
+    'a failed row A run not refused (q50 score)': (NAMES_SCORE, '    if done.returncode != 0:\n        raise RowAFailed(', '    if False:\n        raise RowAFailed('),
+    "row A's pieces built by the scorer's own code (q50 score)": (NAMES_SCORE, '_PIECES, str(checkout / "src")]', '_PIECES, str(Path(__file__).parents[2] / "src")]'),
+    "row A's script the scorer's own (q50 score)": (NAMES_SCORE, '    script = checkout / "src" / "shopper" / "static" / "search.js"\n', '    script = Path(__file__).parents[2] / "src" / "shopper" / "static" / "search.js"\n'),
+    "row B without today's list (q50 score)": (NAMES_SCORE, 'lookup(words, text, _today(today, text))', 'lookup(words, text, [])'),
+    "the model's names left out of row C (q50 score)": (NAMES_SCORE, '    return _ranked_lists(covered, extras, texts)\n', '    return _ranked_lists(covered, None, texts)\n'),
+    "a style's total with a band empty (q50 score)": (NAMES_SCORE, '            if all(by_band.values()):\n', '            if any(by_band.values()):\n'),
+    "the interval the resamples' least and most (q50 score)": (NAMES_SCORE, 'PERCENTILES = (25, 975)', 'PERCENTILES = (1, 1000)'),
+    'the resamples unseeded (q50 score)': (NAMES_SCORE, '    rng = random.Random(SCORE_SEED)\n', '    rng = random.Random()\n'),
+    "a band's weight its count, not its share (q50 score)": (NAMES_SCORE, '    return {name: count / len(covered) for name, count in counts.items()}\n', '    return {name: float(count) for name, count in counts.items()}\n'),
+    "today's full list not named as the cause (q50 score)": (NAMES_SCORE, '        elif len(_today(read, search.text)) >= MAX_SHOWN:\n', '        elif False:\n'),
+    "row A's misses given the word index's causes (q50 score)": (NAMES_SCORE, '        elif row == "A":\n', '        elif False:\n'),
+    'a word starting no token not named as the cause (q50 score)': (NAMES_SCORE, '        elif not _every_word_starts(', '        elif False and not _every_word_starts('),
+    '50 better matches named for a list under 50 (q50 score)': (NAMES_SCORE, '        elif len(shown) >= MAX_SHOWN:\n', '        elif True:\n'),
+    "row C's causes worked without its model names (q50 score)": (NAMES_SCORE, '    return entry(covered[code], extras.get(code) if row == "C" else None)[4:]\n', '    return entry(covered[code], None)[4:]\n'),
+    'a registry changed since the freeze scored (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:\n', '    if False:\n'),
+    'a checkout at another commit scored (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if not at.startswith(ROW_A_COMMIT):\n', '    if False:\n'),
+    'a row other than A and B taken (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if not set(rows) <= set(ROWS):\n', '    if False:\n'),
+    "the scoring's file not at its archive key (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '    out = args.data / scoring_key(made, scoring_id)\n', '    out = args.data / "names" / f"{scoring_id}.json"\n'),
+    'a scoring scored with no half (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.half is None or args.checkout is None:\n', '    if args.checkout is None:\n'),
 }
 
 
