@@ -4,7 +4,8 @@ searches' products, looked for in the list each row shows, over the whole regist
 The rows. A, today's search, runs a checkout's own code (`row_a`): the registry goes to the checkout's Python as JSON
 (each product's code, title, names and size), its `shopper.search.pieces` builds the pieces, and `row_a.js` answers
 every text through the checkout's `search.js`: `normalize`, `pieceFor`, `matches`. The checkout is commit ROW_A_COMMIT
-(`git worktree add --detach <scratch>/row-a 7ff9faf`, made from the main checkout and read only); since the
+(`git worktree add --detach <scratch>/row-a 7ff9faf`, made from the main checkout and read only: its Python runs with
+-B, writing no bytecode into it), at ROW_A_SHA in full with nothing uncommitted, as the command checks; since the
 repository's tests cannot count on that commit being there, `shopper.search.today_lookup` is held to the current script
 by its own test, and a scoring is refused (FirstStepDiffers) when the twin's lists differ from row A's on any text
 (`first_step_differs`): the new search's first step is today's. B is today's list, then the word index of the published
@@ -25,9 +26,11 @@ cell's own, the products in barcode order; the 2.5th and 97.5th percentiles by n
 The misses. Every search whose product is not among the first 10, with its cause: "shown at <place>"; else not among
 the 50, because today's list was full (50 products, none of them it; rows B and C then read no word file); or, in
 row A, because today's search does not find it; or, in rows B and C, because a word of the search starts no token of
-any of its names, or, with every word starting one, because 50 better matches fill the list, or, with fewer than 50
-shown, because no word file read holds it (a search of one-character words reads none; a part-typed start keeps only
-its first 50).
+any of its names; or, with every word starting one, because 50 better matches fill the list: the list holds 50 and the
+product ranks, by the word index's own order (`shopper.wordindex.order_key`), below every product the word index added
+to it, since today's products are kept whatever their rank; else because no word file read holds it (a search of
+one-character words reads none; a part-typed start keeps only its first 50 by that start alone, so a search of several
+words can rank a product it never read above the ones it shows).
 
 A scoring is put once (call 31): its id is `collector.run.new_run_id(made, "score")`, its key SCORINGS, the Israel day
 it was made and the id (`scoring_key`), and `put_scoring` lists that key and refuses, putting nothing, when anything is
@@ -40,15 +43,17 @@ import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from names.searches import BANDS, STYLES, Frozen, Search, band
 from shopper.history import Covered
 from shopper.search import MAX_SHOWN, normalize, pieces, today_lookup
-from shopper.wordindex import Extra, entry, files, lookup, tokens
+from shopper.wordindex import Extra, entry, files, lookup, order_key, tokens
 
 ROW_A_COMMIT = "7ff9faf"
+ROW_A_SHA = "7ff9faf4bbfdeb6c202bcd19940e762524d301a7"
 RESAMPLES, SCORE_SEED = 2000, "q50-score"
 SCORINGS = "names/scorings/"
 FIRST = 10                       # a hit: the product among the first 10 shown
@@ -131,11 +136,13 @@ def row_a(checkout: Path, covered: Mapping[str, Covered], texts: Sequence[str]) 
     """Each text's list, as the checkout's own code shows it (the module's docstring, "The rows")."""
     rows = [[item.code, item.title, item.names, None if item.size is None else [str(item.size[0]), item.size[1]]]
             for item in covered.values()]
-    built = _run([sys.executable, "-I", "-c", _PIECES, str(checkout / "src")], rows, "the checkout's pieces")
+    built = _run([sys.executable, "-I", "-B", "-c", _PIECES, str(checkout / "src")], rows, "the checkout's pieces")
     wanted = [text for text in _texts(texts) if _searched(text)]
     script = checkout / "src" / "shopper" / "static" / "search.js"
     answers = _run(["node", str(ROW_A_SCRIPT), str(script)], {"files": built, "texts": wanted},
                    "the checkout's search.js")
+    if len(answers) != len(wanted):
+        raise RowAFailed(f"the checkout's search.js: {len(answers)} answers to {len(wanted)} texts; nothing was scored")
     found = dict(zip(wanted, answers))
     return {text: found.get(text, []) for text in _texts(texts)}
 
@@ -242,9 +249,17 @@ def _every_word_starts(words: list[str], names: list[str]) -> bool:
     return all(any(token.startswith(word) for name in found for token in name) for word in words)
 
 
-def _names(covered: Mapping[str, Covered], extras: Mapping[str, Extra], row: str, code: str) -> list[str]:
-    """The product's names as the row files them: the published names, then row C's model names."""
-    return entry(covered[code], extras.get(code) if row == "C" else None)[4:]
+def _word_entry(covered: Mapping[str, Covered], extras: Mapping[str, Extra], row: str, code: str) -> list:
+    """The product's word entry as the row files it: the published names, then row C's model names."""
+    return entry(covered[code], extras.get(code) if row == "C" else None)
+
+
+def _below_every_added(text: str, shown: list[str], today: list[list], code: str, word_entry) -> bool:
+    """Whether the product ranks, by the word index's own order, below every product the word index added to the list
+    (`shown` but not `today`); False when it added none."""
+    known = {item[0] for item in today}
+    added = [order_key(text, word_entry(found)) for found in shown if found not in known]
+    return bool(added) and order_key(text, word_entry(code)) > max(added)
 
 
 def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: Mapping[str, str], half: str, row: str,
@@ -252,6 +267,7 @@ def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: M
     """The half's searches whose product is not among the row's first 10, each with its cause (the module's docstring,
     "The misses"); `extras` are row C's model names."""
     read = pieces(covered).get
+    word_entry = partial(_word_entry, covered, extras, row)
     found = []
     for search in searches:
         if halves[search.barcode] != half:
@@ -260,15 +276,16 @@ def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: M
         place = _place(shown, search.barcode)
         if place is not None and place <= FIRST:
             continue
+        today = _today(read, search.text)
         if place is not None:
             cause = f"shown at {place}"
-        elif len(_today(read, search.text)) >= MAX_SHOWN:
+        elif len(today) >= MAX_SHOWN:
             cause = "not among the 50: today's list was full"
         elif row == "A":
             cause = "not among the 50: today's search does not find it"
-        elif not _every_word_starts(normalize(search.text).split(" "), _names(covered, extras, row, search.barcode)):
+        elif not _every_word_starts(normalize(search.text).split(" "), word_entry(search.barcode)[4:]):
             cause = "not among the 50: a word starts no token of it"
-        elif len(shown) >= MAX_SHOWN:
+        elif len(shown) >= MAX_SHOWN and _below_every_added(search.text, shown, today, search.barcode, word_entry):
             cause = "not among the 50: 50 better matches"
         else:
             cause = "not among the 50: no word file read holds it"
@@ -318,15 +335,21 @@ def scoring_body(scored: Mapping[str, Scored], half: str, made: datetime, scorin
     return json.dumps(record, ensure_ascii=False, sort_keys=True, indent=1).encode() + b"\n"
 
 
+def _line(key: str, row: str, cell: Cell) -> str:
+    """A cell's line; a style's total (its column the style alone) marks its share weighted and its counts pooled."""
+    total = key.split("/")[0] in STYLES
+    weighted, pooled = (" weighted by band", " pooled") if total else ("", "")
+    return (f"{key} {row}: {cell.share:.1%}{weighted} [{cell.low:.1%} to {cell.high:.1%}], {cell.hits} of "
+            f"{cell.searches} searches{pooled}, {cell.products} products")
+
+
 def report(scored: Mapping[str, Scored]) -> str:
     """The table, a line a cell and row, then every miss with its cause."""
     lines = ["A style's total weights its bands by their share of the registry; [low to high] resamples products."]
     first = next(iter(scored.values()))
     for key in first.cells:
         for row, result in scored.items():
-            cell = result.cells[key]
-            lines.append(f"{key} {row}: {cell.share:.1%} [{cell.low:.1%} to {cell.high:.1%}], {cell.hits} of "
-                         f"{cell.searches} searches, {cell.products} products")
+            lines.append(_line(key, row, result.cells[key]))
     for row, result in scored.items():
         lines.append(f"Row {row}: {len(result.misses)} searches without their product in the first {FIRST}")
         lines.extend(f"  {miss.search.id} {miss.search.text!r}: {miss.cause}" for miss in result.misses)

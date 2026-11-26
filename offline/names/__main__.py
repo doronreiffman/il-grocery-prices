@@ -16,8 +16,10 @@ the site run:
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
 `score` reads the freeze (freeze.json, only at its committed SHA-256) and the registry of its day, refused unless its
-SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit.
-The scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
+SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit
+(compared in full, `names.score.ROW_A_SHA`) or with anything uncommitted (`git status --porcelain` not empty); and the
+scorer's own checkout, whose commit the scoring names, is refused with anything uncommitted in offline/ or src/. The
+scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
@@ -34,13 +36,14 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.score import (ROW_A_COMMIT, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report, score,
-                         scoring_body, scoring_key, weights)
+from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
+                         score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
@@ -48,6 +51,8 @@ from shopper.history import covered_path, read_covered
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task 14)
+SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: offline/names/ is two folders down
+SCORER_PATHS = ("offline", "src")                 # where its code is
 
 
 class Stop(Exception):
@@ -136,6 +141,21 @@ def _git_head(path: Path) -> str:
     return done.stdout.strip()
 
 
+def _git_status(path: Path, paths: Sequence[str] = ()) -> str:
+    """git's short status (`--porcelain`) of the paths given, relative to the checkout, or of the whole tree when none
+    is: empty when nothing there is uncommitted, untracked files included."""
+    done = subprocess.run(["git", "-C", str(path), "status", "--porcelain", "--", *paths], capture_output=True,
+                          text=True)
+    if done.returncode != 0:
+        raise Stop(f"{path}: not a git checkout ({done.stderr.strip()})")
+    return done.stdout
+
+
+def _listed(status: str) -> str:
+    """A short status's lines on one line."""
+    return "; ".join(status.splitlines())
+
+
 def _rows(text: str) -> list[str]:
     rows = text.split(",")
     if not set(rows) <= set(ROWS):
@@ -144,7 +164,7 @@ def _rows(text: str) -> list[str]:
     return rows
 
 
-def _score(args, environ, archive, now, head) -> None:
+def _score(args, environ, archive, now, head, status) -> None:
     if args.put is not None:
         body = args.put.read_bytes()
         record = json.loads(body)
@@ -160,15 +180,23 @@ def _score(args, environ, archive, now, head) -> None:
     if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:
         raise Stop(f"{registry}: its SHA-256 is not the freeze's registry's; nothing was scored")
     at = head(args.checkout)
-    if not at.startswith(ROW_A_COMMIT):
-        raise Stop(f"{args.checkout} is at {at}, not {ROW_A_COMMIT}: row A runs that commit's code; nothing was scored")
+    if at != ROW_A_SHA:
+        raise Stop(f"{args.checkout} is at {at}, not {ROW_A_SHA}: row A runs that commit's code; nothing was scored")
+    edits = status(args.checkout)
+    if edits:
+        raise Stop(f"{args.checkout} has uncommitted changes ({_listed(edits)}): row A runs {ROW_A_COMMIT}'s code as "
+                   "committed; nothing was scored")
+    edits = status(SCORER, SCORER_PATHS)
+    if edits:
+        raise Stop(f"{SCORER} has uncommitted changes in offline/ or src/ ({_listed(edits)}): the scoring names the "
+                   "scorer's commit, so commit them first; nothing was scored")
     covered = read_covered(registry)
     scored = score(frozen, covered, args.half, args.rows, args.checkout)
     made = now()
     scoring_id = new_run_id(made, "score")
     provenance = {"freeze_sha256": _sha256(body), "registry_day": frozen.registry_day.isoformat(),
                   "registry_sha256": frozen.meta["registry_sha256"], "row_a_commit": at,
-                  "scored_at": head(Path(__file__).resolve().parent)}
+                  "scored_at": head(SCORER)}
     out = args.data / scoring_key(made, scoring_id)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(scoring_body(scored, args.half, made, scoring_id, provenance, weights(covered)))
@@ -177,7 +205,7 @@ def _score(args, environ, archive, now, head) -> None:
 
 
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
-         now=lambda: datetime.now(timezone.utc), head=_git_head) -> int:
+         now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status) -> int:
     parser = argparse.ArgumentParser(prog="names", description="The names work on the Mac, never in the site run.")
     parser.add_argument("--data", type=Path, default=Path("data"),
                         help="the main checkout's data/; every file a command writes is under its names/")
@@ -204,7 +232,7 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     folder = args.data / "names" / "searches"
     try:
         if args.group == "score":
-            _score(args, environ, archive, now, head)
+            _score(args, environ, archive, now, head, status)
         elif args.command == "draw":
             _draw(args, folder)
         elif args.command == "load":

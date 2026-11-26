@@ -21,15 +21,16 @@ from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
 from names import score as names_score
 from names import searches as names_searches
-from names.__main__ import Stop, _git_head, main
-from names.score import (ENGLISH_FIRSTS, FIRST, RESAMPLES, ROW_A_COMMIT, SCORE_SEED, SCORINGS, AlreadyScored,
-                         FirstStepDiffers, Miss, RowAFailed, first_step_differs, misses, put_scoring, row_a, row_b,
-                         row_c, score, scoring_key, table, weights)
+from names.__main__ import SCORER, Stop, _git_head, _git_status, main
+from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
+                         AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
+                         first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, score, scoring_key,
+                         table, weights)
 from names.searches import STYLES, Frozen, Search, band, freeze_body
 from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
 from shopper.search import normalize, pieces, today_lookup
-from shopper.wordindex import Extra, entry
+from shopper.wordindex import MANIFEST, TOP, Extra, entry, files, lookup, node_key
 from test_names_cli import write_registry
 from words_registry import brute, registry
 
@@ -130,6 +131,30 @@ def test_row_a_runs_the_checkout_s_own_code(tmp_path, checkout):
                      "function notPieceFor(")
     with pytest.raises(RowAFailed, match="the checkout's search.js"):
         row_a(broken, covered, texts)
+
+
+def test_row_a_writes_nothing_into_the_checkout(tmp_path, checkout):
+    """The checkout is read only: its Python runs with -B, so no __pycache__ lands in it."""
+    clean = tmp_path / "clean"
+    shutil.copytree(checkout, clean)
+    assert list(clean.rglob("__pycache__")) == []          # the premise: the copy starts with none
+    covered = registry(300, "q50-score-a")
+    assert any(row_a(clean, covered, _typed(covered, 20, "q50-score-a-texts")).values())
+    assert list(clean.rglob("__pycache__")) == []
+
+
+def test_row_a_refuses_answers_that_are_not_one_a_text(tmp_path, checkout, monkeypatch):
+    """A script that answers fewer texts than it was sent, or more, is refused, never read as empty lists."""
+    covered = registry(300, "q50-score-a")
+    texts = _typed(covered, 20, "q50-score-a-texts")
+    for name, answered in (("fewer", "texts.slice(1)"), ("more", "[...texts, 'one more']")):
+        stub = tmp_path / f"{name}.js"
+        stub.write_text('const { texts } = JSON.parse(require("fs").readFileSync(0, "utf8"));\n'
+                        f"process.stdout.write(JSON.stringify({answered}.map(() => [])));\n")
+        monkeypatch.setattr(names_score, "ROW_A_SCRIPT", stub)
+        count = len(texts) - 1 if name == "fewer" else len(texts) + 1
+        with pytest.raises(RowAFailed, match=rf"the checkout's search.js: {count} answers to {len(texts)} texts"):
+            row_a(checkout, covered, texts)
 
 
 def test_a_text_under_two_characters_is_not_searched(checkout):
@@ -272,19 +297,48 @@ def test_intervals_resample_products_not_searches():
     cell = table(lists, searches, halves, "held_out", {"1": 0.0, "2-4": 0.0, "5-9": 1.0})["source1/first10"]
     assert (cell.hits, cell.searches, cell.products, cell.share) == (3, 6, 4, 0.5)
     assert (cell.low, cell.high) == (0.0, 0.9)    # by search it would be (1/6, 5/6)
-    # the same products give the same interval in any order
-    again = table(lists, searches[::-1], halves, "held_out", {"1": 0.0, "2-4": 0.0, "5-9": 1.0})["source1/first10"]
-    assert again == cell
 
 
-def test_the_seed_gives_a_scoring_the_same_intervals_every_time(monkeypatch):
-    """Products of one to five searches each, so the shares are fine-grained and every seed tried gives another
-    interval: the scoring's own seed gives the same one each time it is made."""
+def test_the_interval_is_95_percent_by_nearest_rank():
+    """The 2.5th and 97.5th percentiles (call 21) by nearest rank: the value whose rank, counted from 1 in ascending
+    order, is the percentile's share of the count rounded up. 2.5% of 2,000 is 50 and 97.5% is 1,950; of 2,001 they are
+    50.025 and 1,950.975, rounded up to 51 and 1,951; of 10, 0.25 and 9.75, so 1 and 10."""
+    assert PERCENTILES == (25, 975)                      # per mille
+    for count, low, high in ((2000, 50, 1950), (2001, 51, 1951), (10, 1, 10)):
+        values = [float(n) for n in range(1, count + 1)]
+        assert (_rank(values, PERCENTILES[0]), _rank(values, PERCENTILES[1])) == (low, high), count
+
+
+def _spread() -> tuple[list[Search], dict[str, list[str]]]:
+    """40 products of one to five searches each, found by some of them: shares fine-grained enough that a draw's
+    every product counts. Built in barcode order."""
     searches, lists = [], {}
     for n in range(40):
         for k in range(n % 5 + 1):
             searches.append(_search(_code(10 + n), f"spread {n} {k}", "other_chain", k, "5-9"))
             lists[f"spread {n} {k}"] = [_code(10 + n)] if (n + k) % 3 else []
+    return searches, lists
+
+
+def test_the_same_products_give_the_same_interval_in_any_order():
+    """The draw takes the products in barcode order, whatever order their searches come in."""
+    searches, lists = _spread()
+    halves = dict.fromkeys([search.barcode for search in searches], "tuning")
+    shares = {"1": 0.0, "2-4": 0.0, "5-9": 1.0}
+    cell = table(lists, searches, halves, "tuning", shares)["source1/first10"]
+    # the premise: the draw depends on the products' order, so only their barcode order makes it the same
+    groups = _groups(lists, searches, FIRST)
+    assert _cell([(1.0, groups[::-1])]) != _cell([(1.0, groups)])
+    shuffled = list(searches)
+    random.Random("q50-score-order").shuffle(shuffled)
+    for again in (searches[::-1], shuffled):
+        assert table(lists, again, halves, "tuning", shares)["source1/first10"] == cell
+
+
+def test_the_seed_gives_a_scoring_the_same_intervals_every_time(monkeypatch):
+    """Products of one to five searches each, so the shares are fine-grained and every seed tried gives another
+    interval: the scoring's own seed gives the same one each time it is made."""
+    searches, lists = _spread()
     halves = dict.fromkeys([search.barcode for search in searches], "tuning")
     shares = {"1": 0.0, "2-4": 0.0, "5-9": 1.0}
     first = table(lists, searches, halves, "tuning", shares)["source1/first10"]
@@ -311,6 +365,12 @@ def test_the_source2_total_is_weighted_by_band():
     assert total.share == pytest.approx(0.6)                  # pooled, it would be 2 of 6
     assert (total.low, total.high) == (pytest.approx(0.6), pytest.approx(0.6))   # each band's products alike
     assert [cells[f"everyday {name}/first10"].share for name in chosen] == [1.0, 0.0, 0.0]
+    # the report marks a total's share as weighted and its counts as pooled; a band's line is plain
+    lines = report({"B": Scored(cells, [], {})}).splitlines()
+    assert "everyday/first10 B: 60.0% weighted by band [60.0% to 60.0%], 2 of 6 searches pooled, 6 products" in lines
+    assert "everyday 1/first10 B: 100.0% [100.0% to 100.0%], 2 of 2 searches, 2 products" in lines
+    assert [line for line in lines if "weighted by band" in line] == [
+        line for line in lines if line.startswith("everyday/")]
     # a style with a band left empty has its bands' cells and no total
     cells = table(lists, [s for s in searches if s.band != "5-9"], halves, "tuning", weights(covered))
     assert sorted(cells) == ["everyday 1/first10", "everyday 1/in50", "everyday 2-4/first10", "everyday 2-4/in50"]
@@ -372,6 +432,57 @@ def test_each_miss_has_its_cause():
     assert misses(lists_b, CAUSES, dict.fromkeys(covered, "held_out"), "tuning", "B", covered, {}) == []
 
 
+LIMIT = 2000      # the word index's file cap in the next test, as its own tests build it: 61 products make a big node
+DARK, MILK_SALT = "מריר שוקולד", "שושוק מלח"
+CHOCOLATE = [_code(300 + n) for n in range(60)]
+DARK_CODE = _code(400)
+
+
+def _flagged_catalogue() -> dict[str, Covered]:
+    """60 products titled "שוקולד <n> מריר" (n even) or "שוקולד <n> לבן" (n odd), so more than 50 have a token that
+    starts "שוק" and none has the token "שוק": the word index keeps that start's first 50 by "שוק" alone, and since
+    all 60 titles start with it, those are the first 50 in title order; "מריר שוקולד", 61st by "שוק" but first by
+    "שוק מ", is not kept; and 30 titled "שושוק מלח <n>", which today's search finds by "שוק מ" inside their names and
+    the word index never does."""
+    chocolate = [_item(code, f"שוקולד {n:02d} {'מריר' if n % 2 == 0 else 'לבן'}") for n, code in enumerate(CHOCOLATE)]
+    salt = [_item(_code(500 + n), f"{MILK_SALT} {n:02d}") for n in range(30)]
+    return _catalogue(*chocolate, _item(DARK_CODE, DARK), *salt)
+
+
+def test_50_better_matches_only_below_every_match_the_word_index_added(monkeypatch):
+    """Today's products are kept whatever their rank, so a full list proves only that the products the word index added
+    rank above the missing one, and a flagged list may never have read it: "50 better matches" only when the product
+    ranks below every one the word index added, by the index's own order; else no word file read holds it."""
+    covered = _flagged_catalogue()
+    monkeypatch.setattr(names_score, "files", lambda covered, extras=None: files(covered, extras, LIMIT))
+    built, read = dict(files(covered, None, LIMIT)), pieces(covered).get
+    count, parts, whole = json.loads(built[MANIFEST])["nodes"]["שוק"]
+    assert (count, whole) == (61, 0) and parts > 1          # the premises: a big part-typed start of 61 products,
+    kept = [item[0] for part in range(parts) for item in json.loads(built[node_key("שוק", part)])]
+    assert kept == CHOCOLATE[:TOP]                          # keeping its first 50, not "מריר שוקולד"
+    found = {text: lookup(built.get, text, today_lookup(read, text)) for text in ("שוק מ", "שוק ל")}
+    assert all(result.flagged for result in found.values())
+    assert [len(today_lookup(read, text)) for text in found] == [30, 0]
+    assert [len(result.shown) for result in found.values()] == [50, 25]    # 30 of today's and 20 added; 25 added
+    lists = row_b(covered, list(found))
+    assert lists == {text: [item[0] for item in result.shown] for text, result in found.items()}
+    added = [code for code in lists["שוק מ"] if code in CHOCOLATE]
+    assert added == CHOCOLATE[0:40:2]                       # the 20 even ones to 38
+    searches = [
+        _search(DARK_CODE, "שוק מ", n=0),          # first by the search, never read: the start kept the others
+        _search(CHOCOLATE[44], "שוק מ", n=1),      # read, and cut: below the 20 the word index added
+        _search(CHOCOLATE[58], "שוק מ", n=2),      # never read, and below them: it would be cut too
+        _search(CHOCOLATE[51], "שוק ל", n=3),      # never read, below every match added, and the list holds 25
+    ]
+    halves = dict.fromkeys(covered, "tuning")
+    assert [miss.cause for miss in misses(lists, searches, halves, "tuning", "B", covered, {})] == [
+        "not among the 50: no word file read holds it",
+        "not among the 50: 50 better matches",
+        "not among the 50: 50 better matches",
+        "not among the 50: no word file read holds it",
+    ]
+
+
 # a scoring's key, and its put
 
 def test_a_scoring_is_put_once_under_its_own_key():
@@ -421,6 +532,15 @@ def _heads(checkout, at=ROW_A_HEAD):
     return lambda path: at if path == checkout else SCORER_HEAD
 
 
+def _statuses(checkout, edits="", scorer_edits="", asked=None):
+    """A status reader: `edits` for the checkout, `scorer_edits` for the scorer's own checkout; each call noted."""
+    def status(path, paths=()):
+        if asked is not None:
+            asked.append((path, tuple(paths)))
+        return edits if path == checkout else scorer_edits
+    return status
+
+
 def _scorings(data) -> list[Path]:
     folder = data / "names" / "scorings"
     return sorted(path for path in folder.rglob("*") if path.is_file()) if folder.exists() else []
@@ -429,17 +549,21 @@ def _scorings(data) -> list[Path]:
 def test_score_writes_the_scoring_and_put_puts_it_once(tmp_path, monkeypatch, capsys, checkout):
     data, _, covered = _scoring_data(tmp_path, monkeypatch)
     command = ["--data", str(data), "score", "--rows", "A,B", "--half", "tuning", "--checkout", str(checkout)]
-    assert main(command, head=_heads(checkout), now=lambda: NOW) == 0
+    read = []
+    assert main(command, head=_heads(checkout), status=_statuses(checkout, asked=read), now=lambda: NOW) == 0
+    # the checkout's whole tree is read, and the scorer's own offline/ and src/, where its code is
+    assert read == [(checkout, ()), (SCORER, ("offline", "src"))] and SCORER == ROOT.resolve()
     [path] = _scorings(data)
     assert re.fullmatch(r"names/scorings/2026-11-27/223005Z-score-[0-9a-f]{4}\.json",
                         path.relative_to(data).as_posix())
     record = json.loads(path.read_bytes())
     frozen_sha = names_searches.FROZEN_SHA256
-    assert {key: record[key] for key in ("v", "id", "made", "half", "freeze_sha256", "registry_day", "row_a_commit",
-                                         "scored_at", "resamples", "seed")} == {
+    registry_sha = hashlib.sha256(covered_path(data / "tables", DAY).read_bytes()).hexdigest()
+    assert {key: record[key] for key in ("v", "id", "made", "half", "freeze_sha256", "registry_day",
+                                         "registry_sha256", "row_a_commit", "scored_at", "resamples", "seed")} == {
         "v": 1, "id": path.stem, "made": "2026-11-26T22:30:05+00:00", "half": "tuning", "freeze_sha256": frozen_sha,
-        "registry_day": "2026-11-23", "row_a_commit": ROW_A_HEAD, "scored_at": SCORER_HEAD, "resamples": 2000,
-        "seed": "q50-score"}
+        "registry_day": "2026-11-23", "registry_sha256": registry_sha, "row_a_commit": ROW_A_HEAD,
+        "scored_at": SCORER_HEAD, "resamples": 2000, "seed": "q50-score"}
     assert record["weights"] == weights(covered) and list(record["rows"]) == ["A", "B"]
     held = [search for search in CAUSES if search.barcode != _code(1)]
     texts = list(dict.fromkeys(search.text for search in held))
@@ -463,11 +587,12 @@ def test_score_writes_the_scoring_and_put_puts_it_once(tmp_path, monkeypatch, ca
 
     put = ["--data", str(data), "score", "--put", str(path)]
     environ = {"GROCERY_AWS_ARN": "arn:aws:iam::123456789012:user/owner"}
-    assert main(put, environ=environ, archive=archive, now=lambda: NOW + timedelta(hours=1)) == 0
-    key = path.relative_to(data).as_posix()
-    assert list(store.objects) == [key] and store.objects[key].body == path.read_bytes()
+    later = NOW + timedelta(days=2)                         # put two Israel days after the scoring was made
+    assert main(put, environ=environ, archive=archive, now=lambda: later) == 0
+    key = path.relative_to(data).as_posix()                 # keyed by the scoring's day, not the put's
+    assert store.objects == {key: Stored(path.read_bytes(), "GOVERNANCE", later + timedelta(days=3650))}
     assert asked == [tmp_path / "scripts" / "local.env"] and key in capsys.readouterr().out
-    assert main(put, environ=environ, archive=archive, now=lambda: NOW + timedelta(hours=2)) == 1
+    assert main(put, environ=environ, archive=archive, now=lambda: later + timedelta(hours=1)) == 1
     assert "already" in capsys.readouterr().err and list(store.objects) == [key]
 
 
@@ -476,15 +601,42 @@ def test_score_refuses_a_registry_changed_since_the_freeze(tmp_path, monkeypatch
     path.unlink()
     write_registry(path, dict(list(_causes_catalogue().items())[:-1]))
     command = ["--data", str(data), "score", "--rows", "A,B", "--half", "tuning", "--checkout", str(checkout)]
-    assert main(command, head=_heads(checkout), now=lambda: NOW) == 1
+    assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
     assert "not the freeze's" in capsys.readouterr().err and _scorings(data) == []
 
 
 def test_score_refuses_a_checkout_at_another_commit(tmp_path, monkeypatch, capsys, checkout):
+    """Row A's commit is compared in full: a commit sharing its first seven characters is another commit."""
+    assert ROW_A_SHA == ROW_A_HEAD and ROW_A_SHA.startswith(ROW_A_COMMIT)
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
     command = ["--data", str(data), "score", "--rows", "A,B", "--half", "tuning", "--checkout", str(checkout)]
-    assert main(command, head=_heads(checkout, "5078a2f" + "0" * 33), now=lambda: NOW) == 1
-    assert f"not {ROW_A_COMMIT}" in capsys.readouterr().err and _scorings(data) == []
+    for at in ("5078a2f" + "0" * 33, ROW_A_COMMIT + "0" * 33):
+        assert main(command, head=_heads(checkout, at), status=_statuses(checkout), now=lambda: NOW) == 1
+        assert f"is at {at}, not {ROW_A_SHA}" in capsys.readouterr().err and _scorings(data) == []
+
+
+def test_score_refuses_a_checkout_with_uncommitted_changes(tmp_path, monkeypatch, capsys, checkout):
+    """Row A is the commit's code as committed: a checkout whose tree differs from it, an untracked file included, is
+    refused."""
+    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+    command = ["--data", str(data), "score", "--rows", "A,B", "--half", "tuning", "--checkout", str(checkout)]
+    for edits in (" M src/shopper/static/search.js\n", "?? src/shopper/extra.py\n"):
+        status = _statuses(checkout, edits=edits)
+        assert main(command, head=_heads(checkout), status=status, now=lambda: NOW) == 1
+        err = capsys.readouterr().err
+        assert f"{checkout} has uncommitted changes" in err and edits.strip() in err and _scorings(data) == []
+
+
+def test_score_refuses_a_scorer_with_uncommitted_changes(tmp_path, monkeypatch, capsys, checkout):
+    """A scoring names the commit its scorer ran: with uncommitted changes in offline/ or src/ that commit is not the
+    code that scored, so nothing is scored."""
+    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+    command = ["--data", str(data), "score", "--rows", "A,B", "--half", "tuning", "--checkout", str(checkout)]
+    for edits in (" M offline/names/score.py\n", "?? src/shopper/extra.py\n"):
+        status = _statuses(checkout, scorer_edits=edits)
+        assert main(command, head=_heads(checkout), status=status, now=lambda: NOW) == 1
+        err = capsys.readouterr().err
+        assert f"{SCORER} has uncommitted changes" in err and edits.strip() in err and _scorings(data) == []
 
 
 def test_score_takes_rows_a_and_b_and_needs_a_half_and_a_checkout(tmp_path, monkeypatch, capsys, checkout):
@@ -503,3 +655,27 @@ def test_the_commit_is_git_s(tmp_path):
     assert _git_head(ROOT) == done.stdout.strip() and re.fullmatch("[0-9a-f]{40}", _git_head(ROOT))
     with pytest.raises(Stop, match="not a git checkout"):
         _git_head(tmp_path)
+
+
+def test_the_status_is_git_s_for_the_paths_asked(tmp_path):
+    """git's short status of the paths asked, or of the whole tree when none is: an edit, an untracked file, nothing
+    for a file outside the paths or a file git ignores."""
+    repo = tmp_path / "repo"
+    for path in ("offline/a.py", "src/b.py", "docs/c.md", ".gitignore"):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("__pycache__/\n" if path == ".gitignore" else "one\n")
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "one"],
+                   check=True)
+    assert _git_status(repo) == "" and _git_status(repo, ("offline", "src")) == ""
+    (repo / "docs" / "c.md").write_text("two\n")
+    (repo / "offline" / "__pycache__").mkdir()
+    (repo / "offline" / "__pycache__" / "a.pyc").write_bytes(b"")
+    assert _git_status(repo, ("offline", "src")) == "" and _git_status(repo) == " M docs/c.md\n"
+    (repo / "src" / "b.py").write_text("two\n")
+    (repo / "offline" / "d.py").write_text("new\n")
+    assert _git_status(repo, ("offline", "src")) == " M src/b.py\n?? offline/d.py\n"   # tracked first, as git lists
+    with pytest.raises(Stop, match="not a git checkout"):
+        _git_status(tmp_path / "nothing")
