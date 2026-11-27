@@ -31,7 +31,7 @@ The words, and where each line shows, are a draft for the owner [D1]. The small 
 
 **The method page** gains one entry beside "The store you pick." (`src/shopper/pages.py:650`) [D5], a draft for the owner:
 
-> Scanning a barcode. On a store's page, "Scan a barcode" opens this device's camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds and it reads the same twice in a row; the site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, with their licence texts.
+> Scanning a barcode. On a store's page, a product's page and the front page, "Scan a barcode" opens this device's camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it is the only one in the picture and it reads the same twice in a row; the site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and assets/LICENSE-barcode-detector.txt).
 
 ## Where the button sits
 
@@ -44,7 +44,7 @@ The button goes directly under the search box, not at its side [D6]: full width 
 Nothing of the scanner is asked for before a tap. A page carries this much more before it, and no more [D8]:
 
 - the button, about 105 bytes on each of the nine store pages, every product page (about 25,000: 24,730 in the Mac's copy of the site on 2026-11-27) and the root, naming the scanner's file in a `data-scan` attribute;
-- its rule in the stylesheet, under 300 bytes: the stylesheet is 21,700 bytes and its test caps it under 22,000 (`tests/test_assets.py:77-81`);
+- its rule in the stylesheet, under 255 bytes: the published stylesheet is 21,744 bytes and its test caps it under 22,000 (`tests/test_assets.py:77-81`);
 - the tap's wiring in `search.js`, expected under 1,500 bytes (23,770 today), measured and written in the build's Deviations. The script is edited around its NORMALIZE table (`search.js:69-73`), whose escapes stay as written.
 
 On the tap, `search.js` adds one script element for the scanner's file, once a page, and hands it the page lookup, the search box and the results box. A script element, not `import()`, so that the Node tests can stand in for it [D9]. The button is off from the tap until the view opens or a failure line shows, so a second tap asks for nothing twice. The files, all under `assets/` with hashed names (`src/shopper/assets.py:32-35`):
@@ -156,7 +156,6 @@ Before merge, `docs/README.md` gains this document's line and operations.md's "R
 - Scanning several products into a list (a later shopping-list agent's ground).
 - QR codes, UPC-E, and every code but EAN-13, EAN-8 and UPC-A.
 - A camera picker on laptops; a torch; zoom; reading a photo from the phone's library.
-- A button on a page with no search box.
 - A Content-Security-Policy, which would make an outside call impossible, not merely tested against: a later change to the site's stack [D31].
 
 ## Anti-goals
