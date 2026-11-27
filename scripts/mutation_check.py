@@ -594,6 +594,10 @@ SRC_REQUIREMENTS = ("src/requirements.txt", ["tests/test_dependencies.py"])
 OFFLINE_REQUIREMENTS = ("offline/requirements.txt", ["tests/test_dependencies.py"])
 # A model's reading: its checks, the count beside a weight, the page rules and the names file (q50 Task 11).
 SHOP_READINGS = ("src/shopper/readings.py", ["tests/test_readings.py"])
+# The model's inputs: the manufacturer strings of a day's price files, the snapshot that only grows, the owner's
+# removals and what the model is given (q50 Task 12); and the two commands' rules, which the same tests must catch.
+NAMES_INPUTS = ("offline/names/inputs.py", ["tests/test_names_inputs.py"])
+NAMES_MAIN_FOR_INPUTS = ("offline/names/__main__.py", ["tests/test_names_inputs.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5908,6 +5912,52 @@ MUTATIONS = {
     "a barcode not in the registry kept (q50 readings)": (SHOP_READINGS, "        elif barcode not in registry:\n", "        elif False:\n"),
     "an unknown barcode's line counted before its checks (q50 readings)": (SHOP_READINGS, "        if isinstance(reading, str) or text_problems(reading):\n            failing += 1\n        elif barcode not in registry:\n            unknown += 1\n", "        if barcode not in registry:\n            unknown += 1\n        elif isinstance(reading, str) or text_problems(reading):\n            failing += 1\n"),
     "the 1% bound reached raising (q50 readings)": (SHOP_READINGS, "failing / len(rest) > MAX_FAILING:", "failing / len(rest) >= MAX_FAILING:"),
+    'the second tag not read (q50 inputs)': (NAMES_INPUTS, 'MAKER_TAGS = ("ManufactureName", "ManufacturerName")', 'MAKER_TAGS = ("ManufactureName",)'),
+    'a placeholder kept (q50 inputs)': (NAMES_INPUTS, '    return folded in PLACEHOLDERS or not any(char.isalnum() for char in folded)\n', '    return not any(char.isalnum() for char in folded)\n'),
+    'a string of dashes kept (q50 inputs)': (NAMES_INPUTS, '    return folded in PLACEHOLDERS or not any(char.isalnum() for char in folded)\n', '    return folded in PLACEHOLDERS\n'),
+    'a placeholder in another case kept (q50 inputs)': (NAMES_INPUTS, '    folded = " ".join(text.split()).casefold()\n', '    folded = " ".join(text.split())\n'),
+    "a placeholder's spaces kept (q50 inputs)": (NAMES_INPUTS, '    folded = " ".join(text.split()).casefold()\n', '    folded = text.casefold()\n'),
+    'a blank manufacturer string counted as a placeholder (q50 inputs)': (NAMES_INPUTS, '                if code not in wanted or not maker:\n', '                if code not in wanted:\n'),
+    'a placeholder dropped not counted (q50 inputs)': (NAMES_INPUTS, '                    counts["placeholders"] += 1\n', '                    pass\n'),
+    'a product not asked for kept (q50 inputs)': (NAMES_INPUTS, '                if code not in wanted or not maker:\n', '                if not maker:\n'),
+    'makers joined by the barcode as published (q50 inputs)': (NAMES_INPUTS, 'rows.append((barcode_key(field_text(element, "ItemCode")), field_text(element, *MAKER_TAGS)))', 'rows.append((field_text(element, "ItemCode"), field_text(element, *MAKER_TAGS)))'),
+    'rows counted for the products asked for only (q50 inputs)': (NAMES_INPUTS, '            counts["rows"] += len(rows)\n', '            counts["rows"] += sum(code in wanted for code, _ in rows)\n'),
+    'a bad file stops the day (q50 inputs)': (NAMES_INPUTS, '            except BadPriceFile:\n', '            except ValueError:\n'),
+    'a bad file not counted (q50 inputs)': (NAMES_INPUTS, '                counts["unreadable"] += 1\n', '                pass\n'),
+    'a file read not counted (q50 inputs)': (NAMES_INPUTS, '            counts["files"] += 1\n', '            pass\n'),
+    "a bad file's rows before its fault kept (q50 inputs)": (NAMES_INPUTS, '    rows = []\n    for body in bodies(name, data):\n', '    rows = []\n    with __import__("contextlib").suppress(BadPriceFile):\n     for body in bodies(name, data):\n'),
+    'a value removed when a day lacks it (q50 inputs)': (NAMES_INPUTS, '        kept = list(seen.get(code, ()))\n', '        kept = []\n'),
+    'a product the day lacks dropped (q50 inputs)': (NAMES_INPUTS, '    seen = dict(snapshot.seen)\n', '    seen = {}\n'),
+    'values compared before normalising (q50 inputs)': (NAMES_INPUTS, '    return value.kind, normalize(value.text)\n', '    return value.kind, value.text\n'),
+    'a name and a manufacturer string of one text kept once (q50 inputs)': (NAMES_INPUTS, '    return value.kind, normalize(value.text)\n', '    return "", normalize(value.text)\n'),
+    "texts alike taken in the day's order, not code-point order (q50 inputs)": (NAMES_INPUTS, '        for value in sorted(values):\n', '        for value in values:\n'),
+    'a blank name added (q50 inputs)': (NAMES_INPUTS, '            if not key[1] or key in have or (code, key[1]) in blocked:\n', '            if key in have or (code, key[1]) in blocked:\n'),
+    "a name's chain taken as its store type (q50 inputs)": (NAMES_INPUTS, 'Seen(NAME, name, day, BY_KEY[column].slug)', 'Seen(NAME, name, day, column)'),
+    'a removed text grown back (q50 inputs)': (NAMES_INPUTS, '            if not key[1] or key in have or (code, key[1]) in blocked:\n', '            if not key[1] or key in have:\n'),
+    'grow dropping the removals (q50 inputs)': (NAMES_INPUTS, '    return Snapshot(seen, snapshot.removed), grew\n', '    return Snapshot(seen), grew\n'),
+    'a removal for a product the snapshot lacks not refused (q50 inputs)': (NAMES_INPUTS, '    if code not in snapshot.seen:\n', '    if False:\n'),
+    "remove's barcode taken as typed (q50 inputs)": (NAMES_INPUTS, '    code = barcode_key(barcode)\n', '    code = barcode\n'),
+    'a text the product lacks removed (q50 inputs)': (NAMES_INPUTS, '    if not any(normalize(value.text) == key for value in snapshot.seen[code]):\n', '    if False:\n'),
+    'one text removed twice (q50 inputs)': (NAMES_INPUTS, '        if (removal.barcode, normalize(removal.text)) == (code, key):\n', '        if False:\n'),
+    'a blank reason taken (q50 inputs)': (NAMES_INPUTS, '    if not reason.strip():\n', '    if not reason:\n'),
+    'given keeping a removed text (q50 inputs)': (NAMES_INPUTS, 'if (barcode, normalize(value.text)) not in blocked]', 'if True]'),
+    "a removal taken from the product's every value (q50 inputs)": (NAMES_INPUTS, 'if (barcode, normalize(value.text)) not in blocked]', 'if barcode not in {code for code, _ in blocked}]'),
+    'a removal taken from every product (q50 inputs)': (NAMES_INPUTS, 'if (barcode, normalize(value.text)) not in blocked]', 'if normalize(value.text) not in {text for _, text in blocked}]'),
+    'a removal appended out of order (q50 inputs)': (NAMES_INPUTS, 'tuple(sorted((*snapshot.removed, Removal(code, text, day, reason))))', '(*snapshot.removed, Removal(code, text, day, reason))'),
+    'removals not written (q50 inputs)': (NAMES_INPUTS, '                  + [(removal.barcode, REMOVED, removal.text, removal.day.isoformat(), removal.reason)\n                     for removal in snapshot.removed])\n', ')\n'),
+    'removals not read back (q50 inputs)': (NAMES_INPUTS, '            removed.append(Removal(entry["barcode"], entry["text"], day, entry["reason"]))\n', '            pass\n'),
+    'snapshot lines split at every line break (q50 inputs)': (NAMES_INPUTS, '.decode("utf-8").split("\\n"):', '.decode("utf-8").splitlines():'),
+    'snapshot lines unsorted (q50 inputs)': (NAMES_INPUTS, '    rows = sorted([(code, value.kind', '    rows = ([(code, value.kind'),
+    'the snapshot gzipped with the time (q50 inputs)': (NAMES_INPUTS, '.encode("utf-8"), mtime=0)', '.encode("utf-8"))'),
+    'a snapshot line of another kind read (q50 inputs)': (NAMES_INPUTS, '        elif kind in KINDS:\n', '        elif True:\n'),
+    "given's texts in the snapshot's order (q50 inputs)": (NAMES_INPUTS, '    for text in sorted(texts, key=lambda text: (normalize(text), text)):\n', '    for text in texts:\n'),
+    "given's texts not distinct after normalising (q50 inputs)": (NAMES_INPUTS, '        first.setdefault(normalize(text), text)\n', '        first.setdefault(text, text)\n'),
+    'a placeholder given (q50 inputs)': (NAMES_INPUTS, ' and not is_placeholder(value.text)))', '))'),
+    'a day with no registry grown (q50 inputs)': (NAMES_MAIN_FOR_INPUTS, '    if not registry.is_file():\n', '    if False:\n'),
+    'grow starting from an empty snapshot (q50 inputs)': (NAMES_MAIN_FOR_INPUTS, '    before = read_snapshot(path.read_bytes()) if path.is_file() else EMPTY\n', '    before = EMPTY\n'),
+    "grow's snapshot not written (q50 inputs)": (NAMES_MAIN_FOR_INPUTS, '    path.write_bytes(write_snapshot(after))\n', '    write_snapshot(after)\n'),
+    'remove dated by the UTC day (q50 inputs)': (NAMES_MAIN_FOR_INPUTS, '    day = now().astimezone(ISRAEL).date()\n', '    day = now().date()\n'),
+    "remove's snapshot not written (q50 inputs)": (NAMES_MAIN_FOR_INPUTS, '    path.write_bytes(write_snapshot(remove(snapshot, args.barcode, args.text, args.reason, day)))\n', '    remove(snapshot, args.barcode, args.text, args.reason, day)\n'),
 }
 
 

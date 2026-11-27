@@ -15,6 +15,13 @@ the site run:
                                                             printed, the scoring written under names/scorings/
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data inputs <command>
+
+    grow --day <YYYY-MM-DD>                                 the day's registry and price files, as synced, into
+                                                            names/snapshot.jsonl.gz; what grew printed
+    remove <barcode> <text> --reason <text>                 the text taken from the product's inputs for good, dated
+                                                            by the Israel day, its reason kept for the run's record
+
 `--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
 plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
 and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
@@ -26,6 +33,10 @@ SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 
 (compared in full, `names.score.ROW_A_SHA`) or with anything uncommitted (`git status --porcelain` not empty); and the
 scorer's own checkout, whose commit the scoring names, is refused with anything uncommitted in offline/ or src/. The
 scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
+
+`inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
+when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
+owner's removal in the snapshot itself.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
@@ -45,9 +56,12 @@ import sys
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
+from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
+                          write_snapshot)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -60,6 +74,8 @@ ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task
 SCORING_ID = re.compile("[0-9]{6}Z-score-[0-9a-f]{4}")   # collector.run.new_run_id(made, "score")
 SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: offline/names/ is two folders down
 SCORER_PATHS = ("offline", "src")                 # where its code is
+SNAPSHOT = Path("names") / "snapshot.jsonl.gz"     # the model's inputs, under --data
+ISRAEL = ZoneInfo("Asia/Jerusalem")
 
 
 class Stop(Exception):
@@ -68,7 +84,7 @@ class Stop(Exception):
 
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
-         AlreadyScored, FirstStepDiffers, RowAFailed, FileNotFoundError)
+         AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove, FileNotFoundError)
 
 
 def _sha256(data: bytes) -> str:
@@ -230,6 +246,35 @@ def _score(args, environ, archive, now, head, status) -> None:
     print(f"the scoring in {out}: put it with --put {out}")
 
 
+def _values(snapshot) -> int:
+    return sum(map(len, snapshot.seen.values()))
+
+
+def _grow(args) -> None:
+    registry = covered_path(args.data / "tables", args.day)
+    if not registry.is_file():
+        raise Stop(f"{registry}: no registry for {args.day.isoformat()} (sync the day first); nothing was written")
+    covered = read_covered(registry)
+    makers, counts = makers_of_day(args.data / "raw", args.day, set(covered))
+    path = args.data / SNAPSHOT
+    before = read_snapshot(path.read_bytes()) if path.is_file() else EMPTY
+    after, grew = grow(before, covered, makers, args.day)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(write_snapshot(after))
+    print(f"{len(grew)} of the registry's {len(covered)} products grew, {_values(after) - _values(before)} values "
+          f"added; {counts['files']} price files read ({counts['rows']} rows, {counts['placeholders']} placeholders "
+          f"dropped), {counts['unreadable']} unreadable and passed over; the snapshot in {path}")
+
+
+def _remove(args, now) -> None:
+    path = args.data / SNAPSHOT
+    snapshot = read_snapshot(path.read_bytes())
+    day = now().astimezone(ISRAEL).date()
+    path.write_bytes(write_snapshot(remove(snapshot, args.barcode, args.text, args.reason, day)))
+    print(f"removed {args.text!r} from {args.barcode} on {day.isoformat()} ({args.reason}): given leaves it out and "
+          "grow never adds it back; the reason is kept for the run's record")
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
          now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status) -> int:
     parser = argparse.ArgumentParser(prog="names", description="The names work on the Mac, never in the site run.")
@@ -255,11 +300,23 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                          help="tuning; held_out is refused until the plan's Task 22, which scores it once")
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
     scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
+    inputs = groups.add_parser("inputs", help="the model's inputs: the snapshot of names and manufacturer strings")
+    steps = inputs.add_subparsers(dest="command", required=True)
+    growing = steps.add_parser("grow", help="add what the day's registry and price files hold that the snapshot lacks")
+    growing.add_argument("--day", type=date.fromisoformat, required=True, metavar="YYYY-MM-DD")
+    removing = steps.add_parser("remove", help="take a text from a product's inputs for good (the owner's command)")
+    removing.add_argument("barcode")
+    removing.add_argument("text", help="the text, compared after normalising, as search compares")
+    removing.add_argument("--reason", required=True, help="why; kept beside the removal, for the run's record")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
         if args.group == "score":
             _score(args, environ, archive, now, head, status)
+        elif args.command == "grow":
+            _grow(args)
+        elif args.command == "remove":
+            _remove(args, now)
         elif args.command == "draw":
             _draw(args, folder)
         elif args.command == "load":
