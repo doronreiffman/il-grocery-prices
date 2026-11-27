@@ -398,9 +398,10 @@ def test_sync_sh_syncs_nothing_without_the_archive_bucket(tmp_path, env, said):
 
 # ---- publish.sh ----
 
-# The shared files under assets/, one of each kind: the stylesheet, a font, a licence and the card's picture.
+# The shared files under assets/, one of each kind: the stylesheet, a font, a licence, the card's picture, and the
+# barcode scanner's script and its reader (q35).
 ASSETS = ("assets/look.0123456789.css", "assets/archivo-text.0123456789.woff2", "assets/OFL-archivo.txt",
-          "assets/card.0123456789.png")
+          "assets/card.0123456789.png", "assets/scan.0123456789.js", "assets/zxing_reader.0123456789.wasm")
 # The word index's files (q50): a node file, a big node's part and the manifest, which goes up last.
 WORD_MANIFEST = "search/w/manifest.json"
 WORD_FILES = ("search/w/05e9-05d5.json", "search/w/05d7-05dc.0.json", WORD_MANIFEST)
@@ -439,7 +440,7 @@ def test_publish_sh_uploads_a_build_the_check_and_the_guard_pass(tmp_path):
     run, calls = _publish(tmp_path, a_build(tmp_path), P_KEYS="\t".join(PAGES) + "\n")
     assert run.returncode == 0, run.stderr
     assert run.stdout.endswith("published: https://d1example.cloudfront.net/\n")
-    assert len(_syncs(calls)) == 10
+    assert len(_syncs(calls)) == 12
     assert calls[-2][:2] == ["cloudfront", "create-invalidation"] and "/*" in calls[-2]
 
 
@@ -471,7 +472,7 @@ def test_publish_sh_runs_the_check_and_the_guard_before_any_upload(tmp_path):
     read = _index(calls, lambda call: call[0] in ("s3", "s3api") and call[1] in ("cp", "list-objects-v2"))
     put = _index(calls, lambda call: call in _uploads(calls))
     assert calls[checked][3] == calls[guarded][3] == str(site)
-    assert len(read) == 5 and len(put) == 11
+    assert len(read) == 5 and len(put) == 13   # twelve uploads and the invalidation
     assert checked < min(read) and max(read) < guarded < min(put)
 
     site = a_build(tmp_path / "check")
@@ -523,15 +524,16 @@ def test_publish_sh_stops_on_a_failed_read_of_the_bucket(tmp_path, read, said):
 
 
 UPLOAD_ORDER = ["*.csv.gz", "*.csv", "*.json", "*.js", "assets/*.css", "assets/*.woff2", "assets/*.txt", "assets/*.png",
-                "*.html", WORD_MANIFEST]
+                "assets/*.js", "assets/*.wasm", "*.html", WORD_MANIFEST]
 
 
 def test_publish_sh_uploads_the_data_files_before_the_pages(tmp_path):
     """The final review's finding 8: the records first (the forecasts and scores files), then the ledger, the day and
     site-day files with the search pieces and the word files, `search.js`, the shared files under assets/ (the
-    stylesheet, the fonts, their licences, the front page's card's picture), the pages, and the word index's manifest
-    last (q50), as the site run puts them (`basket.site.upload`), so a stop part-way never leaves a live page naming a
-    file not yet up, a changed stylesheet's new name included, nor a manifest naming a word file not yet up."""
+    stylesheet, the fonts, their licences, the front page's card's picture, the barcode scanner's scripts and its
+    reader), the pages, and the word index's manifest last (q50), as the site run puts them (`basket.site.upload`), so
+    a stop part-way never leaves a live page naming a file not yet up, a changed stylesheet's new name included, nor a
+    manifest naming a word file not yet up."""
     run, calls = _publish(tmp_path, a_build(tmp_path))
     assert run.returncode == 0, run.stderr
     assert [_filters(call)[1][1] for call in _syncs(calls)] == UPLOAD_ORDER
@@ -583,8 +585,10 @@ def test_publish_sh_gives_the_guard_the_published_product_pages(tmp_path, listed
 def test_publish_sh_sets_each_content_type_and_cache_control(tmp_path):
     """One allowlisted sync per kind of file, each with its content type as `basket.site.CONTENT_TYPES` gives the site
     run's uploads, and max-age=300; every file the build writes matches one allowlist, its own type's (the stylesheet,
-    the fonts, the licences and the card's picture under assets/ included, and the word index's manifest by its own),
-    and the marker none. The CLI matches each filter against the full local path (the source folder put before it)."""
+    the fonts, the licences, the card's picture and the barcode scanner's script and reader under assets/ included, the
+    scanner's script by assets/*.js alone, and the word index's manifest by its own), and the marker none. The CLI
+    matches each filter against the full local path (the source folder put before it), and a filter's * crosses /: so
+    the JavaScript upload leaves assets/ out, as the JSON upload leaves the manifest out, each with a third filter."""
     site = a_build(tmp_path)
     run, calls = _publish(tmp_path, site)
     assert run.returncode == 0, run.stderr
@@ -592,7 +596,8 @@ def test_publish_sh_sets_each_content_type_and_cache_control(tmp_path):
     for call in _syncs(calls):
         assert call[2:4] == [f"{site}/", f"s3://{SITE_BUCKET}/"]
         include = _filters(call)[1][1]
-        assert _filters(call)[0] == ("--exclude", "*") and len(_filters(call)) == (3 if include == "*.json" else 2)
+        assert _filters(call)[0] == ("--exclude", "*")
+        assert len(_filters(call)) == (3 if include in ("*.json", "*.js") else 2)
         assert call[call.index("--cache-control") + 1] == CACHE_CONTROL
         assert call[-4:] == PROFILE
         allowlists[include] = [(kind, f"{site}/{pattern}") for kind, pattern in _filters(call)]
@@ -601,24 +606,27 @@ def test_publish_sh_sets_each_content_type_and_cache_control(tmp_path):
                      "*.js": CONTENT_TYPES[".js"], "*.csv": CONTENT_TYPES[".csv"],
                      "*.csv.gz": CONTENT_TYPES[".gz"], "assets/*.css": CONTENT_TYPES[".css"],
                      "assets/*.woff2": CONTENT_TYPES[".woff2"], "assets/*.txt": CONTENT_TYPES[".txt"],
-                     "assets/*.png": CONTENT_TYPES[".png"], WORD_MANIFEST: CONTENT_TYPES[".json"]}
+                     "assets/*.png": CONTENT_TYPES[".png"], "assets/*.js": CONTENT_TYPES[".js"],
+                     "assets/*.wasm": CONTENT_TYPES[".wasm"], WORD_MANIFEST: CONTENT_TYPES[".json"]}
     files = sorted(path.relative_to(site).as_posix() for path in site.rglob("*") if path.is_file())
     assert {Path(key).suffix for key in files} == set(CONTENT_TYPES) | {""}
     assert set(WORD_FILES) <= set(files)
     for key in files:
         matched = [kinds[include] for include, filters in allowlists.items() if _passes(f"{site}/{key}", filters)]
         assert matched == ([] if key == MARKER else [CONTENT_TYPES[Path(key).suffix]]), key
+    for key, include in (("search.js", "*.js"), ("assets/scan.0123456789.js", "assets/*.js")):
+        assert [own for own, filters in allowlists.items() if _passes(f"{site}/{key}", filters)] == [include], key
 
 
 def test_publish_sh_puts_an_asset_only_when_the_bucket_lacks_it(tmp_path):
     """`aws s3 sync` puts a file whose size or time differs, and every build writes the assets afresh; a hashed name
-    carries its bytes' hash, so a name the bucket holds is the same file and the same size. So the four asset syncs,
+    carries its bytes' hash, so a name the bucket holds is the same file and the same size. So the six asset syncs,
     and no other, go by size alone (`--size-only`): an asset the bucket holds is not put again, and a changed
     stylesheet's new name, which the bucket lacks, goes up. Every other file goes by size and time, as before."""
     run, calls = _publish(tmp_path, a_build(tmp_path))
     assert run.returncode == 0, run.stderr
     sized = [_filters(call)[1][1] for call in _syncs(calls) if "--size-only" in call]
-    assert sized == ["assets/*.css", "assets/*.woff2", "assets/*.txt", "assets/*.png"]
+    assert sized == ["assets/*.css", "assets/*.woff2", "assets/*.txt", "assets/*.png", "assets/*.js", "assets/*.wasm"]
 
 
 def test_publish_sh_puts_the_word_manifest_last(tmp_path):

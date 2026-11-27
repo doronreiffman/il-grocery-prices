@@ -35,11 +35,12 @@ INDEX = b"<!doctype html><title>index</title>"
 REFERENCE = "113000Z-basket-ab12"
 ONE_PATH_ALL = {"Paths": {"Quantity": 1, "Items": ["/*"]}, "CallerReference": REFERENCE}
 # The design's content type of each kind of site file, by its last suffix (the plan's Task 22; the stylesheet, the
-# fonts and their licences: site-look.md, "The upload"; the front page's card's picture: link-preview.md, q45).
+# fonts and their licences: site-look.md, "The upload"; the front page's card's picture: link-preview.md, q45; the
+# barcode scanner's reader: barcode-scanner.md, "How the files are served", q35).
 TYPES = {".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".gz": "application/gzip",
          ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
-         ".png": "image/png"}
+         ".wasm": "application/wasm", ".png": "image/png"}
 
 
 class FakeCloudFront:
@@ -95,10 +96,12 @@ NAMING = ["forecasts/ledger.csv", "site-days/2026-11-03.json", "days/2026-11-03.
 # Its pages under the page folders, in the order the upload takes them: by folder, then by name.
 FOLDER_PAGES = ["p/2000000000046.html", "p/2000000000053.html", "browse/05d0.html", "browse/other.html",
                 "search/05d0.json", "search/pieces.json"]
-# The shared files under assets/, one of each kind (the stylesheet, a font, a licence, the card's picture), in the order
-# the upload takes them: by name. The stylesheet's is the one the bucket may already hold.
+# The shared files under assets/, one of each kind (the stylesheet, a font, a licence, the card's picture, the barcode
+# scanner's script and its reader), in the order the upload takes them: by name. The stylesheet's is the one the bucket
+# may already hold.
 STYLESHEET = "assets/look.aaaaaaaaaa.css"
-ASSETS = ["assets/OFL-archivo.txt", "assets/archivo-text.bbbbbbbbbb.woff2", "assets/card.cccccccccc.png", STYLESHEET]
+ASSETS = ["assets/OFL-archivo.txt", "assets/archivo-text.bbbbbbbbbb.woff2", "assets/card.cccccccccc.png", STYLESHEET,
+          "assets/scan.dddddddddd.js", "assets/zxing_reader.eeeeeeeeee.wasm"]
 
 
 def built(folder: Path) -> Path:
@@ -119,7 +122,8 @@ def shopper_files(folder: Path, count: int) -> list[str]:
     keys = ["index.html", "record.html", "search.js", "search/pieces.json", "search/05e9.json", "browse/index.html",
             "site-days/2026-11-03.json", "days/2026-11-03.json", "forecasts/ledger.csv", "forecasts/2026-11-03.csv.gz",
             "scores/2026-10-20.csv.gz", "assets/look.0123456789.css", "assets/archivo-text.0123456789.woff2",
-            "assets/OFL-archivo.txt", "assets/card.0123456789.png"]
+            "assets/OFL-archivo.txt", "assets/card.0123456789.png", "assets/scan.0123456789.js",
+            "assets/zxing_reader.0123456789.wasm"]
     keys += [f"p/{2000000000000 + n}.html" for n in range(count - len(keys))]
     for key in keys:
         (folder / key).parent.mkdir(parents=True, exist_ok=True)
@@ -381,14 +385,17 @@ def test_assets_go_up_only_with_the_pages(site, tmp_path):
 
 def test_each_asset_goes_up_with_its_content_type(site, tmp_path):
     """The site sends nosniff, so a stylesheet of another type would not be used: the stylesheet goes up as CSS, the
-    fonts as fonts, the licences as plain text and the card's picture as a PNG, each with max-age=300, as every
-    file."""
+    fonts as fonts, the licences as plain text, the card's picture as a PNG, the barcode scanner's script as
+    JavaScript and its reader as WebAssembly, each with max-age=300, as every file."""
     site.upload(built(tmp_path), [], with_pages=True)
     assert {key: held(site)[key] for key in ASSETS} == {
         "assets/OFL-archivo.txt": (b"assets/OFL-archivo.txt", "text/plain; charset=utf-8", "max-age=300"),
         "assets/archivo-text.bbbbbbbbbb.woff2": (b"assets/archivo-text.bbbbbbbbbb.woff2", "font/woff2", "max-age=300"),
         "assets/card.cccccccccc.png": (b"assets/card.cccccccccc.png", "image/png", "max-age=300"),
-        "assets/look.aaaaaaaaaa.css": (b"assets/look.aaaaaaaaaa.css", "text/css; charset=utf-8", "max-age=300")}
+        "assets/look.aaaaaaaaaa.css": (b"assets/look.aaaaaaaaaa.css", "text/css; charset=utf-8", "max-age=300"),
+        "assets/scan.dddddddddd.js": (b"assets/scan.dddddddddd.js", "text/javascript; charset=utf-8", "max-age=300"),
+        "assets/zxing_reader.eeeeeeeeee.wasm": (b"assets/zxing_reader.eeeeeeeeee.wasm", "application/wasm",
+                                                "max-age=300")}
 
 
 @pytest.mark.parametrize("refused", ASSETS)
