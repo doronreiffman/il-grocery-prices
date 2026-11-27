@@ -108,6 +108,10 @@ The front page's link preview card (q45: docs/link-preview.md, "What changes"), 
 (CARD_TITLE), its one line, the front page's own sentence with the five chains (CARD_DESCRIPTION), and its picture's
 alt text (CARD_ALT), the picture's words as it shows them: the site's name, the store pages' question and the chains'
 line.
+
+The barcode scanner (q35: docs/barcode-scanner.md, "What the shopper sees"): the button's words (SCAN_BUTTON), which
+are also the title of the camera view; the view's other words are scan.js's own, and tests/test_scan_js.py holds both
+to the design's table.
 """
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -195,6 +199,7 @@ NO_VERDICT = {                                   # the design's six lines by cal
 SHORT = {"too_few": "too few files today", "not_sold": "not sold today"}    # the badge row's, for the two other calls
 # A store type's front page (store first, q33; the module's docstring)
 SEARCH_LABEL = "Type a product name or the barcode"                         # the design's search box
+SCAN_BUTTON = "Scan a barcode"                    # the scanner's button and its view's title (scan.js's WORDS.title)
 FOLD_INTRO = "Promotions checked against what the product usually costs, sales included, over up to 3 months."
 STORY_HEADING = "One of today's deals"
 NONE_YET = f"None yet: a product needs {MIN_FRONT_DAYS} days of price history first."

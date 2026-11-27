@@ -174,6 +174,10 @@ SHOP_SEARCH_JS = ("src/shopper/static/search.js", ["tests/test_search_js.py"])
 # The barcode scanner (q35): the vendored library, committed as published, and its README's pins.
 SCANNER_README = ("src/shopper/static/scanner/README.md", ["tests/test_scanner_files.py"])
 SCANNER_LIBRARY = ("src/shopper/static/scanner/barcode-detector.js", ["tests/test_scanner_files.py"])
+# scan.js, the scanner's own script, with its Node tests (Node as for SHOP_SEARCH_JS), and the button's words, which
+# those tests hold to the view's title.
+SCAN_JS = ("src/shopper/static/scan.js", ["tests/test_scan_js.py"])
+WORDS_FOR_SCAN_JS = ("src/shopper/words.py", ["tests/test_scan_js.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
@@ -4681,6 +4685,82 @@ MUTATIONS = {
     "the wasm sent as another type by publish.sh (q35 scanner upload)": (
         PUBLISH_SCRIPT, "--include 'assets/*.wasm' --content-type 'application/wasm'",
         "--include 'assets/*.wasm' --content-type 'application/octet-stream'"),
+    # the barcode scanner (q35), Task 3's planted bugs: scan.js's read rules, its words and its text
+    "the check digit not checked (q35 scanner read)": (
+        SCAN_JS, "  return (sum + Number(digits[digits.length - 1])) % 10 === 0;", "  return true;"),
+    "the check digit weighted from the left (q35 scanner read)": (
+        SCAN_JS, "Number(digits[digits.length - 1 - place])", "Number(digits[place - 1])"),
+    "the check digit's weights 1, 3 from it (q35 scanner read)": (
+        SCAN_JS, "(place % 2 === 1 ? 3 : 1)", "(place % 2 === 1 ? 1 : 3)"),
+    "a fifteen-digit code taken (q35 scanner read)": (SCAN_JS, "/^[0-9]{8,14}$/", "/^[0-9]{8,15}$/"),
+    "a seven-digit code taken (q35 scanner read)": (SCAN_JS, "/^[0-9]{8,14}$/", "/^[0-9]{7,14}$/"),
+    "a code that fails the check digit read (q35 scanner read)": (
+        SCAN_JS, "values.filter((value) => isGs1(codeOf(value)))", "values.filter((value) => codeOf(value) !== null)"),
+    "two different codes in view taken (q35 scanner read)": (
+        SCAN_JS, "  return valid.every((value) => codeOf(value) === code) ? { code } : { many: true };",
+        "  return { code };"),
+    "one code seen twice in a picture taken as two (q35 scanner read)": (
+        SCAN_JS, "valid.every((value) => codeOf(value) === code)", "valid.length === 1"),
+    "a code's leading zeros kept (q35 scanner read)": (
+        SCAN_JS, "valid.every((value) => codeOf(value) === code)", "valid.every((value) => value === valid[0])"),
+    "a read given with its leading zeros (q35 scanner read)": (SCAN_JS, " ? { code } : ", " ? { code: valid[0] } : "),
+    "a read code kept in the browser (q35 scanner read)": (
+        SCAN_JS, "  const code = codeOf(valid[0]);\n",
+        '  const code = codeOf(valid[0]);\n  if (typeof localStorage !== "undefined") localStorage.setItem("scan", code);\n'),
+    "a read code sent (q35 scanner read)": (
+        SCAN_JS, "  const code = codeOf(valid[0]);\n",
+        '  const code = codeOf(valid[0]);\n'
+        '  if (typeof navigator !== "undefined" && navigator.sendBeacon) navigator.sendBeacon("scan", code);\n'),
+    "a read that vibrates (q35 scanner read)": (
+        SCAN_JS, "  const code = codeOf(valid[0]);\n",
+        '  const code = codeOf(valid[0]);\n'
+        '  if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(100);\n'),
+    "a read that beeps (q35 scanner read)": (
+        SCAN_JS, "  const code = codeOf(valid[0]);\n",
+        '  const code = codeOf(valid[0]);\n  if (typeof Audio !== "undefined") new Audio("beep.wav").play();\n'),
+    "a read timed by the clock (q35 scanner read)": (
+        SCAN_JS, "  const code = codeOf(valid[0]);\n", "  const code = codeOf(valid[0]);\n  const seen = Date.now();\n"),
+    "one read enough (q35 scanner read)": (
+        SCAN_JS, "  return previous !== null && read !== null && read.code !== undefined && previous.code === read.code;",
+        "  return read !== null && read.code !== undefined;"),
+    "a read with something between counted (q35 scanner read)": (
+        SCAN_JS, "previous !== null && read !== null && read.code !== undefined && previous.code === read.code",
+        "read !== null && read.code !== undefined"
+        " && (previous === null || previous.code === undefined || previous.code === read.code)"),
+    "a code counted after a different one (q35 scanner read)": (
+        SCAN_JS, "previous.code === read.code;", "previous.code !== undefined;"),
+    "two pictures with two codes in view counted as a read (q35 scanner read)": (
+        SCAN_JS, "read !== null && read.code !== undefined && previous", "read !== null && previous"),
+    "UPC-E asked for (q35 scanner read)": (
+        SCAN_JS, 'const FORMATS = ["ean_13", "ean_8", "upc_a"];', 'const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"];'),
+    "UPC-A not asked for (q35 scanner read)": (
+        SCAN_JS, 'const FORMATS = ["ean_13", "ean_8", "upc_a"];', 'const FORMATS = ["ean_13", "ean_8"];'),
+    "a format the reader lacks asked for (q35 scanner read)": (
+        SCAN_JS, "FORMATS.filter((format) => supported.includes(format))", "FORMATS.slice()"),
+    "the formats in the reader's order (q35 scanner read)": (
+        SCAN_JS, "FORMATS.filter((format) => supported.includes(format))",
+        "supported.filter((format) => FORMATS.includes(format))"),
+    "a built-in reader without EAN-13 taken (q35 scanner read)": (
+        SCAN_JS, 'supported.includes("ean_13")', "supported.length > 0"),
+    "the library switch ignored (q35 scanner read)": (
+        SCAN_JS, ' && new URLSearchParams(search).get("scan") !== "library"', ""),
+    "the library switch read only as the whole address (q35 scanner read)": (
+        SCAN_JS, 'new URLSearchParams(search).get("scan") !== "library"', 'search !== "?scan=library"'),
+    "any scan switch taken as the library's (q35 scanner read)": (
+        SCAN_JS, '.get("scan") !== "library"', '.get("scan") === null'),
+    "an outside address in the scanner (q35 scanner read)": (
+        SCAN_JS, "const FORMATS = [",
+        'const FALLBACK = "HTTPS://fastly.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/reader/zxing_reader.wasm";\n'
+        "const FORMATS = ["),
+    "the ellipsis written as itself (q35 scanner read)": (   # its escape, a backslash then u2026, as the character
+        SCAN_JS, 'camera' + chr(92) + 'u2026"', 'camera' + chr(0x2026) + '"'),
+    "the small print saying phone (q35 scanner read)": (
+        SCAN_JS, '"The picture never leaves your device."', '"The picture never leaves your phone."'),
+    "the button's words not the view's title (q35 scanner read)": (
+        WORDS_FOR_SCAN_JS, 'SCAN_BUTTON = "Scan a barcode"', 'SCAN_BUTTON = "Scan barcode"'),
+    "the scanner naming the library's other reader (q35 scanner read)": (
+        SCAN_JS, '"wasm": "zxing_reader.wasm"', '"wasm": "zxing_full.wasm"'),
+    "the files' closing mark dropped (q35 scanner read)": (SCAN_JS, '"scan.css"}/*FILES*/;', '"scan.css"};'),
 }
 
 
