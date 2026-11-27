@@ -592,6 +592,8 @@ NAMES_MAIN_FOR_SCORE = ("offline/names/__main__.py", ["tests/test_names_score.py
 SHOP_SEARCH_FOR_DEPENDENCIES = ("src/shopper/search.py", ["tests/test_dependencies.py"])
 SRC_REQUIREMENTS = ("src/requirements.txt", ["tests/test_dependencies.py"])
 OFFLINE_REQUIREMENTS = ("offline/requirements.txt", ["tests/test_dependencies.py"])
+# A model's reading: its checks, the count beside a weight, the page rules and the names file (q50 Task 11).
+SHOP_READINGS = ("src/shopper/readings.py", ["tests/test_readings.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5807,6 +5809,103 @@ MUTATIONS = {
     # h11 is three steps from the SDK: anthropic, httpx2, httpcore2, h11
     "a package the SDK pulls left unpinned (q50 dependencies)": (OFFLINE_REQUIREMENTS, "h11==0.16.0  # uploaded 2025-04-24\n", ""),
     "a pin at a version other than the one installed (q50 dependencies)": (OFFLINE_REQUIREMENTS, "jiter==0.18.0  #", "jiter==0.17.0  #"),
+    # a model's reading: its shape, every bound and rule on it, the count beside a weight, the page rules for the model's
+    # span and the names file's contract (q50, the plan's Task 11); the plan's 18, then one for each rule they leave out
+    "60 characters refused (q50 readings)": (SHOP_READINGS, "EN_SHORTEST, EN_LONGEST = 3, 60\n", "EN_SHORTEST, EN_LONGEST = 3, 59\n"),
+    "a joining word allowed at the end (q50 readings)": (SHOP_READINGS, "    if words and words[-1].lower() in JOINING:\n", "    if False:\n"),
+    "a web address allowed (q50 readings)": (SHOP_READINGS, "    if WEB_ADDRESS.search(en):\n", "    if False:\n"),
+    "a number with grams allowed (q50 readings)": (SHOP_READINGS, "(?:mg|g|gr|", "(?:mg|gr|"),
+    "no word boundary after the unit (q50 readings)": (SHOP_READINGS, 'litres?|oz)\\b", re.I)', 'litres?|oz)", re.I)'),
+    "markup allowed (q50 readings)": (SHOP_READINGS, '    if any(mark in text for text in texts for mark in "<>"):\n', "    if False:\n"),
+    "a control character allowed (q50 readings)": (SHOP_READINGS, '    if any(unicodedata.category(char) == "Cc" for text in texts for char in text):\n', "    if False:\n"),
+    "a size past its bounds allowed (q50 readings)": (SHOP_READINGS, "        if not bounded(amount):\n", "        if False:\n"),
+    "a number not in the input allowed (q50 readings)": (SHOP_READINGS, "    if not _numbers(reading.en) <= set().union(*map(_numbers, texts)):\n", "    if False:\n"),
+    "a brand not in the input allowed (q50 readings)": (SHOP_READINGS, "    if brand and not any(brand in normalize(text) for text in texts):\n", "    if False:\n"),
+    "a Hebrew name equal to a published one allowed (q50 readings)": (SHOP_READINGS, "    if any(normalize(name) in seen for name in reading.he):\n", "    if False:\n"),
+    "banned phrases inside words (q50 readings)": (SHOP_READINGS, r'rf"\b{re.escape(flatten(phrase))}\b"', r'rf"{re.escape(flatten(phrase))}"'),
+    "the pronoun rule off (q50 readings)": (SHOP_READINGS, '    return problems + [f"the word {word!r}" for word in words]\n', "    return problems\n"),
+    "a count of 1 added (q50 readings)": (SHOP_READINGS, "FEWEST, MOST = 2, 999\n", "FEWEST, MOST = 1, 999\n"),
+    "a count not in a published name added (q50 readings)": (SHOP_READINGS, "    if count not in set().union(*map(_numbers, item.names.values())):\n", "    if False:\n"),
+    "the longer name unchecked (q50 readings)": (SHOP_READINGS, "    if text_problems(replace(reading, en=longer)):\n", "    if False:\n"),
+    "the 1% bound at 2% (q50 readings)": (SHOP_READINGS, "failing / len(rest) > MAX_FAILING:", "failing / len(rest) > 2 * MAX_FAILING:"),
+    "a duplicate barcode read (q50 readings)": (SHOP_READINGS, "barcode <= previous", "barcode < previous"),
+    # the answer's shape (from_answer)
+    "an answer that is not an object read (q50 readings)": (SHOP_READINGS, "    if not isinstance(answer, Mapping) or set(answer) != FIELDS:\n", "    if set(answer) != FIELDS:\n"),
+    "an answer with a field more read (q50 readings)": (SHOP_READINGS, "set(answer) != FIELDS", "not FIELDS <= set(answer)"),
+    "an en that is not a string read (q50 readings)": (SHOP_READINGS, "    if not isinstance(en, str):\n", "    if False:\n"),
+    "he as a string read (q50 readings)": (SHOP_READINGS, "    if not isinstance(he, list) or not all(", "    if not all("),
+    "a Hebrew name that is not a string read (q50 readings)": (SHOP_READINGS, " or not all(isinstance(name, str) for name in he):\n", ":\n"),
+    "a brand that is not a string read (q50 readings)": (SHOP_READINGS, "    if not isinstance(brand, str):\n", "    if False:\n"),
+    "a size that is not an object read (q50 readings)": (SHOP_READINGS, "    if (not isinstance(size, Mapping) or set(size) != SIZE_FIELDS\n", "    if (set(size) != SIZE_FIELDS\n"),
+    "a size with a field more read (q50 readings)": (SHOP_READINGS, "set(size) != SIZE_FIELDS", "not SIZE_FIELDS <= set(size)"),
+    "a size's amount or unit not a string read (q50 readings)": (SHOP_READINGS, "            or not all(isinstance(size[field], str) for field in SIZE_FIELDS)):\n", "            or False):\n"),
+    "no size refused (q50 readings)": (SHOP_READINGS, "    if dict(size) == NO_SIZE:\n", "    if False:\n"),
+    "an amount in any form Decimal reads (q50 readings)": (SHOP_READINGS, '    elif not PLAIN_DECIMAL.fullmatch(size["amount"]):\n', '    elif not size["amount"]:\n'),
+    "an amount in another script's digits read (q50 readings)": (SHOP_READINGS, r'PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")', r'PLAIN_DECIMAL = re.compile(r"\d+(?:\.\d+)?")'),
+    # en: its bounds, its set, whole English, web addresses, weights and volumes, the page rules
+    "two characters allowed in en (q50 readings)": (SHOP_READINGS, "EN_SHORTEST, EN_LONGEST = 3, 60\n", "EN_SHORTEST, EN_LONGEST = 2, 60\n"),
+    "a character outside en's set allowed (q50 readings)": (SHOP_READINGS, "    if not EN_SET.fullmatch(en):\n", "    if False:\n"),
+    "en's set without the ampersand (q50 readings)": (SHOP_READINGS, "EN_SET = re.compile(r\"[A-Za-z0-9 %.,'&/()+-]*\")", "EN_SET = re.compile(r\"[A-Za-z0-9 %.,'/()+-]*\")"),
+    "a joining word in capitals allowed at the end (q50 readings)": (SHOP_READINGS, "words[-1].lower() in JOINING", "words[-1] in JOINING"),
+    "www. alone allowed (q50 readings)": (SHOP_READINGS, r'r"www\.|\w\.(?:com|', r'r"\w\.(?:com|'),
+    "a web address without www allowed (q50 readings)": (SHOP_READINGS, r'r"www\.|\w\.(?:com|net|org|il|io|co|info|biz)\b"', r'r"www\."'),
+    "a web address in capitals allowed (q50 readings)": (SHOP_READINGS, '(?:com|net|org|il|io|co|info|biz)\\b", re.I)', '(?:com|net|org|il|io|co|info|biz)\\b")'),
+    "a web address ending inside a word (q50 readings)": (SHOP_READINGS, '|info|biz)\\b"', '|info|biz)"'),
+    "a number with millilitres allowed (q50 readings)": (SHOP_READINGS, "kilograms?|ml|cl|", "kilograms?|cl|"),
+    "a unit after a space allowed (q50 readings)": (SHOP_READINGS, r'r"\d ?(?:mg|', r'r"\d(?:mg|'),
+    "a unit in capitals allowed (q50 readings)": (SHOP_READINGS, 'litres?|oz)\\b", re.I)', 'litres?|oz)\\b")'),
+    "the page rules not applied to en (q50 readings)": (SHOP_READINGS, '    problems += [f"en: {problem}" for problem in page_problems(en)]\n', ""),
+    # he, the brand, the size, and controls and markup anywhere
+    "four Hebrew names allowed (q50 readings)": (SHOP_READINGS, "HE_MOST = 3\n", "HE_MOST = 4\n"),
+    "a one-character Hebrew name allowed (q50 readings)": (SHOP_READINGS, "HE_SHORTEST, HE_LONGEST = 2, 30\n", "HE_SHORTEST, HE_LONGEST = 1, 30\n"),
+    "a 31-character Hebrew name allowed (q50 readings)": (SHOP_READINGS, "HE_SHORTEST, HE_LONGEST = 2, 30\n", "HE_SHORTEST, HE_LONGEST = 2, 31\n"),
+    "a character outside he's set allowed (q50 readings)": (SHOP_READINGS, "    if not all(HE_SET.fullmatch(name) for name in he):\n", "    if False:\n"),
+    "he's set without the double quote (q50 readings)": (SHOP_READINGS, "%.'\"+]*\"\"\")", "%.'+]*\"\"\")"),
+    "Hebrew names compared before normalising (q50 readings)": (SHOP_READINGS, "len({normalize(name) for name in he})", "len(set(he))"),
+    "a 31-character brand allowed (q50 readings)": (SHOP_READINGS, "BRAND_LONGEST = 30\n", "BRAND_LONGEST = 31\n"),
+    "a character outside the brand's set allowed (q50 readings)": (SHOP_READINGS, "    if not HE_SET.fullmatch(reading.brand):\n", "    if False:\n"),
+    "a size of zero allowed (q50 readings)": (SHOP_READINGS, "        if amount <= 0:\n", "        if amount < 0:\n"),
+    "a unit outside UNITS allowed (q50 readings)": (SHOP_READINGS, "        if unit not in UNITS:\n", "        if False:\n"),
+    "controls and markup sought in en alone (q50 readings)": (SHOP_READINGS, "    return [reading.en, *reading.he, reading.brand, *unit]\n", "    return [reading.en]\n"),
+    "a > allowed (q50 readings)": (SHOP_READINGS, 'for text in texts for mark in "<>"', 'for text in texts for mark in "<"'),
+    # the page rules (page_problems)
+    "the page text read unflattened (q50 readings)": (SHOP_READINGS, "    flat = flatten(text)\n", "    flat = text\n"),
+    "markup allowed on the page (q50 readings)": (SHOP_READINGS, '["markup: < or >"] if any(mark in flat for mark in "<>") else []', "[]"),
+    "a > allowed on the page (q50 readings)": (SHOP_READINGS, 'any(mark in flat for mark in "<>")', 'any(mark in flat for mark in "<")'),
+    "banned phrases not sought on the page (q50 readings)": (SHOP_READINGS, "for phrase, whole in NEVER_WHOLE if whole.search(flat)]", "for phrase, whole in NEVER_WHOLE if False]"),
+    "a banned phrase matched at a word's end (q50 readings)": (SHOP_READINGS, r'rf"\b{re.escape(flatten(phrase))}\b"', r'rf"{re.escape(flatten(phrase))}\b"'),
+    "a banned phrase matched at a word's start (q50 readings)": (SHOP_READINGS, r'rf"\b{re.escape(flatten(phrase))}\b"', r'rf"\b{re.escape(flatten(phrase))}"'),
+    # against the input (input_problems, he_problems)
+    "the manufacturer strings left out of the input (q50 readings)": (SHOP_READINGS, "    texts = (*given.names, *given.makers)\n", "    texts = given.names\n"),
+    "a comma read as a separator in en's numbers (q50 readings)": (SHOP_READINGS, r'NUMBER = re.compile(r"\d+(?:[.,]\d+)?")', r'NUMBER = re.compile(r"\d+(?:[.]\d+)?")'),
+    "a comma dropped from a number, not read as a point (q50 readings)": (SHOP_READINGS, 'found.replace(",", ".")', 'found.replace(",", "")'),
+    "a number inside a longer one taken as standing in the input (q50 readings)": (SHOP_READINGS, r'NUMBER = re.compile(r"\d+(?:[.,]\d+)?")', r'NUMBER = re.compile(r"\d(?:[.,]\d+)?")'),
+    "a brand compared before normalising (q50 readings)": (SHOP_READINGS, "    brand = normalize(reading.brand)\n", "    brand = reading.brand\n"),
+    "Hebrew names compared with published ones before normalising (q50 readings)": (SHOP_READINGS, "    seen = {normalize(name) for name in published}\n", "    seen = set(published)\n"),
+    # the count (shown_name)
+    "the count added beside a count (q50 readings)": (SHOP_READINGS, 'item.size[1] != "gml"', 'item.size[1] not in ("gml", "unit")'),
+    "the count added from a weight (q50 readings)": (SHOP_READINGS, 'reading.size[1] != "units"', "reading.size[1] not in UNITS"),
+    "a count of 1000 added (q50 readings)": (SHOP_READINGS, "FEWEST, MOST = 2, 999\n", "FEWEST, MOST = 2, 1000\n"),
+    "a count that is not whole added (q50 readings)": (SHOP_READINGS, "    if count != int(count) or not FEWEST", "    if not FEWEST"),
+    "a count already in the name added (q50 readings)": (SHOP_READINGS, "    if count in _numbers(en):\n", "    if False:\n"),
+    # the names file (names_file, read_names_file)
+    "lines written in the order given (q50 readings)": (SHOP_READINGS, "    ordered = sorted(readings, key=lambda reading: reading.barcode)\n", "    ordered = list(readings)\n"),
+    "a barcode written twice (q50 readings)": (SHOP_READINGS, "    if twice:\n", "    if False:\n"),
+    "a file not UTF-8 raising something else (q50 readings)": (SHOP_READINGS, "    except UnicodeDecodeError:\n", "    except TypeError:\n"),
+    "a first line read inside a longer one (q50 readings)": (SHOP_READINGS, "    found = HEAD.fullmatch(line)\n", "    found = HEAD.search(line)\n"),
+    "a first line of another schema read (q50 readings)": (SHOP_READINGS, ' or int(found["schema"]) != SCHEMA_VERSION:\n', ":\n"),
+    "a first line's day in another form read (q50 readings)": (SHOP_READINGS, "(?P<day>[0-9]{4}-[0-9]{2}-[0-9]{2})", "(?P<day>[0-9W-]+)"),
+    "an impossible day raising something other than BadNamesFile (q50 readings)": (SHOP_READINGS, '    except ValueError:\n        raise BadNamesFile(f"line 1:', '    except TypeError:\n        raise BadNamesFile(f"line 1:'),
+    "a wrong count read (q50 readings)": (SHOP_READINGS, "    if len(rest) != count:\n", "    if False:\n"),
+    "a line that is not JSON raising something other than BadNamesFile (q50 readings)": (SHOP_READINGS, "    except ValueError:\n        return None\n", "    except TypeError:\n        return None\n"),
+    "a line that is not an object read (q50 readings)": (SHOP_READINGS, "        if not isinstance(answer, dict) or not isinstance(", "        if not isinstance("),
+    "a line whose barcode is not a string read (q50 readings)": (SHOP_READINGS, ' or not isinstance(answer.get("barcode"), str):\n', ":\n"),
+    "barcodes out of order read (q50 readings)": (SHOP_READINGS, "barcode <= previous", "barcode == previous"),
+    "a line failing text_problems kept (q50 readings)": (SHOP_READINGS, "        if isinstance(reading, str) or text_problems(reading):\n", "        if isinstance(reading, str):\n"),
+    "a line failing from_answer kept (q50 readings)": (SHOP_READINGS, "        if isinstance(reading, str) or text_problems(reading):\n", "        if isinstance(reading, Reading) and text_problems(reading):\n"),
+    "a barcode not in the registry kept (q50 readings)": (SHOP_READINGS, "        elif barcode not in registry:\n", "        elif False:\n"),
+    "an unknown barcode's line counted before its checks (q50 readings)": (SHOP_READINGS, "        if isinstance(reading, str) or text_problems(reading):\n            failing += 1\n        elif barcode not in registry:\n            unknown += 1\n", "        if barcode not in registry:\n            unknown += 1\n        elif isinstance(reading, str) or text_problems(reading):\n            failing += 1\n"),
+    "the 1% bound reached raising (q50 readings)": (SHOP_READINGS, "failing / len(rest) > MAX_FAILING:", "failing / len(rest) >= MAX_FAILING:"),
 }
 
 
