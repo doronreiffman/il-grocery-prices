@@ -587,6 +587,11 @@ NAMES_MAIN = ("offline/names/__main__.py", ["tests/test_names_cli.py"])
 NAMES_SCORE = ("offline/names/score.py", ["tests/test_names_score.py"])
 # The score command's rules, which its own tests, beside the scorer's, must catch (q50 Task 8).
 NAMES_MAIN_FOR_SCORE = ("offline/names/__main__.py", ["tests/test_names_score.py"])
+# The Anthropic SDK and its whole tree pinned and dated outside src/, and src/ kept free of it (q50 Task 10): a module
+# under src/ (the search one stands for any), src/requirements.txt and offline/requirements.txt.
+SHOP_SEARCH_FOR_DEPENDENCIES = ("src/shopper/search.py", ["tests/test_dependencies.py"])
+SRC_REQUIREMENTS = ("src/requirements.txt", ["tests/test_dependencies.py"])
+OFFLINE_REQUIREMENTS = ("offline/requirements.txt", ["tests/test_dependencies.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5788,6 +5793,20 @@ MUTATIONS = {
     "NO DEAL's label padded wider by a logical property (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;padding-inline:.2em;"),
     "the headline's words broken anywhere (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;word-break:break-all}"),
     "the headline smaller than its margin needs below 326 pixels, full size kept (q62 slap)": (LOOK, "(100vw - 2rem - 8px)*.2464)", "(100vw - 2rem - 10px)*.248)"),
+    # the SDK and everything it pulls, pinned and dated outside src/, and src/ free of it (q50, the plan's Task 10)
+    "src/ importing the SDK (q50 dependencies)": (SHOP_SEARCH_FOR_DEPENDENCIES, "import json\nfrom collections import defaultdict\n", "import json\nimport anthropic\nfrom collections import defaultdict\n"),
+    # opentelemetry is opentelemetry-api's module: a name that is not the package's, found only through what holds it
+    "src/ importing a package the SDK pulls (q50 dependencies)": (SHOP_SEARCH_FOR_DEPENDENCIES, "import json\nfrom collections import defaultdict\n", "import json\nimport opentelemetry\nfrom collections import defaultdict\n"),
+    # src/requirements.txt is empty, so its whole text, "", is the text to break
+    "src/requirements.txt naming the SDK (q50 dependencies)": (SRC_REQUIREMENTS, "", "anthropic==2.1.0\n"),
+    "a pin not exact (q50 dependencies)": (OFFLINE_REQUIREMENTS, "anthropic==2.1.0  #", "anthropic>=2.1.0  #"),
+    "a pin with no upload day (q50 dependencies)": (OFFLINE_REQUIREMENTS, "sniffio==1.3.1  # uploaded 2024-02-25\n", "sniffio==1.3.1\n"),
+    # a day after 2026-10-27, the last day a month before the file's resolved day
+    "a pin uploaded under a month before the resolved day (q50 dependencies)": (OFFLINE_REQUIREMENTS, "anthropic==2.1.0  # uploaded 2026-10-21\n", "anthropic==2.1.0  # uploaded 2026-10-28\n"),
+    "the resolved day left out (q50 dependencies)": (OFFLINE_REQUIREMENTS, "# resolved 2026-11-27\n", ""),
+    # h11 is three steps from the SDK: anthropic, httpx2, httpcore2, h11
+    "a package the SDK pulls left unpinned (q50 dependencies)": (OFFLINE_REQUIREMENTS, "h11==0.16.0  # uploaded 2025-04-24\n", ""),
+    "a pin at a version other than the one installed (q50 dependencies)": (OFFLINE_REQUIREMENTS, "jiter==0.18.0  #", "jiter==0.17.0  #"),
 }
 
 

@@ -1,0 +1,26 @@
+# The Anthropic SDK and every package it pulls on Python 3.13, for the names batch run by hand on the Mac
+# (offline/names; docs/product-names-plan.md, Task 10). Nothing under src/ imports any of them, since src/ deploys
+# to Lambda; tests/test_dependencies.py holds src/ to that and this file to the rules below.
+#
+# Each pin is a version uploaded to PyPI at least a month before the day below, and its comment gives the day (UTC)
+# of that upload, from https://pypi.org/pypi/<name>/<version>/json (urls[].upload_time_iso_8601). A resolve of
+# anthropic 2.1.0 on that day gave newer versions of eight of them; each went back to its newest version a month old
+# that every requirement on it allows. The same set comes from:
+#   pip install --uploaded-prior-to=2026-10-28T00:00:00Z anthropic==2.1.0
+# resolved 2026-11-27
+annotated-types==0.8.0  # uploaded 2026-07-23
+anthropic==2.1.0  # uploaded 2026-10-21
+anyio==4.15.1  # uploaded 2026-09-05
+docstring_parser==0.18.0  # uploaded 2026-04-14
+h11==0.16.0  # uploaded 2025-04-24
+httpcore2==2.16.0  # uploaded 2026-10-21
+httpx2==2.16.0  # uploaded 2026-10-21
+idna==3.20  # uploaded 2026-09-17
+jiter==0.18.0  # uploaded 2026-10-23
+opentelemetry-api==1.45.1  # uploaded 2026-10-06
+pydantic==2.14.1  # uploaded 2026-10-11
+pydantic_core==2.50.1  # uploaded 2026-10-11
+sniffio==1.3.1  # uploaded 2024-02-25
+truststore==0.10.5  # uploaded 2026-10-12
+typing-inspection==0.4.4  # uploaded 2026-08-12
+typing_extensions==4.16.0  # uploaded 2026-07-02
