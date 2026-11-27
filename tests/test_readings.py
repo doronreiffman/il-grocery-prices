@@ -146,6 +146,11 @@ def test_from_answer(answer, expected):
     # en: the page rules
     (_reading(en="Scam free snacks"), ["en: a never phrase: 'scam'"]),
     (_reading(en="Snacks for us"), ["en: the word 'us'"]),
+    # en read as a page carries it, escaped: an entity name with no semicolon stays text and hides no phrase
+    (_reading(en="Big scam&aacute"), ["en: a never phrase: 'scam'"]),
+    (_reading(en="Fake&eacute bags"), ["en: a never phrase: 'fake'"]),
+    (_reading(en="Snacks for us&eacute"), ["en: the word 'us'"]),
+    (_reading(en="M&M's peanut candy"), []),
     # he: at most three names, each 2 to 30 characters of its set, no two alike once normalised
     (_reading(he=()), []),
     (_reading(he=("קוטג", "גבינה", "קוטג'י")), []),

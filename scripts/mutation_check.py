@@ -5854,7 +5854,9 @@ MUTATIONS = {
     "a number with millilitres allowed (q50 readings)": (SHOP_READINGS, "kilograms?|ml|cl|", "kilograms?|cl|"),
     "a unit after a space allowed (q50 readings)": (SHOP_READINGS, r'r"\d ?(?:mg|', r'r"\d(?:mg|'),
     "a unit in capitals allowed (q50 readings)": (SHOP_READINGS, 'litres?|oz)\\b", re.I)', 'litres?|oz)\\b")'),
-    "the page rules not applied to en (q50 readings)": (SHOP_READINGS, '    problems += [f"en: {problem}" for problem in page_problems(en)]\n', ""),
+    "the page rules not applied to en (q50 readings)": (SHOP_READINGS, '    problems += [f"en: {problem}" for problem in page_problems(html.escape(en))]\n', ""),
+    # the file's check reading en unescaped once more than the site check does (fix round 1: "Big scam&aacute")
+    "en checked unescaped (q50 readings)": (SHOP_READINGS, "page_problems(html.escape(en))", "page_problems(en)"),
     # he, the brand, the size, and controls and markup anywhere
     "four Hebrew names allowed (q50 readings)": (SHOP_READINGS, "HE_MOST = 3\n", "HE_MOST = 4\n"),
     "a one-character Hebrew name allowed (q50 readings)": (SHOP_READINGS, "HE_SHORTEST, HE_LONGEST = 2, 30\n", "HE_SHORTEST, HE_LONGEST = 1, 30\n"),

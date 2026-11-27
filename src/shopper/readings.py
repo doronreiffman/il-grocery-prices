@@ -15,7 +15,7 @@ by rule:
   case, not a joining word (JOINING, call 16); no web address (call 15), in any case: "www.", or a word followed by
   .com, .net, .org, .il, .io, .co, .info or .biz where a word ends ("Mr.Coffee" holds none); no number followed by
   a weight or volume unit (call 17), with or without a space, in any case, at a word's end ("Milk 500 g" fails, "Omega
-  3 gel caps" passes); and nothing `page_problems` finds.
+  3 gel caps" passes); and nothing `page_problems` finds in it escaped, as a page carries it.
 - he: at most three names, each 2 to 30 characters, each a Hebrew letter (alef to tav, U+05D0 to U+05EA, final forms
   among them), A to Z, a to z, 0 to 9, a space or one of % . ' " +; no two alike once normalised
   (`shopper.search.normalize`).
@@ -33,8 +33,12 @@ The page rules (`page_problems`) read a text as the site check reads a page (`ba
 unescaped, whitespace collapsed, curly single quotes straightened, lower case): no "<" or ">"; no NEVER phrase
 (`shopper.words.NEVER`) as whole words, a word boundary at both ends ("Breaded scampi" passes, "a scam" does not); no
 "we", "our" or "us" (`basket.check.PRONOUNS`: "US Kitchen" fails, "Bonus" passes). The same call serves when the names
-file is made, when the build reads it and, on the model's span (MODEL_SPAN) as written, in the site check: escaping a
-name and unescaping it give the name back, so the check reads what the file's check read, one unescaping fewer.
+file is made, when the build reads it and in the site check, on the same text: `text_problems` passes it en escaped
+(`html.escape`), as a page carries it in the model's span (MODEL_SPAN), and the site check passes that span as
+written. `flatten` unescapes either back to the name itself, since an escape and its unescaping give the name back.
+Read raw, a name would be unescaped once more than on the page: an entity name with no semicolon, which en's set
+allows, would turn into a letter ("scam&aacute" into "scam" and an accented a) and hide a phrase that the site check
+then finds.
 
 The count (`shown_name`, call 18). When the registry's size is a weight or a volume ("gml") and the reading's size is
 in "units", its amount is added to the English name as COUNT_FORM ("Whole wheat tortillas, 6 pack") when it is a
@@ -50,6 +54,7 @@ that is not an object with a string barcode, barcodes out of order or twice, or 
 failing `from_answer` or `text_problems`. Within that bound a failing line is skipped and counted, and so is a line
 whose barcode the registry does not hold; a line that fails is counted as failing, whether the registry holds it or not.
 """
+import html
 import json
 import re
 import unicodedata
@@ -168,7 +173,7 @@ def text_problems(reading: Reading) -> list[str]:
         problems.append("en: a web address")
     if WEIGHT_OR_VOLUME.search(en):
         problems.append("en: a weight or a volume after a number")
-    problems += [f"en: {problem}" for problem in page_problems(en)]
+    problems += [f"en: {problem}" for problem in page_problems(html.escape(en))]
     if len(he) > HE_MOST:
         problems.append("he: more than three names")
     if not all(HE_SHORTEST <= len(name) <= HE_LONGEST for name in he):
