@@ -11,15 +11,38 @@
    confirmed    [[previous, read], ...]         -> [true or false, ...]: each a readOf answer or null
    formatsFor   [[format, ...], ...]            -> [[format, ...], ...]: each list the formats a detector supports
    usesBuiltIn  [[supported, search], ...]      -> [true or false, ...]: supported a detector's format list, or null
-                where the browser has none; search the page's location.search */
+                where the browser has none; search the page's location.search
+   together     [file, ...]                     -> [{file, error, changed, added}, ...]: the files (under
+                src/shopper/static, in the page's order) run as classic scripts in one fresh context, which is what
+                they share in a page. For each: the throw it raised, as text (null with none); the global properties
+                there before it that it replaced or removed; the ones it added. A top-level function is such a
+                property; a top-level const or let is not, but one that clashes with an earlier name throws. */
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 
 const STATIC = path.join(__dirname, "..", "src", "shopper", "static");
 const scan = require(path.join(STATIC, "scan.js"));
 const { barcodeOf } = require(path.join(STATIC, "search.js"));   // search.js starts nothing without a document
 
+function together(files) {
+  const context = vm.createContext({});   // no document and no module: search.js and scan.js start nothing
+  return files.map((file) => {
+    const before = new Map(Object.getOwnPropertyNames(context).map((name) => [name, context[name]]));
+    let error = null;
+    try {
+      vm.runInContext(fs.readFileSync(path.join(STATIC, file), "utf8"), context, { filename: file });
+    } catch (thrown) {
+      error = String(thrown);
+    }
+    const changed = [...before].filter(([name, value]) => context[name] !== value).map(([name]) => name);
+    const added = Object.getOwnPropertyNames(context).filter((name) => !before.has(name));
+    return { file, error, changed, added };
+  });
+}
+
 const OPS = {
+  together,
   words: () => ({ WORDS: scan.WORDS, FORMATS: scan.FORMATS, FILES: scan.FILES }),
   isGs1: (payload) => payload.map((digits) => scan.isGs1(digits)),
   readOf: (payload) => payload.map((values) => scan.readOf(values, barcodeOf)),

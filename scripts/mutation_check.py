@@ -4761,6 +4761,11 @@ MUTATIONS = {
     "the scanner naming the library's other reader (q35 scanner read)": (
         SCAN_JS, '"wasm": "zxing_reader.wasm"', '"wasm": "zxing_full.wasm"'),
     "the files' closing mark dropped (q35 scanner read)": (SCAN_JS, '"scan.css"}/*FILES*/;', '"scan.css"};'),
+    # Task 3's fix round 1: the page's one global scope (search.js declares both names at its top)
+    "a function search.js declares declared again (q35 scanner read)": (
+        SCAN_JS, '"use strict";\n', '"use strict";\nfunction link() {}\n'),
+    "a constant search.js declares declared again (q35 scanner read)": (
+        SCAN_JS, '"use strict";\n', '"use strict";\nconst NAMES = [];\n'),
 }
 
 

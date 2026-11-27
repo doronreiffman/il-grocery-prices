@@ -182,3 +182,16 @@ def test_the_scanner_names_its_three_files_between_two_marks():
     assert len(parts) == 3, "scan.js holds its files between two /*FILES*/ marks"
     assert parts[1] == json.dumps(FILES)
     assert _run("words", None)["FILES"] == FILES
+
+
+# the page's one global scope
+
+def test_the_scanner_shares_no_top_level_name_with_the_search_script():
+    """search.js and scan.js are classic scripts in the page's one global scope, search.js first and scan.js on the
+    tap. The tests above load each file in a scope of its own, so they cannot see a name both declare at the top. In
+    the page, a const or let that clashes stops scan.js with a SyntaxError (its script element still fires load), and a
+    function both declare silently replaces search.js's own, so typed search would run the scanner's code (the review
+    of the plan's Task 3)."""
+    search, scan = _run("together", ["search.js", "scan.js"])
+    assert (search["error"], scan["error"], scan["changed"]) == (None, None, [])
+    assert {"barcodeOf", "link"} <= set(search["added"]) and "readOf" in scan["added"]   # both scripts really ran
