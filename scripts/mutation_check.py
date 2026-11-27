@@ -171,6 +171,9 @@ SHOP_WORDS = ("src/shopper/words.py", ["tests/test_shop_words.py"])
 # pre-flight's N7).
 SHOP_SEARCH = ("src/shopper/search.py", ["tests/test_search.py"])
 SHOP_SEARCH_JS = ("src/shopper/static/search.js", ["tests/test_search_js.py"])
+# The barcode scanner (q35): the vendored library, committed as published, and its README's pins.
+SCANNER_README = ("src/shopper/static/scanner/README.md", ["tests/test_scanner_files.py"])
+SCANNER_LIBRARY = ("src/shopper/static/scanner/barcode-detector.js", ["tests/test_scanner_files.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
@@ -4646,6 +4649,17 @@ MUTATIONS = {
         SHOP_BUILD, "args.site, clock(), args.collected_by,", "args.site, datetime.now(timezone.utc), args.collected_by,"),
     "the site build command's own clock without a time zone (q57 times)": (
         SHOP_BUILD, "partial(datetime.now, timezone.utc)) -> int:", "partial(datetime.now)) -> int:"),
+    # the barcode scanner (q35), Task 1's planted bugs: the library and its README's pins
+    "the README naming another wasm (q35 scanner pins)": (
+        SCANNER_README, "5003fb4b88c4fbd1fd518a2fd8c8ad365c519e183a08c03a322dddfea3cea84e",
+        "5003fb4b88c4fbd1fd518a2fd8c8ad365c519e183a08c03a322dddfea3cea84f"),
+    "the README naming another library size (q35 scanner pins)": (SCANNER_README, "43,758", "43,759"),
+    "the README without the tarballs' integrity (q35 scanner pins)": (
+        SCANNER_README, "sha512-PLinpWGiOQoQH4X+YObWZ6iXeffXKDM3d4vnOD86481SvukIfvkf7jEE/tud9oI4HTDxtDdlHaFilA5Kn7Xa7A==",
+        "sha512-PLinpWGiOQoQH4X+YObWZ6iXeffXKDM3d4vnOD86481SvukIfvkf7jEE/tud9oI4HTDxtDdlHaFilA5Kn7Xa7B=="),
+    "the library edited (q35 scanner pins)": (SCANNER_LIBRARY, "e.ZXING_WASM_VERSION=ne", "e.ZXING_WASM_VERSION=re"),
+    "the library calling a second outside site (q35 scanner pins)": (
+        SCANNER_LIBRARY, ":t+e}", ':"https://unpkg.com/"+e}'),
 }
 
 
