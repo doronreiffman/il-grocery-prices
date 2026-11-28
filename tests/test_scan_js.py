@@ -5,8 +5,14 @@ the picture, codes compared as search.js's barcodeOf gives them, so one UPC-A se
 is one code; a code counts when two attempts running give it; the detector is asked for EAN-13, EAN-8 and UPC-A less
 any it lacks; the browser's own reader is used when it lists EAN-13, unless the address asks for the library. The
 script is also read as text: plain ASCII, no outside address, no clock, nothing kept, sent or sounded, and its three
-files named between two marks. Node is a CI tool for these tests, as for search.js's (22.11.0 there); a machine without
-it fails them, as it should."""
+files named between two marks.
+
+The view and the camera's life (the plan's Task 4; the design's "How it loads" and "The camera's life"), in the
+harness's fake page with its clock stepped by hand: the stylesheet and the camera asked at once and the view shown on
+the stylesheet; the back camera by preference at 1920 by 1080 without sound, played in the page without sound; each
+failure's words; every way out stopping every track and timer; the hint and the minute counted from the picture
+moving; and every answer that comes after its own opening ended dropped. Node is a CI tool for these tests, as for
+search.js's (22.11.0 there); a machine without it fails them, as it should."""
 import json
 import random
 import re
@@ -195,3 +201,162 @@ def test_the_scanner_shares_no_top_level_name_with_the_search_script():
     search, scan = _run("together", ["search.js", "scan.js"])
     assert (search["error"], scan["error"], scan["changed"]) == (None, None, [])
     assert {"barcodeOf", "link"} <= set(search["added"]) and "readOf" in scan["added"]   # both scripts really ran
+
+
+# the view and the camera's life (the plan's Task 4)
+
+HERE = "https://site.example/assets/"   # the harness's address for scan.js's folder
+STYLE = f"style {HERE}scan.css"
+CAMERA = {"audio": False,
+          "video": {"facingMode": {"ideal": "environment"}, "width": {"ideal": 1920}, "height": {"ideal": 1080}}}
+VIEW = ('<dialog class="scan-view" aria-labelledby="scan-title"><h2 id="scan-title">Scan a barcode</h2>'
+        '<div class="frame"><video playsinline muted autoplay></video><div class="aim"></div></div>'
+        '<div aria-live="polite"><p class="said">{said}</p><p class="digits">{digits}</p></div>'
+        '<p><small>The picture never leaves your device.</small></p><button>Close</button></dialog>')
+
+
+def _view(**payload):
+    return _run("view", payload)
+
+
+def _ends(answer):
+    """The handoffs' answers in the log, in order: each "closed" or "failed <reason>"."""
+    return [entry for entry in answer["log"] if entry == "closed" or entry.startswith("failed ")]
+
+
+def test_the_stylesheet_and_the_camera_are_asked_at_once_and_the_view_opens_on_the_stylesheet():
+    answer = _view()
+    assert sorted(answer["log"][:2]) == sorted([STYLE, "camera"])
+    assert answer["log"].index("shown") > 1
+    assert answer["said"][0] == WORDS["starting"]
+    # the view waits for its stylesheet, and only for it: not for the camera's answer
+    assert "shown" not in _view(styleAfter=1000, steps=[{"wait": 999}])["log"]
+    assert _view(styleAfter=1000, steps=[{"wait": 1000}])["open"]
+    asking = _view(cameraAfter=3000, steps=[{"wait": 1}])
+    assert (asking["log"], asking["said"], asking["open"]) == ([STYLE, "camera", "shown"], [WORDS["starting"]], True)
+
+
+def test_a_stylesheet_that_fails_cannot_start():
+    """Review Focus 5: a view without its rules is no view; the camera, already asked, goes off."""
+    answer = _view(style="fails")
+    assert "shown" not in answer["log"]
+    assert answer["log"][-1] == "failed The scanner could not start."
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["tracks"], answer["timers"], answer["open"]) == ([1, 1], 0, False)
+
+
+def test_the_camera_asked_is_the_back_one_by_preference_at_1920_by_1080_without_sound():
+    assert _view()["constraints"] == CAMERA
+
+
+def test_the_video_plays_in_the_page_without_sound():
+    assert _view()["video"] == {"playsinline": True, "muted": True}
+
+
+def test_the_view_from_the_tap_to_a_moving_picture():
+    answer = _view()
+    assert answer["said"] == [WORDS["starting"], WORDS["aim"]]
+    assert answer["view"] == VIEW.format(said=WORDS["aim"], digits="")
+    assert (answer["open"], answer["views"], answer["timers"]) == (True, 1, 2)   # the hint's and the minute's
+
+
+@pytest.mark.parametrize("payload, reason", [
+    ({"camera": "NotAllowedError"}, "refused"),
+    ({"camera": "NotFoundError"}, "camera"),
+    ({"camera": "none"}, "camera"),              # no navigator.mediaDevices: a page the browser gives no camera
+    ({"camera": "no getUserMedia"}, "camera"),
+    ({"camera": "NotReadableError"}, "start"),   # the camera held by another program
+    ({"play": "NotAllowedError"}, "start"),      # a picture that will not play: no refusal of the camera
+])
+def test_each_camera_fault_says_why(payload, reason):
+    answer = _view(**payload)
+    assert answer["log"][-1] == f"failed {WORDS[reason]}"
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["open"], answer["timers"], answer["listening"]) == (False, 0, 0)
+    assert all(count == 1 for count in answer["tracks"])
+
+
+@pytest.mark.parametrize("steps, ending", [
+    ([{"press": "close"}], "closed"),
+    ([{"press": "escape"}], "closed"),
+    ([{"page": "hide"}], "closed"),
+    ([{"page": "hidden"}], "closed"),
+    ([{"wait": 60000}], f"failed {WORDS['minute']}"),
+])
+def test_every_way_out_stops_every_track_and_every_timer(steps, ending):
+    answer = _view(steps=steps)
+    assert (answer["tracks"], answer["timers"], answer["open"], answer["listening"]) == ([1, 1], 0, False, 0)
+    assert _ends(answer) == [ending]
+    assert answer["log"].index("playing") < answer["log"].index("stopped") < answer["log"].index(ending)
+
+
+def test_the_hint_comes_five_seconds_after_the_picture_moves_once():
+    assert _view(steps=[{"wait": 4999}])["said"][-1] == WORDS["aim"]
+    assert _view(steps=[{"wait": 5000}])["said"][-1] == WORDS["hint"]
+    assert _view(steps=[{"wait": 5000}, {"wait": 20000}])["said"] == [WORDS["starting"], WORDS["aim"], WORDS["hint"]]
+    # counted from the picture moving, not from the tap
+    assert _view(playAfter=2000, steps=[{"wait": 6999}])["said"][-1] == WORDS["aim"]
+    assert _view(playAfter=2000, steps=[{"wait": 7000}])["said"][-1] == WORDS["hint"]
+
+
+def test_a_minute_turns_the_camera_off():
+    before = _view(steps=[{"wait": 59999}])
+    assert before["open"] and _ends(before) == []
+    after = _view(steps=[{"wait": 60000}])
+    assert (after["log"][-1], after["open"]) == (f"failed {WORDS['minute']}", False)
+    # counted from the picture moving, not from the tap
+    assert _ends(_view(playAfter=2000, steps=[{"wait": 61999}])) == []
+    assert _ends(_view(playAfter=2000, steps=[{"wait": 62000}])) == [f"failed {WORDS['minute']}"]
+
+
+def test_a_camera_that_answers_after_the_view_closed_is_stopped_at_once():
+    """Review Focus 1: the anti-goal "the camera on with no camera view open and in front"."""
+    answer = _view(cameraAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"wait": 5000}])
+    assert answer["log"] == [STYLE, "camera", "shown", "closed", "stopped"]
+    assert answer["tracks"] == [1, 1]
+    assert (answer["open"], answer["timers"]) == (False, 0)
+
+
+def test_a_second_opening_reuses_the_view_and_its_stylesheet():
+    answer = _view(steps=[{"press": "close"}, {"again": True}])
+    assert [entry for entry in answer["log"] if entry.startswith("style ")] == [STYLE]
+    assert answer["log"].count("camera") == 2
+    assert answer["views"] == 1
+    assert answer["said"] == [WORDS["starting"], WORDS["aim"]] * 2
+    assert (answer["open"], answer["tracks"]) == (True, [1, 1, 0, 0])
+
+
+def test_a_hidden_page_does_not_come_back_with_the_camera_on():
+    answer = _view(steps=[{"page": "hidden"}, {"page": "visible"}, {"wait": 1000}])
+    assert answer["log"].count("camera") == 1
+    assert (answer["tracks"], answer["open"]) == ([1, 1], False)
+
+
+def test_a_call_while_the_view_is_open_does_nothing():
+    answer = _view(steps=[{"again": True}, {"press": "close"}])
+    assert answer["log"] == [STYLE, "camera", "shown", "playing", "stopped", "closed"]
+
+
+# every answer that comes after its own opening ended drops itself
+
+def test_a_stylesheet_that_loads_after_the_view_ended_never_shows_it():
+    answer = _view(styleAfter=3000, steps=[{"wait": 1000}, {"page": "hidden"}, {"wait": 5000}])
+    assert answer["log"] == [STYLE, "camera", "stopped", "closed"]
+    assert (answer["open"], answer["said"], answer["tracks"], answer["timers"]) == (False, [WORDS["starting"]],
+                                                                                    [1, 1], 0)
+
+
+def test_a_picture_that_moves_after_the_view_closed_sets_no_line_and_no_timer():
+    answer = _view(playAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"wait": 5000}])
+    assert answer["said"] == [WORDS["starting"]]
+    assert (answer["timers"], answer["open"], answer["tracks"]) == (0, False, [1, 1])
+    assert _ends(answer) == ["closed"]
+
+
+def test_a_first_openings_late_camera_does_not_touch_the_second():
+    """The first opening's camera answers during the second: it goes off at once, and the second's own picture is the
+    one that plays, with its own timers."""
+    answer = _view(cameraAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"again": True}, {"wait": 5000}])
+    assert answer["log"] == [STYLE, "camera", "shown", "closed", "camera", "shown", "stopped", "playing"]
+    assert answer["tracks"] == [1, 1, 0, 0]
+    assert (answer["open"], answer["timers"], answer["said"]) == (True, 2, [WORDS["starting"], WORDS["aim"]])

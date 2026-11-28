@@ -4766,6 +4766,70 @@ MUTATIONS = {
         SCAN_JS, '"use strict";\n', '"use strict";\nfunction link() {}\n'),
     "a constant search.js declares declared again (q35 scanner read)": (
         SCAN_JS, '"use strict";\n', '"use strict";\nconst NAMES = [];\n'),
+    # the barcode scanner (q35), Task 4's planted bugs: scan.js's view and the camera's life
+    "the view opened before its stylesheet (q35 scanner camera)": (
+        SCAN_JS, "  styled.then(() => {\n", "  Promise.resolve().then(() => {\n"),
+    "the front camera demanded (q35 scanner camera)": (
+        SCAN_JS, 'facingMode: { ideal: "environment" }', 'facingMode: { exact: "user" }'),
+    "the camera with sound (q35 scanner camera)": (SCAN_JS, "  audio: false,\n", "  audio: true,\n"),
+    "a picture smaller than 1920 by 1080 (q35 scanner camera)": (
+        SCAN_JS, "width: { ideal: 1920 }, height: { ideal: 1080 }", "width: { ideal: 1280 }, height: { ideal: 720 }"),
+    "the video not played in the page (q35 scanner camera)": (
+        SCAN_JS, "  video.playsInline = true;", "  video.playsInline = false;"),
+    "the video with sound (q35 scanner camera)": (SCAN_JS, "  video.muted = true;", "  video.muted = false;"),
+    "Close leaving the camera on (q35 scanner camera)": (
+        SCAN_JS, 'close.addEventListener("click", () => scanning.end());',
+        'close.addEventListener("click", () => dialog.close());'),
+    "Esc leaving the camera on (q35 scanner camera)": (
+        SCAN_JS, 'dialog.addEventListener("cancel", () => scanning.end());', 'dialog.addEventListener("cancel", () => {});'),
+    "a hidden page leaving the camera on (q35 scanner camera)": (
+        SCAN_JS, '  document.addEventListener("visibilitychange", onVisibility);\n', ""),
+    "leaving the page with the camera on (q35 scanner camera)": (
+        SCAN_JS, '  window.addEventListener("pagehide", onPageHide);\n', ""),
+    "a timer left after the view closes (q35 scanner camera)": (
+        SCAN_JS, "    for (const timer of mine.timers) clearTimeout(timer);\n", ""),
+    "a camera that answers late left on (q35 scanner camera)": (
+        SCAN_JS, "    else stopTracks(stream);   // the view ended while the camera was asked: it goes off at once\n", ""),
+    "a refusal said as no camera (q35 scanner camera)": (
+        SCAN_JS, 'if (error.name === "NotAllowedError") return WORDS.refused;',
+        'if (error.name === "NotAllowedError") return WORDS.camera;'),
+    "no camera said as a refusal (q35 scanner camera)": (
+        SCAN_JS, 'if (error.name === "NotFoundError") return WORDS.camera;',
+        'if (error.name === "NotFoundError") return WORDS.refused;'),
+    "a camera fault said as no camera (q35 scanner camera)": (
+        SCAN_JS, "  return WORDS.start;\n}", "  return WORDS.camera;\n}"),
+    "the hint at ten seconds (q35 scanner camera)": (SCAN_JS, "const HINT_AFTER = 5000;", "const HINT_AFTER = 10000;"),
+    "the camera on after a minute (q35 scanner camera)": (SCAN_JS, "const GIVE_UP = 60000;", "const GIVE_UP = 120000;"),
+    "the view written as markup (q35 scanner camera)": (
+        SCAN_JS, "  if (text !== undefined) made.textContent = text;", "  if (text !== undefined) made.innerHTML = text;"),
+    # every answer that comes after its own opening ended drops itself (the controller's ruling on tokens)
+    "a stylesheet that loads after the view ended showing it (q35 scanner camera)": (
+        SCAN_JS, "    if (scanning === mine) view.dialog.showModal();", "    view.dialog.showModal();"),
+    "a picture that moves after the view closed setting its line and timers (q35 scanner camera)": (
+        SCAN_JS, "      if (scanning === mine) moving();", "      moving();"),
+    "a first opening's late camera taken by the second (q35 scanner camera)": (
+        SCAN_JS, "    if (scanning === mine) mine.stream = stream;", "    if (scanning !== null) mine.stream = stream;"),
+    "a late camera's picture played after the view closed (q35 scanner camera)": (
+        SCAN_JS, "    if (scanning !== mine) return;\n    view.video.srcObject", "    view.video.srcObject"),
+    # rules the task states beyond the brief's list: every track, the page's listeners, a call while open, the view and
+    # its stylesheet once a page, the stylesheet beside the script, a browser without getUserMedia, play() failing
+    "one track left on (q35 scanner camera)": (
+        SCAN_JS, "  for (const track of stream.getTracks()) track.stop();", "  stream.getTracks()[0].stop();"),
+    "the page's listeners left after the view closes (q35 scanner camera)": (
+        SCAN_JS,
+        '    window.removeEventListener("pagehide", onPageHide);\n'
+        '    document.removeEventListener("visibilitychange", onVisibility);\n', ""),
+    "a call while the view is open starting another (q35 scanner camera)": (
+        SCAN_JS, "  if (scanning !== null) return;   // a view is open\n", ""),
+    "a view built on each opening (q35 scanner camera)": (SCAN_JS, "  if (scanView !== null) return scanView;\n", ""),
+    "the stylesheet added on each opening (q35 scanner camera)": (
+        SCAN_JS, "  if (scanStyle === null) {", "  if (true) {"),
+    "the stylesheet asked from the page's address (q35 scanner camera)": (
+        SCAN_JS, "  return new URL(name, HERE).href;", "  return name;"),
+    "a browser without getUserMedia breaking the scanner (q35 scanner camera)": (
+        SCAN_JS, '  if (!devices || typeof devices.getUserMedia !== "function") {', "  if (!devices) {"),
+    "a picture that will not play said as a refusal (q35 scanner camera)": (
+        SCAN_JS, "    }, () => end(WORDS.start));\n  }, () => {});", "    }, (error) => end(reasonOf(error)));\n  }, () => {});"),
 }
 
 

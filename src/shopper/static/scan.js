@@ -4,8 +4,8 @@
    the site for that product's page through search.js's lookup, as for a typed barcode, and opens the page when the
    site has it.
 
-   The handoff. search.js calls scanBarcode(handoff) (globalThis.scanBarcode, added with the view) to open the view
-   once, with handoff = {codeOf, lookup, failed, closed}. codeOf is search.js's barcodeOf: 8 to 14 ASCII digits with
+   The handoff. search.js calls scanBarcode(handoff) (globalThis.scanBarcode) to open the view once, with
+   handoff = {codeOf, lookup, failed, closed}. codeOf is search.js's barcodeOf: 8 to 14 ASCII digits with
    their leading zeros stripped, else null. lookup(code) resolves, and never rejects, to {page} when the site answers
    200, {none} on any other answer and {unreached} on none, each of the last two with the search's own line.
    failed(reason) and closed() end the scan: exactly one of them once an opening, after the camera and every timer are
@@ -22,14 +22,22 @@
    browser's own detector is used when it lists EAN-13, unless the page's address carries ?scan=library, the switch
    for checks (usesBuiltIn).
 
+   The view and the camera's life (the design's "How it loads" and "The camera's life"). A call opens the view unless
+   one is open: it asks for the view's stylesheet and the camera at once, shows the view once the stylesheet has
+   loaded, says "Starting the camera..." until the picture moves, then the aiming words; the hint comes 5 seconds and
+   the camera goes off a minute after the picture moves. One function stops every track, clears every timer, removes
+   the page's listeners and closes the view, and every way out calls it: Close, Esc, the page left or hidden, the
+   minute and each failure. Each opening keeps its own state, and every answer that comes after its own opening has
+   ended drops itself: a camera that answers late goes off at once, and a later opening is never touched.
+
    Its files: the library's script, its .wasm reader and the view's stylesheet, by plain name, as one JSON object
    between the two FILES marks below. The site's build writes their hashed names in, and each is found beside this
-   script's own address.
+   script's own address (HERE, read as the script runs).
 
-   It reads no clock: every wait is a timer, which the tests step by hand. It keeps, sends and sounds nothing: no
-   picture, frame or code is stored or sent, and the only request a read makes is the handoff's lookup. It is plain
-   ASCII: its one character beyond it, the ellipsis, is written as its escape. When `module` exists it exports FILES,
-   FORMATS, WORDS and the read rules, for tests/scan_harness.js. */
+   It reads no clock: every wait is a timer (setTimeout), which the tests step by hand. It keeps, sends and sounds
+   nothing: no picture, frame or code is stored or sent, and the only request a read makes is the handoff's lookup. It
+   is plain ASCII: its one character beyond it, the ellipsis, is written as its escape. When `module` exists it exports
+   FILES, FORMATS, WORDS, the read rules and scanBarcode, for tests/scan_harness.js. */
 "use strict";
 
 const FILES = /*FILES*/{"library": "barcode-detector.js", "wasm": "zxing_reader.wasm", "style": "scan.css"}/*FILES*/;
@@ -50,6 +58,19 @@ const WORDS = {
   start: "The scanner could not start.",
   minute: "Nothing was read in a minute, so the camera was turned off.",
 };
+// The view's pace, in milliseconds: at most one attempt every EVERY (the design's [D21]); the hint HINT_AFTER and the
+// camera off GIVE_UP after the picture moves, with nothing read.
+const EVERY = 150;
+const HINT_AFTER = 5000;
+const GIVE_UP = 60000;
+// The camera asked for (the design's [D24]): the back one as a preference, not a demand, so that a laptop's one camera
+// still opens; a 1920 by 1080 picture, which keeps a barcode readable from a hand's length; no sound.
+const CAMERA = {
+  audio: false,
+  video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+};
+// This script's own address, read as it runs: once it has run, the browser names no current script.
+const HERE = typeof document !== "undefined" && document.currentScript ? document.currentScript.src : null;
 
 // Guard 1. True when `digits` is 8 to 14 ASCII digits and its last is the GS1 check digit: counting left from it, the
 // digits weigh 3, 1, 3, 1, ..., and the weighted sum plus the check digit ends in 0. basket.barcode.is_gs1 strips
@@ -88,6 +109,145 @@ function usesBuiltIn(supported, search) {
   return supported !== null && supported.includes("ean_13") && new URLSearchParams(search).get("scan") !== "library";
 }
 
+// The view and the camera's life. No top-level name here is one a browser gives its window (stop, close, name and
+// the like), and none is one search.js declares: the two scripts share the page's one global scope.
+let scanView = null;    // the view's elements, built on the first opening and kept for the page's life
+let scanStyle = null;   // the view's stylesheet: a promise settled by its load or its error, asked once a page
+let scanning = null;    // the open view's own state; null when no view is open
+
+// A file of FILES by its address beside this script's own.
+function addressOf(name) {
+  return new URL(name, HERE).href;
+}
+
+// An element with its attributes, in their order, and its text, if any.
+function makeElement(tag, attributes, text) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+  if (text !== undefined) made.textContent = text;
+  return made;
+}
+
+// The view, once a page, appended to the body: a dialog with its title; the camera's picture in a frame, with the
+// aiming outline over it; the state's line and the digits' line, read aloud as they change; the small print; and
+// Close. Close and Esc (the dialog's cancel) end the open view.
+function buildView() {
+  if (scanView !== null) return scanView;
+  const dialog = makeElement("dialog", { class: "scan-view", "aria-labelledby": "scan-title" });
+  const video = makeElement("video", { playsinline: "", muted: "", autoplay: "" });
+  video.muted = true;         // the attribute alone leaves a made element's sound on
+  video.playsInline = true;   // an iPhone plays it in the page, not full screen
+  const frame = makeElement("div", { class: "frame" });
+  frame.append(video, makeElement("div", { class: "aim" }));
+  const said = makeElement("p", { class: "said" });
+  const digits = makeElement("p", { class: "digits" });
+  const lines = makeElement("div", { "aria-live": "polite" });
+  lines.append(said, digits);
+  const small = makeElement("p", {});
+  small.append(makeElement("small", {}, WORDS.small));
+  const close = makeElement("button", {}, WORDS.close);
+  close.addEventListener("click", () => scanning.end());
+  dialog.addEventListener("cancel", () => scanning.end());
+  dialog.append(makeElement("h2", { id: "scan-title" }, WORDS.title), frame, lines, small, close);
+  document.body.append(dialog);
+  scanView = { dialog, video, said, digits };
+  return scanView;
+}
+
+// The view's stylesheet, beside this script, added to the page's head on the first opening: a promise that settles
+// with its load or its error. Later openings take the same one.
+function askStylesheet() {
+  if (scanStyle === null) {
+    const link = makeElement("link", { rel: "stylesheet", href: addressOf(FILES.style) });
+    scanStyle = new Promise((resolve, reject) => {
+      link.addEventListener("load", resolve);
+      link.addEventListener("error", reject);
+    });
+    document.head.append(link);
+  }
+  return scanStyle;
+}
+
+// The camera's stream, asked as CAMERA. A browser that gives the page no camera API (none at all, or none on a page it
+// does not trust) answers as one with no camera found.
+function askCamera() {
+  const devices = navigator.mediaDevices;
+  if (!devices || typeof devices.getUserMedia !== "function") {
+    return Promise.reject(new DOMException("No camera API", "NotFoundError"));
+  }
+  return devices.getUserMedia(CAMERA);
+}
+
+// The words for why the camera did not start, from its error's name.
+function reasonOf(error) {
+  if (error.name === "NotAllowedError") return WORDS.refused;
+  if (error.name === "NotFoundError") return WORDS.camera;
+  return WORDS.start;
+}
+
+// Every track of `stream` stopped: the camera goes off.
+function stopTracks(stream) {
+  for (const track of stream.getTracks()) track.stop();
+}
+
+// Opens the view with search.js's handoff, unless a view is open. Every step that waits checks, when its answer comes,
+// that its own opening is still the open one, and drops itself if not.
+function scanBarcode(handoff) {
+  if (scanning !== null) return;   // a view is open
+  const view = buildView();
+  const mine = { stream: null, timers: [], end };
+  scanning = mine;
+  view.said.textContent = WORDS.starting;
+  const styled = askStylesheet();
+  const camera = askCamera();
+  window.addEventListener("pagehide", onPageHide);
+  document.addEventListener("visibilitychange", onVisibility);
+  styled.then(() => {
+    if (scanning === mine) view.dialog.showModal();
+  }, () => end(WORDS.start));
+  camera.then((stream) => {
+    if (scanning === mine) mine.stream = stream;
+    else stopTracks(stream);   // the view ended while the camera was asked: it goes off at once
+  }, (error) => end(reasonOf(error)));
+  Promise.all([styled, camera]).then(() => {
+    if (scanning !== mine) return;
+    view.video.srcObject = mine.stream;
+    view.video.play().then(() => {
+      if (scanning === mine) moving();
+    }, () => end(WORDS.start));
+  }, () => {});   // each failure is answered above
+
+  // The picture moves: the aiming words, then the hint's timer and the minute's.
+  function moving() {
+    view.said.textContent = WORDS.aim;
+    mine.timers.push(setTimeout(() => { view.said.textContent = WORDS.hint; }, HINT_AFTER));
+    mine.timers.push(setTimeout(() => end(WORDS.minute), GIVE_UP));
+  }
+  function onPageHide() {
+    end();
+  }
+  function onVisibility() {
+    if (document.visibilityState === "hidden") end();
+  }
+  // Every track stopped, every timer cleared, the page's listeners removed, the view closed.
+  function stop() {
+    if (mine.stream !== null) stopTracks(mine.stream);
+    for (const timer of mine.timers) clearTimeout(timer);
+    window.removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVisibility);
+    view.dialog.close();
+  }
+  // Ends this opening, once: stop(), then failed(reason), or closed() with no reason.
+  function end(reason) {
+    if (scanning !== mine) return;   // ended already
+    scanning = null;
+    stop();
+    if (reason === undefined) handoff.closed();
+    else handoff.failed(reason);
+  }
+}
+globalThis.scanBarcode = scanBarcode;
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { FILES, FORMATS, WORDS, isGs1, readOf, confirmed, formatsFor, usesBuiltIn };
+  module.exports = { FILES, FORMATS, WORDS, isGs1, readOf, confirmed, formatsFor, usesBuiltIn, scanBarcode };
 }
