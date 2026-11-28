@@ -5,8 +5,9 @@ has loaded: full screen on the page's paper, the title as the look's h2, the cam
 line in bold, the small print in the second ink, and Close in the scan button's dress, at least 48 pixels high.
 
 The file is read with tests/test_look.py's parser, its comments taken out first, and held to the look's rules: every
-rule inside the view, the site's tokens only, no motion, nothing loaded, plain ASCII with no outside address, only the
-classes scan.js sets, and under 1,000 bytes after gzip -9 (the design's line)."""
+rule inside the view, the site's tokens only, no motion, nothing loaded, plain ASCII with no outside address, no
+display on the dialog's own rule (the closed view stays hidden), only the classes scan.js sets, and under 1,000 bytes
+after gzip -9 (the design's line)."""
 import gzip
 import re
 from pathlib import Path
@@ -20,6 +21,7 @@ LOOK = STATIC / "look.css"
 SCRIPT = STATIC / "scan.js"
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 VIEW = re.compile(r"\.scan-view(?![\w-])")   # the dialog's class, as a whole class name
+SELF = re.compile(r"\.scan-view(?![\w-])[^\s>+~]*")   # the dialog itself: its class and no combinator after it
 
 # The brief's values, verbatim, by the selector that wears them.
 DRESS = {
@@ -105,6 +107,18 @@ def test_the_view_wears_the_looks_dress():
     titles = [(rule.selector, name) for rule in _rules() if re.search(r"\bh2\b", rule.selector)
               for name, _ in rule.declarations if name.startswith(("font", "letter-spacing", "text-transform"))]
     assert titles == []
+
+
+def test_the_closed_view_stays_hidden():
+    """The browser hides a closed dialog with its own `dialog:not([open]){display:none}` (the HTML standard's rendering
+    section, "Flow content"), and an author's rule outranks the browser's whatever its specificity (CSS Cascade 4,
+    "Cascade Sorting Order"). So a `display` on the dialog's own rule would leave a closed view on the page after a
+    scan ends: no rule whose selector is the dialog itself (not one of its parts or its backdrop) sets one unless it
+    asks for `[open]` (outside a `:not()`). A layout that needs a display goes on `.scan-view[open]`."""
+    shown = [(rule.selector, value) for rule in _rules() for part in split(rule.selector, ",")
+             if SELF.fullmatch(part) and "::" not in part and "[open]" not in re.sub(r":not\([^)]*\)", "", part)
+             for name, value in rule.declarations if name == "display"]
+    assert shown == []
 
 
 def test_the_views_close_button_is_48_pixels_high():

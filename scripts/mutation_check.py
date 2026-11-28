@@ -4908,6 +4908,17 @@ MUTATIONS = {
     "the view's stylesheet over 1,000 bytes compressed (q35 scanner look)": (
         SCAN_CSS, ".scan-view .digits{min-height:1.5rem}\n", ".scan-view .digits{min-height:1.5rem}\n"
         + "".join(f".scan-view p{{order:{n * 2654435761 % 4294967296}}}\n" for n in range(1, 100))),
+    # Task 5's fix round 1: the review's Important 1, and its Minor 3 (one planted bug for each clause of the tokens and
+    # motion tests)
+    "the closed view shown over the page (q35 scanner look)": (SCAN_CSS, ".scan-view{margin:0;", ".scan-view{display:flex;margin:0;"),
+    "a colour function in the view (q35 scanner look)": (
+        SCAN_CSS, "max-height:60vh;object-fit:cover}", "max-height:60vh;object-fit:cover;background:rgb(0 0 0)}"),
+    "a named colour in the view (q35 scanner look)": (
+        SCAN_CSS, "max-height:60vh;object-fit:cover}", "max-height:60vh;object-fit:cover;background:black}"),
+    "an animation in the view (q35 scanner look)": (
+        SCAN_CSS, "inset:30% 10%;", "inset:30% 10%;animation:blink 1s infinite;"),
+    "a keyframes block in the view (q35 scanner look)": (
+        SCAN_CSS, "font:inherit;font-weight:700}\n", "font:inherit;font-weight:700}\n@keyframes blink{50%{opacity:0}}\n"),
 }
 
 
