@@ -178,6 +178,8 @@ SCANNER_LIBRARY = ("src/shopper/static/scanner/barcode-detector.js", ["tests/tes
 # those tests hold to the view's title.
 SCAN_JS = ("src/shopper/static/scan.js", ["tests/test_scan_js.py"])
 WORDS_FOR_SCAN_JS = ("src/shopper/words.py", ["tests/test_scan_js.py"])
+# The view's own stylesheet, read as text by its tests.
+SCAN_CSS = ("src/shopper/static/scan.css", ["tests/test_scan_look.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
@@ -4846,6 +4848,66 @@ MUTATIONS = {
         SCAN_JS, "  view.said.textContent = WORDS.starting;\n", ""),
     "no aiming words once the picture moves (q35 scanner camera)": (
         SCAN_JS, "    view.said.textContent = WORDS.aim;\n", ""),
+    # the barcode scanner (q35), Task 5's planted bugs: the view's stylesheet
+    "a colour outside the tokens in the view (q35 scanner look)": (
+        SCAN_CSS, "max-height:60vh;object-fit:cover}", "max-height:60vh;object-fit:cover;background:#000000}"),
+    "motion in the view (q35 scanner look)": (
+        SCAN_CSS, "font:inherit;font-weight:700}", "font:inherit;font-weight:700;transition:background .2s}"),
+    "a rule of the view's stylesheet reaching the page (q35 scanner look)": (SCAN_CSS, ".scan-view h2{", "h2{"),
+    "the aim drawn as a solid line (q35 scanner look)": (
+        SCAN_CSS, "border:2.5px dashed var(--ink)", "border:2.5px solid var(--ink)"),
+    "a token the site does not define in the view (q35 scanner look)": (
+        SCAN_CSS, ".scan-view .digits{min-height:1.5rem}", ".scan-view .digits{min-height:1.5rem;color:var(--ink-3)}"),
+    "a file loaded by the view's stylesheet (q35 scanner look)": (
+        SCAN_CSS, "inset:30% 10%;", "inset:30% 10%;background:url(aim.svg);"),
+    "a stylesheet imported by the view's (q35 scanner look)": (
+        SCAN_CSS, "/* The barcode scanner's view", '@import "look.css";\n/* The barcode scanner\'s view'),
+    "an outside address in the view's stylesheet (q35 scanner look)": (
+        SCAN_CSS, "(docs/barcode-scanner.md, ", "(https://site.example/docs/barcode-scanner.md, "),
+    "a letter beyond ASCII in the view's stylesheet (q35 scanner look)": (
+        SCAN_CSS, "on the first tap. */", "on the first tap" + chr(0x2026) + " */"),
+    "the view not full screen (q35 scanner look)": (SCAN_CSS, "max-width:none;max-height:none;", ""),
+    "the view's paper not the page's (q35 scanner look)": (
+        SCAN_CSS, "border:0;background:var(--bg);color:var(--ink)}", "border:0;background:var(--soft);color:var(--ink)}"),
+    "the view's words not in ink (q35 scanner look)": (
+        SCAN_CSS, "border:0;background:var(--bg);color:var(--ink)}", "border:0;background:var(--bg);color:var(--ink-2)}"),
+    "the backdrop not the page's paper (q35 scanner look)": (
+        SCAN_CSS, ".scan-view::backdrop{background:var(--bg)}", ".scan-view::backdrop{background:var(--soft)}"),
+    "the frame without the label's edge (q35 scanner look)": (
+        SCAN_CSS, "overflow:hidden;border:var(--rule);", "overflow:hidden;border:1px solid var(--line);"),
+    "the frame's corners square (q35 scanner look)": (
+        SCAN_CSS, "border:var(--rule);border-radius:5px}\n.scan-view video", "border:var(--rule);border-radius:0}\n.scan-view video"),
+    "the aim placed by the view, not the frame (q35 scanner look)": (
+        SCAN_CSS, ".scan-view .frame{position:relative;", ".scan-view .frame{"),
+    "the picture past the frame's corners (q35 scanner look)": (
+        SCAN_CSS, "position:relative;overflow:hidden;", "position:relative;"),
+    "the picture narrower than its frame (q35 scanner look)": (
+        SCAN_CSS, "display:block;width:100%;max-height", "display:block;max-height"),
+    "the aim not over the picture (q35 scanner look)": (SCAN_CSS, ".scan-view .aim{position:absolute;", ".scan-view .aim{"),
+    "the aim with no inset (q35 scanner look)": (SCAN_CSS, "inset:30% 10%;", ""),
+    "the aim's corners square (q35 scanner look)": (
+        SCAN_CSS, "dashed var(--ink);border-radius:5px}", "dashed var(--ink);border-radius:0}"),
+    "the state's line not bold (q35 scanner look)": (
+        SCAN_CSS, ".said{margin-top:1rem;font-weight:700}", ".said{margin-top:1rem;font-weight:400}"),
+    "the small print in the page's ink (q35 scanner look)": (
+        SCAN_CSS, "margin-top:.75rem;color:var(--ink-2)}", "margin-top:.75rem;color:var(--ink)}"),
+    "the title not the look's h2 (q35 scanner look)": (
+        SCAN_CSS, ".scan-view h2{margin-bottom:1rem}", ".scan-view h2{margin-bottom:1rem;font-size:1rem}"),
+    "Close under 48 pixels high (q35 scanner look)": (SCAN_CSS, "{min-height:3rem;", "{min-height:2.5rem;"),
+    "Close without the scan button's edge (q35 scanner look)": (
+        SCAN_CSS, "padding:0 1.5rem;border:var(--rule);", "padding:0 1.5rem;"),
+    "Close with square corners (q35 scanner look)": (
+        SCAN_CSS, "border:var(--rule);border-radius:5px;background", "border:var(--rule);background"),
+    "Close on the browser's grey, not the page's paper (q35 scanner look)": (
+        SCAN_CSS, "border-radius:5px;background:var(--bg);color", "border-radius:5px;color"),
+    "Close's word not in ink (q35 scanner look)": (
+        SCAN_CSS, "background:var(--bg);color:var(--ink);font:inherit", "background:var(--bg);font:inherit"),
+    "Close not bold (q35 scanner look)": (SCAN_CSS, "font:inherit;font-weight:700}", "font:inherit}"),
+    "a class the script never sets in the view (q35 scanner look)": (SCAN_CSS, ".scan-view .digits{", ".scan-view .code{"),
+    # 99 more rules whose numbers do not repeat, so gzip cannot fold them away: 1,189 bytes compressed, measured
+    "the view's stylesheet over 1,000 bytes compressed (q35 scanner look)": (
+        SCAN_CSS, ".scan-view .digits{min-height:1.5rem}\n", ".scan-view .digits{min-height:1.5rem}\n"
+        + "".join(f".scan-view p{{order:{n * 2654435761 % 4294967296}}}\n" for n in range(1, 100))),
 }
 
 

@@ -1,0 +1,11 @@
+/* The barcode scanner's view (docs/barcode-scanner.md, "The look"), asked for by scan.js on the first tap. */
+.scan-view{margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:1rem max(1rem,50% - 18rem);border:0;background:var(--bg);color:var(--ink)}
+.scan-view::backdrop{background:var(--bg)}
+.scan-view h2{margin-bottom:1rem}
+.scan-view .frame{position:relative;overflow:hidden;border:var(--rule);border-radius:5px}
+.scan-view video{display:block;width:100%;max-height:60vh;object-fit:cover}
+.scan-view .aim{position:absolute;inset:30% 10%;border:2.5px dashed var(--ink);border-radius:5px}
+.scan-view .said{margin-top:1rem;font-weight:700}
+.scan-view .digits{min-height:1.5rem}
+.scan-view small{display:block;margin-top:.75rem;color:var(--ink-2)}
+.scan-view button{min-height:3rem;margin-top:1.25rem;padding:0 1.5rem;border:var(--rule);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-weight:700}
