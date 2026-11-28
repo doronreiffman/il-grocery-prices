@@ -4807,9 +4807,9 @@ MUTATIONS = {
         SCAN_JS, "    if (scanning === mine) view.dialog.showModal();", "    view.dialog.showModal();"),
     "a picture that moves after the view closed setting its line and timers (q35 scanner camera)": (
         SCAN_JS, "      if (scanning === mine) moving();", "      moving();"),
-    "a first opening's late camera taken by the second (q35 scanner camera)": (
+    "a first opening's late camera left on during the second (q35 scanner camera)": (
         SCAN_JS, "    if (scanning === mine) mine.stream = stream;", "    if (scanning !== null) mine.stream = stream;"),
-    "a late camera's picture played after the view closed (q35 scanner camera)": (
+    "an ended opening's late camera touching the shared video (q35 scanner camera)": (
         SCAN_JS, "    if (scanning !== mine) return;\n    view.video.srcObject", "    view.video.srcObject"),
     # rules the task states beyond the brief's list: every track, the page's listeners, a call while open, the view and
     # its stylesheet once a page, the stylesheet beside the script, a browser without getUserMedia, play() failing
@@ -4830,6 +4830,22 @@ MUTATIONS = {
         SCAN_JS, '  if (!devices || typeof devices.getUserMedia !== "function") {', "  if (!devices) {"),
     "a picture that will not play said as a refusal (q35 scanner camera)": (
         SCAN_JS, "    }, () => end(WORDS.start));\n  }, () => {});", "    }, (error) => end(reasonOf(error)));\n  }, () => {});"),
+    # Task 4's fix round 1: the review's Important 1 and 2 and its Minor 2
+    "an ended opening's late failure ending the open one (q35 scanner camera)": (
+        SCAN_JS, "    if (scanning !== mine) return;   // ended already\n", ""),
+    "a stalled stylesheet's camera left on for twice as long (q35 scanner camera)": (
+        SCAN_JS, "const SHOW_WITHIN = 10000;", "const SHOW_WITHIN = 20000;"),
+    "a shown view ended by the limit for showing it (q35 scanner camera)": (
+        SCAN_JS, "    clearTimeout(showLimit);   // the view shows in time\n", ""),
+    "the view left open after it ends (q35 scanner camera)": (SCAN_JS, "    view.dialog.close();\n", ""),
+    "the minute said as a failure to start (q35 scanner camera)": (
+        SCAN_JS, "setTimeout(() => end(WORDS.minute), GIVE_UP)", "setTimeout(() => end(WORDS.start), GIVE_UP)"),
+    "a stylesheet that fails said as no camera (q35 scanner camera)": (
+        SCAN_JS, "  }, () => end(WORDS.start));\n  camera.then(", "  }, () => end(WORDS.camera));\n  camera.then("),
+    "no starting line while the camera starts (q35 scanner camera)": (
+        SCAN_JS, "  view.said.textContent = WORDS.starting;\n", ""),
+    "no aiming words once the picture moves (q35 scanner camera)": (
+        SCAN_JS, "    view.said.textContent = WORDS.aim;\n", ""),
 }
 
 

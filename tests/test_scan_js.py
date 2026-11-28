@@ -11,7 +11,8 @@ The view and the camera's life (the plan's Task 4; the design's "How it loads" a
 harness's fake page with its clock stepped by hand: the stylesheet and the camera asked at once and the view shown on
 the stylesheet; the back camera by preference at 1920 by 1080 without sound, played in the page without sound; each
 failure's words; every way out stopping every track and timer; the hint and the minute counted from the picture
-moving; and every answer that comes after its own opening ended dropped. Node is a CI tool for these tests, as for
+moving; a view whose stylesheet has not come ten seconds after the tap ending with the camera off; and every answer,
+a failure among them, that comes after its own opening ended dropped. Node is a CI tool for these tests, as for
 search.js's (22.11.0 there); a machine without it fails them, as it should."""
 import json
 import random
@@ -309,6 +310,19 @@ def test_a_minute_turns_the_camera_off():
     assert _ends(_view(playAfter=2000, steps=[{"wait": 62000}])) == [f"failed {WORDS['minute']}"]
 
 
+def test_a_stylesheet_that_never_answers_turns_the_camera_off_ten_seconds_after_the_tap():
+    """The anti-goal "the camera on with no camera view open and in front": a stylesheet stalled on a shop's weak
+    signal leaves no view to close, so the opening ends by itself. A view shown in time waits for the camera as long as
+    it takes, since Close is there."""
+    waiting = _view(styleAfter=600000, steps=[{"wait": 9999}])
+    assert (waiting["log"], waiting["tracks"], waiting["open"]) == ([STYLE, "camera"], [0, 0], False)
+    ended = _view(styleAfter=600000, steps=[{"wait": 10000}])
+    assert ended["log"] == [STYLE, "camera", "stopped", "failed The scanner could not start."]
+    assert (ended["tracks"], ended["timers"], ended["open"], ended["listening"]) == ([1, 1], 0, False, 0)
+    shown = _view(styleAfter=5000, cameraAfter=20000, steps=[{"wait": 15000}])
+    assert (shown["log"], shown["open"], shown["timers"]) == ([STYLE, "camera", "shown"], True, 0)
+
+
 def test_a_camera_that_answers_after_the_view_closed_is_stopped_at_once():
     """Review Focus 1: the anti-goal "the camera on with no camera view open and in front"."""
     answer = _view(cameraAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"wait": 5000}])
@@ -360,3 +374,28 @@ def test_a_first_openings_late_camera_does_not_touch_the_second():
     assert answer["log"] == [STYLE, "camera", "shown", "closed", "camera", "shown", "stopped", "playing"]
     assert answer["tracks"] == [1, 1, 0, 0]
     assert (answer["open"], answer["timers"], answer["said"]) == (True, 2, [WORDS["starting"], WORDS["aim"]])
+
+
+@pytest.mark.parametrize("payload, log, still_open", [
+    # Close while the browser's prompt is up, then the prompt turned down
+    ({"camera": "NotAllowedError", "cameraAfter": 3000, "steps": [{"wait": 1000}, {"press": "close"}, {"wait": 5000}]},
+     [STYLE, "camera", "shown", "closed"], False),
+    # a picture that fails to play after Close
+    ({"play": "AbortError", "playAfter": 3000, "steps": [{"wait": 1000}, {"press": "close"}, {"wait": 5000}]},
+     [STYLE, "camera", "shown", "playing", "stopped", "closed"], False),
+    # a first opening's late refusal during a second opening: the second's view stays open
+    ({"camera": "NotAllowedError", "cameraAfter": 3000,
+      "steps": [{"wait": 1000}, {"press": "close"}, {"again": True}, {"wait": 2500}]},
+     [STYLE, "camera", "shown", "closed", "camera", "shown"], True),
+])
+def test_a_failure_that_comes_after_its_opening_ended_ends_nothing(payload, log, still_open):
+    """Exactly one of failed or closed once an opening (the review of the plan's Task 4, Important 1)."""
+    answer = _view(**payload)
+    assert (answer["log"], answer["open"]) == (log, still_open)
+    assert len(_ends(answer)) == 1
+
+
+def test_a_stylesheet_that_fails_before_the_camera_answers_turns_the_late_camera_off():
+    answer = _view(style="fails", cameraAfter=3000, steps=[{"wait": 5000}])
+    assert answer["log"] == [STYLE, "camera", "failed The scanner could not start.", "stopped"]
+    assert (answer["tracks"], answer["timers"], answer["open"], answer["listening"]) == ([1, 1], 0, False, 0)

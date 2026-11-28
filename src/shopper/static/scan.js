@@ -8,8 +8,8 @@
    handoff = {codeOf, lookup, failed, closed}. codeOf is search.js's barcodeOf: 8 to 14 ASCII digits with
    their leading zeros stripped, else null. lookup(code) resolves, and never rejects, to {page} when the site answers
    200, {none} on any other answer and {unreached} on none, each of the last two with the search's own line.
-   failed(reason) and closed() end the scan: exactly one of them once an opening, after the camera and every timer are
-   stopped, and closed() before a product's page opens.
+   failed(reason) and closed() end the scan: exactly one of them once an opening, after every track it holds and every
+   timer are stopped (a camera that answers later goes off as it arrives), and closed() before a product's page opens.
 
    What counts as a read: four guards, in order (the design's "What counts as a read").
    1. The digits pass codeOf and the GS1 check digit (isGs1, the twin of basket.barcode.is_gs1, which a test holds it
@@ -25,10 +25,12 @@
    The view and the camera's life (the design's "How it loads" and "The camera's life"). A call opens the view unless
    one is open: it asks for the view's stylesheet and the camera at once, shows the view once the stylesheet has
    loaded, says "Starting the camera..." until the picture moves, then the aiming words; the hint comes 5 seconds and
-   the camera goes off a minute after the picture moves. One function stops every track, clears every timer, removes
-   the page's listeners and closes the view, and every way out calls it: Close, Esc, the page left or hidden, the
-   minute and each failure. Each opening keeps its own state, and every answer that comes after its own opening has
-   ended drops itself: a camera that answers late goes off at once, and a later opening is never touched.
+   the camera goes off a minute after the picture moves. A view not shown 10 seconds after the tap (its stylesheet
+   stalled) is a failure to start, since it leaves no Close to press. One function stops every track, clears every
+   timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc, the page left or
+   hidden, the minute, the 10 seconds and each failure. Each opening keeps its own state, and every answer that comes
+   after its own opening has ended, a failure among them, drops itself: a camera that answers late goes off at once,
+   and a later opening is never touched.
 
    Its files: the library's script, its .wasm reader and the view's stylesheet, by plain name, as one JSON object
    between the two FILES marks below. The site's build writes their hashed names in, and each is found beside this
@@ -58,11 +60,13 @@ const WORDS = {
   start: "The scanner could not start.",
   minute: "Nothing was read in a minute, so the camera was turned off.",
 };
-// The view's pace, in milliseconds: at most one attempt every EVERY (the design's [D21]); the hint HINT_AFTER and the
-// camera off GIVE_UP after the picture moves, with nothing read.
+// The view's pace, in milliseconds. EVERY is for the reading loop, the plan's Task 6: at most one attempt every EVERY
+// (the design's [D21]). The hint comes HINT_AFTER and the camera goes off GIVE_UP after the picture moves, with nothing
+// read; a view not shown SHOW_WITHIN after the tap ends the opening, the camera off.
 const EVERY = 150;
 const HINT_AFTER = 5000;
 const GIVE_UP = 60000;
+const SHOW_WITHIN = 10000;
 // The camera asked for (the design's [D24]): the back one as a preference, not a demand, so that a laptop's one camera
 // still opens; a 1920 by 1080 picture, which keeps a barcode readable from a hand's length; no sound.
 const CAMERA = {
@@ -202,7 +206,10 @@ function scanBarcode(handoff) {
   const camera = askCamera();
   window.addEventListener("pagehide", onPageHide);
   document.addEventListener("visibilitychange", onVisibility);
+  const showLimit = setTimeout(() => end(WORDS.start), SHOW_WITHIN);   // a stylesheet that never comes
+  mine.timers.push(showLimit);
   styled.then(() => {
+    clearTimeout(showLimit);   // the view shows in time
     if (scanning === mine) view.dialog.showModal();
   }, () => end(WORDS.start));
   camera.then((stream) => {
