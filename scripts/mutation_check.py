@@ -475,9 +475,20 @@ DBT_LINEAGE = ("scripts/dbt_lineage.py", ["tests/test_dbt_lineage.py"])
 # The runbook's install of .venv-dbt, which the project's test holds to CI's.
 OPERATIONS_FOR_DBT = ("docs/operations.md", ["tests/test_dbt_project.py"])
 # Develop's install line, with the line before it: the dbt layer's section repeats the install, and both are held.
-_DEVELOP_DBT_INSTALL = ('pip install -r requirements-dev.txt\n'
+_DEVELOP_DBT_INSTALL = ('pip install --no-deps -r requirements-dev.txt && pip check\n'
                         'python3.13 -m venv .venv-dbt && .venv-dbt/bin/pip install --no-deps packaging==26.3 && '
                         '.venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt')
+# the dev pins (q55): requirements-dev.txt, the two workflows' install of it and the runbook's, each break aimed at the
+# one test of the rule it breaks.
+_P = "tests/test_dev_pins.py::"
+DEV_PINS_EXACT = ("requirements-dev.txt", [_P + "test_every_line_is_an_exact_pin_or_lambda_s_file"])
+DEV_PINS_TREE = ("requirements-dev.txt", [_P + "test_the_pins_are_the_resolve_s_tree_as_installed_here"])
+DEV_PINS_RESOLVE = ("requirements-dev.txt", [_P + "test_the_resolve_took_only_packages_a_month_old"])
+DEV_PINS_INSTALL = ("requirements-dev.txt", [_P + "test_the_runbook_and_the_file_install_the_pins_as_ci_does"])
+CI_FOR_DEV_PINS = (".github/workflows/ci.yml", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+WEEKLY_FOR_DEV_PINS = (".github/workflows/mutations.yml", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+OPERATIONS_FOR_DEV_PINS = ("docs/operations.md", [_P + "test_the_runbook_and_the_file_install_the_pins_as_ci_does"])
+_DEV_INSTALL = "pip install --no-deps -r requirements-dev.txt && pip check"
 # scripts/local.env, which holds the reader's own AWS user, ignored by git (q42).
 GITIGNORE = (".gitignore", ["tests/test_scripts.py"])
 # The site run's timing script (Task 25a), its --make guard.
@@ -4514,6 +4525,43 @@ MUTATIONS = {
         OPERATIONS_FOR_DBT, _DEVELOP_DBT_INSTALL, _DEVELOP_DBT_INSTALL.replace(' --no-build-isolation', '')),
     "the sources drawn unsorted (q28 lineage)": (
         DBT_LINEAGE, '"graph LR", *sorted(tables), *[', '"graph LR", *tables, *['),
+    # the dev pins (q55): every package of .venv pinned exactly, the pins the resolve's tree as installed, the resolve
+    # from packages a month old, and every install of the file alone and then checked.
+    "a package of the dev tree left unpinned (q55 pins)": (DEV_PINS_TREE, "\njmespath==1.1.0\n", "\n"),
+    "a dev pin no package needs (q55 pins)": (DEV_PINS_TREE, "\nmpmath==1.3.0\n", "\nmpmath==1.3.0\nrequests==2.34.2\n"),
+    "a dev pin at a version not installed (q55 pins)": (DEV_PINS_TREE, "\nurllib3==2.8.0\n", "\nurllib3==2.7.0\n"),
+    "a dev pin loosened to >= (q55 pins)": (DEV_PINS_EXACT, "\nsix==1.17.0\n", "\nsix>=1.17.0\n"),
+    "a dev package pinned twice under two spellings (q55 pins)": (
+        DEV_PINS_EXACT, "\ntyping_extensions==4.16.0\nurllib3==2.8.0\n", "\ntyping_extensions==4.16.0\ntyping-extensions==4.16.0\n"),
+    "a second requirements file read into the dev pins (q55 pins)": (
+        DEV_PINS_EXACT, "\n-r src/requirements.txt\n", "\n-r src/requirements.txt\n-r requirements-dbt.txt\n"),
+    "the dev pins resolved less than a month after their cutoff (q55 pins)": (
+        DEV_PINS_RESOLVE, "# Resolved on 2026-11-29 from", "# Resolved on 2026-11-28 from"),
+    "the dev resolve's command at another cutoff than the header's (q55 pins)": (
+        DEV_PINS_RESOLVE, "--uploaded-prior-to=2026-10-29T00:00:00Z ", "--uploaded-prior-to=2026-11-29T00:00:00Z "),
+    "the dev resolve's cutoff in local time (q55 pins)": (
+        DEV_PINS_RESOLVE, "--uploaded-prior-to=2026-10-29T00:00:00Z ", "--uploaded-prior-to=2026-10-29 "),
+    "the dev resolve asking for another version than the pin (q55 pins)": (
+        DEV_PINS_RESOLVE, " pytest==9.1.1 pytest-cov==7.1.0 ", " pytest==9.1.0 pytest-cov==7.1.0 "),
+    "the dev resolve without the dbt pins held (q55 pins)": (DEV_PINS_RESOLVE, " -c requirements-dbt.txt ", " "),
+    "the dev pins' header installing with deps (q55 pins)": (
+        DEV_PINS_INSTALL, "#   .venv/bin/pip install --no-deps -r requirements-dev.txt\n",
+        "#   .venv/bin/pip install -r requirements-dev.txt\n"),
+    "the dev pins' header without pip check (q55 pins)": (DEV_PINS_INSTALL, "#   .venv/bin/pip check\n", ""),
+    "CI's dev install with deps (q55 pins)": (
+        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL, "run: pip install -r requirements-dev.txt && pip check"),
+    "CI's dev install without pip check (q55 pins)": (
+        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: pip install --no-deps -r requirements-dev.txt\n"),
+    "an unpinned pip install added to CI (q55 pins)": (
+        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: " + _DEV_INSTALL + "\n      - run: pip install pytest-xdist\n"),
+    "the weekly run's dev install with deps (q55 pins)": (
+        WEEKLY_FOR_DEV_PINS, "run: " + _DEV_INSTALL, "run: pip install -r requirements-dev.txt && pip check"),
+    "the weekly run's dev install without pip check (q55 pins)": (
+        WEEKLY_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: pip install --no-deps -r requirements-dev.txt\n"),
+    "the runbook's dev install with deps (q55 pins)": (
+        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", "pip install -r requirements-dev.txt && pip check\n"),
+    "the runbook's dev install without pip check (q55 pins)": (
+        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", "pip install --no-deps -r requirements-dev.txt\n"),
 }
 
 

@@ -1,7 +1,38 @@
+# The project's own environment, .venv (docs/operations.md, "Develop"): pytest, pytest-cov, cfn-lint, boto3, duckdb and
+# PyYAML on Python 3.13, and every package they need, each pinned exactly, so each new environment, on the Mac and in
+# CI, gets the same 24 packages. src/requirements.txt, read in on the first line, is the Lambda functions' own: empty.
+#
+# Resolved on 2026-11-29 from the packages uploaded before 2026-10-29 (midnight UTC), a month earlier, with
+# requirements-dbt.txt's pins held where the two files share a package:
+#   pip install --uploaded-prior-to=2026-10-29T00:00:00Z -c requirements-dbt.txt pytest==9.1.1 pytest-cov==7.1.0 cfn-lint==1.57.1 boto3==1.43.106 duckdb==1.5.6 PyYAML==6.0.3
+# Installed with these commands (in CI the same, into its Python 3.13):
+#   python3.13 -m venv .venv
+#   .venv/bin/pip install --no-deps -r requirements-dev.txt
+#   .venv/bin/pip check
+# --no-deps installs these pins and nothing else, so a package one of them needs and the file lacks is never fetched at
+# its newest version: pip check fails on it instead. tests/test_dev_pins.py holds the file, CI and the runbook to this.
 -r src/requirements.txt
+boto3==1.43.106
+botocore==1.43.121
+cfn-lint==1.57.1
+coverage==7.17.0
+duckdb==1.5.6
+iniconfig==2.3.1
+jmespath==1.1.0
+jsonpatch==1.38
+jsonpointer==3.6
+mpmath==1.3.0
+networkx==3.7
+packaging==26.3
+pluggy==1.7.0
+Pygments==2.21.0
 pytest==9.1.1
 pytest-cov==7.1.0
-cfn-lint==1.57.1
-boto3==1.43.106
-duckdb==1.5.6
+python-dateutil==2.9.0.post0
 PyYAML==6.0.3
+regex==2026.9.29
+s3transfer==0.19.3
+six==1.17.0
+sympy==1.14.0
+typing_extensions==4.16.0
+urllib3==2.8.0
