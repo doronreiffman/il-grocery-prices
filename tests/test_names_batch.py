@@ -21,6 +21,7 @@ import pytest
 from anthropic.types import MessageTokensCount
 from anthropic.types.messages import MessageBatch, MessageBatchIndividualResponse
 
+from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
 from names.batch import (CACHE_TTL, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE, MODELS,
@@ -43,7 +44,9 @@ ROOT = Path(__file__).resolve().parents[1]
 USAGE = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 1678, "cache_creation_input_tokens": 0}
 ANSWER = {"brand": "", "en": "Peanut snack", "he": [], "size": {"amount": "", "unit": "none"}}
 COUNTED = 1747                                   # the trial's 1,678 cached tokens and 69 more
-ONE = Decimal("0.01024") + Decimal(COUNTED) * Decimal("1.05") * 4 / 1_000_000    # one Opus request's reserve
+SHARED = 1678                                    # the shared part's tokens: SYSTEM, the schema and "{}"
+OWN = "the client's own"                         # the retries of the client the batch was given
+ONE =Decimal("0.01024") + Decimal(COUNTED) * Decimal("1.05") * 4 / 1_000_000    # one Opus request's reserve
 SPENT = (70 * 2 + 80 * 10 + Decimal("1678") * Decimal("0.10")) / 1_000_000          # one USAGE answer on Opus
 
 
@@ -77,32 +80,80 @@ def fixture() -> dict:
 
 @dataclass
 class Raw:
-    """What `with_raw_response.create` gives: the response's headers, the request sent, and the parsed batch."""
+    """What a `with_raw_response` call gives: the response's headers, the request sent, and the parsed answer."""
     headers: httpx2.Headers
     http_request: httpx2.Request
-    parsed: MessageBatch
+    parsed: object
 
-    def parse(self) -> MessageBatch:
+    def parse(self):
         return self.parsed
+
+
+class Lost(Exception):
+    """A call that never answered: a lost connection, a Ctrl-C, a Mac gone to sleep."""
+
+
+def shared_params(model=OPUS) -> dict:
+    """The shared part's count, as the trial counted it: a request whose product is an empty JSON object."""
+    params = {key: value for key, value in request(code(1), ReadingInput(("x",), ()), model)["params"].items()
+              if key != "max_tokens"}
+    return {**params, "messages": [{"role": "user", "content": "{}"}]}
 
 
 class FakeClient:
     """The SDK's client as the batch uses it, every call recorded: `messages.count_tokens`,
-    `messages.batches.with_raw_response.create`, `retrieve` and `results`, each answering with the SDK's own types.
-    A batch reports in_progress for `polls` retrieves, then ended; its results replay `answers` by barcode, or a
-    passing answer."""
+    `messages.with_raw_response.count_tokens` (its headers name `workspace`, a list giving one a call),
+    `messages.batches.with_raw_response.create` (its headers name `creation_workspace`), `retrieve` and `results`,
+    each answering with the SDK's own types; and `with_options(max_retries=...)`, a client whose calls are this one's,
+    each call's retries recorded in `retries`. A batch reports in_progress for `polls` retrieves, then ended; its
+    results replay `answers` by barcode, or a passing answer. A call named in `lost` ("create <batch id>" or
+    "results <batch id>") raises Lost, once: a creation before it makes the batch, a results stream after its first
+    result."""
 
-    def __init__(self, answers=(), count=COUNTED, polls=0):
-        self.calls, self.answers, self.count, self.polls = [], dict(answers), count, polls
-        self.sent, self.retrieved, self.stuck = {}, {}, set()        # stuck: batch ids that never end
-        batches = SimpleNamespace(retrieve=self._retrieve, results=self._results,
-                                  with_raw_response=SimpleNamespace(create=self._create))
-        self.messages = SimpleNamespace(count_tokens=self._count_tokens, batches=batches)
+    def __init__(self, answers=(), count=COUNTED, polls=0, shared=SHARED, workspace=WORKSPACE,
+                 creation_workspace=WORKSPACE):
+        self.calls, self.answers, self.count, self.polls, self.shared = [], dict(answers), count, polls, shared
+        self.workspace, self.creation_workspace = workspace, creation_workspace
+        self.sent, self.retrieved, self.stuck, self.lost = {}, {}, set(), set()   # stuck: batch ids that never end
+        self.retries = []
+        self.messages = self._messages(OWN)
+
+    def _messages(self, retries):
+        def made_by(kind, method):
+            def call(*args, **kwargs):
+                self.retries.append((kind, retries))
+                return method(*args, **kwargs)
+            return call
+        batches = SimpleNamespace(retrieve=made_by("retrieve", self._retrieve), results=made_by("results", self._results),
+                                  with_raw_response=SimpleNamespace(create=made_by("create", self._create)))
+        return SimpleNamespace(count_tokens=made_by("count", self._count_tokens), batches=batches,
+                               with_raw_response=SimpleNamespace(count_tokens=made_by("raw count", self._raw_count)))
+
+    def with_options(self, *, max_retries):
+        return SimpleNamespace(messages=self._messages(max_retries))
+
+    def _lose(self, call: str) -> None:
+        if call in self.lost:
+            self.lost.discard(call)
+            raise Lost(call)
+
+    def _tokens(self, params) -> MessageTokensCount:
+        content = params["messages"][0]["content"]
+        if content == "{}":
+            return MessageTokensCount(input_tokens=self.shared)
+        return MessageTokensCount(input_tokens=self.count if isinstance(self.count, int) else self.count[content])
 
     def _count_tokens(self, **params):
         self.calls.append(("count", params))
-        content = params["messages"][0]["content"]
-        return MessageTokensCount(input_tokens=self.count if isinstance(self.count, int) else self.count[content])
+        return self._tokens(params)
+
+    def _raw_count(self, **params):
+        self.calls.append(("raw count", params))
+        named = self.workspace.pop(0) if isinstance(self.workspace, list) else self.workspace
+        sent = httpx2.Request("POST", "https://api.anthropic.com/v1/messages/count_tokens",
+                              headers={"anthropic-version": API_VERSION})
+        return Raw(httpx2.Headers({} if named is None else {"anthropic-workspace-id": named}), sent,
+                   self._tokens(params))
 
     def _batch(self, batch_id: str, ended: bool) -> MessageBatch:
         count = len(self.sent[batch_id])
@@ -116,11 +167,13 @@ class FakeClient:
 
     def _create(self, *, requests):
         batch_id = f"msgbatch_synthetic{len(self.sent) + 1:02d}"
+        self._lose(f"create {batch_id}")
         self.sent[batch_id] = list(requests)
         self.calls.append(("create", batch_id, [entry["custom_id"] for entry in requests]))
         sent = httpx2.Request("POST", "https://api.anthropic.com/v1/messages/batches",
                               headers={"anthropic-version": API_VERSION})
-        return Raw(httpx2.Headers({"anthropic-workspace-id": WORKSPACE}), sent, self._batch(batch_id, False))
+        named = {} if self.creation_workspace is None else {"anthropic-workspace-id": self.creation_workspace}
+        return Raw(httpx2.Headers(named), sent, self._batch(batch_id, False))
 
     def _retrieve(self, batch_id):
         self.calls.append(("retrieve", batch_id))
@@ -129,9 +182,18 @@ class FakeClient:
 
     def _results(self, batch_id):
         self.calls.append(("results", batch_id))
-        return iter([MessageBatchIndividualResponse.model_validate(
+        found = [MessageBatchIndividualResponse.model_validate(
             {"custom_id": entry["custom_id"], "result": self.answers.get(entry["custom_id"], succeeded())})
-            for entry in self.sent[batch_id]])
+            for entry in self.sent[batch_id]]
+        if f"results {batch_id}" in self.lost:
+            self.lost.discard(f"results {batch_id}")
+            return self._cut(found)
+        return iter(found)
+
+    @staticmethod
+    def _cut(found):
+        yield found[0]
+        raise Lost("the results stream")
 
     def created(self) -> list[list[str]]:
         return [call[2] for call in self.calls if call[0] == "create"]
@@ -141,13 +203,16 @@ class FakeClient:
 
 
 class Sleeps:
-    """The injected sleep: every wait recorded, and an AssertionError past `most`, so an unbounded wait fails fast."""
+    """The injected sleep: every wait recorded, and an AssertionError past `most`, so an unbounded wait fails fast;
+    Lost on the `interrupt`th wait, as a run stopped while it waits."""
 
-    def __init__(self, most=WAIT_MINUTES * 60 // POLL_SECONDS):
-        self.seconds, self.most = [], most
+    def __init__(self, most=WAIT_MINUTES * 60 // POLL_SECONDS, interrupt=None):
+        self.seconds, self.most, self.interrupt = [], most, interrupt
 
     def __call__(self, seconds):
         self.seconds.append(seconds)
+        if len(self.seconds) == self.interrupt:
+            raise Lost("the wait")
         if len(self.seconds) > self.most:
             raise AssertionError(f"waited {len(self.seconds)} times, past the limit")
 
@@ -227,10 +292,29 @@ def test_a_user_turn_is_the_names_then_the_manufacturer_when_any():
 
 def test_the_fingerprints():
     sha = lambda text: hashlib.sha256(text.encode()).hexdigest()          # noqa: E731
-    assert fingerprints(SONNET) == {"prompt": sha(SYSTEM), "schema": sha(json.dumps(SCHEMA, sort_keys=True)),
+    asked = json.dumps({"effort": EFFORT, "max_tokens": MAX_TOKENS, "system": SYSTEM}, sort_keys=True,
+                       ensure_ascii=False)                                # the cache's lifetime is not in it
+    assert fingerprints(SONNET) == {"prompt": sha(asked), "schema": sha(json.dumps(SCHEMA, sort_keys=True)),
                                     "model": SONNET}
     one, other = ReadingInput(("במבה",), ()), ReadingInput(("במבה",), ("אסם",))
     assert input_fingerprint(one) == sha(user_turn(one)) != input_fingerprint(other)
+
+
+def test_effort_and_max_tokens_move_the_prompt_fingerprint(tmp_path, monkeypatch):
+    now = fingerprints(OPUS)["prompt"]
+    moved = {}
+    for name, value in (("EFFORT", "medium"), ("MAX_TOKENS", 2048)):
+        with monkeypatch.context() as patch:
+            patch.setattr(names_prompt, name, value)
+            moved[name] = fingerprints(OPUS)["prompt"]
+        assert moved[name] != now
+    assert fingerprints(OPUS)["prompt"] == now
+    fake = FakeClient()
+    for name, fingerprint in moved.items():         # the last readings made at another effort or max_tokens
+        with pytest.raises(Refused, match="the prompt fingerprint differs"):
+            go(fake, tmp_path, role="shown", last=last("shown", prompt=fingerprint))
+    assert fake.calls == []
+    assert go(fake, tmp_path, role="shown", last=last("shown", prompt=moved["EFFORT"]), read_all=True).ended == "sent"
 
 
 # a request
@@ -550,6 +634,36 @@ def test_a_stopped_run_is_not_collected(tmp_path):
         waiting(made.folder, commit=COMMIT, clean=True)
 
 
+def test_a_run_stopped_while_its_batch_is_out_is_collected(tmp_path):
+    # stopped during the polls (a Ctrl-C, a Mac gone to sleep), or during the results stream (a lost connection)
+    polled, streamed = FakeClient(polls=10), FakeClient()
+    with pytest.raises(Lost):
+        go(polled, tmp_path / "polls", numbers=range(1, 5), cap=2, sleep=Sleeps(interrupt=5))
+    streamed.lost = {"results msgbatch_synthetic01"}
+    with pytest.raises(Lost):
+        go(streamed, tmp_path / "results", numbers=range(1, 5), cap=2)
+    for fake, folder in ((polled, tmp_path / "polls" / "run"), (streamed, tmp_path / "results" / "run")):
+        assert fake.created() == [[code(1), code(2)]] and record_of(folder)["ended"] == "waiting"
+        assert not (folder / "readings.jsonl").exists() and not (folder / "answers.jsonl.gz").exists()
+        before = len(fake.created())
+        done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+        assert done.ended == "sent" and len(fake.created()) == before + 1          # the first batch not sent again
+        assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == [code(n) for n in range(1, 5)]
+        assert done.record["outcomes"]["succeeded"] == 4
+
+
+def test_a_run_stopped_while_it_sends_is_not_collected(tmp_path):
+    # a creation whose answer was lost may have made a batch no file holds: --collect could pay for it twice
+    fake = FakeClient()
+    fake.lost = {"create msgbatch_synthetic02"}
+    with pytest.raises(Lost):
+        go(fake, tmp_path, numbers=range(1, 5), cap=2)
+    assert fake.created() == [[code(1), code(2)]]
+    assert record_of(tmp_path / "run")["ended"] == "running"
+    with pytest.raises(Refused, match="not waiting"):
+        waiting(tmp_path / "run", commit=COMMIT, clean=True)
+
+
 # the record
 
 def test_the_record_holds_what_reproduces_and_prices_the_run(tmp_path):
@@ -599,7 +713,44 @@ def test_the_record_holds_what_reproduces_and_prices_the_run(tmp_path):
                                                          for n in (1, 2, 3)]
     assert json.loads((made.folder / "batches.json").read_text()) == [
         {"id": "msgbatch_synthetic01", "products": [code(1), code(2), code(3)], "workspace": WORKSPACE,
-         "anthropic_version": API_VERSION, "collected": True, "usd": record["spent_usd"]}]
+         "creation_workspace": WORKSPACE, "anthropic_version": API_VERSION, "collected": True,
+         "usd": record["spent_usd"]}]
+
+
+def test_the_workspace_is_the_counting_answer_s(tmp_path):
+    fake = FakeClient(creation_workspace=None)          # whether a creation's answer names it is unverified
+    made = go(fake, tmp_path, numbers=range(1, 5), cap=2)
+    assert made.ended == "sent"
+    assert [answer["workspace"] for answer in made.record["answers"]] == [WORKSPACE] * 4
+    batches = json.loads((made.folder / "batches.json").read_text())
+    assert [(entry["workspace"], entry["creation_workspace"]) for entry in batches] == [(WORKSPACE, None)] * 2
+    # the shared part counted before each slice, as the trial counted it, its answer naming the workspace
+    assert [kind for kind in fake.kinds() if kind in ("raw count", "create")] == ["raw count", "create"] * 2
+    assert all(call[1] == shared_params() for call in fake.calls if call[0] == "raw count")
+
+
+def test_no_workspace_named_stops_the_slice_before_it_is_sent(tmp_path):
+    fake = FakeClient(workspace=None)
+    made = go(fake, tmp_path / "first", numbers=range(1, 5), cap=2)
+    assert fake.created() == [] and "count" not in fake.kinds() and made.record["sent"] == 0
+    assert made.ended.startswith("stopped: ") and "anthropic-workspace-id" in made.ended
+    assert record_of(made.folder)["ended"] == made.ended
+    fake = FakeClient(workspace=[WORKSPACE, None])         # read again before each slice
+    made = go(fake, tmp_path / "second", numbers=range(1, 5), cap=2)
+    assert fake.created() == [[code(1), code(2)]] and made.record["sent"] == 2
+    assert made.ended.startswith("stopped: ") and "anthropic-workspace-id" in made.ended
+
+
+def test_a_batch_is_created_once_never_retried(tmp_path, monkeypatch):
+    fake = FakeClient()
+    assert go(fake, tmp_path, numbers=range(1, 5), cap=2).ended == "sent"
+    assert [retries for kind, retries in fake.retries if kind == "create"] == [0, 0]
+    assert {kind for kind, _ in fake.retries} == {"raw count", "count", "create", "retrieve", "results"}
+    assert {retries for kind, retries in fake.retries if kind != "create"} == {OWN}   # the free calls keep theirs
+    for name in [name for name in os.environ if name.startswith("ANTHROPIC_")]:
+        monkeypatch.delenv(name)
+    made = client(key=lambda: "sk-synthetic-key")          # the SDK's own: a copy with no retries, the client's kept
+    assert made.with_options(max_retries=0).max_retries == 0 and made.max_retries == 4
 
 
 def test_read_readings_refuses_a_bad_line():
@@ -633,15 +784,17 @@ def test_a_run_folder_is_never_reused(tmp_path):
 def test_the_dry_run_sends_nothing(tmp_path):
     fake = FakeClient(count=174_700)
     made = go(fake, tmp_path, max_usd=None, dry_run=True)
-    assert fake.kinds() == ["count"] * 3 and made.folder is None and not (tmp_path / "run").exists()
+    assert fake.kinds() == ["count"] * 3 + ["raw count"] and made.folder is None and not (tmp_path / "run").exists()
     assert fake.calls[0][1] == {k: v for k, v in request(code(1), given(snap((1, 2, 3)), code(1)), OPUS)["params"].items()
                                 if k != "max_tokens"}
+    assert fake.calls[3][1] == shared_params()
     figures = made.figures
     tokens = Decimal(174_700)
     assert (figures.products, figures.tokens) == (3, 3 * 174_700)
     assert figures.estimate == 3 * (tokens * (Decimal("0.94") * Decimal("0.10") + Decimal("0.02") * 4
                                               + Decimal("0.04") * 2) + 82 * 10) / 1_000_000
-    assert figures.no_cache == 3 * (tokens * 4 + 82 * 10) / 1_000_000
+    # no cache hit (docs/product-names.md, section 10): each request writes the shared part, the rest at the input price
+    assert figures.no_cache == 3 * (SHARED * 4 + (tokens - SHARED) * 2 + 82 * 10) / 1_000_000
     assert figures.reserve == 3 * reserve(174_700, OPUS)
 
 
@@ -795,9 +948,9 @@ def test_the_dry_run_prints_its_three_figures(tmp_path, capsys):
     assert main(argv, now=lambda: NOW, head=lambda path: COMMIT, status=lambda path, paths=(): "",
                 connect=lambda: fake) == 0
     out = capsys.readouterr().out
-    assert ("3 products to read, 524,100 input tokens counted: about $0.14 at the trial's cache pattern, $2.10 with "
+    assert ("3 products to read, 524,100 input tokens counted: about $0.14 at the trial's cache pattern, $1.06 with "
             "no cache hit; a reserve of $2.23; nothing was sent") in out
-    assert fake.kinds() == ["count"] * 3 and not (data / "names" / "runs").exists()
+    assert fake.kinds() == ["count"] * 3 + ["raw count"] and not (data / "names" / "runs").exists()
 
 
 def test_a_half_comes_from_the_freeze(tmp_path, monkeypatch, capsys):
@@ -814,7 +967,7 @@ def test_a_half_comes_from_the_freeze(tmp_path, monkeypatch, capsys):
         fake = FakeClient()
         argv = ["--data", str(data), "batch", "--model", "haiku", "--products", kind, "--dry-run"]
         assert main(argv, connect=lambda: fake, **options) == 0
-        assert [given_of(call[1]["messages"][0]["content"]) for call in fake.calls] == [
+        assert [given_of(call[1]["messages"][0]["content"]) for call in fake.calls if call[0] == "count"] == [
             given(snap((1, 2, 3, 4)), code(n)) for n in numbers]
         assert all(call[1]["model"] == MODELS["haiku"] for call in fake.calls)
     capsys.readouterr()

@@ -19,6 +19,10 @@ schema or model fingerprint differs from a reading of the same role in the last 
 reading, unless --read-all: so no release mixes two prompts' readings. A "compare" run is never compared (call 32).
 A dry run is refused as the run would be, but needs no --max-usd.
 
+The workspace. Before each slice, the part every request shares is counted with the free counting endpoint, as the
+trial counted it (`_shared`), and its answer's anthropic-workspace-id header names the workspace that pays
+(docs/product-names.md, section 9); with no such header the run stops and the slice is not sent.
+
 The ceiling. Before each slice, the input of the next products is counted with the free counting endpoint, and
 `next_slice` takes the most of them, in order, whose reserve fits what is left of --max-usd: a product's reserve is
 its full MAX_TOKENS at the output price and its counted input, plus INPUT_MARGIN, at the one-hour cache-write price
@@ -29,7 +33,11 @@ the cache (or counted no input at all), the run stops; a run whose last slice is
 slice holds at most --slice products (SLICE_CAP).
 
 The wait. A batch is polled every POLL_SECONDS, at most WAIT_MINUTES. A batch not ended by then leaves the run
-"waiting" with its files on disk, and the command exits. `waiting` reads such a run, refusing a dirty checkout, a
+"waiting" with its files on disk, and the command exits. The record says "waiting" from the save right after a batch
+is sent until that batch is collected, so a run stopped while its batch is out (the limit, a Ctrl-C, a lost
+connection during the polls or the results) can be taken on; at every other moment it says "running", so a run
+stopped while it counts or sends cannot: a creation whose answer was lost may have made a batch no file holds, and
+taking the run on would send those products again. `waiting` reads a waiting run, refusing a dirty checkout, a
 checkout at another commit than the record's, or a run that is not waiting; `collect` then waits for its batch,
 records it, and sends the run's remaining slices under what is left of its own --max-usd, as the run would have.
 
@@ -41,25 +49,27 @@ reason, max_tokens among them), "not JSON" (no text block, more than one, or tex
 rule it breaks is counted. `cost` prices an answer's four token counts at PRICES.
 
 The run folder, `names/runs/<Israel day>/<run id>/` under --data (`run_folder`): requests.jsonl, every request of the
-run, written before the first is sent; batches.json, each batch sent, its products, the workspace and API version its
-answer named, whether it is collected and its dollars; answers.jsonl.gz, every raw result, gzipped with mtime 0, a
+run, written before the first is sent; batches.json, each batch sent, its products, the workspace the counting
+endpoint named before it was sent and the one its creation's answer named (a cross-check, None when that answer names
+none), the API version, whether it is collected and its dollars; answers.jsonl.gz, every raw result, gzipped with mtime 0, a
 gzip member a slice; readings.jsonl, one reading a line, `{"barcode", "role", "answer", "fingerprints": {"input",
 "prompt", "schema", "model"}}`, the answer as the model wrote it (`read_readings` reads it back as the last
 readings); and record.json, rewritten after each step: the commit, the role, the model, the arguments and the seeds,
 the SHA-256s of offline/requirements.txt, of the snapshot (as `write_snapshot` writes it), of the prompt and of the
 schema; every removal in the snapshot with its reason; the products, those skipped by reason, those sent; the batch
 ids; the SDK's version and the anthropic-version header it sent; --max-usd and the dollars spent; each answer's
-barcode, model, four token counts, dollars, workspace (the anthropic-workspace-id header of its batch's creation) and
-outcome; the outcomes counted; the answers dropped and the rules they broke; and how the run ended.
+barcode, model, four token counts, dollars, workspace (its batch's, as the counting endpoint named it) and outcome; the outcomes counted; the answers dropped and the rules they broke; and how the run ended.
 
 The dry run counts every product's input (free) and sends nothing, writes nothing, and gives three figures
 (`figures`): the estimate at the trial's cache pattern (TRIAL_READ of input read from the cache, TRIAL_WRITE written,
-the rest at the input price, and the trial's output a product), the figure with no cache hit (every input token at
-the one-hour write price, an upper bound), and the reserve.
+the rest at the input price, and the trial's output a product), the figure with no cache hit (each request writes the
+shared part to the one-hour cache and pays the input price for the rest, as docs/product-names.md section 10 and the
+trial's estimate price it), and the reserve, the upper bound.
 
 The key (`client`) comes from the Mac's login keychain (`keychain`, service KEY_SERVICE), and every ANTHROPIC_
 variable is cleared from the process's environment first, so no variable can point the client at another key, URL,
-profile or header.
+profile or header. The client retries a failed call, except a batch's creation, which is sent once: a retried
+creation whose first answer was lost could make a second paid batch that no file holds and --max-usd never counts.
 """
 import getpass
 import gzip
@@ -79,7 +89,7 @@ import anthropic
 
 from collector.run import new_run_id
 from names.inputs import Snapshot, given, write_snapshot
-from names.prompt import SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
+from names.prompt import EFFORT, MAX_TOKENS, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
 from names.searches import HELD_OUT, TUNING, ordered
 from shopper.readings import ReadingInput, from_answer, he_problems, input_problems, text_problems
 
@@ -104,7 +114,7 @@ PRICES: dict[str, Price] = {
     MODELS["haiku"]: Price(Decimal("0.05"), Decimal("0.25"), Decimal("0.005"), Decimal("0.10")),
 }
 MILLION = 1_000_000
-MAX_TOKENS, EFFORT, CACHE_TTL = 1024, "low", "1h"
+CACHE_TTL = "1h"                # MAX_TOKENS and EFFORT, which shape the answer, are names.prompt's
 INPUT_MARGIN, MIN_CACHE_SHARE = Decimal("1.05"), Decimal("0.5")
 KEY_SERVICE = "il-grocery-anthropic"
 WAIT_MINUTES, POLL_SECONDS, SLICE_CAP = 120, 60, 5000
@@ -120,7 +130,9 @@ TRIAL_OUTPUT = {MODELS["opus"]: 82, MODELS["sonnet"]: 84, MODELS["haiku"]: 312}
 OUTCOMES = ("succeeded", "refused", "cut off", "not JSON", "errored", "expired", "canceled")
 TOKENS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 NOT_IN_SNAPSHOT, NO_NAME = "not in the snapshot", "no name left"
-WAITING = "waiting"
+WAITING, RUNNING = "waiting", "running"
+SHARED_TURN = "{}"              # the shared part's product, as the trial counted it: an empty JSON object
+WORKSPACE_HEADER = "anthropic-workspace-id"
 READING_KEYS = {"barcode", "role", "answer", "fingerprints"}
 FINGERPRINT_KEYS = {"input", "prompt", "schema", "model"}
 REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements.txt"
@@ -331,15 +343,17 @@ def run_folder(data: Path, made: datetime) -> Path:
     return data / RUNS / made.astimezone(ISRAEL).date().isoformat() / new_run_id(made, "batch")
 
 
-def figures(counted: Sequence[int], model: str) -> Figures:
-    """The dry run's three figures for products of these counted inputs (the module's docstring)."""
+def figures(counted: Sequence[int], model: str, shared: int) -> Figures:
+    """The dry run's three figures for products of these counted inputs, `shared` the tokens of the part every
+    request shares (the module's docstring)."""
     price = PRICES[model]
     output = TRIAL_OUTPUT[model] * price.output
     per_token = (TRIAL_READ * price.cache_read + TRIAL_WRITE * price.cache_write
                  + (1 - TRIAL_READ - TRIAL_WRITE) * price.input)
+    written = shared * price.cache_write
     return Figures(products=len(counted), tokens=sum(counted),
                    estimate=sum((n * per_token + output for n in counted), Decimal(0)) / MILLION,
-                   no_cache=sum((n * price.cache_write + output for n in counted), Decimal(0)) / MILLION,
+                   no_cache=sum((written + (n - shared) * price.input + output for n in counted), Decimal(0)) / MILLION,
                    reserve=sum((reserve(n, model) for n in counted), Decimal(0)))
 
 
@@ -358,10 +372,23 @@ def _inputs(products: Sequence[str], snapshot: Snapshot) -> tuple[dict[str, Read
     return inputs, skipped
 
 
+def _counting(made: dict) -> dict:
+    """A request's params as the counting endpoint takes them: all but max_tokens."""
+    return {key: value for key, value in made["params"].items() if key != "max_tokens"}
+
+
 def _count(client, made: dict) -> int:
     """A request's input tokens, from the free counting endpoint."""
-    return client.messages.count_tokens(**{key: value for key, value in made["params"].items()
-                                           if key != "max_tokens"}).input_tokens
+    return client.messages.count_tokens(**_counting(made)).input_tokens
+
+
+def _shared(client, model: str) -> tuple[int, str | None]:
+    """The input tokens every request shares (SYSTEM, the schema and an empty product, as the trial counted them),
+    and the workspace the counting endpoint's answer names in its WORKSPACE_HEADER, or None."""
+    made = request("", ReadingInput((), ()), model)
+    made["params"]["messages"] = [{"role": "user", "content": SHARED_TURN}]
+    raw = client.messages.with_raw_response.count_tokens(**_counting(made))
+    return raw.parse().input_tokens, raw.headers.get(WORKSPACE_HEADER)
 
 
 def _save(folder: Path, record: dict, batches: list[dict]) -> None:
@@ -375,16 +402,19 @@ def _end(folder: Path, record: dict, batches: list[dict], ended: str) -> RunReco
     return RunRecord(folder, ended, record)
 
 
-def _send(client, chosen: Sequence[str], requests: Mapping[str, dict], record: dict) -> dict:
-    """A slice sent as one batch; its entry for batches.json."""
-    raw = client.messages.batches.with_raw_response.create(requests=[requests[code] for code in chosen])
+def _send(client, chosen: Sequence[str], requests: Mapping[str, dict], record: dict, workspace: str) -> dict:
+    """A slice sent as one batch, its creation tried once (the module's docstring); its entry for batches.json, with
+    the workspace the counting endpoint named before it and the one its creation's answer names, a cross-check."""
+    once = client.with_options(max_retries=0)
+    raw = once.messages.batches.with_raw_response.create(requests=[requests[code] for code in chosen])
     batch = raw.parse()
     version = raw.http_request.headers.get("anthropic-version")
     record["batches"].append(batch.id)
     record["sent"] += len(chosen)
     record["sdk"]["anthropic_version"] = record["sdk"]["anthropic_version"] or version
-    return {"id": batch.id, "products": list(chosen), "workspace": raw.headers.get("anthropic-workspace-id"),
-            "anthropic_version": version, "collected": False, "usd": None}
+    return {"id": batch.id, "products": list(chosen), "workspace": workspace,
+            "creation_workspace": raw.headers.get(WORKSPACE_HEADER), "anthropic_version": version,
+            "collected": False, "usd": None}
 
 
 def _ended(client, batch_id: str, sleep) -> bool:
@@ -445,6 +475,7 @@ def _collect_batch(client, folder: Path, record: dict, batches: list[dict], entr
         out.write("".join(lines))
     entry["collected"], entry["usd"] = True, str(spent)
     record["spent_usd"] = str(Decimal(record["spent_usd"]) + spent)
+    record["ended"] = RUNNING             # no batch out: a run stopped from here, while it sends, is not collected
     _save(folder, record, batches)
     return Decimal(read) / total if total else Decimal(0)
 
@@ -470,6 +501,11 @@ def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: 
             return _end(folder, record, batches, f"stopped: the last slice read {share:.0%} of its input from the "
                                                  f"cache, under half; {len(remaining)} products unsent")
         left = ceiling - Decimal(record["spent_usd"])
+        _, workspace = _shared(client, model)
+        if workspace is None:
+            return _end(folder, record, batches, f"stopped: the counting endpoint's answer named no workspace (no "
+                                                 f"{WORKSPACE_HEADER} header), so the record could not name the one "
+                                                 f"that pays; nothing more was sent, {len(remaining)} products unsent")
         for code in remaining[:cap]:
             if code not in counted:
                 counted[code] = _count(client, requests[code])
@@ -478,9 +514,10 @@ def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: 
             return _end(folder, record, batches, f"stopped: the next product's reserve, "
                                                  f"${reserve(counted[remaining[0]], model)}, passes the ${left} left "
                                                  f"of --max-usd; {len(remaining)} products unsent")
-        entry = _send(client, chosen, requests, record)
+        entry = _send(client, chosen, requests, record, workspace)
         batches.append(entry)
         sent.update(chosen)
+        record["ended"] = WAITING             # a batch is out: a run stopped from here is taken on by `collect`
         _save(folder, record, batches)
         if not _ended(client, entry["id"], sleep):
             return _end(folder, record, batches, WAITING)
@@ -498,7 +535,9 @@ def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: s
     requests = {code: request(code, found, model) for code, found in inputs.items()}
     if dry_run:
         counted = [_count(client, made) for made in requests.values()]
-        return RunRecord(None, "dry run", {"products": len(requests), "skipped": skipped}, figures(counted, model))
+        shared, _ = _shared(client, model)
+        return RunRecord(None, "dry run", {"products": len(requests), "skipped": skipped},
+                         figures(counted, model, shared))
     run_dir.mkdir(parents=True)
     (run_dir / REQUESTS).write_text("".join(json.dumps(made, ensure_ascii=False) + "\n" for made in requests.values()),
                                     encoding="utf-8")
@@ -513,7 +552,7 @@ def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: s
                      "reason": removal.reason} for removal in snapshot.removed],
         "products": len(requests), "skipped": skipped, "sent": 0, "batches": [], "spent_usd": "0",
         "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "answers": [],
-        "ended": "running",
+        "ended": RUNNING,
     }
     _save(run_dir, record, [])
     return _proceed(client, run_dir, record, [], requests, sleep)

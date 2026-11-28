@@ -12,14 +12,21 @@ SCHEMA is the answer's shape for structured outputs. It carries no bound (no min
 pattern or item count): the API refuses those with a 400 (docs/product-names.md, section 3), so every bound is checked
 after the answer arrives. Its unit enum is `shopper.readings.UNITS` and "none", the unit of no size.
 
-The fingerprints. A reading carries four: its input's (the SHA-256 of its user turn), the prompt's (of SYSTEM), the
-schema's (of SCHEMA as JSON with sorted keys), and the model's (its id itself). The same input always gives the same
-user turn, since `names.inputs.given` sorts it, so a product whose input is unchanged keeps its fingerprint.
+EFFORT and MAX_TOKENS are the request's settings that shape an answer, held here beside SYSTEM so the prompt's
+fingerprint covers them: a lower max_tokens cuts more answers off, another effort reads differently. The cache's
+lifetime (`names.batch.CACHE_TTL`) changes no answer, so no fingerprint holds it.
+
+The fingerprints. A reading carries four: its input's (the SHA-256 of its user turn), the prompt's (of SYSTEM, EFFORT
+and MAX_TOKENS, as JSON with sorted keys), the schema's (of SCHEMA as JSON with sorted keys), and the model's (its id
+itself). The same input always gives the same user turn, since `names.inputs.given` sorts it, so a product whose input
+is unchanged keeps its fingerprint.
 """
 import hashlib
 import json
 
 from shopper.readings import UNITS, ReadingInput
+
+MAX_TOKENS, EFFORT = 1024, "low"
 
 SCHEMA = {
     "type": "object",
@@ -121,7 +128,9 @@ def _sha256(text: str) -> str:
 def fingerprints(model: str) -> dict[str, str]:
     """The prompt's, the schema's and the model's fingerprints (the module's docstring); the input's is per product,
     `input_fingerprint`."""
-    return {"prompt": _sha256(SYSTEM), "schema": _sha256(json.dumps(SCHEMA, sort_keys=True)), "model": model}
+    asked = {"system": SYSTEM, "effort": EFFORT, "max_tokens": MAX_TOKENS}
+    return {"prompt": _sha256(json.dumps(asked, sort_keys=True, ensure_ascii=False)),
+            "schema": _sha256(json.dumps(SCHEMA, sort_keys=True)), "model": model}
 
 
 def input_fingerprint(given: ReadingInput) -> str:
