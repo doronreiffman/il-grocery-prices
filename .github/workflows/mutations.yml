@@ -1,11 +1,9 @@
 name: Mutation check
 
-# The full mutation check: every planted bug in scripts/mutation_check.py, each expected to fail a test. Its last full run took
-# 1 h 51 min on a Mac (2,338 mutations, 2026-11-09), so it is scheduled weekly on main (Saturday 03:00 UTC) and runs on demand from
-# the Actions tab, not on every push (owner, 2026-11-09). With the dbt layer's planted bugs a run is estimated at 3 h 45 min to
-# 4 h 5 min, under timeout-minutes: the weekly run of 2026-11-21 took 1 h 55 min for 2,683, the dbt layer's 338 and one older one
-# re-pointed took 1 h 42 min on a Mac (2026-11-26), and the 142 others added since are estimated at 6 to 28 min. Every push still
-# runs the tests, with tests/test_mutation_targets.py (ci.yml).
+# The full mutation check: every planted bug in scripts/mutation_check.py, each expected to fail a test. A full run is too long for
+# every push (1 h 51 min on a Mac for 2,338 mutations, 2026-11-09), so it is scheduled weekly on main (Saturday 03:00 UTC) and runs
+# on demand from the Actions tab (owner, 2026-11-09). The weekly run of 2026-11-28 took 3 h 44 min for 3,164, under timeout-minutes
+# (the tests 15 min, the planted bugs 3 h 29 min). Every push still runs the tests, with tests/test_mutation_targets.py (ci.yml).
 
 on:
   schedule:
