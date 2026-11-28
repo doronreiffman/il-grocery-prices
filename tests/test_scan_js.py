@@ -12,8 +12,15 @@ harness's fake page with its clock stepped by hand: the stylesheet and the camer
 the stylesheet; the back camera by preference at 1920 by 1080 without sound, played in the page without sound; each
 failure's words; every way out stopping every track and timer; the hint and the minute counted from the picture
 moving; a view whose stylesheet has not come ten seconds after the tap ending with the camera off; and every answer,
-a failure among them, that comes after its own opening ended dropped. Node is a CI tool for these tests, as for
-search.js's (22.11.0 there); a machine without it fails them, as it should."""
+a failure among them, that comes after its own opening ended dropped.
+
+Reading through the view (the plan's Task 6; the design's "Reading a barcode"): the browser's own reader where it lists
+EAN-13, else the library's, asked for beside the camera and told to take its .wasm from the site before its reader is
+made; the attempts, one at a time and at most one every 150 milliseconds, none while the site is asked; the four guards
+before a product's page opens, the camera off and the button given back first; a code with no page asked once an
+opening; a built-in reader that throws replaced by the library once; and every reading answer that comes after its own
+opening ended dropped. Node is a CI tool for these tests, as for search.js's (22.11.0 there); a machine without it
+fails them, as it should."""
 import json
 import random
 import re
@@ -225,6 +232,13 @@ def _ends(answer):
     return [entry for entry in answer["log"] if entry == "closed" or entry.startswith("failed ")]
 
 
+def _camera(answer):
+    """The log without its readers made: the harness's default reader, the browser's own listing EAN-13 and reading
+    nothing, is made in every opening at a moment that depends on the order promises settle in, and the reading's own
+    tests below read it."""
+    return [entry for entry in answer["log"] if not entry.startswith("detector ")]
+
+
 def test_the_stylesheet_and_the_camera_are_asked_at_once_and_the_view_opens_on_the_stylesheet():
     answer = _view()
     assert sorted(answer["log"][:2]) == sorted([STYLE, "camera"])
@@ -234,7 +248,7 @@ def test_the_stylesheet_and_the_camera_are_asked_at_once_and_the_view_opens_on_t
     assert "shown" not in _view(styleAfter=1000, steps=[{"wait": 999}])["log"]
     assert _view(styleAfter=1000, steps=[{"wait": 1000}])["open"]
     asking = _view(cameraAfter=3000, steps=[{"wait": 1}])
-    assert (asking["log"], asking["said"], asking["open"]) == ([STYLE, "camera", "shown"], [WORDS["starting"]], True)
+    assert (_camera(asking), asking["said"], asking["open"]) == ([STYLE, "camera", "shown"], [WORDS["starting"]], True)
 
 
 def test_a_stylesheet_that_fails_cannot_start():
@@ -258,7 +272,7 @@ def test_the_view_from_the_tap_to_a_moving_picture():
     answer = _view()
     assert answer["said"] == [WORDS["starting"], WORDS["aim"]]
     assert answer["view"] == VIEW.format(said=WORDS["aim"], digits="")
-    assert (answer["open"], answer["views"], answer["timers"]) == (True, 1, 2)   # the hint's and the minute's
+    assert (answer["open"], answer["views"], answer["timers"]) == (True, 1, 3)   # the hint, the minute, the next read
 
 
 @pytest.mark.parametrize("payload, reason", [
@@ -315,18 +329,18 @@ def test_a_stylesheet_that_never_answers_turns_the_camera_off_ten_seconds_after_
     signal leaves no view to close, so the opening ends by itself. A view shown in time waits for the camera as long as
     it takes, since Close is there."""
     waiting = _view(styleAfter=600000, steps=[{"wait": 9999}])
-    assert (waiting["log"], waiting["tracks"], waiting["open"]) == ([STYLE, "camera"], [0, 0], False)
+    assert (_camera(waiting), waiting["tracks"], waiting["open"]) == ([STYLE, "camera"], [0, 0], False)
     ended = _view(styleAfter=600000, steps=[{"wait": 10000}])
-    assert ended["log"] == [STYLE, "camera", "stopped", "failed The scanner could not start."]
+    assert _camera(ended) == [STYLE, "camera", "stopped", "failed The scanner could not start."]
     assert (ended["tracks"], ended["timers"], ended["open"], ended["listening"]) == ([1, 1], 0, False, 0)
     shown = _view(styleAfter=5000, cameraAfter=20000, steps=[{"wait": 15000}])
-    assert (shown["log"], shown["open"], shown["timers"]) == ([STYLE, "camera", "shown"], True, 0)
+    assert (_camera(shown), shown["open"], shown["timers"]) == ([STYLE, "camera", "shown"], True, 0)
 
 
 def test_a_camera_that_answers_after_the_view_closed_is_stopped_at_once():
     """Review Focus 1: the anti-goal "the camera on with no camera view open and in front"."""
     answer = _view(cameraAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"wait": 5000}])
-    assert answer["log"] == [STYLE, "camera", "shown", "closed", "stopped"]
+    assert _camera(answer) == [STYLE, "camera", "shown", "closed", "stopped"]
     assert answer["tracks"] == [1, 1]
     assert (answer["open"], answer["timers"]) == (False, 0)
 
@@ -348,14 +362,14 @@ def test_a_hidden_page_does_not_come_back_with_the_camera_on():
 
 def test_a_call_while_the_view_is_open_does_nothing():
     answer = _view(steps=[{"again": True}, {"press": "close"}])
-    assert answer["log"] == [STYLE, "camera", "shown", "playing", "stopped", "closed"]
+    assert _camera(answer) == [STYLE, "camera", "shown", "playing", "stopped", "closed"]
 
 
 # every answer that comes after its own opening ended drops itself
 
 def test_a_stylesheet_that_loads_after_the_view_ended_never_shows_it():
     answer = _view(styleAfter=3000, steps=[{"wait": 1000}, {"page": "hidden"}, {"wait": 5000}])
-    assert answer["log"] == [STYLE, "camera", "stopped", "closed"]
+    assert _camera(answer) == [STYLE, "camera", "stopped", "closed"]
     assert (answer["open"], answer["said"], answer["tracks"], answer["timers"]) == (False, [WORDS["starting"]],
                                                                                     [1, 1], 0)
 
@@ -371,9 +385,9 @@ def test_a_first_openings_late_camera_does_not_touch_the_second():
     """The first opening's camera answers during the second: it goes off at once, and the second's own picture is the
     one that plays, with its own timers."""
     answer = _view(cameraAfter=3000, steps=[{"wait": 1000}, {"press": "close"}, {"again": True}, {"wait": 5000}])
-    assert answer["log"] == [STYLE, "camera", "shown", "closed", "camera", "shown", "stopped", "playing"]
+    assert _camera(answer) == [STYLE, "camera", "shown", "closed", "camera", "shown", "stopped", "playing"]
     assert answer["tracks"] == [1, 1, 0, 0]
-    assert (answer["open"], answer["timers"], answer["said"]) == (True, 2, [WORDS["starting"], WORDS["aim"]])
+    assert (answer["open"], answer["timers"], answer["said"]) == (True, 3, [WORDS["starting"], WORDS["aim"]])
 
 
 @pytest.mark.parametrize("payload, log, still_open", [
@@ -391,11 +405,273 @@ def test_a_first_openings_late_camera_does_not_touch_the_second():
 def test_a_failure_that_comes_after_its_opening_ended_ends_nothing(payload, log, still_open):
     """Exactly one of failed or closed once an opening (the review of the plan's Task 4, Important 1)."""
     answer = _view(**payload)
-    assert (answer["log"], answer["open"]) == (log, still_open)
+    assert (_camera(answer), answer["open"]) == (log, still_open)
     assert len(_ends(answer)) == 1
 
 
 def test_a_stylesheet_that_fails_before_the_camera_answers_turns_the_late_camera_off():
     answer = _view(style="fails", cameraAfter=3000, steps=[{"wait": 5000}])
-    assert answer["log"] == [STYLE, "camera", "failed The scanner could not start.", "stopped"]
+    assert _camera(answer) == [STYLE, "camera", "failed The scanner could not start.", "stopped"]
     assert (answer["tracks"], answer["timers"], answer["open"], answer["listening"]) == ([1, 1], 0, False, 0)
+
+
+# reading through the view (the plan's Task 6)
+
+LIBRARY_SCRIPT = f"script {HERE}barcode-detector.js"
+PREPARE = f"prepare {HERE}zxing_reader.wasm"           # the library told to take its .wasm from the site
+BUILT_IN = "detector built-in ean_13"                  # the harness's default reader, made
+FROM_LIBRARY = "detector library ean_13,ean_8,upc_a"
+ALL_FORMATS = ["ean_13", "ean_8", "upc_a", "qr_code"]
+NO_PAGE = "This site has no page for that barcode."           # search.js's NO_PAGE, handed over by its lookup
+NOT_REACHED = "Could not reach the site just now. Try again."  # search.js's FAILED
+LATE = [{"wait": 1000}, {"press": "close"}, {"wait": 5000}]                  # an answer due after Close
+DURING = [{"wait": 1000}, {"press": "close"}, {"again": True}, {"wait": 4500}]  # one due during a second opening
+
+
+def _lookups(answer):
+    return [entry for entry in answer["log"] if entry.startswith("lookup ")]
+
+
+def _made(answer):
+    """The readers made, in order: each "detector built-in <formats>" or "detector library <formats>"."""
+    return [entry for entry in answer["log"] if entry.startswith("detector ")]
+
+
+def _library(answer):
+    """The library's entries in the log: its script asked for, its .wasm's address set, its reader made."""
+    return [entry for entry in answer["log"] if entry.startswith(("script ", "prepare ", "detector library "))]
+
+
+def _went(answer):
+    return [entry for entry in answer["log"] if entry.startswith("went ")]
+
+
+def _in_order(log, *entries):
+    """True when every one of `entries` is in `log`, each after the one before it."""
+    at = -1
+    for entry in entries:
+        if entry not in log[at + 1:]:
+            return False
+        at = log.index(entry, at + 1)
+    return True
+
+
+def test_a_built_in_reader_that_lists_ean_13_is_used():
+    answer = _view(builtIn={"formats": ALL_FORMATS})
+    assert _made(answer) == ["detector built-in ean_13,ean_8,upc_a"]
+    assert _library(answer) == []
+    assert answer["lists"] == {"builtIn": 1, "library": 0}
+
+
+@pytest.mark.parametrize("payload", [
+    {"builtIn": None},                                                  # no reader of its own
+    {"builtIn": {"formats": ["qr_code"]}},                              # one without EAN-13
+    {"builtIn": {"formats": ALL_FORMATS}, "search": "?scan=library"},   # the switch for checks
+    {"builtIn": {"formats": "throws"}},                                 # a list that throws, read as none
+])
+def test_without_a_built_in_ean_13_reader_the_library_is_used(payload):
+    """The anti-goal "the library's default .wasm address": the address is set before the library's reader is made."""
+    answer = _view(**payload)
+    assert _in_order(answer["log"], LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY)
+    assert _made(answer) == [FROM_LIBRARY]
+
+
+def test_the_library_is_asked_for_beside_the_camera():
+    answer = _view(builtIn=None, cameraAfter=500, steps=[{"wait": 500}])
+    assert answer["log"].index(LIBRARY_SCRIPT) < answer["log"].index("playing")
+
+
+def test_the_library_and_its_reader_come_once_a_page():
+    """The script joins the head once a page, and the reader made in the first opening serves every later one: told
+    the .wasm's address again, in a new function, the library drops the module it made and loads the .wasm afresh
+    (its prepareZXingModule compares the overrides it holds with the new ones value by value; read in the vendored
+    barcode-detector.js)."""
+    answer = _view(builtIn=None, library={"frames": [[], [], [CODE], [CODE]]},
+                   steps=[{"wait": 150}, {"press": "close"}, {"again": True}, {"wait": 150}])
+    assert _library(answer) == [LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY]
+    assert _lookups(answer) == [f"lookup {CODE}"]   # the second opening reads with it
+
+
+def test_a_code_read_on_two_attempts_running_opens_its_page():
+    """Review Focus 2: the camera off and the button given back, then the page."""
+    answer = _view(builtIn={"frames": [[CODE], [CODE]]}, lookups={CODE: "page"}, steps=[{"wait": 150}])
+    log = answer["log"]
+    assert log[log.index(f"lookup {CODE}"):] == [f"lookup {CODE}", "stopped", "closed", f"went p/{CODE}.html"]
+    assert answer["digits"] == [WORDS["barcode"] + CODE]
+    assert (answer["tracks"], answer["timers"], answer["open"]) == ([1, 1], 0, False)
+
+
+def test_a_code_read_once_opens_nothing():
+    answer = _view(builtIn={"frames": [[CODE]]}, lookups={CODE: "page"}, steps=[{"wait": 1500}])
+    assert (_lookups(answer), answer["digits"], answer["open"]) == ([], [], True)
+
+
+def test_something_between_two_reads_starts_the_count_again():
+    for between in ([], [CODE, OTHER]):   # nothing in the picture, or two codes
+        frames = [[CODE], between, [CODE]]
+        assert _lookups(_view(builtIn={"frames": frames}, steps=[{"wait": 1500}])) == []
+        assert _lookups(_view(builtIn={"frames": frames + [[CODE]]}, steps=[{"wait": 1500}])) == [f"lookup {CODE}"]
+
+
+def test_a_code_that_fails_its_check_digit_is_dropped_without_a_word():
+    answer = _view(builtIn={"frames": [[BAD]] * 4}, steps=[{"wait": 600}])
+    assert _lookups(answer) == []
+    assert answer["said"] == [WORDS["starting"], WORDS["aim"]]
+    assert (answer["digits"], answer["detects"]) == ([], 5)
+
+
+def test_two_codes_in_view_open_nothing_and_say_so():
+    answer = _view(builtIn={"frames": [[CODE, OTHER]] * 3}, steps=[{"wait": 600}])
+    assert (_lookups(answer), answer["digits"]) == ([], [])
+    assert answer["said"][-1] == WORDS["many"]
+
+
+def test_a_code_with_no_page_is_asked_once_an_opening():
+    frames = {"frames": [[CODE]] * 12}
+    first = [{"wait": 1050}]   # 8 attempts, at 0, 150, ..., 1050
+    answer = _view(builtIn=frames, steps=first)
+    assert _lookups(answer) == [f"lookup {CODE}"]
+    assert answer["said"][-1] == NO_PAGE
+    assert (answer["detects"], answer["open"]) == (8, True)   # reading goes on
+    again = _view(builtIn=frames, steps=first + [{"press": "close"}, {"again": True}, {"wait": 450}])
+    assert _lookups(again) == [f"lookup {CODE}"] * 2
+
+
+def test_a_site_not_reached_says_so_and_the_code_is_asked_again():
+    """Review Focus 5. After the site's answer the count starts again: one more read of the code is not enough."""
+    lookups = {CODE: "unreached"}
+    once = _view(builtIn={"frames": [[CODE]] * 3}, lookups=lookups, steps=[{"wait": 600}])
+    assert _lookups(once) == [f"lookup {CODE}"]
+    assert (once["said"][-1], once["open"]) == (NOT_REACHED, True)
+    twice = _view(builtIn={"frames": [[CODE]] * 4}, lookups=lookups, steps=[{"wait": 600}])
+    assert _lookups(twice) == [f"lookup {CODE}"] * 2
+
+
+def test_one_attempt_at_a_time_at_most_every_150_ms():
+    assert _view(steps=[{"wait": 1499}])["detects"] == 10
+    assert _view(steps=[{"wait": 1500}])["detects"] == 11   # at 0, 150, ..., 1500
+    slow = {"after": 400}                                    # each detect takes 400 ms
+    assert _view(builtIn=slow, steps=[{"wait": 1099}])["detects"] == 2
+    assert _view(builtIn=slow, steps=[{"wait": 1100}])["detects"] == 3   # at 0, 550 and 1100
+
+
+def test_no_attempt_while_the_site_is_asked():
+    payload = {"builtIn": {"frames": [[CODE], [CODE]]}, "lookupAfter": 1000}   # asked at 150, answered at 1150
+    asked = _view(**payload, steps=[{"wait": 150}])
+    waited = _view(**payload, steps=[{"wait": 1299}])
+    assert _lookups(asked) == _lookups(waited) == [f"lookup {CODE}"]
+    assert asked["detects"] == waited["detects"] == 2
+    assert _view(**payload, steps=[{"wait": 1300}])["detects"] == 3   # the next, 150 ms after the answer
+
+
+def test_a_read_restarts_the_minute():
+    payload = {"builtIn": {"frames": [[]] * 333 + [[CODE], [CODE]]}}   # the read at 50,100 milliseconds
+    before = _view(**payload, steps=[{"wait": 110099}])
+    assert (_lookups(before), before["open"]) == ([f"lookup {CODE}"], True)
+    after = _view(**payload, steps=[{"wait": 110100}])
+    assert (after["log"][-1], after["open"]) == (f"failed {WORDS['minute']}", False)
+
+
+def test_the_hint_never_comes_after_a_read():
+    answer = _view(builtIn={"frames": [[CODE], [CODE]]}, steps=[{"wait": 6000}])
+    assert answer["said"] == [WORDS["starting"], WORDS["aim"], NO_PAGE]
+
+
+def test_a_second_opening_shows_no_digits_from_the_first():
+    answer = _view(builtIn={"frames": [[CODE], [CODE]]}, steps=[{"wait": 300}, {"press": "close"}, {"again": True}])
+    assert answer["digits"] == [WORDS["barcode"] + CODE, ""]
+    assert answer["view"] == VIEW.format(said=WORDS["aim"], digits="")
+
+
+def test_a_built_in_reader_that_throws_gives_way_to_the_library_once():
+    answer = _view(builtIn={"frames": ["throws"]}, library={"frames": [[CODE], [CODE]]}, steps=[{"wait": 300}])
+    assert _in_order(answer["log"], BUILT_IN, LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY, f"lookup {CODE}")
+    assert (_made(answer), answer["open"]) == ([BUILT_IN, FROM_LIBRARY], True)
+
+
+@pytest.mark.parametrize("payload", [
+    {"builtIn": {"frames": ["throws"]}, "library": {"frames": ["throws"]}},   # the browser's, then the library's
+    {"builtIn": None, "library": {"frames": ["throws"]}},                     # the library's alone
+])
+def test_a_second_fault_cannot_start(payload):
+    answer = _view(**payload, steps=[{"wait": 300}])
+    assert answer["log"][-1] == "failed The scanner could not start."
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["tracks"], answer["timers"], answer["open"]) == ([1, 1], 0, False)
+
+
+def test_a_library_that_does_not_load_cannot_start():
+    """Review Focus 5."""
+    answer = _view(builtIn=None, library="fails")
+    assert answer["log"][-1] == f"failed {WORDS['start']}"
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["tracks"], answer["timers"], answer["open"], _made(answer)) == ([1, 1], 0, False, [])
+
+
+# every reading answer that comes after its own opening ended drops itself
+
+@pytest.mark.parametrize("formats", [["ean_13"], ["qr_code"]])   # the browser's own reader, or the library's
+def test_a_format_list_that_comes_after_its_opening_ended_makes_no_reader(formats):
+    late = _view(builtIn={"formats": formats, "formatsAfter": 3000}, steps=LATE)
+    assert (_made(late), _library(late)) == ([], [])
+    assert (late["detects"], late["timers"], _ends(late)) == (0, 0, ["closed"])
+
+
+def test_a_first_openings_late_format_list_does_not_touch_the_second():
+    answer = _view(builtIn={"formatsAfter": 3000}, steps=DURING)   # the first's at 3000, the second's at 4000
+    assert _made(answer) == [BUILT_IN]
+    assert (answer["open"], answer["timers"], _ends(answer)) == (True, 3, ["closed"])
+
+
+def test_a_library_that_loads_after_its_opening_ended_asks_nothing():
+    late = _view(builtIn=None, libraryAfter=3000, steps=LATE)
+    assert (_library(late), late["lists"]["library"]) == ([LIBRARY_SCRIPT], 0)
+    assert (late["detects"], late["timers"], _ends(late)) == (0, 0, ["closed"])
+    during = _view(builtIn=None, libraryAfter=3000, steps=DURING)   # it loads at 3000, during the second
+    assert (_library(during), during["lists"]["library"]) == ([LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY], 1)
+    assert (during["open"], during["timers"], _ends(during)) == (True, 3, ["closed"])
+
+
+def test_a_library_that_fails_after_its_opening_ended_ends_nothing():
+    late = _view(builtIn=None, library="fails", libraryAfter=3000, steps=LATE)
+    assert (_ends(late), late["timers"], late["open"]) == (["closed"], 0, False)
+
+
+def test_a_library_format_list_that_comes_after_its_opening_ended_makes_no_reader():
+    late = _view(builtIn=None, library={"formatsAfter": 3000}, steps=LATE)
+    assert _library(late) == [LIBRARY_SCRIPT]
+    assert (late["detects"], late["timers"], _ends(late)) == (0, 0, ["closed"])
+    during = _view(builtIn=None, library={"formatsAfter": 3000}, steps=DURING)   # the second's list at 4000
+    assert _library(during) == [LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY]
+    assert (during["detects"], during["open"], during["timers"], _ends(during)) == (11, True, 3, ["closed"])
+
+
+def test_a_picture_read_after_its_opening_ended_counts_for_nothing():
+    """The second attempt's detect, from 550 to 950 ms, ends after Close at 700: its code would be the second read."""
+    payload = {"builtIn": {"frames": [[CODE], [CODE]], "after": 400}}
+    late = _view(**payload, steps=[{"wait": 700}, {"press": "close"}, {"wait": 5000}])
+    assert (_lookups(late), late["digits"], late["timers"], _ends(late)) == ([], [], 0, ["closed"])
+    during = _view(**payload, steps=[{"wait": 700}, {"press": "close"}, {"again": True}, {"wait": 1000}])
+    assert (_lookups(during), during["digits"], during["open"], _ends(during)) == ([], [], True, ["closed"])
+    assert during["timers"] == 3
+
+
+def test_a_reader_fault_after_its_opening_ended_asks_for_nothing():
+    late = _view(builtIn={"frames": ["throws"], "after": 3000}, steps=LATE)
+    assert _library(late) == []
+    assert (late["timers"], _ends(late)) == (0, ["closed"])
+
+
+@pytest.mark.parametrize("kind", ["page", "none", "unreached"])
+def test_a_site_answer_that_comes_after_its_opening_ended_does_nothing(kind):
+    payload = {"builtIn": {"frames": [[CODE], [CODE]]}, "lookups": {CODE: kind}, "lookupAfter": 3000}
+    late = _view(**payload, steps=LATE)   # asked at 150, answered at 3150
+    assert (_went(late), late["said"]) == ([], [WORDS["starting"], WORDS["aim"]])
+    assert (late["tracks"], late["timers"], _ends(late)) == ([1, 1], 0, ["closed"])
+
+
+def test_a_first_openings_late_page_does_not_close_the_second():
+    payload = {"builtIn": {"frames": [[CODE], [CODE]]}, "lookups": {CODE: "page"}, "lookupAfter": 3000}
+    answer = _view(**payload, steps=DURING)
+    assert _went(answer) == []
+    assert (answer["open"], answer["tracks"], _ends(answer)) == (True, [1, 1, 0, 0], ["closed"])

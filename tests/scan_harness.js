@@ -17,17 +17,21 @@
                 they share in a page. For each: the throw it raised, as text (null with none); the global properties
                 there before it that it replaced or removed; the ones it added. A top-level function is such a
                 property; a top-level const or let is not, but one that clashes with an earlier name throws.
-   view         {search?, style?, styleAfter?, camera?, cameraAfter?, tracks?, play?, playAfter?, steps?}
-                -> {log, said, digits, constraints, tracks, timers, open, video, views, view, listening}
+   view         {search?, style?, styleAfter?, camera?, cameraAfter?, tracks?, play?, playAfter?, builtIn?, library?,
+                libraryAfter?, lookups?, lookupAfter?, steps?}
+                -> {log, said, digits, constraints, tracks, timers, open, video, views, view, listening, detects, lists}
                 scan.js loaded afresh in a fake page that gives only what a camera view touches: a document (head,
                 body, currentScript, whose src is https://site.example/assets/scan.js while the script runs and null
                 after, as in a browser, visibilityState, listeners), the window's listeners, navigator.mediaDevices,
-                location.search, a hand-stepped setTimeout and clearTimeout, a dialog (showModal, close, open, its
-                cancel), a video (srcObject, muted, playsInline, play()) and a link that fires load or error once in
-                the head. Then globalThis.scanBarcode is called at time 0 with a recording handoff (its codeOf
-                search.js's own barcodeOf, required before the fake page is made) and the steps run, every settled
-                promise's handlers running before each timer. No one can press in a view that is not open: a press
-                then throws. Every key is optional:
+                location (search, href https://site.example/, the page's address, and assign), a hand-stepped
+                setTimeout and clearTimeout, a dialog (showModal, close, open, its cancel), a video (srcObject, muted,
+                playsInline, play()), a link that fires load or error once in the head, a script element that does
+                the same, the browser's own BarcodeDetector and the library's BarcodeDetectionAPI. Then
+                globalThis.scanBarcode is called at time 0 with a recording handoff (its codeOf search.js's own
+                barcodeOf, required before the fake page is made; its lookup answering as lookups says) and the steps
+                run, every settled promise's handlers running before each timer. No one can press in a view that is not
+                open: a press then throws. More than 1,000 timers in a row at one time, a loop that never lets the
+                clock move, throw. Every key is optional:
                   search       location.search ("")
                   style        "loads" or "fails" ("loads"): the stylesheet's event, always on the clock, styleAfter
                                milliseconds after its link joins the head (0): a link's answer comes from the
@@ -38,20 +42,40 @@
                   tracks       the tracks in each stream the camera gives (2)
                   play         "plays" or an error's name (play() rejects with that DOMException) ("plays")
                   playAfter    play()'s answer, at once (0, the default) or on the clock after that many ms
+                  builtIn      the browser's own reader: null (no BarcodeDetector) or {formats, frames, after,
+                               formatsAfter}, each key optional: formats, what getSupportedFormats() lists (["ean_13"]),
+                               or "throws" (it rejects); formatsAfter, that answer's ms (0); frames, each attempt's raw
+                               values, or "throws" (that detect() rejects), past the list [] ([]); after, the ms a
+                               detect() takes (0). Left out, a reader that lists EAN-13 and reads nothing
+                  library      the library's script: "fails" (its element fires error) or {frames, after, formatsAfter}
+                               as builtIn's, its getSupportedFormats() listing LIBRARY_FORMATS below ({}): on its load
+                               it defines BarcodeDetectionAPI, whose prepareZXingModule and constructor are recorded
+                  libraryAfter its script's load or error, on the clock that many ms after its element joins the
+                               head (0), as a link's
+                  lookups      {code: "page" | "none" | "unreached"}, how the handoff's lookup answers each code, any
+                               other "none" ({}): {page: "p/<code>.html"}, {none: search.js's NO_PAGE} or {unreached:
+                               search.js's FAILED}, as the handoff's lookup does at the site's root
+                  lookupAfter  that answer, at once (0, the default) or on the clock after that many ms
                   steps        in order, each {wait: ms}, {press: "close" | "escape"} (Esc fires the dialog's cancel
                                and, unless the script prevents it, closes the dialog, as a browser does), {page:
                                "hide" | "hidden" | "visible"} (the window's pagehide, or the document's
                                visibilityState and its visibilitychange) or {again: true} (a second call, with a new
                                handoff) ([])
                 The answer: log, in order, "style <href>" (the stylesheet's link joins the head), "camera"
-                (getUserMedia asked), "shown" (showModal), "playing" (play() asked), "stopped" (a stream's first
-                track stopped), "closed" and "failed <reason>" (the handoffs' answers); said and digits, every text
-                the state line and the digits line took, repeats running collapsed; constraints, the first camera
-                ask's, or null; tracks, each track's stop count over every stream, in the order made; timers, the
-                script's timers still set at the end; open, whether the dialog is; video, {playsinline, muted}, each
-                true when the video carries the attribute and its property is true (null with no video); views, how
-                many dialogs the body holds; view, the dialog's markup at the end (null with none; open is not an
-                attribute here); listening, how many listeners the window and the document still hold. */
+                (getUserMedia asked), "script <src>" (the library's script element joins the head), "prepare <what
+                locateFile() answers>" (prepareZXingModule called), "detector built-in <formats>" or "detector
+                library <formats>" (a reader made, its formats comma-joined), "shown" (showModal), "playing" (play()
+                asked), "lookup <code>" (the handoff's lookup asked), "stopped" (a stream's first track stopped),
+                "closed" and "failed <reason>" (the handoffs' answers) and "went <url>" (location.assign); said and
+                digits, every text the state line and the digits line took, repeats running collapsed; constraints,
+                the first camera ask's, or null; tracks, each track's stop count over every stream, in the order made;
+                timers, the script's timers still set at the end; open, whether the dialog is; video, {playsinline,
+                muted}, each true when the video carries the attribute and its property is true (null with no video);
+                views, how many dialogs the body holds; view, the dialog's markup at the end (null with none; open is
+                not an attribute here); listening, how many listeners the window and the document still hold;
+                detects, how many times detect() was called, over every reader; lists, {builtIn, library}, how many
+                times each reader's getSupportedFormats() was called. The frames of each kind of reader run on over
+                every reader of that kind the page makes, so a second opening reads where the first stopped. */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -61,6 +85,22 @@ const SCAN = path.join(STATIC, "scan.js");
 const scan = require(SCAN);
 const { barcodeOf } = require(path.join(STATIC, "search.js"));   // search.js starts nothing without a document
 const SCAN_SRC = "https://site.example/assets/scan.js";            // the fake page's address for scan.js
+const PAGE_HREF = "https://site.example/";                          // the fake page's own address, the site's root
+// The lookup's two lines, search.js's own, read from its text: it does not export them.
+const SEARCH_TEXT = fs.readFileSync(path.join(STATIC, "search.js"), "utf8");
+function searchLine(name) {
+  const found = SEARCH_TEXT.match(new RegExp("^const " + name + " = (\"[^\"\\n]*\");$", "m"));
+  if (found === null) throw new Error("search.js declares no " + name);
+  return JSON.parse(found[1]);
+}
+const NO_PAGE = searchLine("NO_PAGE");
+const FAILED = searchLine("FAILED");
+// The readers' stand-ins. The default browser reader lists EAN-13 and reads nothing; the library's list stands in for
+// barcode-detector's own, which holds these and many more.
+const BUILT_IN = { formats: ["ean_13"], frames: [], after: 0, formatsAfter: 0 };
+const LIBRARY = { frames: [], after: 0, formatsAfter: 0 };
+const LIBRARY_FORMATS = ["aztec", "code_128", "ean_13", "ean_8", "qr_code", "upc_a", "upc_e"];
+const LOOKUPS = ["page", "none", "unreached"];
 
 function together(files) {
   const context = vm.createContext({});   // no document and no module: search.js and scan.js start nothing
@@ -119,6 +159,9 @@ class Element extends Target {
     this.children = [String(text)];
     this.texts.push(String(text));
   }
+  get textContent() {
+    return this.children.map((child) => (child instanceof Element ? child.textContent : child)).join("");
+  }
   get connected() { return this === this.page.document.body || (this.parent !== null && this.parent.connected); }
 
   descendants() { return this.children.filter((c) => c instanceof Element).flatMap((c) => [c, ...c.descendants()]); }
@@ -166,9 +209,22 @@ function collapse(texts) {
 
 class Page {
   constructor({ search = "", style = "loads", styleAfter = 0, camera = "plays", cameraAfter = 0, tracks = 2,
-                play = "plays", playAfter = 0 }) {
+                play = "plays", playAfter = 0, builtIn = {}, library = {}, libraryAfter = 0, lookups = {},
+                lookupAfter = 0 }) {
     if (!["loads", "fails"].includes(style)) throw new Error("unknown style " + style);
-    Object.assign(this, { search, style, styleAfter, camera, cameraAfter, trackCount: tracks, play, playAfter });
+    if (library !== "fails" && (library === null || typeof library !== "object")) {
+      throw new Error("unknown library " + JSON.stringify(library));
+    }
+    for (const [code, kind] of Object.entries(lookups)) {
+      if (!LOOKUPS.includes(kind)) throw new Error("unknown lookup " + kind + " for " + code);
+    }
+    Object.assign(this, { search, style, styleAfter, camera, cameraAfter, trackCount: tracks, play, playAfter,
+                          libraryAfter, lookups, lookupAfter });
+    this.builtIn = builtIn === null ? null : { ...BUILT_IN, ...builtIn };
+    this.library = library === "fails" ? "fails" : { ...LIBRARY, ...library };
+    this.detects = 0;
+    this.lists = { builtIn: 0, library: 0 };
+    this.frameAt = { builtIn: 0, library: 0 };   // each kind's next frame, over every reader of that kind
     this.log = [];
     this.asked = [];   // each camera ask's constraints
     this.stops = [];   // each track's stop count, over every stream, in the order made
@@ -190,7 +246,10 @@ class Page {
   install() {
     globalThis.document = this.document;
     globalThis.window = this.window;
-    globalThis.location = { search: this.search };
+    globalThis.location = { search: this.search, href: PAGE_HREF, assign: (url) => { this.log.push("went " + url); } };
+    if (this.builtIn === null) delete globalThis.BarcodeDetector;
+    else globalThis.BarcodeDetector = this.builtInReader();
+    delete globalThis.BarcodeDetectionAPI;   // the library's script defines it when it loads
     Object.defineProperty(globalThis, "navigator", {
       value: { mediaDevices: this.devices() }, configurable: true, writable: true,
     });
@@ -229,11 +288,72 @@ class Page {
     return { getTracks: () => tracks.slice() };
   }
 
+  // One attempt on a reader of `kind` ("builtIn" or "library", whose stand-in is `spec`): that kind's next frame, its
+  // raw values as detect()'s results, or a rejection for "throws"; past the list, nothing.
+  detect(kind, spec) {
+    this.detects += 1;
+    const index = this.frameAt[kind];
+    this.frameAt[kind] += 1;
+    const frame = index < spec.frames.length ? spec.frames[index] : [];
+    return this.later(spec.after, (resolve, reject) => (frame === "throws"
+      ? reject(new DOMException("the reader stand-in's answer", "NotSupportedError"))
+      : resolve(frame.map((rawValue) => ({ rawValue, format: "ean_13" })))));
+  }
+
+  // The browser's own BarcodeDetector, as builtIn says.
+  builtInReader() {
+    const page = this;
+    const spec = this.builtIn;
+    return class {
+      static getSupportedFormats() {
+        page.lists.builtIn += 1;
+        return page.later(spec.formatsAfter, (resolve, reject) => (spec.formats === "throws"
+          ? reject(new DOMException("the reader stand-in's answer", "NotSupportedError"))
+          : resolve(spec.formats.slice())));
+      }
+      constructor(options) { page.log.push("detector built-in " + options.formats.join(",")); }
+      detect() { return page.detect("builtIn", spec); }
+    };
+  }
+
+  // The library's BarcodeDetectionAPI, as library says: its prepareZXingModule records what locateFile answers.
+  libraryApi() {
+    const page = this;
+    const spec = this.library;
+    return {
+      prepareZXingModule(options) {
+        const locate = options && options.overrides && options.overrides.locateFile;
+        page.log.push("prepare " + (typeof locate === "function" ? locate("zxing_reader.wasm", "") : "no locateFile"));
+      },
+      BarcodeDetector: class {
+        static getSupportedFormats() {
+          page.lists.library += 1;
+          return page.later(spec.formatsAfter, (resolve) => resolve(LIBRARY_FORMATS.slice()));
+        }
+        constructor(options) { page.log.push("detector library " + options.formats.join(",")); }
+        detect() { return page.detect("library", spec); }
+      },
+    };
+  }
+
   appended(node, parent) {
     if (parent !== this.document.head) return;
-    if (node.tag !== "link") throw new Error("the fake page's head takes the stylesheet's link only");
-    this.log.push("style " + node.getAttribute("href"));
-    this.at(this.styleAfter, () => node.fire(this.style === "loads" ? "load" : "error"));
+    if (node.tag === "link") {
+      this.log.push("style " + node.getAttribute("href"));
+      this.at(this.styleAfter, () => node.fire(this.style === "loads" ? "load" : "error"));
+    } else if (node.tag === "script") {
+      this.log.push("script " + node.getAttribute("src"));
+      this.at(this.libraryAfter, () => {
+        if (this.library === "fails") {
+          node.fire("error");
+        } else {
+          globalThis.BarcodeDetectionAPI = this.libraryApi();
+          node.fire("load");
+        }
+      });
+    } else {
+      throw new Error("the fake page's head takes the stylesheet's link and the library's script only");
+    }
   }
 
   // The clock. at: a run due `ms` from now. later: a promise that `settle` settles at once (after 0) or on the clock.
@@ -250,11 +370,14 @@ class Page {
   }
   async advance(ms) {
     const until = this.now + ms;
+    let still = 0;   // timers run in a row without the clock moving
     for (;;) {
       await new Promise((resolve) => setImmediate(resolve));   // every settled promise's handlers run first
       const due = this.queue.filter((entry) => entry.due <= until).sort((a, b) => a.due - b.due || a.id - b.id)[0];
       if (due === undefined) break;
       this.queue.splice(this.queue.indexOf(due), 1);
+      still = due.due === this.now ? still + 1 : 0;
+      if (still > 1000) throw new Error("over 1,000 timers in a row at " + this.now + " ms: the clock cannot move");
       this.now = due.due;
       due.run();
     }
@@ -264,7 +387,12 @@ class Page {
   call() {
     globalThis.scanBarcode({
       codeOf: barcodeOf,
-      lookup: () => { throw new Error("the view op has no lookups"); },
+      lookup: (code) => {
+        this.log.push("lookup " + code);
+        const kind = Object.hasOwn(this.lookups, code) ? this.lookups[code] : "none";
+        return this.later(this.lookupAfter, (resolve) => resolve(kind === "page" ? { page: "p/" + code + ".html" }
+          : kind === "unreached" ? { unreached: FAILED } : { none: NO_PAGE }));
+      },
       failed: (reason) => { this.log.push("failed " + reason); },
       closed: () => { this.log.push("closed"); },
     });
@@ -319,6 +447,8 @@ class Page {
       views: views.length,
       view: dialog === null ? null : dialog.html(),
       listening: this.window.listening() + this.document.listening(),
+      detects: this.detects,
+      lists: this.lists,
     };
   }
 }

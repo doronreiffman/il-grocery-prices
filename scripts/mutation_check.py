@@ -4919,6 +4919,115 @@ MUTATIONS = {
         SCAN_CSS, "inset:30% 10%;", "inset:30% 10%;animation:blink 1s infinite;"),
     "a keyframes block in the view (q35 scanner look)": (
         SCAN_CSS, "font:inherit;font-weight:700}\n", "font:inherit;font-weight:700}\n@keyframes blink{50%{opacity:0}}\n"),
+    # the barcode scanner (q35), Task 6's planted bugs: scan.js reading through the view. The brief's thirteen;
+    # then every reading answer that comes after its own opening ended (the controller's ruling on tokens); then
+    # the other rules the tests state
+    "the wasm's address set after the detector is made (q35 scanner reading)": (
+        SCAN_JS,
+        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  return new api.BarcodeDetector({ formats });\n",
+        "  const made = new api.BarcodeDetector({ formats });\n"
+        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  return made;\n"),
+    "the library left to fetch its own wasm (q35 scanner reading)": (
+        SCAN_JS, "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n",
+        ""),
+    "the library's files from beside the page (q35 scanner reading)": (
+        SCAN_JS,
+        'const HERE = typeof document !== "undefined" && document.currentScript ? document.currentScript.src : null;',
+        'const HERE = typeof location !== "undefined" ? location.href : null;'),
+    "attempts with no pause (q35 scanner reading)": (
+        SCAN_JS, "setTimeout(attempt, EVERY)", "setTimeout(attempt, 0)"),
+    "two attempts at once (q35 scanner reading)": (
+        SCAN_JS, "    reader.detect(view.video).then((found) => {\n",
+        "    next();\n    reader.detect(view.video).then((found) => {\n"),
+    "a code with no page asked again in one opening (q35 scanner reading)": (
+        SCAN_JS, "    if (unpaged.has(code)) {\n", "    if (false) {\n"),
+    "a code with no page never asked again (q35 scanner reading)": (
+        SCAN_JS, "  const unpaged = new Set();\n", "  const unpaged = view.unpaged || (view.unpaged = new Set());\n"),
+    "a page opened with the camera on (q35 scanner reading)": (
+        SCAN_JS,
+        "        end();   // the camera off and the button given back, then the page\n"
+        "        location.assign(answer.page);\n",
+        "        location.assign(answer.page);\n        end();\n"),
+    "the button not given back before a page opens (q35 scanner reading)": (
+        SCAN_JS, "        end();   // the camera off and the button given back, then the page\n",
+        "        scanning = null;\n        stop();\n"),
+    "a built-in reader that throws not replaced (q35 scanner reading)": (
+        SCAN_JS, "      if (!fromBrowser) {\n", "      if (true) {\n"),
+    "the library tried again after it throws (q35 scanner reading)": (
+        SCAN_JS, "      if (!fromBrowser) {\n", "      if (false) {\n"),
+    "reading on while the site is asked (q35 scanner reading)": (
+        SCAN_JS, "    handoff.lookup(code).then((answer) => {\n",
+        "    next();\n    handoff.lookup(code).then((answer) => {\n"),
+    "the minute not restarted by a read (q35 scanner reading)": (
+        SCAN_JS, "    startMinute();        // a minute from this read\n", ""),
+    "a format list that comes after its opening ended making a reader (q35 scanner reading)": (
+        SCAN_JS, "    if (scanning !== mine) return;   // the browser's list came after this opening ended\n", ""),
+    "a library that loads after its opening ended asking for its formats (q35 scanner reading)": (
+        SCAN_JS, "      if (scanning !== mine) return undefined;   // the library came after this opening ended\n", ""),
+    "a library's list that comes after its opening ended making a reader (q35 scanner reading)": (
+        SCAN_JS, "        if (scanning !== mine) return;   // the library's list came after this opening ended\n", ""),
+    "a library that fails after its opening ended answering failed (q35 scanner reading)": (
+        SCAN_JS, "    }).catch(() => end(WORDS.start));   // the library did not load or start\n",
+        "    }).catch(() => handoff.failed(WORDS.start));\n"),
+    "a picture read after its opening ended counted (q35 scanner reading)": (
+        SCAN_JS, "      if (scanning !== mine) return;   // the picture was read after this opening ended\n", ""),
+    "a reader's fault after its opening ended answered (q35 scanner reading)": (
+        SCAN_JS, "      if (scanning !== mine) return;   // the reader threw after this opening ended\n", ""),
+    "the site's answer after its opening ended taken (q35 scanner reading)": (
+        SCAN_JS, "      if (scanning !== mine) return;   // the site answered after this opening ended\n", ""),
+    "a built-in reader asked for every format it lists (q35 scanner reading)": (
+        SCAN_JS, "new BarcodeDetector({ formats: formatsFor(supported) })",
+        "new BarcodeDetector({ formats: supported })"),
+    "the library loaded beside a built-in reader (q35 scanner reading)": (
+        SCAN_JS, "    fromBrowser = true;\n", "    fromBrowser = true;\n    askLibrary();\n"),
+    "the library asked for every format it lists (q35 scanner reading)": (
+        SCAN_JS, "libraryDetector(api, HERE, formatsFor(supported))", "libraryDetector(api, HERE, supported)"),
+    "the library switch not heard by the reader's choice (q35 scanner reading)": (
+        SCAN_JS, "usesBuiltIn(supported, location.search)", 'usesBuiltIn(supported, "")'),
+    "a format list that throws stopping the scanner (q35 scanner reading)": (
+        SCAN_JS, "BarcodeDetector.getSupportedFormats()).catch(() => null);",
+        "BarcodeDetector.getSupportedFormats());"),
+    "the library asked for only once the camera answers (q35 scanner reading)": (
+        SCAN_JS, "  builtInList().then((supported) => {\n",
+        "  Promise.all([styled, camera]).then(builtInList).then((supported) => {\n"),
+    "a library that does not load leaving the camera on (q35 scanner reading)": (
+        SCAN_JS, '      script.addEventListener("error", reject);\n', ""),
+    "the library's script added on each opening (q35 scanner reading)": (
+        SCAN_JS, "  if (scanLibrary === null) {", "  if (true) {"),
+    "the library's reader made again on each opening (q35 scanner reading)": (
+        SCAN_JS, "if (scanLibraryReader === null) scanLibraryReader = ", "scanLibraryReader = "),
+    "no reading when the reader is made before the picture moves (q35 scanner reading)": (
+        SCAN_JS, "    if (reader !== null) attempt();\n", ""),
+    "no reading when the picture moves before the reader is made (q35 scanner reading)": (
+        SCAN_JS, "    if (moves) attempt();\n", ""),
+    "one attempt's code enough (q35 scanner reading)": (
+        SCAN_JS, "      if (confirmed(previous, read)) {\n", "      if (read !== null && read.code !== undefined) {\n"),
+    "a picture with nothing in it not starting the count again (q35 scanner reading)": (
+        SCAN_JS, "        previous = read;\n", "        if (read !== null) previous = read;\n"),
+    "the count not started again after a read (q35 scanner reading)": (
+        SCAN_JS, "        previous = null;   // the count starts again after a read\n", ""),
+    "two codes in view said as nothing (q35 scanner reading)": (
+        SCAN_JS, "      if (read !== null && read.many === true) view.said.textContent = WORDS.many;\n", ""),
+    "a read with no digits shown (q35 scanner reading)": (
+        SCAN_JS, "    view.digits.textContent = WORDS.barcode + code;\n", ""),
+    "a page found and not opened (q35 scanner reading)": (
+        SCAN_JS, "        location.assign(answer.page);\n", ""),
+    "a site not reached kept as having no page (q35 scanner reading)": (
+        SCAN_JS, "      if (answer.none !== undefined) unpaged.add(code);", "      unpaged.add(code);"),
+    "the site's not-reached line not shown (q35 scanner reading)": (
+        SCAN_JS, "answer.none !== undefined ? answer.none : answer.unreached", "answer.none"),
+    "the site's no-page line not shown (q35 scanner reading)": (
+        SCAN_JS, "answer.none !== undefined ? answer.none : answer.unreached", "answer.unreached"),
+    "the first minute left running after a read (q35 scanner reading)": (
+        SCAN_JS, "    clearTimeout(minute);\n", ""),
+    "the hint after a read (q35 scanner reading)": (
+        SCAN_JS, "    clearTimeout(hint);   // the hint never again this opening\n", ""),
+    "a second opening showing the first's digits (q35 scanner reading)": (
+        SCAN_JS,
+        '  if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening\'s read\n',
+        ""),
 }
 
 

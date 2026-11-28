@@ -20,7 +20,16 @@
    4. The site has its page: the handoff's lookup.
    The detector is asked for EAN-13, EAN-8 and UPC-A, less any it does not list, and never UPC-E (formatsFor). The
    browser's own detector is used when it lists EAN-13, unless the page's address carries ?scan=library, the switch
-   for checks (usesBuiltIn).
+   for checks (usesBuiltIn). Otherwise the library's: its script, asked for beside the camera, and its reader, each
+   once a page, the reader told first to take its .wasm from beside this script (libraryDetector): made first, it
+   fetches the .wasm from the library's own outside address at once. A browser's reader that throws on a read gives way
+   to the library's, once; the library's throwing, or its script not loading, is a failure to start.
+
+   Reading (the design's "Reading a barcode"). One attempt at a time: the first once the picture moves and the reader is
+   made, each next EVERY after the last one ended, none while the site is asked. A read shows its digits, starts the
+   minute again and ends the hint for the opening, then asks the site through the handoff's lookup: a page opens after
+   the camera is off and the button given back (closed()); otherwise the search's own line shows, the count starts
+   again and reading goes on. A code the site has no page for is asked once an opening.
 
    The view and the camera's life (the design's "How it loads" and "The camera's life"). A call opens the view unless
    one is open: it asks for the view's stylesheet and the camera at once, shows the view once the stylesheet has
@@ -28,9 +37,10 @@
    the camera goes off a minute after the picture moves. A view not shown 10 seconds after the tap (its stylesheet
    stalled) is a failure to start, since it leaves no Close to press. One function stops every track, clears every
    timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc, the page left or
-   hidden, the minute, the 10 seconds and each failure. Each opening keeps its own state, and every answer that comes
-   after its own opening has ended, a failure among them, drops itself: a camera that answers late goes off at once,
-   and a later opening is never touched.
+   hidden, the minute, the 10 seconds, a page opening and each failure. Each opening keeps its own state, and every
+   answer that comes after its own opening has ended, a failure among them, drops itself (the stylesheet, the camera,
+   the picture playing, a reader's format list, the library's script, an attempt and the site's answer): a camera that
+   answers late goes off at once, and a later opening is never touched.
 
    Its files: the library's script, its .wasm reader and the view's stylesheet, by plain name, as one JSON object
    between the two FILES marks below. The site's build writes their hashed names in, and each is found beside this
@@ -39,7 +49,7 @@
    It reads no clock: every wait is a timer (setTimeout), which the tests step by hand. It keeps, sends and sounds
    nothing: no picture, frame or code is stored or sent, and the only request a read makes is the handoff's lookup. It
    is plain ASCII: its one character beyond it, the ellipsis, is written as its escape. When `module` exists it exports
-   FILES, FORMATS, WORDS, the read rules and scanBarcode, for tests/scan_harness.js. */
+   FILES, FORMATS, WORDS, the read rules, libraryDetector and scanBarcode, for tests/scan_harness.js. */
 "use strict";
 
 const FILES = /*FILES*/{"library": "barcode-detector.js", "wasm": "zxing_reader.wasm", "style": "scan.css"}/*FILES*/;
@@ -60,9 +70,10 @@ const WORDS = {
   start: "The scanner could not start.",
   minute: "Nothing was read in a minute, so the camera was turned off.",
 };
-// The view's pace, in milliseconds. EVERY is for the reading loop, the plan's Task 6: at most one attempt every EVERY
-// (the design's [D21]). The hint comes HINT_AFTER and the camera goes off GIVE_UP after the picture moves, with nothing
-// read; a view not shown SHOW_WITHIN after the tap ends the opening, the camera off.
+// The view's pace, in milliseconds. One attempt at a time, each next one EVERY after the last one ended (the design's
+// [D21]). The hint comes HINT_AFTER after the picture moves, unless a code is read first; the camera goes off GIVE_UP
+// after the picture moves or after the last read; a view not shown SHOW_WITHIN after the tap ends the opening, the
+// camera off.
 const EVERY = 150;
 const HINT_AFTER = 5000;
 const GIVE_UP = 60000;
@@ -118,6 +129,8 @@ function usesBuiltIn(supported, search) {
 let scanView = null;    // the view's elements, built on the first opening and kept for the page's life
 let scanStyle = null;   // the view's stylesheet: a promise settled by its load or its error, asked once a page
 let scanning = null;    // the open view's own state; null when no view is open
+let scanLibrary = null;         // the library's script: a promise settled by its load or its error, asked once a page
+let scanLibraryReader = null;   // the library's reader, made once a page by the first opening still open to take it
 
 // A file of FILES by its address beside this script's own.
 function addressOf(name) {
@@ -172,6 +185,36 @@ function askStylesheet() {
   return scanStyle;
 }
 
+// The library's script, beside this script, added to the page's head the first time an opening needs it: a promise
+// that settles with its load or its error. Later openings take the same one.
+function askLibrary() {
+  if (scanLibrary === null) {
+    const script = makeElement("script", { src: addressOf(FILES.library) });
+    scanLibrary = new Promise((resolve, reject) => {
+      script.addEventListener("load", resolve);
+      script.addEventListener("error", reject);
+    });
+    document.head.append(script);
+  }
+  return scanLibrary;
+}
+
+// The library's reader for `formats`, from its API (`api`, the script's BarcodeDetectionAPI), told first to take its
+// .wasm from beside `here`. The order matters and fails silently: a reader made first fetches the .wasm from the
+// library's own outside address at once. Told again with a new function, the library drops the module it has and
+// loads the .wasm afresh (its prepareZXingModule compares the old and new settings value by value), so it is told once
+// a page, with the reader.
+function libraryDetector(api, here, formats) {
+  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });
+  return new api.BarcodeDetector({ formats });
+}
+
+// The browser's own reader's format list, or null with none: no BarcodeDetector, or a list that throws.
+function builtInList() {
+  if (typeof BarcodeDetector !== "function") return Promise.resolve(null);
+  return Promise.resolve().then(() => BarcodeDetector.getSupportedFormats()).catch(() => null);
+}
+
 // The camera's stream, asked as CAMERA. A browser that gives the page no camera API (none at all, or none on a page it
 // does not trust) answers as one with no camera found.
 function askCamera() {
@@ -201,7 +244,18 @@ function scanBarcode(handoff) {
   const view = buildView();
   const mine = { stream: null, timers: [], end };
   scanning = mine;
+  // This opening's reading: its reader; whether that is the browser's own, which gives way to the library's once;
+  // whether the picture moves; the attempt before's readOf; the hint's and the minute's timers; the codes the site has
+  // no page for.
+  let reader = null;
+  let fromBrowser = false;
+  let moves = false;
+  let previous = null;
+  let hint = null;
+  let minute = null;
+  const unpaged = new Set();
   view.said.textContent = WORDS.starting;
+  if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening's read
   const styled = askStylesheet();
   const camera = askCamera();
   window.addEventListener("pagehide", onPageHide);
@@ -223,12 +277,100 @@ function scanBarcode(handoff) {
       if (scanning === mine) moving();
     }, () => end(WORDS.start));
   }, () => {});   // each failure is answered above
+  // The reader, asked for beside the camera: the browser's own when it lists EAN-13, else the library's.
+  builtInList().then((supported) => {
+    if (scanning !== mine) return;   // the browser's list came after this opening ended
+    if (!usesBuiltIn(supported, location.search)) {
+      fromLibrary();
+      return;
+    }
+    fromBrowser = true;
+    ready(new BarcodeDetector({ formats: formatsFor(supported) }));
+  }).catch(() => end(WORDS.start));   // the browser's reader would not start
 
-  // The picture moves: the aiming words, then the hint's timer and the minute's.
+  // The library's reader: its script, once a page; then the formats it lists; then the reader, made once a page. A
+  // script that does not load, or a reader that will not start, is a failure to start.
+  function fromLibrary() {
+    askLibrary().then(() => {
+      if (scanning !== mine) return undefined;   // the library came after this opening ended
+      const api = globalThis.BarcodeDetectionAPI;
+      return api.BarcodeDetector.getSupportedFormats().then((supported) => {
+        if (scanning !== mine) return;   // the library's list came after this opening ended
+        if (scanLibraryReader === null) scanLibraryReader = libraryDetector(api, HERE, formatsFor(supported));
+        ready(scanLibraryReader);
+      });
+    }).catch(() => end(WORDS.start));   // the library did not load or start
+  }
+  // The reader is made: the first attempt, once the picture moves too.
+  function ready(made) {
+    reader = made;
+    if (moves) attempt();
+  }
+  // The picture moves: the aiming words, the hint's timer and the minute's, then the first attempt once the reader is
+  // made too.
   function moving() {
     view.said.textContent = WORDS.aim;
-    mine.timers.push(setTimeout(() => { view.said.textContent = WORDS.hint; }, HINT_AFTER));
-    mine.timers.push(setTimeout(() => end(WORDS.minute), GIVE_UP));
+    hint = setTimeout(() => { view.said.textContent = WORDS.hint; }, HINT_AFTER);
+    mine.timers.push(hint);
+    startMinute();
+    moves = true;
+    if (reader !== null) attempt();
+  }
+  // The minute's timer, from the picture moving or from the last read.
+  function startMinute() {
+    clearTimeout(minute);
+    minute = setTimeout(() => end(WORDS.minute), GIVE_UP);
+    mine.timers.push(minute);
+  }
+  // One attempt: the picture read, its codes through the guards. The next comes EVERY after this one ends, or, after a
+  // read that asks the site, EVERY after the site's answer.
+  function attempt() {
+    reader.detect(view.video).then((found) => {
+      if (scanning !== mine) return;   // the picture was read after this opening ended
+      const read = readOf(found.map((one) => one.rawValue), handoff.codeOf);
+      if (read !== null && read.many === true) view.said.textContent = WORDS.many;
+      if (confirmed(previous, read)) {
+        previous = null;   // the count starts again after a read
+        readCode(read.code);
+      } else {
+        previous = read;
+        next();
+      }
+    }, () => {
+      if (scanning !== mine) return;   // the reader threw after this opening ended
+      previous = null;
+      if (!fromBrowser) {
+        end(WORDS.start);   // the library's reader threw: the browser's own gave way already, or there is none
+        return;
+      }
+      fromBrowser = false;   // the browser's own reader gives way to the library's, once
+      fromLibrary();
+    });
+  }
+  function next() {
+    mine.timers.push(setTimeout(attempt, EVERY));
+  }
+  // A read: its digits shown, the hint gone for this opening and the minute started again; then the site asked for the
+  // code's page, unless it said in this opening that it has none.
+  function readCode(code) {
+    view.digits.textContent = WORDS.barcode + code;
+    clearTimeout(hint);   // the hint never again this opening
+    startMinute();        // a minute from this read
+    if (unpaged.has(code)) {
+      next();
+      return;
+    }
+    handoff.lookup(code).then((answer) => {
+      if (scanning !== mine) return;   // the site answered after this opening ended
+      if (answer.page !== undefined) {
+        end();   // the camera off and the button given back, then the page
+        location.assign(answer.page);
+        return;
+      }
+      if (answer.none !== undefined) unpaged.add(code);   // asked once an opening
+      view.said.textContent = answer.none !== undefined ? answer.none : answer.unreached;
+      next();
+    });
   }
   function onPageHide() {
     end();
@@ -256,5 +398,7 @@ function scanBarcode(handoff) {
 globalThis.scanBarcode = scanBarcode;
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { FILES, FORMATS, WORDS, isGs1, readOf, confirmed, formatsFor, usesBuiltIn, scanBarcode };
+  module.exports = {
+    FILES, FORMATS, WORDS, isGs1, readOf, confirmed, formatsFor, usesBuiltIn, libraryDetector, scanBarcode,
+  };
 }
