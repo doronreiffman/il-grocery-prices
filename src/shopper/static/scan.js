@@ -24,7 +24,7 @@
    kept for the page, the reader told first to take its .wasm from beside this script (libraryDetector): made first, it
    fetches the .wasm from the library's own outside address at once. A browser's reader that throws on a read gives way
    to the library's, once; the library's throwing, or its script not loading, is a failure to start, and drops it (the
-   reader by the open opening only, the library's module purged), so that the next tap asks again.
+   reader by its own open opening only), so that the next tap asks again: a new reader loads the .wasm afresh.
 
    Reading (the design's "Reading a barcode"). One attempt at a time: the first once the picture moves and the reader is
    made, each next EVERY after the last one ended, none while the site is asked. A read shows its digits, starts the
@@ -219,8 +219,9 @@ function askLibrary() {
 // The library's reader for `formats`, from its API (`api`, the script's BarcodeDetectionAPI), told first to take its
 // .wasm from beside `here`. The order matters and fails silently: a reader made first fetches the .wasm from the
 // library's own outside address at once. Told again with a new function, the library drops the module it has and
-// loads the .wasm afresh (its prepareZXingModule compares the old and new settings value by value), so it is told only
-// with a reader: once a page, or again after a purge, which deletes the setting.
+// loads the .wasm afresh from the site (its prepareZXingModule compares the old and new settings value by value), so
+// it is told only with a reader: once a page, and again for the reader after one whose .wasm did not load, which the
+// library would otherwise keep failing on its failed module.
 function libraryDetector(api, here, formats) {
   api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });
   return new api.BarcodeDetector({ formats });
@@ -362,8 +363,7 @@ function scanBarcode(handoff) {
       if (scanning !== mine) return;   // the reader threw after this opening ended
       previous = null;   // a fault between two reads starts the count again
       if (!fromBrowser) {
-        globalThis.BarcodeDetectionAPI.purgeZXingModule();   // the library keeps a .wasm that did not load: dropped
-        scanLibraryReader = null;   // the next opening makes another, told first where its .wasm is (libraryDetector)
+        scanLibraryReader = null;   // enough: the next one, by libraryDetector, has the library load its .wasm afresh
         end(WORDS.start);   // the library's reader threw: the browser's own gave way already, or there is none
         return;
       }

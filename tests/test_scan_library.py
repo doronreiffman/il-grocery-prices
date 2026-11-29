@@ -3,8 +3,8 @@ library: pinned, checked, licensed"): the committed barcode-detector.js and zxin
 through tests/scan_harness.js's `library` op, read a barcode drawn from shopper.bars' modules, the library's reader made
 by scan.js's libraryDetector, which tells the library to take its .wasm from beside scan.js; and the only address the
 library asks for is that .wasm on the site. Every other test of scan.js drives it with stand-ins. The retry batch
-(between the plan's Tasks 8 and 9) adds the `retry` op: the library agrees with scan.js's drop of a reader whose .wasm
-did not load, purged and made again by libraryDetector. No test reaches the network: the ops' fetch answers the site's
+(between the plan's Tasks 8 and 9) adds the `retry` op: the library agrees with scan.js forgetting a reader whose .wasm
+did not load and making another by libraryDetector. No test reaches the network: the ops' fetch answers the site's
 .wasm with the committed file and refuses any other address. Node is a CI tool for these tests, as for scan.js's
 (22.11.0 there); a machine without it fails them, as it should."""
 from shopper.bars import modules
@@ -18,10 +18,11 @@ def test_the_real_library_reads_a_drawn_barcode_from_the_sites_own_wasm():
     assert answer == {"found": [["ean_13", CODE]], "asked": [SITE_WASM]}
 
 
-def test_after_a_wasm_that_did_not_load_a_purge_and_a_new_reader_read_from_the_sites_own_wasm():
+def test_after_a_wasm_that_did_not_load_the_same_reader_fails_again_and_a_new_one_reads_from_the_sites_wasm():
     """The retry batch's rule 9: with the network lost for the first reader, its .wasm does not load and its read
-    rejects; after purgeZXingModule() and a second reader made by libraryDetector, the read gives the code, and every
-    address the library asked for is the site's .wasm: two for the load that failed (streaming, then the whole file)
-    and one for the next. The library's API carries purgeZXingModule as a function."""
+    rejects. With the network back, the same reader's read rejects again: the library keeps the failed module for it,
+    which is why scan.js forgets that reader. A second reader made by libraryDetector, with no purge, reads the code:
+    told again with a new locateFile function, the library drops the failed module. Every address the library asked
+    for is the site's .wasm: two for the load that failed (streaming, then the whole file) and one for the next."""
     answer = _run("retry", {"modules": modules(CODE), "scale": 3, "quiet": 12, "height": 60})
-    assert answer == {"purges": "function", "first": "rejected", "found": [["ean_13", CODE]], "asked": [SITE_WASM] * 3}
+    assert answer == {"first": "rejected", "again": "rejected", "found": [["ean_13", CODE]], "asked": [SITE_WASM] * 3}

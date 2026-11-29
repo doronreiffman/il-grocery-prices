@@ -55,8 +55,8 @@
                                nothing
                   library      the library's script: "fails" (its element fires error) or {formats, frames, after,
                                formatsAfter, construct} as builtIn's, formats LIBRARY_FORMATS below when left out
-                               ({}): on its load it defines BarcodeDetectionAPI, whose prepareZXingModule,
-                               purgeZXingModule and constructor are recorded
+                               ({}): on its load it defines BarcodeDetectionAPI, whose prepareZXingModule and
+                               constructor are recorded (it has no purgeZXingModule: scan.js never calls one)
                   libraryAfter its script's load or error, on the clock that many ms after its element joins the
                                head (0), as a link's. Either may be a list, one item a script element in the order
                                they join the head, the default past its end, as style's
@@ -71,21 +71,21 @@
                                handoff) ([])
                 The answer: log, in order, "style <href>" (the stylesheet's link joins the head), "camera"
                 (getUserMedia asked), "script <src>" (the library's script element joins the head), "prepare <what
-                locateFile() answers>" (prepareZXingModule called), "purge" (purgeZXingModule called), "detector
-                built-in <formats>" or "detector library <formats>" (a reader made, its formats comma-joined), "shown"
-                (showModal), "playing" (play() asked), "lookup <code>" (the handoff's lookup asked), "stopped" (a
-                stream's first track stopped), "closed" and "failed <reason>" (the handoffs' answers) and "went <url>"
-                (location.assign); said and digits, every text the state line and the digits line took, repeats
-                running collapsed; constraints, the first camera ask's, or null; tracks, each track's stop count over
-                every stream, in the order made; timers, the script's timers still set at the end; open, whether the
-                dialog is; video, {playsinline, muted}, each true when the video carries the attribute and its
-                property is true (null with no video); views, how many dialogs the body holds; view, the dialog's
-                markup at the end (null with none; open is not an attribute here); listening, how many listeners the
-                window and the document still hold; detects, how many times detect() was called, over every reader;
-                lists, {builtIn, library}, how many times each reader's getSupportedFormats() was called; head, what
-                the head holds at the end, each element as its log entry when it joined ("style <href>" or "script
-                <src>"). The frames of each kind of reader run on over every reader of that kind the page makes, so a
-                second opening reads where the first stopped.
+                locateFile() answers>" (prepareZXingModule called), "detector built-in <formats>" or "detector
+                library <formats>" (a reader made, its formats comma-joined), "shown" (showModal), "playing" (play()
+                asked), "lookup <code>" (the handoff's lookup asked), "stopped" (a stream's first track stopped),
+                "closed" and "failed <reason>" (the handoffs' answers) and "went <url>" (location.assign); said and
+                digits, every text the state line and the digits line took, repeats running collapsed; constraints,
+                the first camera ask's, or null; tracks, each track's stop count over every stream, in the order made;
+                timers, the script's timers still set at the end; open, whether the dialog is; video, {playsinline,
+                muted}, each true when the video carries the attribute and its property is true (null with no video);
+                views, how many dialogs the body holds; view, the dialog's markup at the end (null with none; open is
+                not an attribute here); listening, how many listeners the window and the document still hold;
+                detects, how many times detect() was called, over every reader; lists, {builtIn, library}, how many
+                times each reader's getSupportedFormats() was called; head, what the head holds at the end, each
+                element as its log entry when it joined ("style <href>" or "script <src>"). The frames of each kind of
+                reader run on over every reader of that kind the page makes, so a second opening reads where the first
+                stopped.
    library      {modules, scale, quiet, height} -> {found: [[format, rawValue], ...], asked: [url, ...]}
                 the committed library, src/shopper/static/scanner/barcode-detector.js, run for real
                 (vm.runInThisContext) with its committed zxing_reader.wasm, the one test of scan.js without stand-ins
@@ -97,13 +97,14 @@
                 SITE_WASM, the .wasm beside SCAN_SRC, with the committed file as a Response of type application/wasm,
                 and refuses any other address. The answer: found, each code detect() gave, its format and its digits;
                 asked, every address fetch was asked, in order.
-   retry        {modules, scale, quiet, height} -> {purges, first, found, asked}
+   retry        {modules, scale, quiet, height} -> {first, again, found, asked}
                 the library op's library, .wasm and picture, the network lost for the first reader: fetch refuses
                 every address until that reader's detect() has answered (one load of the .wasm asks fetch twice,
-                streaming and then the whole file, so one refusal alone is no failed load: measured 2026-11-29). Then
-                purgeZXingModule(), and a second reader made by libraryDetector as the first, asked to detect() the
-                same picture. The answer: purges, the type of the library's purgeZXingModule; first and found, what
-                each reader's detect() gave, as the library op's found, or "rejected"; asked, as the library op's. */
+                streaming and then the whole file, so one refusal alone is no failed load: measured 2026-11-29). Then,
+                the network back, the same reader asked to detect() the same picture again, and a second reader made
+                by libraryDetector as the first (no purgeZXingModule: scan.js never calls one), asked the same. The
+                answer: first, again and found, what each of those three detect() calls gave, as the library op's
+                found, or "rejected"; asked, as the library op's. */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -373,7 +374,7 @@ class Page {
   }
 
   // The library's BarcodeDetectionAPI, as its script's spec says: its prepareZXingModule records what locateFile
-  // answers, and its purgeZXingModule that it was called.
+  // answers.
   libraryApi(spec) {
     const page = this;
     return {
@@ -381,7 +382,6 @@ class Page {
         const locate = options && options.overrides && options.overrides.locateFile;
         page.log.push("prepare " + (typeof locate === "function" ? locate("zxing_reader.wasm", "") : "no locateFile"));
       },
-      purgeZXingModule() { page.log.push("purge"); },
       BarcodeDetector: class {
         static getSupportedFormats() {
           page.lists.library += 1;
@@ -595,11 +595,11 @@ async function retry({ modules, scale, quiet, height }) {
   const api = realLibrary(network, asked);
   const picture = drawn(modules, scale, quiet, height);
   const read = (reader) => reader.detect(picture).then(codesOf, () => "rejected");
-  const first = await read(readerOf(api));
+  const reader = readerOf(api);
+  const first = await read(reader);
   network.lost = false;
-  const purges = typeof api.purgeZXingModule;
-  api.purgeZXingModule();
-  return { purges, first, found: await read(readerOf(api)), asked };
+  const again = await read(reader);
+  return { first, again, found: await read(readerOf(api)), asked };
 }
 
 const OPS = {

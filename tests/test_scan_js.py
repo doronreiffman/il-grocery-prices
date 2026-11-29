@@ -24,9 +24,10 @@ opening ended dropped.
 A failed file asked again on the next tap (the retry batch, between the plan's Tasks 8 and 9): a stylesheet that fails,
 or is still loading when the ten seconds end its opening, leaves the head and is forgotten, though one still loading
 when its opening ends another way is kept, and a dropped one's late error drops nothing newer; a library script that
-fails leaves the head and is forgotten; a library reader whose read fails in its open opening is dropped, the library's
-module purged, and the next reader told where its .wasm is before it is made. Node is a CI tool for these tests, as
-for search.js's (22.11.0 there); a machine without it fails them, as it should."""
+fails leaves the head and is forgotten; a library reader whose read fails in its open opening is forgotten, so that
+the next opening makes another, told where its .wasm is before it is made, and one whose read fails after its opening
+ended is kept. Node is a CI tool for these tests, as for search.js's (22.11.0 there); a machine without it fails them,
+as it should."""
 import json
 import random
 import re
@@ -793,29 +794,30 @@ def test_a_library_script_that_fails_is_dropped_and_the_next_opening_asks_again(
 THROWN = {"builtIn": None, "library": {"frames": ["throws", [CODE], [CODE]]}, "steps": [{"again": True}, {"wait": 150}]}
 
 
-def test_a_library_reader_that_fails_is_dropped_and_the_next_opening_makes_another():
-    """Rule 6: the opening that saw the fault still fails to start, the library's module purged before it ends; the
-    next opening makes a new reader, through libraryDetector, and reads with it."""
+def test_a_library_reader_that_fails_is_forgotten_and_the_next_opening_makes_another():
+    """Rule 6: the opening that saw the fault still fails to start; the next opening makes a new reader, through
+    libraryDetector, and reads with it. The reader kept would fail again: tests/test_scan_library.py's retry test."""
     answer = _view(**THROWN)
-    assert (answer["log"].count("purge"), _in_order(answer["log"], FROM_LIBRARY, "purge", FAILED_START)) == (1, True)
     assert _library(answer) == [LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY, PREPARE, FROM_LIBRARY]
+    assert _in_order(answer["log"], FROM_LIBRARY, FAILED_START, FROM_LIBRARY)
     assert (_lookups(answer), answer["open"], _ends(answer)) == ([f"lookup {CODE}"], True, [FAILED_START])
 
 
-def test_after_a_purge_the_library_is_told_where_its_wasm_is_before_the_next_reader():
-    """Rule 7: the purge deletes the library's whole module entry, its locateFile setting included (read in the
-    vendored barcode-detector.js), so a reader made after it without a new prepareZXingModule would fetch the .wasm
-    from the library's own outside address: the design's first anti-goal."""
+def test_the_next_reader_is_told_where_its_wasm_is_before_it_is_made():
+    """Rule 7: the reader made after one that failed comes through libraryDetector, so the library is told first where
+    its .wasm is; told again with a new locateFile function, it drops the failed module and loads the .wasm afresh
+    from the site (tests/test_scan_library.py's retry test). Made without, it would keep the failed module."""
     log = _view(**THROWN)["log"]
-    assert "purge" in log
-    after = log[log.index("purge"):]
+    after = log[log.index(FAILED_START):]
     assert [entry for entry in after if entry.startswith(("prepare ", "detector library "))] == [PREPARE, FROM_LIBRARY]
 
 
-@pytest.mark.parametrize("steps, still_open", [(LATE, False), (DURING, True)])
-def test_a_library_reader_that_fails_after_its_opening_ended_purges_nothing(steps, still_open):
-    """Rule 8: another opening may already read with the same page-wide reader, and a purge under it would send its
-    next read to the library's outside address; the second opening here reads on with the one reader."""
+@pytest.mark.parametrize("steps, ends", [
+    (LATE + [{"again": True}], ["closed"]),                                   # the fault after Close, then an opening
+    (DURING + [{"press": "close"}, {"again": True}], ["closed", "closed"]),   # the fault during a second, then a third
+])
+def test_a_library_reader_that_fails_after_its_opening_ended_is_kept(steps, ends):
+    """Rule 8: a fault that comes after its opening ended forgets nothing: every later opening reads with the one
+    reader, and none makes another."""
     answer = _view(builtIn=None, library={"frames": ["throws"], "after": 3000}, steps=steps)
-    assert "purge" not in answer["log"]
-    assert (_made(answer), _ends(answer), answer["open"]) == ([FROM_LIBRARY], ["closed"], still_open)
+    assert (_made(answer), _ends(answer), answer["open"]) == ([FROM_LIBRARY], ends, True)

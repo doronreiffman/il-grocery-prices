@@ -5171,24 +5171,20 @@ MUTATIONS = {
     "a library script that failed kept for the page (q35 scanner retry)": (SCAN_JS, "      scanLibrary = null;\n", ""),
     "a failed library script left in the head (q35 scanner retry)": (SCAN_JS, "      script.remove();\n", ""),
     "a library reader that failed kept for the page (q35 scanner retry)": (
-        SCAN_JS, "        scanLibraryReader = null;   // the next opening makes another, told first where its .wasm is"
-        " (libraryDetector)\n", ""),
-    "a library reader that failed dropped with its module kept (q35 scanner retry)": (
-        SCAN_JS, "        globalThis.BarcodeDetectionAPI.purgeZXingModule();   // the library keeps a .wasm that did not"
-        " load: dropped\n", ""),
-    "a reader made after a purge without the site's wasm address (q35 scanner retry)": (
+        SCAN_JS, "        scanLibraryReader = null;   // enough: the next one, by libraryDetector, has the library load its"
+        " .wasm afresh\n", ""),
+    "a reader made after a failed one without the site's wasm address (q35 scanner retry)": (
         SCAN_JS, "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n",
         "  if (!api.told) api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
         "  api.told = true;\n"),
-    "a reader's fault after its opening ended purging the module (q35 scanner retry)": (
+    "a reader's fault after its opening ended forgetting the reader (q35 scanner retry)": (
         SCAN_JS, "    }, () => {\n      if (scanning !== mine) return;   // the reader threw after this opening ended\n",
-        "    }, () => {\n      if (!fromBrowser) globalThis.BarcodeDetectionAPI.purgeZXingModule();\n"
+        "    }, () => {\n      if (!fromBrowser) scanLibraryReader = null;\n"
         "      if (scanning !== mine) return;   // the reader threw after this opening ended\n"),
-    "the real library's reader after a purge fetching its own wasm (q35 scanner retry)": (
-        SCAN_JS_FOR_LIBRARY,
-        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n",
-        "  if (!api.told) api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
-        "  api.told = true;\n"),
+    # one locateFile function for every reader: the library finds the settings equal and keeps the failed module
+    "the library's wasm setting one shared function, its failed module kept (q35 scanner retry)": (
+        SCAN_JS_FOR_LIBRARY, "locateFile: () => new URL(FILES.wasm, here).href",
+        "locateFile: libraryDetector.locate || (libraryDetector.locate = () => new URL(FILES.wasm, here).href)"),
 }
 
 
