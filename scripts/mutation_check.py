@@ -6007,7 +6007,7 @@ MUTATIONS = {
     "a batch's dollars not subtracted (q50 batch)": (NAMES_BATCH, '    record["spent_usd"] = str(Decimal(record["spent_usd"]) + spent)\n', '    record["spent_usd"] = str(Decimal(record["spent_usd"]))\n'),
     'a request counted with its max_tokens (q50 batch)': (NAMES_BATCH, 'if key != "max_tokens"}', 'if True}'),
     "cache writes left out of the input's share (q50 batch)": (NAMES_BATCH, '        total += used["input_tokens"] + used["cache_read_input_tokens"] + used["cache_creation_input_tokens"]\n', '        total += used["input_tokens"] + used["cache_read_input_tokens"]\n'),
-    'a slice with no input goes on (q50 batch)': (NAMES_BATCH, '    return Decimal(read) / total if total else Decimal(0)\n', '    return Decimal(read) / total if total else Decimal(1)\n'),
+    'a slice with no input goes on (q50 batch)': (NAMES_BATCH, '    share = Decimal(read) / total if total else Decimal(0)\n', '    share = Decimal(read) / total if total else Decimal(1)\n'),
     "the last slice's share stopping a finished run (q50 batch)": (NAMES_BATCH, '        if not remaining:\n            return _end(folder, record, batches, "sent")\n', '        if not remaining and share is not None and share < MIN_CACHE_SHARE:\n            return _end(folder, record, batches, "stopped: low")\n        if not remaining:\n            return _end(folder, record, batches, "sent")\n'),
     'an expired or canceled result counted as errored (q50 batch)': (NAMES_BATCH, '    if kind != "succeeded":\n        return None, kind\n', '    if kind != "succeeded":\n        return None, "errored"\n'),
     'every early stop counted as refused (q50 batch)': (NAMES_BATCH, '"refused" if message.stop_reason == "refusal" else "cut off"', '"refused"'),
@@ -6105,6 +6105,15 @@ MUTATIONS = {
     'a dry run printing a run folder (q50 batch)': (NAMES_MAIN_FOR_BATCH, '    if not args.dry_run:', '    if True:'),
     "the dry run's workspace not printed (q50 batch)": (NAMES_MAIN_FOR_BATCH, '{pays}; nothing was sent")', 'nothing was sent")'),
     'no workspace named printed as the one that pays (q50 batch)': (NAMES_MAIN_FOR_BATCH, ' if workspace is not None\n', ' if True\n'),
+    # the safety review's fix round 1: one process at a time on a run, the last slice's cache share kept for a run
+    # taken on, and the two files' batches compared before --collect
+    "the run's lock never taken (q50 batch)": (NAMES_BATCH, '        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)\n', '        pass\n'),
+    'a run not holding its lock (q50 batch)': (NAMES_BATCH, '    with _lock(run_dir):', '    with (run_dir / LOCK).open("a"):'),
+    "--collect not holding the run's lock (q50 batch)": (NAMES_BATCH, '    held = _lock(folder)\n', '    held = (folder / LOCK).open("a")\n'),
+    "--collect letting the run's lock go before it ends (q50 batch)": (NAMES_BATCH, '    with waited.lock:\n        return _proceed(', '    waited.lock.close()\n    if True:\n        return _proceed('),
+    'the cache share not kept (q50 batch)': (NAMES_BATCH, '    record["cache_share"] = str(share)\n', ''),
+    "a resumed run's cache share forgotten (q50 batch)": (NAMES_BATCH, '    share = None if record["cache_share"] is None else Decimal(record["cache_share"])', '    share = None'),
+    '--collect with the two files naming different batches (q50 batch)': (NAMES_BATCH, '    if record["batches"] != [entry["id"] for entry in batches]:\n', '    if False:\n'),
 }
 
 

@@ -5,10 +5,12 @@ the cache stop, the refusals before anything is sent, the wait and --collect, an
 No test calls the API, the network or the login keychain: FakeClient stands in for the SDK's client and answers with
 the SDK's own types (anthropic's response models, built from JSON as the API sends it), the key is given, and every
 time is fixed."""
+import fcntl
 import gzip
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -26,9 +28,9 @@ from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
 from names.batch import (CACHE_TTL, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE, MODELS,
-                         POLL_SECONDS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP, WAIT_MINUTES,
-                         BadReadings, LastReading, Price, Refused, choose, client, collect, cost, keychain, next_slice,
-                         outcome, read_readings, request, reserve, run, run_folder, waiting)
+                         POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
+                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost, keychain,
+                         next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
 from names.inputs import MAKER, NAME, Removal, Seen, Snapshot, given, write_snapshot
 from names.prompt import EXAMPLES, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
 from names.searches import ordered
@@ -91,7 +93,7 @@ class Raw:
 
 
 class Lost(Exception):
-    """A call that never answered: a lost connection, a Ctrl-C, a Mac gone to sleep."""
+    """A call that never answered, its process ended: a lost connection, a Ctrl-C, an API error."""
 
 
 def shared_params(model=OPUS) -> dict:
@@ -271,6 +273,14 @@ def first_collected(batches) -> bool:
 def custom_ids(folder: Path) -> list[str]:
     body = gzip.decompress((folder / "answers.jsonl.gz").read_bytes()).decode("utf-8")
     return [json.loads(raw)["custom_id"] for raw in body.splitlines()]
+
+
+@contextmanager
+def hold(folder: Path):
+    """The run's lock held as another process would hold it: its own open of the lock file, flocked."""
+    with (folder / "lock").open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
 
 
 # the prompt
@@ -670,7 +680,7 @@ def test_a_stopped_run_is_not_collected(tmp_path):
 
 
 def test_a_run_stopped_while_its_batch_is_out_is_collected(tmp_path):
-    # stopped during the polls (a Ctrl-C, a Mac gone to sleep), or during the results stream (a lost connection)
+    # stopped during the polls (a Ctrl-C, an API error), or during the results stream (a lost connection)
     polled, streamed = FakeClient(polls=10), FakeClient()
     with pytest.raises(Lost):
         go(polled, tmp_path / "polls", numbers=range(1, 5), cap=2, sleep=Sleeps(interrupt=5))
@@ -783,8 +793,79 @@ def test_each_file_of_the_run_is_written_whole_record_json_last(tmp_path, monkey
     assert names.count("answers.jsonl.gz") == names.count("readings.jsonl") == 2            # once a slice
     pairs = [name for name in names if name in ("batches.json", "record.json")]
     assert len(pairs) > 2 and pairs == ["batches.json", "record.json"] * (len(pairs) // 2)
-    assert sorted(path.name for path in made.folder.iterdir()) == ["answers.jsonl.gz", "batches.json", "readings.jsonl",
-                                                                    "record.json", "requests.jsonl"]
+    assert sorted(path.name for path in made.folder.iterdir()) == ["answers.jsonl.gz", "batches.json", "lock",
+                                                                    "readings.jsonl", "record.json", "requests.jsonl"]
+
+
+def test_a_run_another_process_holds_is_refused(tmp_path, capsys):
+    # the run's own process, still polling or counting (a Mac gone to sleep only pauses it), or another --collect:
+    # both would count and send the same slice
+    made = go(FakeClient(polls=10 ** 6), tmp_path, numbers=range(1, 5), cap=2)
+    assert made.ended == "waiting"
+    with hold(made.folder):
+        with pytest.raises(Refused, match="another process is working on this run .*; nothing was sent"):
+            waiting(made.folder, commit=COMMIT, clean=True)
+        assert main(["batch", "--collect", str(made.folder)], head=lambda path: COMMIT,
+                    status=lambda path, paths=(): "", connect=no_key) == 1
+        assert "another process is working on this run" in capsys.readouterr().err
+    waited = waiting(made.folder, commit=COMMIT, clean=True)         # free once that process lets it go
+    assert waited.record["ended"] == "waiting"
+    waited.lock.close()
+
+
+def test_a_run_and_its_collect_each_hold_the_run_while_they_work(tmp_path):
+    folder, tries = tmp_path / "run", []
+
+    def another_collect(seconds):             # a --collect in a second terminal, while this process polls
+        try:
+            waiting(folder, commit=COMMIT, clean=True)
+        except Refused as error:
+            tries.append(str(error))
+        else:
+            tries.append("taken on")
+
+    fake = FakeClient(polls=1)
+    fake.stuck = {"msgbatch_synthetic02"}
+    made = go(fake, tmp_path, numbers=range(1, 7), cap=2, sleep=another_collect)
+    assert made.ended == "waiting" and len(tries) == 1 + POLLS
+    assert all("another process is working on this run" in tried for tried in tries)
+    tries.clear()
+    fake.stuck = set()
+    done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=another_collect)
+    assert done.ended == "sent" and len(tries) == 1 and "another process is working on this run" in tries[0]
+    with pytest.raises(Refused, match="not waiting"):               # let go when the collect ended
+        waiting(folder, commit=COMMIT, clean=True)
+
+
+def test_a_run_taken_on_after_a_slice_under_the_cache_share_stops_as_the_run_would_have(tmp_path, monkeypatch):
+    # stopped right after the slice's collection is saved, before the cache stop's own save
+    low = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 700, "cache_creation_input_tokens": 1000}
+    fake = FakeClient({code(n): succeeded(usage=low) for n in (1, 2)})
+    Saves(monkeypatch, first_collected)
+    with pytest.raises(Lost):
+        go(fake, tmp_path, numbers=range(1, 5), cap=2)
+    folder = tmp_path / "run"
+    assert record_of(folder)["ended"] == "waiting"
+    done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+    assert fake.created() == [[code(1), code(2)]]                  # no slice after it
+    assert done.ended.startswith("stopped: the last slice read ") and "under half" in done.ended
+
+
+@pytest.mark.parametrize("newer, refusal", [("batches.json", "not waiting"), ("record.json", "the two files disagree")])
+def test_a_run_torn_after_a_creation_is_not_taken_on(tmp_path, monkeypatch, newer, refusal):
+    # batches.json newer, as a stop between the two files leaves them: the record says "running". record.json newer
+    # (renames stored out of order, a hand edit): the two files name different batches. Either way --collect would
+    # send the last slice again
+    saves = Saves(monkeypatch, lambda batches: len(batches) == 2)    # right after the second slice is created
+    fake = FakeClient()
+    with pytest.raises(Lost):
+        go(fake, tmp_path, numbers=range(1, 5), cap=2)
+    folder = tmp_path / "run"
+    older = "record.json" if newer == "batches.json" else "batches.json"
+    (folder / older).write_bytes(saves.kept[-2][older])             # as the save before the creation left it
+    with pytest.raises(Refused, match=f"{refusal}.*; nothing was sent"):
+        waiting(folder, commit=COMMIT, clean=True)
+    assert fake.created() == [[code(1), code(2)], [code(3), code(4)]]
 
 
 # the record

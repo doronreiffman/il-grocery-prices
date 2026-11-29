@@ -29,7 +29,8 @@ its full MAX_TOKENS at the output price and its counted input, plus INPUT_MARGIN
 (`reserve`), since counting is an estimate and max_tokens is the only bound on a request's cost. The slice is sent;
 the next is sent only after this one's results and usage are recorded and its dollars subtracted. When the next
 product's reserve passes what is left, the run stops. After a slice that read under MIN_CACHE_SHARE of its input from
-the cache (or counted no input at all), the run stops; a run whose last slice is sent ends whatever its share. A
+the cache (or counted no input at all), the run stops; a run whose last slice is sent ends whatever its share. The
+share is kept in the record at the slice's collection, so a run taken on after it stops as the run would have. A
 slice holds at most --slice products (SLICE_CAP).
 
 The wait. A batch is polled every POLL_SECONDS, at most WAIT_MINUTES. A batch not ended by then leaves the run
@@ -38,10 +39,18 @@ save just before the creation (after the slice's counts) to the save right after
 a batch is not taken on: a creation whose answer was lost may have made a batch no file holds, and taking the run on
 would send those products again. It says "running" too from the start until the first slice is created: until then a
 run has spent nothing, and the command run again does the same. At every other moment until the run ends it says
-"waiting", so a run stopped while its batch is out or while it counts the next slice (the limit, a Ctrl-C, a Mac gone
-to sleep, a lost connection, an API error) can be taken on. `waiting` reads a waiting run, refusing a dirty checkout,
-a checkout at another commit than the record's, or a run that is not waiting; `collect` then waits for its batch,
-records it, and sends the run's remaining slices under what is left of its own --max-usd, as the run would have.
+"waiting", so a run whose process has ended while its batch is out or while it counts the next slice (at the limit,
+on a Ctrl-C, a lost connection or an API error) can be taken on. `waiting` reads a waiting run, refusing a dirty
+checkout, a checkout at another commit than the record's, a run that is not waiting, or one whose two files name
+different batches (record.json newer than batches.json: renames stored out of order, or a hand edit), which
+`--collect` would take for a slice never sent and send again; `collect` then waits for its batch, records it, and sends
+the run's remaining slices under what is left of its own --max-usd, as the run would have.
+
+One process at a time. `run` takes an exclusive flock on the run folder's lock file right after it makes the folder,
+and `waiting` before it reads the record (`_lock`); each holds it until the run or the collect ends, and the system
+lets it go when the process ends, however it ends. A lock already held is refused (Refused): a `--collect` started
+beside the run's own process, which a Mac gone to sleep only pauses, or beside another `--collect`, would count and
+send the same slice and pay for it twice. It also keeps two writers off one temporary file (`write_whole`).
 
 The answers. `outcome` reads a result as the SDK gives it: an answer only when the request succeeded and stopped at
 end_turn, from its one text block, as JSON; otherwise "refused" (stop reason refusal), "cut off" (any other stop
@@ -61,16 +70,19 @@ arguments and the seeds, the SHA-256s of offline/requirements.txt, of the snapsh
 the prompt and of the schema; every removal in the snapshot with its reason; the products, those skipped by reason,
 those sent; the batch ids; the SDK's version and the anthropic-version header it sent; --max-usd and the dollars
 spent; each answer's barcode, model, four token counts, dollars, workspace (its batch's, as the counting endpoint named
-it) and outcome; the outcomes counted; the answers dropped and the rules they broke; and how the run ended.
+it) and outcome; the outcomes counted; the answers dropped and the rules they broke; the share of the last collected
+slice's input read from the cache; and how the run ended. And lock, an empty file whose flock the process working on
+the run holds.
 
 The files on disk. Every file but requests.jsonl (written once, before the first record.json) is written whole
-(`names.inputs.write_whole`): a stop mid-write leaves the file as it was. record.json, written after batches.json at
-every save, is the one source `--collect` reads: what was spent, and which batches are collected (those whose answers
-it holds); batches.json's collected and dollars only mirror it. So a run stopped between the two files has a record
-that has not counted its last batch, and `--collect` collects that batch again and sizes the next slices from what the
-record says was spent, never from a figure short by that batch. A batch's answers and readings are written before
-that save, each file taking them only when it holds no line of the batch's products yet (`_add_once`; a product is in
-one batch of a run), so a batch collected again after a stop adds no line twice.
+(`names.inputs.write_whole`): a process stopped mid-write leaves the file as it was. record.json, written after
+batches.json at every save, is the one source of what was spent and of which batches are collected (those whose answers
+it holds); batches.json's collected and dollars only mirror it, and batches.json is the source of which batches exist
+and which products each holds, which `--collect` reads to send no product twice. So a run stopped between the two
+files has a record that has not counted its last batch, and `--collect` collects that batch again and sizes the next
+slices from what the record says was spent, never from a figure short by that batch. A batch's answers and readings
+are written before that save, each file taking them only when it holds no line of the batch's products yet
+(`_add_once`; a product is in one batch of a run), so a batch collected again after a stop adds no line twice.
 
 The dry run counts every product's input (free) and sends nothing, writes nothing, and gives three figures
 (`figures`): the estimate at the trial's cache pattern (TRIAL_READ of input read from the cache, TRIAL_WRITE written,
@@ -84,6 +96,7 @@ variable is cleared from the process's environment first, so no variable can poi
 profile or header. The client retries a failed call, except a batch's creation, which is sent once: a retried
 creation whose first answer was lost could make a second paid batch that no file holds and --max-usd never counts.
 """
+import fcntl
 import getpass
 import gzip
 import hashlib
@@ -96,6 +109,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import IO
 from zoneinfo import ZoneInfo
 
 import anthropic
@@ -152,6 +166,7 @@ REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements.txt"
 RUNS = Path("names") / "runs"
 REQUESTS, BATCHES, ANSWERS, READINGS, RECORD = ("requests.jsonl", "batches.json", "answers.jsonl.gz",
                                                  "readings.jsonl", "record.json")
+LOCK = "lock"
 ISRAEL = ZoneInfo("Asia/Jerusalem")
 DIRTY = ("the checkout has uncommitted changes: a run's record names the commit that reproduces it, so commit them "
          "first; nothing was sent")
@@ -197,11 +212,13 @@ class RunRecord:
 
 @dataclass
 class Waiting:
-    """A run waiting for its batch: its folder, its record, its batches and its requests by barcode."""
+    """A run waiting for its batch: its folder, its record, its batches, its requests by barcode, and its lock, held
+    (`_lock`) until `collect` ends."""
     folder: Path
     record: dict
     batches: list[dict]
     requests: dict[str, dict]
+    lock: IO[str]
 
 
 def _sha256(data: bytes) -> str:
@@ -409,9 +426,22 @@ def _json(value) -> bytes:
     return (json.dumps(value, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
 
 
+def _lock(folder: Path) -> IO[str]:
+    """The run folder's lock file, opened and flocked, held while it stays open; Refused when another process holds
+    it (the module's docstring)."""
+    held = (folder / LOCK).open("a", encoding="utf-8")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        held.close()
+        raise Refused(f"{folder}: another process is working on this run (it holds {LOCK}): the run's own, still "
+                      "polling or counting, or another --collect; nothing was sent") from None
+    return held
+
+
 def _save(folder: Path, record: dict, batches: list[dict]) -> None:
-    """batches.json, then record.json, the one source `--collect` reads, each written whole (the module's
-    docstring)."""
+    """batches.json, then record.json, each written whole: record.json holds what was spent and which batches are
+    collected, batches.json which batches exist and which products each holds (the module's docstring)."""
     write_whole(folder / BATCHES, _json(batches))
     write_whole(folder / RECORD, _json(record))
 
@@ -512,15 +542,17 @@ def _collect_batch(client, folder: Path, record: dict, batches: list[dict], entr
     _add_once(folder / READINGS, products, _barcodes, "".join(lines).encode("utf-8"))
     entry["collected"], entry["usd"] = True, str(spent)
     record["spent_usd"] = str(Decimal(record["spent_usd"]) + spent)
+    share = Decimal(read) / total if total else Decimal(0)
+    record["cache_share"] = str(share)
     _save(folder, record, batches)        # still "waiting": a run stopped while it counts the next slice is taken on
-    return Decimal(read) / total if total else Decimal(0)
+    return share
 
 
 def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: Mapping[str, dict],
              sleep) -> RunRecord:
     """The run from where it stands: a batch still to collect waited for and recorded, then one slice at a time under
     what is left of --max-usd (the module's docstring)."""
-    share = None
+    share = None if record["cache_share"] is None else Decimal(record["cache_share"])    # the last slice's, if any
     answered = {answer["barcode"] for answer in record["answers"]}
     for entry in batches:
         if answered.isdisjoint(entry["products"]):        # not counted in the record, the one source: collect it
@@ -578,28 +610,41 @@ def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: s
         return RunRecord(None, "dry run", {"products": len(requests), "skipped": skipped, "workspace": workspace},
                          figures(counted, model, shared))
     run_dir.mkdir(parents=True)
-    (run_dir / REQUESTS).write_text("".join(json.dumps(made, ensure_ascii=False) + "\n" for made in requests.values()),
-                                    encoding="utf-8")
-    marks = fingerprints(model)
-    record = {
-        "run": run_dir.name, "made": now().isoformat(), "commit": commit, "role": role, "model": model,
-        "arguments": dict(arguments or {}), "seeds": {"sample": SAMPLE_SEED}, "max_usd": str(max_usd), "cap": cap,
-        "sha256": {"requirements": _sha256(REQUIREMENTS.read_bytes()), "snapshot": _sha256(write_snapshot(snapshot)),
-                   "prompt": marks["prompt"], "schema": marks["schema"]},
-        "sdk": {"version": anthropic.__version__, "anthropic_version": None},
-        "removed": [{"barcode": removal.barcode, "text": removal.text, "day": removal.day.isoformat(),
-                     "reason": removal.reason} for removal in snapshot.removed],
-        "products": len(requests), "skipped": skipped, "sent": 0, "batches": [], "spent_usd": "0",
-        "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "answers": [],
-        "ended": RUNNING,
-    }
-    _save(run_dir, record, [])
-    return _proceed(client, run_dir, record, [], requests, sleep)
+    with _lock(run_dir):                  # held until the run ends: a --collect beside it is refused
+        (run_dir / REQUESTS).write_text("".join(json.dumps(made, ensure_ascii=False) + "\n"
+                                                for made in requests.values()), encoding="utf-8")
+        marks = fingerprints(model)
+        record = {
+            "run": run_dir.name, "made": now().isoformat(), "commit": commit, "role": role, "model": model,
+            "arguments": dict(arguments or {}), "seeds": {"sample": SAMPLE_SEED}, "max_usd": str(max_usd), "cap": cap,
+            "sha256": {"requirements": _sha256(REQUIREMENTS.read_bytes()),
+                       "snapshot": _sha256(write_snapshot(snapshot)), "prompt": marks["prompt"],
+                       "schema": marks["schema"]},
+            "sdk": {"version": anthropic.__version__, "anthropic_version": None},
+            "removed": [{"barcode": removal.barcode, "text": removal.text, "day": removal.day.isoformat(),
+                         "reason": removal.reason} for removal in snapshot.removed],
+            "products": len(requests), "skipped": skipped, "sent": 0, "batches": [], "spent_usd": "0",
+            "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "answers": [],
+            "cache_share": None, "ended": RUNNING,
+        }
+        _save(run_dir, record, [])
+        return _proceed(client, run_dir, record, [], requests, sleep)
 
 
 def waiting(folder: Path, *, commit: str, clean: bool) -> Waiting:
-    """A waiting run read back for `collect`; Refused for a dirty checkout, a checkout at another commit than the
-    record's, or a run that is not waiting."""
+    """A waiting run read back for `collect`, its lock taken first and held (`_lock`); Refused for a run another
+    process holds, a dirty checkout, a checkout at another commit than the record's, a run that is not waiting, or one
+    whose two files name different batches."""
+    held = _lock(folder)
+    try:
+        return _taken_on(folder, held, commit=commit, clean=clean)
+    except BaseException:
+        held.close()
+        raise
+
+
+def _taken_on(folder: Path, held: IO[str], *, commit: str, clean: bool) -> Waiting:
+    """`waiting`'s reading and refusals, the run's lock (`held`) already taken."""
     record = json.loads((folder / RECORD).read_text(encoding="utf-8"))
     if not clean:
         raise Refused(DIRTY)
@@ -609,11 +654,16 @@ def waiting(folder: Path, *, commit: str, clean: bool) -> Waiting:
     if record["ended"] != WAITING:
         raise Refused(f"{folder} is not waiting for a batch (it ended: {record['ended']}); nothing was sent")
     batches = json.loads((folder / BATCHES).read_text(encoding="utf-8"))
+    if record["batches"] != [entry["id"] for entry in batches]:
+        raise Refused(f"{folder}: record.json names the batches {record['batches']} and batches.json "
+                      f"{[entry['id'] for entry in batches]}: the two files disagree, and --collect could send a slice "
+                      "again; nothing was sent")
     lines = [json.loads(line) for line in (folder / REQUESTS).read_text(encoding="utf-8").split("\n") if line]
-    return Waiting(folder, record, batches, {made["custom_id"]: made for made in lines})
+    return Waiting(folder, record, batches, {made["custom_id"]: made for made in lines}, held)
 
 
 def collect(client, waited: Waiting, *, sleep=time.sleep) -> RunRecord:
     """A waiting run (`waiting`) taken on: its batch waited for and recorded, then its remaining slices sent under
-    what is left of its --max-usd."""
-    return _proceed(client, waited.folder, waited.record, waited.batches, waited.requests, sleep)
+    what is left of its --max-usd, its lock held until it ends."""
+    with waited.lock:
+        return _proceed(client, waited.folder, waited.record, waited.batches, waited.requests, sleep)

@@ -391,7 +391,7 @@ def test_inputs_remove_records_the_removal_on_the_israel_day(tmp_path, capsys):
 
 
 class Stopped(Exception):
-    """A command stopped as it writes: a Ctrl-C, a Mac gone to sleep."""
+    """A command stopped as it writes, its process ended: a Ctrl-C, an error, a kill."""
 
 
 @pytest.mark.parametrize("command", ["grow", "remove"])
