@@ -26,7 +26,7 @@ from basket.chains import SLUGS
 from basket.check import NOT_ADVICE, NoPages, flatten, strip_tags
 from basket.page import HE_SPAN
 from basket.words import REVISED
-from shopper.assets import CARD_IMAGE, FOLDER, FONTS, LICENCES, STYLESHEET, asset_files, hashed
+from shopper.assets import CARD_IMAGE, FOLDER, FONTS, LICENCES, SCANNER, SCANNER_FILES, STYLESHEET, asset_files, hashed
 from shopper.build import LEDGER, MARKER, build_site
 from shopper.check import check_site, main
 from shopper.extract import extract_chain_day
@@ -57,7 +57,13 @@ FROZEN = [Frozen(day=day, body=BODY, sha256=_sha(BODY), frozen_at=at, on_time=Tr
 ONLINE = "\u05e9\u05d5\u05e4\u05e8\u05e1\u05dc ONLINE"          # store 413's name in the tree's store list
 FONT_FILES = dict(zip(FONTS, [key for key in asset_files() if key.endswith(".woff2")]))   # font to assets/<hashed>
 LICENCE_FILES = [f"{FOLDER}/{licence}" for licence in LICENCES]
-STRAY = "in assets/, which holds only the stylesheet, the fonts it names, their licences and the card's picture"
+STRAY = ("in assets/, which holds only the stylesheet, the fonts it names, their licences, the card's picture and the "
+         "scanner's files")
+# The scanner's six files in assets/ (q35): the library, its .wasm, their two licences, the view's stylesheet and
+# scan.js, which names the three it loads by their names in assets/
+LIBRARY_FILE, WASM_FILE, _, _, VIEW_SHEET, _ = SCANNER_FILES
+LOADED = {"library": LIBRARY_FILE, "wasm": WASM_FILE, "style": VIEW_SHEET}
+OUTSIDE_ADDRESS = "an outside address (http: or https:)"
 
 
 def build(data: Path, site: Path) -> Path:
@@ -461,9 +467,9 @@ def renamed(key: str, plain: str, data: bytes) -> str:
     return f"{key}: not named by its bytes' hash, which names it {hashed(plain, data)}"
 
 
-def test_the_build_writes_the_stylesheet_the_fonts_their_licences_and_the_card(built):
+def test_the_build_writes_the_stylesheet_the_fonts_their_licences_the_card_and_the_scanner(built):
     assert sorted(path.relative_to(built).as_posix() for path in (built / FOLDER).iterdir()) == sorted(
-        [STYLESHEET, *FONT_FILES.values(), *LICENCE_FILES, CARD_IMAGE])
+        [STYLESHEET, *FONT_FILES.values(), *LICENCE_FILES, CARD_IMAGE, *SCANNER_FILES])
 
 
 def test_a_stray_file_in_assets_fails(site):
@@ -549,6 +555,104 @@ def test_a_stylesheet_that_is_not_utf8_is_still_read_not_a_crash(site):
     data = path.read_bytes() + b"\xff@import 'a.css';"
     path.write_bytes(data)
     assert check_site(site) == [f"{STYLESHEET}: an @import", renamed(STYLESHEET, f"{FOLDER}/look.css", data)]
+
+
+# ---- the barcode scanner's files in assets/ (q35: docs/barcode-scanner.md, "What the site check adds") ----
+
+def scanner_with(site: Path, old: str, new: str) -> str:
+    """The built scan.js with its one copy of `old` written as `new`; the hash rule's line it then brings."""
+    path = site / SCANNER
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1, old
+    data = text.replace(old, new).encode("utf-8")
+    path.write_bytes(data)
+    return renamed(SCANNER, f"{FOLDER}/scan.js", data)
+
+
+def bare(key: str) -> str:
+    return key.removeprefix(f"{FOLDER}/")
+
+
+def naming(files: dict[str, str]) -> str:
+    """The line for a built scan.js naming `files` between its marks, not the scanner's three."""
+    expected = {role: bare(key) for role, key in LOADED.items()}
+    return f"{SCANNER}: names {files!r}, not the scanner's three files {expected!r}"
+
+
+@pytest.mark.parametrize("key", SCANNER_FILES)
+def test_assets_holds_the_scanners_files(site, key):
+    """Each of the six missing is named; one of the three scan.js loads is also a file the built scan.js names and
+    assets/ lacks."""
+    (site / key).unlink()
+    lacks = [f"{SCANNER}: names a file not in {FOLDER}/: {bare(key)!r}"] if key in LOADED.values() else []
+    assert check_site(site) == [f"{key}: missing", *lacks]
+
+
+def test_an_old_scanner_in_assets_is_stray(site):
+    (site / FOLDER / "scan.0000000000.js").write_text("x", encoding="utf-8")
+    assert check_site(site) == [f"{FOLDER}/scan.0000000000.js: {STRAY}"]
+
+
+@pytest.mark.parametrize("key, plain", [(LIBRARY_FILE, "barcode-detector.js"), (WASM_FILE, "zxing_reader.wasm"),
+                                        (VIEW_SHEET, "scan.css"), (SCANNER, "scan.js")])
+def test_a_scanner_file_named_by_another_hash_is_refused(site, key, plain):
+    """The library, its .wasm, the view's stylesheet and scan.js each carry their own bytes' hash: the upload skips a
+    name the bucket holds, so a name that did not match its bytes would never be corrected."""
+    data = (site / key).read_bytes() + b"\n"
+    (site / key).write_bytes(data)
+    assert check_site(site) == [renamed(key, f"{FOLDER}/{plain}", data)]
+
+
+def test_the_built_scanner_names_its_three_files(site):
+    """A file assets/ lacks, in place of the library's, is another file and one assets/ lacks; a fourth that assets/
+    holds (the stylesheet) is another file alone."""
+    library, other = bare(LIBRARY_FILE), "barcode-detector.0000000000.js"
+    line = scanner_with(site, f'"library": "{library}"', f'"library": "{other}"')
+    files = {role: bare(key) for role, key in LOADED.items()} | {"library": other}
+    assert check_site(site) == [line, naming(files), f"{SCANNER}: names a file not in {FOLDER}/: {other!r}"]
+
+
+def test_the_built_scanner_naming_a_fourth_file_is_refused(site):
+    style = bare(VIEW_SHEET)
+    line = scanner_with(site, f'"style": "{style}"}}', f'"style": "{style}", "sheet": "{bare(STYLESHEET)}"}}')
+    files = {role: bare(key) for role, key in LOADED.items()} | {"sheet": bare(STYLESHEET)}
+    assert check_site(site) == [line, naming(files)]
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("/*FILES*/;", ";", "not two /*FILES*/ marks but 1"),
+    ('/*FILES*/{"library"', '/*FILES*/["library"', "not a JSON object of strings between its /*FILES*/ marks"),
+])
+def test_a_built_scanner_whose_files_cannot_be_read_is_named_not_a_crash(site, old, new, problem):
+    line = scanner_with(site, old, new)
+    assert check_site(site) == [line, f"{SCANNER}: {problem}"]
+
+
+@pytest.mark.parametrize("key, plain", [("search.js", None), (SCANNER, "scan.js"), (VIEW_SHEET, "scan.css")])
+@pytest.mark.parametrize("address", ["https://example.invalid/", "HTTP://example.invalid/"])
+def test_no_outside_address_in_the_sites_scripts(site, key, plain, address):
+    """search.js, scan.js and the view's stylesheet hold no http: or https:, in any case, comments included: the
+    library keeps its one, which scan.js overrides, and these three may hold none."""
+    path = site / key
+    data = path.read_bytes() + address.encode("utf-8")
+    path.write_bytes(data)
+    hash_line = [] if plain is None else [renamed(key, f"{FOLDER}/{plain}", data)]
+    assert check_site(site) == [*hash_line, f"{key}: {OUTSIDE_ADDRESS}"]
+
+
+def test_a_script_that_is_not_utf8_is_still_read_not_a_crash(site):
+    path = site / "search.js"
+    path.write_bytes(path.read_bytes() + b"\xffhttps://example.invalid/")
+    assert check_site(site) == [f"search.js: {OUTSIDE_ADDRESS}"]
+
+
+@pytest.mark.parametrize("css, problem", [("url(x)", "a url("), (".x{background:URL(x)}", "a url("),
+                                          ("@import 'x.css';", "an @import"), ("@IMPORT 'x.css';", "an @import")])
+def test_the_views_stylesheet_loads_nothing(site, css, problem):
+    path = site / VIEW_SHEET
+    data = path.read_bytes() + css.encode("utf-8")
+    path.write_bytes(data)
+    assert check_site(site) == [renamed(VIEW_SHEET, f"{FOLDER}/scan.css", data), f"{VIEW_SHEET}: {problem}"]
 
 
 # ---- the front page's link preview card (q45: docs/link-preview.md, "What the site check adds") ----

@@ -74,7 +74,9 @@ from collector.store import MISSING, error_code
 
 FIXED_PAGES = ("index.html", "method.html", "record.html", "basket.html", "search.js")   # the pre-flight's S14
 PAGE_FOLDERS = ("p", "browse", "search", "store")   # the product, browse and store pages, the search pieces
-ASSET_FOLDER = "assets"   # the shared stylesheet, fonts, licences and card picture (shopper.assets.FOLDER), put once
+# The shared stylesheet, fonts and licences, the card picture and the barcode scanner's files (shopper.assets.FOLDER),
+# each put once
+ASSET_FOLDER = "assets"
 WORD_FOLDER = "search/w/"   # the word index's files (shopper.wordindex.FOLDER and a "/"; a test holds them equal)
 WORD_MANIFEST = "search/w/manifest.json"   # its manifest, which names the others (shopper.wordindex.MANIFEST)
 RECORD_FOLDERS = ("forecasts/", "scores/")   # the record files: each day's forecasts and scores files, as .csv.gz

@@ -3335,7 +3335,7 @@ MUTATIONS = {
     "a url to a file that is not a font passes (q36 check)": (SHOP_CHECK, "        elif not url.endswith(FONT):\n", "        elif False:\n"),
     "an asset's name not its hash passes (q36 check)": (SHOP_CHECK, "(site_dir / key).read_bytes())) != key:", "(site_dir / key).read_bytes())) is None:"),
     "a plain name's right name given without its stem (q36 check)": (SHOP_CHECK, 'return f"{plain}.{suffix}" if dot else key', 'return f"{plain}.{suffix}"'),
-    "a stylesheet not UTF-8 left to crash the check (q36 check)": (SHOP_CHECK, 'decode("utf-8", "replace")', 'decode("utf-8")'),
+    "a stylesheet not UTF-8 left to crash the check (q36 check)": (SHOP_CHECK, '(site_dir / STYLESHEET).read_bytes().decode("utf-8", "replace")', '(site_dir / STYLESHEET).read_bytes().decode("utf-8")'),
     "the pages uploaded before the data files (q22 publish)": (PUBLISH_SCRIPT, _PUBLISH_ORDER, "".join(reversed(_PUBLISH_ORDER.splitlines(keepends=True)))),
     "a failed upload stopped by set -e alone (q22 publish)": (PUBLISH_SCRIPT, ' --region "$REGION" || {\n    echo "the upload of $2 failed', ' --region "$REGION"\n  false && {\n    echo "the upload of $2 failed'),
     "a failed upload let through (q22 publish)": (PUBLISH_SCRIPT, ' --region "$REGION" || {\n    echo "the upload of $2 failed', ' --region "$REGION" || true || {\n    echo "the upload of $2 failed'),
@@ -3843,7 +3843,7 @@ MUTATIONS = {
     "a pronoun in the card's words passes (q45 check)": (SHOP_CHECK, '        problems += [f"{INDEX}: the word {word!r} in the card\'s {name}" for word in words]\n', ''),
     "the card's alt text not read for the words (q45 check)": (SHOP_CHECK, 'CARD_WORDS = ("og:title", "og:description", "og:image:alt")', 'CARD_WORDS = ("og:title", "og:description")'),
     "the card's picture a stray in assets (q45 check)": (SHOP_CHECK, '*fonts, CARD_IMAGE}]', '*fonts}]'),
-    "the card picture's name not held to its hash (q45 check)": (SHOP_CHECK, 'for key in [STYLESHEET, CARD_IMAGE, *fonts]:', 'for key in [STYLESHEET, *fonts]:'),
+    "the card picture's name not held to its hash (q45 check)": (SHOP_CHECK, 'for key in [STYLESHEET, CARD_IMAGE, *SCAN_HASHED, *fonts]:', 'for key in [STYLESHEET, *SCAN_HASHED, *fonts]:'),
     'a front page not UTF-8 left to crash the card (q45 check)': (SHOP_CHECK, "    except UnicodeDecodeError:      # the page's own rule names it\n", "    except LookupError:      # the page's own rule names it\n"),
     'the card read on a missing front page (q45 check)': (SHOP_CHECK, ' if path.is_file() else None\n', '\n'),
     'the card on every page (q45 shell)': (SHELL_FOR_SHOP_PAGES, 'if kind == "front" else head(up)', 'if True else head(up)'),
@@ -5185,6 +5185,64 @@ MUTATIONS = {
     "the library's wasm setting one shared function, its failed module kept (q35 scanner retry)": (
         SCAN_JS_FOR_LIBRARY, "locateFile: () => new URL(FILES.wasm, here).href",
         "locateFile: libraryDetector.locate || (libraryDetector.locate = () => new URL(FILES.wasm, here).href)"),
+    # the barcode scanner (q35), Task 9's planted bugs: the build ships the scanner's six files under assets/, scan.js
+    # naming its three by their hashed names, and the site check holds them
+    "the scanner naming its files by their plain names (q35 scanner files)": (
+        SHOP_ASSETS, "json.dumps({role: names[name] for role, name in loads.items()})", "json.dumps(loads)"),
+    "the library shipped under its plain name (q35 scanner files)": (
+        SHOP_ASSETS, "        names[name] = hashed(name, data)\n",
+        "        names[name] = name if name == LIBRARY else hashed(name, data)\n"),
+    "the wasm shipped under its plain name (q35 scanner files)": (
+        SHOP_ASSETS, "        names[name] = hashed(name, data)\n",
+        "        names[name] = name if name == WASM else hashed(name, data)\n"),
+    "a scanner naming another file accepted (q35 scanner files)": (
+        SHOP_ASSETS, "    if listed != loads:\n", "    if False:\n"),
+    "the scanner's licences not shipped (q35 scanner files)": (
+        SHOP_ASSETS, '    for licence in SCANNER_LICENCES:\n'
+        '        files[f"{FOLDER}/{licence}"] = (STATIC / SCANNER_DIR / licence).read_bytes()\n', ""),
+    "a scanner file missing from assets/ passes (q35 scanner files)": (
+        SHOP_CHECK, "for key in REQUIRED if key not in files]",
+        "for key in REQUIRED if key not in files and key not in SCANNER_FILES]"),
+    "a scanner file's name not held to its hash (q35 scanner files)": (
+        SHOP_CHECK, "for key in [STYLESHEET, CARD_IMAGE, *SCAN_HASHED, *fonts]:",
+        "for key in [STYLESHEET, CARD_IMAGE, *fonts]:"),
+    "the built scanner naming a file assets/ lacks passes (q35 scanner files)": (
+        SHOP_CHECK, '                         if f"{FOLDER}/{name}" not in files]\n',
+        "                         if False]\n"),
+    "the built scanner naming another file passes (q35 scanner files)": (
+        SHOP_CHECK, "            if named != LOADS:\n", "            if False:\n"),
+    "an outside address in scan.js passes (q35 scanner files)": (
+        SHOP_CHECK, 'an outside address (http: or https:)" for key in (SEARCH_JS, SCANNER, SCAN_STYLE)\n',
+        'an outside address (http: or https:)" for key in (SEARCH_JS, SCAN_STYLE)\n'),
+    "an outside address in search.js passes (q35 scanner files)": (
+        SHOP_CHECK, 'an outside address (http: or https:)" for key in (SEARCH_JS, SCANNER, SCAN_STYLE)\n',
+        'an outside address (http: or https:)" for key in (SCANNER, SCAN_STYLE)\n'),
+    "a url( in the view's stylesheet passes (q35 scanner files)": (
+        SHOP_CHECK, '    if "url(" in sheet:\n', "    if False:\n"),
+    "an @import in the view's stylesheet passes (q35 scanner files)": (
+        SHOP_CHECK, "    if IMPORT in sheet:\n", "    if False:\n"),
+    # the pre-flight's M8: the rule names all three files
+    "an outside address in scan.css passes (q35 scanner files)": (
+        SHOP_CHECK, 'an outside address (http: or https:)" for key in (SEARCH_JS, SCANNER, SCAN_STYLE)\n',
+        'an outside address (http: or https:)" for key in (SEARCH_JS, SCANNER)\n'),
+    # beyond the plan's list, one for each rule the brief states that it plants nothing for: scan.js's name from its
+    # bytes as published (Task 2's carried point); named_files' two refusals; the scripts read in any case; the built
+    # scan.js's unreadable FILES a problem line, not a crash; and the scripts' bytes not UTF-8 read, not a crash
+    "scan.js named by its source's bytes (q35 scanner files)": (
+        SHOP_ASSETS, "hashed(SCAN_SCRIPT, published)", 'hashed(SCAN_SCRIPT, script.encode("utf-8"))'),
+    "a third FILES mark accepted (q35 scanner files)": (
+        SHOP_ASSETS, "    if len(parts) != 3:\n", "    if len(parts) < 3:\n"),
+    "a FILES value other than a string accepted (q35 scanner files)": (
+        SHOP_ASSETS, " or not all(isinstance(name, str) for name in named.values())", ""),
+    "the site's scripts read in one case only (q35 scanner files)": (
+        SHOP_CHECK, "    lowered = {key: text.lower() for key, text in read.items()}   # sought in any case\n",
+        "    lowered = read\n"),
+    "a built scanner whose files cannot be read left to crash the check (q35 scanner files)": (
+        SHOP_CHECK, "        except ValueError as error:\n            problems.append(f\"{SCANNER}: {error}\")\n",
+        "        except LookupError as error:\n            problems.append(f\"{SCANNER}: {error}\")\n"),
+    "a script not UTF-8 left to crash the check (q35 scanner files)": (
+        SHOP_CHECK, 'decode("utf-8", "replace") for key in (SEARCH_JS, SCANNER, SCAN_STYLE)',
+        'decode("utf-8") for key in (SEARCH_JS, SCANNER, SCAN_STYLE)'),
 }
 
 

@@ -52,20 +52,30 @@ Then the front page's link preview card (docs/link-preview.md, "What the site ch
   read holds no attribute, so they are read on their own. A NEVER phrase in them is the page's own rule's, which reads
   the page as written, attributes and all.
 
-Then the shared files, `assets/` (docs/site-look.md, "The shared stylesheet and the font files"):
+Then the shared files, `assets/` (docs/site-look.md, "The shared stylesheet and the font files"; for the barcode
+scanner's, docs/barcode-scanner.md, "What the site check adds"):
 
 - `assets/` holds the stylesheet, each `.woff2` file the stylesheet names, the two licences
-  (`shopper.assets.LICENCES`) and the card's picture (`shopper.assets.CARD_IMAGE`), and nothing else: any other file
-  there is refused by name (so is a stylesheet or a picture an earlier build left there; empty `assets/` before
-  building into a used folder), and the stylesheet or a licence missing is named. A font the stylesheet names and
-  `assets/` lacks is the next rule's.
+  (`shopper.assets.LICENCES`), the card's picture (`shopper.assets.CARD_IMAGE`) and the scanner's six files
+  (`shopper.assets.SCANNER_FILES`: the library and its `.wasm`, their two licences, the view's stylesheet `scan.css`
+  and `scan.js`), and nothing else: any other file there is refused by name (so is a stylesheet, a picture or a
+  scanner an earlier build left there; empty `assets/` before building into a used folder), and the stylesheet, a
+  licence or a scanner's file missing is named. A font the stylesheet names and `assets/` lacks is the next rule's.
 - The stylesheet holds no `@import`, and each `url(` in it names a bare file name, with no scheme, no "/" and no quote
   mark, that ends ".woff2" and is in `assets/`. Both are sought in any case, as CSS reads them, and each name is judged
   once, however often the stylesheet names it. Bytes that are not UTF-8 are read as the replacement character, never
   a crash: the build never writes them, so the next rule names the file.
-- The stylesheet, the card's picture and each font the stylesheet names carry in their names the first ten hex
-  digits of their own bytes' SHA-256 (`shopper.assets.hashed`), and a refusal gives the name the bytes would give: an
-  upload skips a name the bucket holds, so a name that did not match its bytes would never be corrected.
+- The stylesheet, the card's picture, each font the stylesheet names, the library, the `.wasm`, `scan.css` and
+  `scan.js` carry in their names the first ten hex digits of their own bytes' SHA-256 (`shopper.assets.hashed`), and
+  a refusal gives the name the bytes would give: an upload skips a name the bucket holds, so a name that did not match
+  its bytes would never be corrected.
+- The built `scan.js` names, between its two `/*FILES*/` marks (`shopper.assets.named_files`), exactly the library,
+  the `.wasm` and `scan.css` by their names in `assets/`, as the build writes them; and each name it gives is a file
+  in `assets/`. Marks or an object it cannot read are a problem line, never a crash.
+- The site's scripts and the view's stylesheet, `search.js`, `scan.js` and `scan.css`, hold no `http:` or `https:`,
+  comments included: the library keeps its one outside address, which `scan.js` overrides before the library can use
+  it, and these three may hold none. `scan.css` holds no `url(` and no `@import`: the view's stylesheet loads nothing.
+  All are sought in any case, and bytes that are not UTF-8 are read as the replacement character, never a crash.
 
 Then by page. Every store type's front page, `store/*.html`, and every `p/*.html` carry every ALWAYS phrase in the text
 read; `index.html`, the picker, shows no price and is held to the rest alone. A product page holds at most 60,000 bytes
@@ -109,7 +119,7 @@ from urllib.parse import SplitResult, unquote, urlsplit
 from basket.check import INDEX, NOINDEX, NOT_ADVICE, PRONOUNS, NoPages, flatten, index_problems, says, strip_tags
 from basket.check import main as check_main
 from basket.page import HE_SPAN
-from shopper.assets import CARD_IMAGE, FOLDER, LICENCES, STYLESHEET, hashed
+from shopper.assets import CARD_IMAGE, FOLDER, LICENCES, SCANNER, SCANNER_FILES, STYLESHEET, hashed, named_files
 from shopper.build import LEDGER, MARKER, read_ledger
 from shopper.columns import BY_KEY, COLUMNS
 from shopper.freeze import scores_site_key, site_key
@@ -133,7 +143,7 @@ SITE_DAYS = "site-days/????-??-??.json"
 SCRIPT = "<script"
 LINK, STYLE_BLOCK = "<link", "<style"
 SHEET_TAG = '<link rel="stylesheet" href="{up}' + STYLESHEET + '">'   # the site's one stylesheet, at depth `up`
-REQUIRED = (STYLESHEET, *(f"{FOLDER}/{licence}" for licence in LICENCES))   # assets/ names each missing
+REQUIRED = (STYLESHEET, *(f"{FOLDER}/{licence}" for licence in LICENCES), *SCANNER_FILES)   # each missing named
 IMPORT, FONT = "@import", ".woff2"
 URL = re.compile(r"url\(([^)]*)", re.I)                       # each url( to its closing bracket, or to the end
 BARE = re.compile(r"""[^:/'"]+""")                             # a bare file name: no scheme, no "/", no quote mark
@@ -147,6 +157,14 @@ HEADER = re.compile(r"<header\b[^>]*>(.*?)</header>", re.S | re.I)
 SECTION = re.compile(r"<section\b([^>]*)>(.*?)</section>", re.S | re.I)
 TAG = re.compile(r"<([a-z][a-z0-9-]*)(\s[^>]*)?>", re.I)
 ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
+# The barcode scanner's six files in assets/ (q35), in shopper.assets' order: the library, its .wasm, their two
+# licences, the view's stylesheet and scan.js, which names the three it loads, as here, by their names in assets/
+SCAN_LIBRARY, SCAN_WASM, _, _, SCAN_STYLE, _ = SCANNER_FILES
+SCAN_HASHED = (SCAN_LIBRARY, SCAN_WASM, SCAN_STYLE, SCANNER)                   # the four under hashed names
+LOADS = {role: key.removeprefix(f"{FOLDER}/") for role, key in
+         (("library", SCAN_LIBRARY), ("wasm", SCAN_WASM), ("style", SCAN_STYLE))}
+SEARCH_JS = "search.js"                                        # the site's one script, at its root (shopper.build)
+OUTSIDE = re.compile("https?:")                                # an outside address, sought in the text lower-cased
 # The front page's link preview card (q45): the design's table, the tags read for the words, and its picture's rules
 CARD_TAGS = ("og:type", "og:title", "og:description", "og:url", "og:image", "og:image:alt", "og:image:width",
              "og:image:height")
@@ -427,8 +445,8 @@ def _asset_problems(site_dir: Path, files: set[str]) -> list[str]:
     urls = list(dict.fromkeys(URL.findall(text)))
     fonts = [f"{FOLDER}/{url}" for url in urls if BARE.fullmatch(url) and url.endswith(FONT)]
     problems = [f"{key}: missing" for key in REQUIRED if key not in files]
-    problems += [f"{key}: in {FOLDER}/, which holds only the stylesheet, the fonts it names, their licences and the "
-                 "card's picture" for key in sorted(files)
+    problems += [f"{key}: in {FOLDER}/, which holds only the stylesheet, the fonts it names, their licences, the "
+                 "card's picture and the scanner's files" for key in sorted(files)
                  if key.startswith(f"{FOLDER}/") and key not in {*REQUIRED, *fonts, CARD_IMAGE}]
     if IMPORT in text.lower():
         problems.append(f"{STYLESHEET}: an {IMPORT}")
@@ -439,9 +457,36 @@ def _asset_problems(site_dir: Path, files: set[str]) -> list[str]:
             problems.append(f"{STYLESHEET}: a url to a file that is not a font: {url!r}")
         elif f"{FOLDER}/{url}" not in files:
             problems.append(f"{STYLESHEET}: a url to a file not in {FOLDER}/: {url!r}")
-    for key in [STYLESHEET, CARD_IMAGE, *fonts]:
+    for key in [STYLESHEET, CARD_IMAGE, *SCAN_HASHED, *fonts]:
         if key in files and (right := hashed(_unhashed(key), (site_dir / key).read_bytes())) != key:
             problems.append(f"{key}: not named by its bytes' hash, which names it {right}")
+    return problems
+
+
+def _scanner_problems(site_dir: Path, files: set[str]) -> list[str]:
+    """The scanner's rules (the module's docstring), `files` the build's: the files the built scan.js names, and what
+    the site's scripts and the view's stylesheet may not hold."""
+    read = {key: (site_dir / key).read_bytes().decode("utf-8", "replace") for key in (SEARCH_JS, SCANNER, SCAN_STYLE)
+            if key in files}
+    problems = []
+    if SCANNER in read:
+        try:
+            named = named_files(read[SCANNER])
+        except ValueError as error:
+            problems.append(f"{SCANNER}: {error}")
+        else:
+            if named != LOADS:
+                problems.append(f"{SCANNER}: names {named!r}, not the scanner's three files {LOADS!r}")
+            problems += [f"{SCANNER}: names a file not in {FOLDER}/: {name!r}" for name in named.values()
+                         if f"{FOLDER}/{name}" not in files]
+    lowered = {key: text.lower() for key, text in read.items()}   # sought in any case
+    problems += [f"{key}: an outside address (http: or https:)" for key in (SEARCH_JS, SCANNER, SCAN_STYLE)
+                 if key in lowered and OUTSIDE.search(lowered[key])]
+    sheet = lowered.get(SCAN_STYLE, "")
+    if "url(" in sheet:
+        problems.append(f"{SCAN_STYLE}: a url(")
+    if IMPORT in sheet:
+        problems.append(f"{SCAN_STYLE}: an {IMPORT}")
     return problems
 
 
@@ -507,6 +552,7 @@ def check_site(site_dir: Path) -> list[str]:
         problems += [problem for url in urls if (problem := _link_problem(name, url, files, records, ids))]
     problems += _card_problems(site_dir, files)
     problems += _asset_problems(site_dir, files)
+    problems += _scanner_problems(site_dir, files)
     for path in sorted(site_dir.glob(PIECES)):
         if (size := path.stat().st_size) > PIECE_MAX:
             problems.append(f"{path.relative_to(site_dir).as_posix()}: {size:,} bytes, over the {PIECE_MAX:,} bytes "
