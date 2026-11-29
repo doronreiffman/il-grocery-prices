@@ -5056,7 +5056,8 @@ MUTATIONS = {
         SCAN_JS_FOR_LIBRARY, "  return new api.BarcodeDetector({ formats });\n",
         '  return new api.BarcodeDetector({ formats: formats.filter((format) => format !== "ean_13") });\n'),
     # the barcode scanner (q35), Task 8's planted bugs: search.js's scan button, the tap and the shared lookup. The
-    # brief's twelve
+    # brief's twelve but one: the disabled button is the one guard against a second tap (the build's ruling 1), so
+    # "a second tap while it loads asks again" is retired, and "the tap leaving the button on" below holds the rule
     'the scan button left hidden (q35 scanner script)': (
         SHOP_SEARCH_JS, '  button.hidden = false;\n',
         ''),
@@ -5064,17 +5065,14 @@ MUTATIONS = {
         SHOP_SEARCH_JS, '  button.hidden = false;\n  button.addEventListener("click", () => {\n',
         '  button.hidden = false;\n  ask();\n  button.addEventListener("click", () => {\n'),
     "the scanner's file asked on every tap (q35 scanner script)": (
-        SHOP_SEARCH_JS, '    if (typeof window.scanBarcode === "function") open();\n    else if (!loading) ask();\n',
-        '    if (!loading) ask();\n'),
-    'a second tap while it loads asks again (q35 scanner script)': (
-        SHOP_SEARCH_JS, '    button.disabled = true;   // off from the tap until the view closes or a failure line shows\n    if (typeof window.scanBarcode === "function") open();\n    else if (!loading) ask();\n',
-        '    if (typeof window.scanBarcode === "function") open();\n    else ask();\n'),
+        SHOP_SEARCH_JS, '    if (typeof window.scanBarcode === "function") open();\n    else ask();\n',
+        '    ask();\n'),
     'a scanner that does not load says nothing (q35 scanner script)': (
-        SHOP_SEARCH_JS, '      loading = false;   // counts for nothing: the next tap asks again\n      failed(SCAN_FAILED);\n',
-        '      loading = false;   // counts for nothing: the next tap asks again\n'),
-    'a scanner that did not load never asked for again (q35 scanner script)': (
-        SHOP_SEARCH_JS, '      loading = false;   // counts for nothing: the next tap asks again\n',
+        SHOP_SEARCH_JS, '      failed(SCAN_FAILED);   // and the next tap asks again\n',
         ''),
+    'a scanner that did not load never asked for again (q35 scanner script)': (
+        SHOP_SEARCH_JS, '    else ask();\n',
+        '    else if (document.head.querySelector("script") === null) ask();\n'),
     'a failure on a store page leaving the focus off the search box (q35 scanner script)': (
         SHOP_SEARCH_JS, '      giveBack(box);\n',
         '      giveBack(button);\n'),
@@ -5123,11 +5121,8 @@ MUTATIONS = {
         SHOP_SEARCH_JS, '" <a href=\\"" + escapeHtml(target) + "\\">"',
         '" <a href=\\"" + target + "\\">"'),
     'a scanner that will not start left unanswered (q35 scanner script)': (
-        SHOP_SEARCH_JS, '    try {\n      window.scanBarcode(handoff);\n    } catch (error) {\n      failed(SCAN_FAILED);   // no scanBarcode, or one that throws\n    }\n',
-        '    window.scanBarcode(handoff);\n'),
-    'a scanner file that defined no scanner leaving the next tap stuck (q35 scanner script)': (
-        SHOP_SEARCH_JS, '    script.addEventListener("load", () => {\n      loading = false;\n      open();\n',
-        '    script.addEventListener("load", () => {\n      open();\n'),
+        SHOP_SEARCH_JS, '      failed(SCAN_FAILED);   // no scanBarcode, or one that throws\n',
+        ''),
     "the handoff's codeOf not typed search's barcodeOf (q35 scanner script)": (
         SHOP_SEARCH_JS, 'codeOf: barcodeOf,',
         'codeOf: (raw) => String(raw).trim(),'),

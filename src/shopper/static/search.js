@@ -517,7 +517,6 @@ function startScan(button, root) {
   const box = document.getElementById("q");
   const results = box === null ? resultsAfter(button) : document.getElementById("results");
   const handoff = { codeOf: barcodeOf, lookup, failed, closed };
-  let loading = false;   // scan.js's script element added and not yet answered
 
   function lookup(code) {   // never rejects
     const page = root + "p/" + code + ".html";
@@ -550,16 +549,13 @@ function startScan(button, root) {
     }
   }
   function ask() {
-    loading = true;
     const script = document.createElement("script");
     script.setAttribute("src", button.getAttribute("data-scan"));
     script.addEventListener("load", () => {
-      loading = false;
       open();
     });
     script.addEventListener("error", () => {
-      loading = false;   // counts for nothing: the next tap asks again
-      failed(SCAN_FAILED);
+      failed(SCAN_FAILED);   // and the next tap asks again
     });
     document.head.append(script);
   }
@@ -568,7 +564,7 @@ function startScan(button, root) {
   button.addEventListener("click", () => {
     button.disabled = true;   // off from the tap until the view closes or a failure line shows
     if (typeof window.scanBarcode === "function") open();
-    else if (!loading) ask();
+    else ask();
   });
 }
 
