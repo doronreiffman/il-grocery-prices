@@ -21,9 +21,10 @@
    The detector is asked for EAN-13, EAN-8 and UPC-A, less any it does not list, and never UPC-E (formatsFor). The
    browser's own detector is used when it lists EAN-13, unless the page's address carries ?scan=library, the switch
    for checks (usesBuiltIn). Otherwise the library's: its script, asked for beside the camera, and its reader, each
-   once a page, the reader told first to take its .wasm from beside this script (libraryDetector): made first, it
+   kept for the page, the reader told first to take its .wasm from beside this script (libraryDetector): made first, it
    fetches the .wasm from the library's own outside address at once. A browser's reader that throws on a read gives way
-   to the library's, once; the library's throwing, or its script not loading, is a failure to start.
+   to the library's, once; the library's throwing, or its script not loading, is a failure to start, and drops it (the
+   reader by the open opening only, the library's module purged), so that the next tap asks again.
 
    Reading (the design's "Reading a barcode"). One attempt at a time: the first once the picture moves and the reader is
    made, each next EVERY after the last one ended, none while the site is asked. A read shows its digits, starts the
@@ -35,12 +36,13 @@
    one is open: it asks for the view's stylesheet and the camera at once, shows the view once the stylesheet has
    loaded, says "Starting the camera..." until the picture moves, then the aiming words; the hint comes 5 seconds and
    the camera goes off a minute after the picture moves. A view not shown 10 seconds after the tap (its stylesheet
-   stalled) is a failure to start, since it leaves no Close to press. One function stops every track, clears every
-   timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc, the page left or
-   hidden, the minute, the 10 seconds, a page opening and each failure. Each opening keeps its own state, and every
-   answer that comes after its own opening has ended, a failure among them, drops itself (the stylesheet, the camera,
-   the picture playing, a reader's format list, the library's script, an attempt and the site's answer): a camera that
-   answers late goes off at once, and a later opening is never touched.
+   stalled) is a failure to start, since it leaves no Close to press. A stylesheet that fails or stalls so is dropped,
+   and the next tap asks again; one still loading when its opening ends another way is kept. One function stops every
+   track, clears every timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc,
+   the page left or hidden, the minute, the 10 seconds, a page opening and each failure. Each opening keeps its own
+   state, and every answer that comes after its own opening has ended, a failure among them, drops itself (the
+   stylesheet, the camera, the picture playing, a reader's format list, the library's script, an attempt and the site's
+   answer): a camera that answers late goes off at once, and a later opening is never touched.
 
    Its files: the library's script, its .wasm reader and the view's stylesheet, by plain name, as one JSON object
    between the two FILES marks below. The site's build writes their hashed names in, and each is found beside this
@@ -127,10 +129,10 @@ function usesBuiltIn(supported, search) {
 // The view and the camera's life. No top-level name here is one a browser gives its window (stop, close, name and
 // the like), and none is one search.js declares: the two scripts share the page's one global scope.
 let scanView = null;    // the view's elements, built on the first opening and kept for the page's life
-let scanStyle = null;   // the view's stylesheet: a promise settled by its load or its error, asked once a page
+let scanStyle = null;   // the view's stylesheet, {link, loaded}: kept for later openings until it fails or stalls
 let scanning = null;    // the open view's own state; null when no view is open
-let scanLibrary = null;         // the library's script: a promise settled by its load or its error, asked once a page
-let scanLibraryReader = null;   // the library's reader, made once a page by the first opening still open to take it
+let scanLibrary = null;         // the library's script: a promise settled by its load or its error, until it fails
+let scanLibraryReader = null;   // the library's reader, made by the first opening still open to take it, until it fails
 
 // A file of FILES by its address beside this script's own.
 function addressOf(name) {
@@ -171,28 +173,43 @@ function buildView() {
   return scanView;
 }
 
-// The view's stylesheet, beside this script, added to the page's head on the first opening: a promise that settles
-// with its load or its error. Later openings take the same one.
+// The view's stylesheet, beside this script, added to the page's head on the first opening: {link, loaded}, loaded a
+// promise that settles with its load or its error. Later openings take the same one until it is dropped.
 function askStylesheet() {
   if (scanStyle === null) {
     const link = makeElement("link", { rel: "stylesheet", href: addressOf(FILES.style) });
-    scanStyle = new Promise((resolve, reject) => {
+    const loaded = new Promise((resolve, reject) => {
       link.addEventListener("load", resolve);
       link.addEventListener("error", reject);
     });
+    const asked = { link, loaded };
+    link.addEventListener("error", () => dropStylesheet(asked));   // one that fails: the next opening asks again
+    scanStyle = asked;
     document.head.append(link);
   }
   return scanStyle;
 }
 
+// The stylesheet `asked` dropped, its link out of the head, so that the next opening asks again; a newer one is left
+// alone (a dropped link's error can come late).
+function dropStylesheet(asked) {
+  if (scanStyle !== asked) return;
+  asked.link.remove();
+  scanStyle = null;
+}
+
 // The library's script, beside this script, added to the page's head the first time an opening needs it: a promise
-// that settles with its load or its error. Later openings take the same one.
+// that settles with its load or its error. Later openings take the same one, unless it failed.
 function askLibrary() {
   if (scanLibrary === null) {
     const script = makeElement("script", { src: addressOf(FILES.library) });
     scanLibrary = new Promise((resolve, reject) => {
       script.addEventListener("load", resolve);
       script.addEventListener("error", reject);
+    });
+    script.addEventListener("error", () => {   // one that fails: out of the head, and the next opening asks again
+      script.remove();
+      scanLibrary = null;
     });
     document.head.append(script);
   }
@@ -202,8 +219,8 @@ function askLibrary() {
 // The library's reader for `formats`, from its API (`api`, the script's BarcodeDetectionAPI), told first to take its
 // .wasm from beside `here`. The order matters and fails silently: a reader made first fetches the .wasm from the
 // library's own outside address at once. Told again with a new function, the library drops the module it has and
-// loads the .wasm afresh (its prepareZXingModule compares the old and new settings value by value), so it is told once
-// a page, with the reader.
+// loads the .wasm afresh (its prepareZXingModule compares the old and new settings value by value), so it is told only
+// with a reader: once a page, or again after a purge, which deletes the setting.
 function libraryDetector(api, here, formats) {
   api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });
   return new api.BarcodeDetector({ formats });
@@ -257,11 +274,15 @@ function scanBarcode(handoff) {
   view.said.textContent = WORDS.starting;
   // A line already empty is left alone, so that the tests' record of every text the line takes holds no empty ones.
   if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening's read
-  const styled = askStylesheet();
+  const sheet = askStylesheet();
+  const styled = sheet.loaded;
   const camera = askCamera();
   window.addEventListener("pagehide", onPageHide);
   document.addEventListener("visibilitychange", onVisibility);
-  const showLimit = setTimeout(() => end(WORDS.start), SHOW_WITHIN);   // a stylesheet that never comes
+  const showLimit = setTimeout(() => {   // a stylesheet that never comes, dropped so that the next opening asks again
+    dropStylesheet(sheet);
+    end(WORDS.start);
+  }, SHOW_WITHIN);
   mine.timers.push(showLimit);
   styled.then(() => {
     clearTimeout(showLimit);   // the view shows in time
@@ -341,6 +362,8 @@ function scanBarcode(handoff) {
       if (scanning !== mine) return;   // the reader threw after this opening ended
       previous = null;   // a fault between two reads starts the count again
       if (!fromBrowser) {
+        globalThis.BarcodeDetectionAPI.purgeZXingModule();   // the library keeps a .wasm that did not load: dropped
+        scanLibraryReader = null;   // the next opening makes another, told first where its .wasm is (libraryDetector)
         end(WORDS.start);   // the library's reader threw: the browser's own gave way already, or there is none
         return;
       }

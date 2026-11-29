@@ -5153,6 +5153,42 @@ MUTATIONS = {
     "the page's could-not-start line not the scanner's (q35 scanner script)": (
         SEARCH_JS_FOR_SCAN_JS, 'const SCAN_FAILED = "The scanner could not start.";',
         'const SCAN_FAILED = "The scanner could not be started.";'),
+    # the barcode scanner (q35), the retry batch's planted bugs (between Tasks 8 and 9): a failed file asked again on
+    # the next tap. Rules 1 to 4, the stylesheet; 5, the library's script; 6 to 9, the library's reader
+    "a stylesheet that failed kept for the page (q35 scanner retry)": (
+        SCAN_JS, '    link.addEventListener("error", () => dropStylesheet(asked));   // one that fails: the next opening'
+        ' asks again\n', ""),
+    "a dropped stylesheet left in the head (q35 scanner retry)": (SCAN_JS, "  asked.link.remove();\n", ""),
+    "a dropped stylesheet not forgotten (q35 scanner retry)": (SCAN_JS, "  scanStyle = null;\n", ""),
+    "a stalled stylesheet kept for the page (q35 scanner retry)": (
+        SCAN_JS, "    dropStylesheet(sheet);\n    end(WORDS.start);\n  }, SHOW_WITHIN);",
+        "    end(WORDS.start);\n  }, SHOW_WITHIN);"),
+    "a stylesheet still loading dropped when its opening ends another way (q35 scanner retry)": (
+        SCAN_JS, "    if (mine.stream !== null) stopTracks(mine.stream);\n",
+        "    if (!view.dialog.open) dropStylesheet(sheet);\n    if (mine.stream !== null) stopTracks(mine.stream);\n"),
+    "a dropped stylesheet's late error dropping the newer one (q35 scanner retry)": (
+        SCAN_JS, "  if (scanStyle !== asked) return;\n", ""),
+    "a library script that failed kept for the page (q35 scanner retry)": (SCAN_JS, "      scanLibrary = null;\n", ""),
+    "a failed library script left in the head (q35 scanner retry)": (SCAN_JS, "      script.remove();\n", ""),
+    "a library reader that failed kept for the page (q35 scanner retry)": (
+        SCAN_JS, "        scanLibraryReader = null;   // the next opening makes another, told first where its .wasm is"
+        " (libraryDetector)\n", ""),
+    "a library reader that failed dropped with its module kept (q35 scanner retry)": (
+        SCAN_JS, "        globalThis.BarcodeDetectionAPI.purgeZXingModule();   // the library keeps a .wasm that did not"
+        " load: dropped\n", ""),
+    "a reader made after a purge without the site's wasm address (q35 scanner retry)": (
+        SCAN_JS, "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n",
+        "  if (!api.told) api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  api.told = true;\n"),
+    "a reader's fault after its opening ended purging the module (q35 scanner retry)": (
+        SCAN_JS, "    }, () => {\n      if (scanning !== mine) return;   // the reader threw after this opening ended\n",
+        "    }, () => {\n      if (!fromBrowser) globalThis.BarcodeDetectionAPI.purgeZXingModule();\n"
+        "      if (scanning !== mine) return;   // the reader threw after this opening ended\n"),
+    "the real library's reader after a purge fetching its own wasm (q35 scanner retry)": (
+        SCAN_JS_FOR_LIBRARY,
+        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n",
+        "  if (!api.told) api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  api.told = true;\n"),
 }
 
 

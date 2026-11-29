@@ -19,8 +19,14 @@ EAN-13, else the library's, asked for beside the camera and told to take its .wa
 made; the attempts, one at a time and at most one every 150 milliseconds, none while the site is asked; the four guards
 before a product's page opens, the camera off and the button given back first; a code with no page asked once an
 opening; a built-in reader that throws replaced by the library once; and every reading answer that comes after its own
-opening ended dropped. Node is a CI tool for these tests, as for search.js's (22.11.0 there); a machine without it
-fails them, as it should."""
+opening ended dropped.
+
+A failed file asked again on the next tap (the retry batch, between the plan's Tasks 8 and 9): a stylesheet that fails,
+or is still loading when the ten seconds end its opening, leaves the head and is forgotten, though one still loading
+when its opening ends another way is kept, and a dropped one's late error drops nothing newer; a library script that
+fails leaves the head and is forgotten; a library reader whose read fails in its open opening is dropped, the library's
+module purged, and the next reader told where its .wasm is before it is made. Node is a CI tool for these tests, as
+for search.js's (22.11.0 there); a machine without it fails them, as it should."""
 import json
 import random
 import re
@@ -711,3 +717,105 @@ def test_a_first_openings_late_page_does_not_close_the_second():
     answer = _view(**payload, steps=DURING)
     assert _went(answer) == []
     assert (answer["open"], answer["tracks"], _ends(answer)) == (True, [1, 1, 0, 0], ["closed"])
+
+
+# a failed file is asked again on the next tap (the retry batch, between the plan's Tasks 8 and 9)
+
+FAILED_START = f"failed {WORDS['start']}"
+REFUSED = f"failed {WORDS['refused']}"
+
+
+def _styles(answer):
+    """The stylesheet's links that joined the head, in order."""
+    return [entry for entry in answer["log"] if entry.startswith("style ")]
+
+
+def test_a_stylesheet_that_fails_is_dropped_and_the_next_opening_asks_again():
+    """The retry batch's rule 1: the failed link leaves the head and is forgotten, the opening that saw it still fails
+    to start, and the next opening adds a new link and shows the view when that one loads."""
+    failed = _view(style=["fails"])
+    assert (_ends(failed), failed["head"]) == ([FAILED_START], [])
+    again = _view(style=["fails"], steps=[{"again": True}])
+    assert (_styles(again), again["head"]) == ([STYLE, STYLE], [STYLE])
+    assert (again["open"], _ends(again)) == (True, [FAILED_START])
+
+
+def test_a_stylesheet_still_loading_at_ten_seconds_is_dropped_and_the_next_opening_asks_again():
+    """Rule 2: the stalled link leaves the head and is forgotten with the ten seconds, so the next opening adds a new
+    link rather than wait on the stuck one."""
+    dropped = _view(styleAfter=[600000], steps=[{"wait": 10000}])
+    assert (_ends(dropped), dropped["head"]) == ([FAILED_START], [])
+    again = _view(styleAfter=[600000], steps=[{"wait": 10000}, {"again": True}])
+    assert (_styles(again), again["head"], again["open"]) == ([STYLE, STYLE], [STYLE], True)
+
+
+@pytest.mark.parametrize("payload, ends, shown", [
+    # the page hidden while the link loads, then a second opening, shown when the one link loads
+    ({"steps": [{"wait": 1000}, {"page": "hidden"}, {"page": "visible"}, {"again": True}, {"wait": 4000}]},
+     ["closed"], True),
+    # the camera refused at once, on both openings
+    ({"camera": "NotAllowedError", "steps": [{"again": True}, {"wait": 5000}]}, [REFUSED, REFUSED], False),
+])
+def test_a_stylesheet_still_loading_when_its_opening_ends_another_way_is_kept(payload, ends, shown):
+    """Rule 3: Close cannot be pressed yet, the view not being shown; the next opening takes the same request, and no
+    second link joins the head while one is loading. Its own ten seconds drop it if it stalls (rule 2)."""
+    answer = _view(styleAfter=5000, **payload)
+    assert (_styles(answer), answer["head"], _ends(answer)) == ([STYLE], [STYLE], ends)
+    assert (answer["open"], "shown" in answer["log"]) == (shown, shown)
+
+
+def test_a_dropped_stylesheets_late_error_drops_nothing_newer():
+    """Rule 4: the first link stalls and is dropped at ten seconds; a second opening's link is still loading when the
+    first link's error comes, at twelve (whether a browser fires one on a link out of the head is UNVERIFIED; the
+    harness fires it): the second link stays in the head, its load at thirteen shows the view, and a third opening
+    takes it, adding no link."""
+    payload = {"style": ["fails", "loads"], "styleAfter": [12000, 3000]}
+    first = [{"wait": 10000}, {"again": True}, {"wait": 2500}]   # to 12.5 seconds
+    late = _view(**payload, steps=first)
+    assert (_styles(late), late["head"], late["open"], _ends(late)) == ([STYLE, STYLE], [STYLE], False, [FAILED_START])
+    after = _view(**payload, steps=first + [{"wait": 500}, {"press": "close"}, {"again": True}])
+    assert (_styles(after), after["head"], after["log"].count("shown")) == ([STYLE, STYLE], [STYLE], 2)
+    assert (after["open"], _ends(after)) == (True, [FAILED_START, "closed"])
+
+
+def test_a_library_script_that_fails_is_dropped_and_the_next_opening_asks_again():
+    """Rule 5: the failed script leaves the head and is forgotten; the next opening that needs the library adds a new
+    script and reads with it."""
+    payload = {"builtIn": None, "library": ["fails", {"frames": [[CODE], [CODE]]}]}
+    failed = _view(**payload)
+    assert (_ends(failed), failed["head"]) == ([FAILED_START], [STYLE])
+    again = _view(**payload, steps=[{"again": True}, {"wait": 150}])
+    assert _library(again) == [LIBRARY_SCRIPT, LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY]
+    assert (again["head"], _lookups(again), again["open"]) == ([STYLE, LIBRARY_SCRIPT], [f"lookup {CODE}"], True)
+
+
+# a library reader whose read fails in its open opening, then a second opening that reads
+THROWN = {"builtIn": None, "library": {"frames": ["throws", [CODE], [CODE]]}, "steps": [{"again": True}, {"wait": 150}]}
+
+
+def test_a_library_reader_that_fails_is_dropped_and_the_next_opening_makes_another():
+    """Rule 6: the opening that saw the fault still fails to start, the library's module purged before it ends; the
+    next opening makes a new reader, through libraryDetector, and reads with it."""
+    answer = _view(**THROWN)
+    assert (answer["log"].count("purge"), _in_order(answer["log"], FROM_LIBRARY, "purge", FAILED_START)) == (1, True)
+    assert _library(answer) == [LIBRARY_SCRIPT, PREPARE, FROM_LIBRARY, PREPARE, FROM_LIBRARY]
+    assert (_lookups(answer), answer["open"], _ends(answer)) == ([f"lookup {CODE}"], True, [FAILED_START])
+
+
+def test_after_a_purge_the_library_is_told_where_its_wasm_is_before_the_next_reader():
+    """Rule 7: the purge deletes the library's whole module entry, its locateFile setting included (read in the
+    vendored barcode-detector.js), so a reader made after it without a new prepareZXingModule would fetch the .wasm
+    from the library's own outside address: the design's first anti-goal."""
+    log = _view(**THROWN)["log"]
+    assert "purge" in log
+    after = log[log.index("purge"):]
+    assert [entry for entry in after if entry.startswith(("prepare ", "detector library "))] == [PREPARE, FROM_LIBRARY]
+
+
+@pytest.mark.parametrize("steps, still_open", [(LATE, False), (DURING, True)])
+def test_a_library_reader_that_fails_after_its_opening_ended_purges_nothing(steps, still_open):
+    """Rule 8: another opening may already read with the same page-wide reader, and a purge under it would send its
+    next read to the library's outside address; the second opening here reads on with the one reader."""
+    answer = _view(builtIn=None, library={"frames": ["throws"], "after": 3000}, steps=steps)
+    assert "purge" not in answer["log"]
+    assert (_made(answer), _ends(answer), answer["open"]) == ([FROM_LIBRARY], ["closed"], still_open)

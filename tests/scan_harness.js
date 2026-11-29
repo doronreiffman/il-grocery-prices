@@ -19,14 +19,16 @@
                 property; a top-level const or let is not, but one that clashes with an earlier name throws.
    view         {search?, style?, styleAfter?, camera?, cameraAfter?, tracks?, play?, playAfter?, builtIn?, library?,
                 libraryAfter?, lookups?, lookupAfter?, steps?}
-                -> {log, said, digits, constraints, tracks, timers, open, video, views, view, listening, detects, lists}
+                -> {log, said, digits, constraints, tracks, timers, open, video, views, view, listening, detects, lists,
+                head}
                 scan.js loaded afresh in a fake page that gives only what a camera view touches: a document (head,
                 body, currentScript, whose src is https://site.example/assets/scan.js while the script runs and null
                 after, as in a browser, visibilityState, listeners), the window's listeners, navigator.mediaDevices,
                 location (search, href https://site.example/, the page's address, and assign), a hand-stepped
                 setTimeout and clearTimeout, a dialog (showModal, close, open, its cancel), a video (srcObject, muted,
                 playsInline, play()), a link that fires load or error once in the head, a script element that does
-                the same, the browser's own BarcodeDetector and the library's BarcodeDetectionAPI. Then
+                the same, each able to leave the head (remove(), a browser's: nothing for one in no parent), the
+                browser's own BarcodeDetector and the library's BarcodeDetectionAPI. Then
                 globalThis.scanBarcode is called at time 0 with a recording handoff (its codeOf search.js's own
                 barcodeOf, required before the fake page is made; its lookup answering as lookups says) and the steps
                 run, every settled promise's handlers running before each timer. No one can press in a view that is not
@@ -35,7 +37,9 @@
                   search       location.search ("")
                   style        "loads" or "fails" ("loads"): the stylesheet's event, always on the clock, styleAfter
                                milliseconds after its link joins the head (0): a link's answer comes from the
-                               network, so even at 0 it comes after every settled promise
+                               network, so even at 0 it comes after every settled promise. Either may be a list, one
+                               item a link in the order they join the head, the default past its end; a link taken
+                               out of the head still fires its event (whether a browser's does is UNVERIFIED)
                   camera       "plays", an error's name (getUserMedia rejects with that DOMException), "none" (no
                                navigator.mediaDevices) or "no getUserMedia" (a mediaDevices without it) ("plays")
                   cameraAfter  getUserMedia's answer, at once (0, the default) or on the clock after that many ms
@@ -51,10 +55,11 @@
                                nothing
                   library      the library's script: "fails" (its element fires error) or {formats, frames, after,
                                formatsAfter, construct} as builtIn's, formats LIBRARY_FORMATS below when left out
-                               ({}): on its load it defines BarcodeDetectionAPI, whose prepareZXingModule and
-                               constructor are recorded
+                               ({}): on its load it defines BarcodeDetectionAPI, whose prepareZXingModule,
+                               purgeZXingModule and constructor are recorded
                   libraryAfter its script's load or error, on the clock that many ms after its element joins the
-                               head (0), as a link's
+                               head (0), as a link's. Either may be a list, one item a script element in the order
+                               they join the head, the default past its end, as style's
                   lookups      {code: "page" | "none" | "unreached"}, how the handoff's lookup answers each code, any
                                other "none" ({}): {page: "p/<code>.html"}, {none: search.js's NO_PAGE} or {unreached:
                                search.js's FAILED}, as the handoff's lookup does at the site's root
@@ -66,19 +71,21 @@
                                handoff) ([])
                 The answer: log, in order, "style <href>" (the stylesheet's link joins the head), "camera"
                 (getUserMedia asked), "script <src>" (the library's script element joins the head), "prepare <what
-                locateFile() answers>" (prepareZXingModule called), "detector built-in <formats>" or "detector
-                library <formats>" (a reader made, its formats comma-joined), "shown" (showModal), "playing" (play()
-                asked), "lookup <code>" (the handoff's lookup asked), "stopped" (a stream's first track stopped),
-                "closed" and "failed <reason>" (the handoffs' answers) and "went <url>" (location.assign); said and
-                digits, every text the state line and the digits line took, repeats running collapsed; constraints,
-                the first camera ask's, or null; tracks, each track's stop count over every stream, in the order made;
-                timers, the script's timers still set at the end; open, whether the dialog is; video, {playsinline,
-                muted}, each true when the video carries the attribute and its property is true (null with no video);
-                views, how many dialogs the body holds; view, the dialog's markup at the end (null with none; open is
-                not an attribute here); listening, how many listeners the window and the document still hold;
-                detects, how many times detect() was called, over every reader; lists, {builtIn, library}, how many
-                times each reader's getSupportedFormats() was called. The frames of each kind of reader run on over
-                every reader of that kind the page makes, so a second opening reads where the first stopped.
+                locateFile() answers>" (prepareZXingModule called), "purge" (purgeZXingModule called), "detector
+                built-in <formats>" or "detector library <formats>" (a reader made, its formats comma-joined), "shown"
+                (showModal), "playing" (play() asked), "lookup <code>" (the handoff's lookup asked), "stopped" (a
+                stream's first track stopped), "closed" and "failed <reason>" (the handoffs' answers) and "went <url>"
+                (location.assign); said and digits, every text the state line and the digits line took, repeats
+                running collapsed; constraints, the first camera ask's, or null; tracks, each track's stop count over
+                every stream, in the order made; timers, the script's timers still set at the end; open, whether the
+                dialog is; video, {playsinline, muted}, each true when the video carries the attribute and its
+                property is true (null with no video); views, how many dialogs the body holds; view, the dialog's
+                markup at the end (null with none; open is not an attribute here); listening, how many listeners the
+                window and the document still hold; detects, how many times detect() was called, over every reader;
+                lists, {builtIn, library}, how many times each reader's getSupportedFormats() was called; head, what
+                the head holds at the end, each element as its log entry when it joined ("style <href>" or "script
+                <src>"). The frames of each kind of reader run on over every reader of that kind the page makes, so a
+                second opening reads where the first stopped.
    library      {modules, scale, quiet, height} -> {found: [[format, rawValue], ...], asked: [url, ...]}
                 the committed library, src/shopper/static/scanner/barcode-detector.js, run for real
                 (vm.runInThisContext) with its committed zxing_reader.wasm, the one test of scan.js without stand-ins
@@ -89,7 +96,14 @@
                 library gives each code's box as one): plain stand-ins are given where it has none. fetch answers only
                 SITE_WASM, the .wasm beside SCAN_SRC, with the committed file as a Response of type application/wasm,
                 and refuses any other address. The answer: found, each code detect() gave, its format and its digits;
-                asked, every address fetch was asked, in order. */
+                asked, every address fetch was asked, in order.
+   retry        {modules, scale, quiet, height} -> {purges, first, found, asked}
+                the library op's library, .wasm and picture, the network lost for the first reader: fetch refuses
+                every address until that reader's detect() has answered (one load of the .wasm asks fetch twice,
+                streaming and then the whole file, so one refusal alone is no failed load: measured 2026-11-29). Then
+                purgeZXingModule(), and a second reader made by libraryDetector as the first, asked to detect() the
+                same picture. The answer: purges, the type of the library's purgeZXingModule; first and found, what
+                each reader's detect() gave, as the library op's found, or "rejected"; asked, as the library op's. */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -168,6 +182,11 @@ class Element extends Target {
       this.page.appended(node, this);
     }
   }
+  remove() {   // as a browser's: out of its parent; nothing for one in no parent
+    if (this.parent === null) return;
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.parent = null;
+  }
   set textContent(text) {
     for (const child of this.children) if (child instanceof Element) child.parent = null;
     this.children = [String(text)];
@@ -221,26 +240,38 @@ function collapse(texts) {
   return texts.filter((text, index) => index === 0 || text !== texts[index - 1]);
 }
 
+// A per-request option's value for the request at `index` (0 the first): a list's item, `otherwise` past its end; a
+// value that is no list, for every request.
+function nth(option, index, otherwise) {
+  if (!Array.isArray(option)) return option;
+  return index < option.length ? option[index] : otherwise;
+}
+
 class Page {
   constructor({ search = "", style = "loads", styleAfter = 0, camera = "plays", cameraAfter = 0, tracks = 2,
                 play = "plays", playAfter = 0, builtIn = {}, library = {}, libraryAfter = 0, lookups = {},
                 lookupAfter = 0 }) {
-    if (!["loads", "fails"].includes(style)) throw new Error("unknown style " + style);
-    if (library !== "fails" && (library === null || typeof library !== "object")) {
-      throw new Error("unknown library " + JSON.stringify(library));
-    }
+    for (const one of [].concat(style)) if (!["loads", "fails"].includes(one)) throw new Error("unknown style " + one);
+    const libraries = [].concat(library).map((one) => {
+      if (one === "fails") return one;
+      if (one === null || typeof one !== "object" || Array.isArray(one)) {
+        throw new Error("unknown library " + JSON.stringify(one));
+      }
+      return { ...LIBRARY, ...one };
+    });
     for (const [code, kind] of Object.entries(lookups)) {
       if (!LOOKUPS.includes(kind)) throw new Error("unknown lookup " + kind + " for " + code);
     }
     Object.assign(this, { search, style, styleAfter, camera, cameraAfter, trackCount: tracks, play, playAfter,
                           libraryAfter, lookups, lookupAfter });
     this.builtIn = builtIn === null ? null : { ...BUILT_IN, ...builtIn };
-    this.library = library === "fails" ? "fails" : { ...LIBRARY, ...library };
-    for (const spec of [this.builtIn, this.library]) {
+    this.library = Array.isArray(library) ? libraries : libraries[0];
+    for (const spec of [this.builtIn, ...libraries]) {
       if (spec !== null && spec !== "fails" && !["makes", "throws"].includes(spec.construct)) {
         throw new Error("unknown construct " + spec.construct);
       }
     }
+    this.joined = { link: 0, script: 0 };   // how many of each have joined the head, for the per-request options
     this.detects = 0;
     this.lists = { builtIn: 0, library: 0 };
     this.frameAt = { builtIn: 0, library: 0 };   // each kind's next frame, over every reader of that kind
@@ -341,15 +372,16 @@ class Page {
     };
   }
 
-  // The library's BarcodeDetectionAPI, as library says: its prepareZXingModule records what locateFile answers.
-  libraryApi() {
+  // The library's BarcodeDetectionAPI, as its script's spec says: its prepareZXingModule records what locateFile
+  // answers, and its purgeZXingModule that it was called.
+  libraryApi(spec) {
     const page = this;
-    const spec = this.library;
     return {
       prepareZXingModule(options) {
         const locate = options && options.overrides && options.overrides.locateFile;
         page.log.push("prepare " + (typeof locate === "function" ? locate("zxing_reader.wasm", "") : "no locateFile"));
       },
+      purgeZXingModule() { page.log.push("purge"); },
       BarcodeDetector: class {
         static getSupportedFormats() {
           page.lists.library += 1;
@@ -366,15 +398,21 @@ class Page {
   appended(node, parent) {
     if (parent !== this.document.head) return;
     if (node.tag === "link") {
-      this.log.push("style " + node.getAttribute("href"));
-      this.at(this.styleAfter, () => node.fire(this.style === "loads" ? "load" : "error"));
+      const index = this.joined.link++;
+      node.entry = "style " + node.getAttribute("href");
+      this.log.push(node.entry);
+      const answer = nth(this.style, index, "loads");
+      this.at(nth(this.styleAfter, index, 0), () => node.fire(answer === "loads" ? "load" : "error"));
     } else if (node.tag === "script") {
-      this.log.push("script " + node.getAttribute("src"));
-      this.at(this.libraryAfter, () => {
-        if (this.library === "fails") {
+      const index = this.joined.script++;
+      node.entry = "script " + node.getAttribute("src");
+      this.log.push(node.entry);
+      const spec = nth(this.library, index, LIBRARY);
+      this.at(nth(this.libraryAfter, index, 0), () => {
+        if (spec === "fails") {
           node.fire("error");
         } else {
-          globalThis.BarcodeDetectionAPI = this.libraryApi();
+          globalThis.BarcodeDetectionAPI = this.libraryApi(spec);
           node.fire("load");
         }
       });
@@ -476,6 +514,7 @@ class Page {
       listening: this.window.listening() + this.document.listening(),
       detects: this.detects,
       lists: this.lists,
+      head: this.document.head.children.map((element) => element.entry),
     };
   }
 }
@@ -518,11 +557,13 @@ function drawn(modules, scale, quiet, height) {
   return new ImageData(data, width, height);
 }
 
-async function library({ modules, scale, quiet, height }) {
+// The committed library run for real, its BarcodeDetectionAPI returned. fetch records every address in `asked`,
+// refuses every one while `network.lost`, and otherwise answers only SITE_WASM, with the committed file.
+function realLibrary(network, asked) {
   const wasm = fs.readFileSync(path.join(SCANNER, "zxing_reader.wasm"));
-  const asked = [];
   globalThis.fetch = (url) => {
     asked.push(String(url));
+    if (network.lost) return Promise.reject(new TypeError("the harness's network is lost"));
     if (String(url) !== SITE_WASM) return Promise.reject(new TypeError("the harness's fetch refuses " + url));
     return Promise.resolve(new Response(wasm, { headers: { "Content-Type": "application/wasm" } }));
   };
@@ -530,15 +571,42 @@ async function library({ modules, scale, quiet, height }) {
   if (typeof globalThis.DOMRectReadOnly === "undefined") globalThis.DOMRectReadOnly = DOMRectReadOnlyStandIn;
   vm.runInThisContext(fs.readFileSync(path.join(SCANNER, "barcode-detector.js"), "utf8"),
     { filename: "barcode-detector.js" });
-  const reader = scan.libraryDetector(globalThis.BarcodeDetectionAPI, SCAN_SRC, ["ean_13", "ean_8", "upc_a"]);
-  const found = await reader.detect(drawn(modules, scale, quiet, height));
-  return { found: found.map((code) => [code.format, code.rawValue]), asked };
+  return globalThis.BarcodeDetectionAPI;
+}
+
+// A library reader made by scan.js's libraryDetector, as the page at SCAN_SRC makes it.
+function readerOf(api) {
+  return scan.libraryDetector(api, SCAN_SRC, ["ean_13", "ean_8", "upc_a"]);
+}
+
+function codesOf(found) {
+  return found.map((code) => [code.format, code.rawValue]);
+}
+
+async function library({ modules, scale, quiet, height }) {
+  const asked = [];
+  const found = await readerOf(realLibrary({ lost: false }, asked)).detect(drawn(modules, scale, quiet, height));
+  return { found: codesOf(found), asked };
+}
+
+async function retry({ modules, scale, quiet, height }) {
+  const asked = [];
+  const network = { lost: true };
+  const api = realLibrary(network, asked);
+  const picture = drawn(modules, scale, quiet, height);
+  const read = (reader) => reader.detect(picture).then(codesOf, () => "rejected");
+  const first = await read(readerOf(api));
+  network.lost = false;
+  const purges = typeof api.purgeZXingModule;
+  api.purgeZXingModule();
+  return { purges, first, found: await read(readerOf(api)), asked };
 }
 
 const OPS = {
   together,
   view,
   library,
+  retry,
   words: () => ({ WORDS: scan.WORDS, FORMATS: scan.FORMATS, FILES: scan.FILES }),
   isGs1: (payload) => payload.map((digits) => scan.isGs1(digits)),
   readOf: (payload) => payload.map((values) => scan.readOf(values, barcodeOf)),
