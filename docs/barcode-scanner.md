@@ -2,7 +2,7 @@
 
 **Grade:** the public site's production grade, as for the shopper site: test-first, a planted bug for every rule, coverage of at least 95% on `collector`, `src/basket` and `src/shopper`, a fresh review before merge, the owner's look before merge (on the Mac, Chrome's device mode at phone widths), and the owner's read on a phone after the deploy.
 
-**Status:** a draft for the owner, 2026-11-27. The owner decided three things that day: it works on iPhones from day one; the button shows on every device, laptops included; and it shows on every product page and the site's root as well as beside the search box. The owner approved this design the same day. Every other choice is the design's call, marked [D1] to [D32] for the owner to check and overturn. A fact tagged [S7] to [S13] is the research's reading alone and UNVERIFIED ("Sources").
+**Status:** built on the branch `q35-scanner` (2026-11-30), not yet merged or deployed; what changed from this design during the build is in its plan's "Deviations" ([barcode-scanner-plan.md](barcode-scanner-plan.md)). First a draft for the owner, 2026-11-27. The owner decided three things that day: it works on iPhones from day one; the button shows on every device, laptops included; and it shows on every product page and the site's root as well as beside the search box. The owner approved this design the same day. Every other choice is the design's call, marked [D1] to [D32] for the owner to check and overturn. A fact tagged [S7] to [S13] is the research's reading alone and UNVERIFIED ("Sources").
 
 ## What it is for
 

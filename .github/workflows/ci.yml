@@ -20,7 +20,8 @@ jobs:
       # pip check fails if one needs a package the file lacks (tests/test_dev_pins.py). Quoted: YAML reads ": " in a bare
       # value as a key.
       - run: 'pip install --no-deps --only-binary=:all: -r requirements-dev.txt && pip check'
-      # Node is for the behaviour tests of search.js only. 22.11.0 was released on 2024-10-29 (nodejs.org/dist/index.json)
+      # Node is for the behaviour tests of search.js and scan.js and the barcode scanner library's test
+      # (tests/test_scan_library.py) only. 22.11.0 was released on 2024-10-29 (nodejs.org/dist/index.json)
       - uses: actions/setup-node@v4
         with:
           node-version: "22.11.0"

@@ -47,7 +47,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # (tests/test_basket_handler.py, 2026-11-11; the five added since, at most 3 s each, 2026-11-16; the appendix's, under
 # 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s, tests/test_wordprobe.py
 # 0.3 s, tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the
-# longest). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
+# longest; on 2026-11-30, the barcode scanner's four (q35): tests/test_scan_js.py 6.5 s, tests/test_scan_library.py
+# 0.7 s, tests/test_scanner_files.py and tests/test_scan_look.py under 0.1 s each). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
 # 933 s on the Mac (749.7 s in this change's own full run on 2026-11-11; 933 s in the same doc, at Task 25).
 # 1,400 s is twice the loaded run; the clean run has the same limit, so a clean golden run under load reads as passing.
 # A run that hangs costs the check this long, and its tests' clean run after it.
