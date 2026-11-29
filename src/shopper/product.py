@@ -14,9 +14,12 @@ title is the barcode, never a chain's name, which no span can hold there. Then:
 
 - the title, the longest name; each distinct name once, with the columns that list it so (`as_listed`); the barcode
   and the size the chains state;
+- the barcode scanner's button in its block (`shopper.shell.scan_block`, q35: docs/barcode-scanner.md, "Where the
+  button sits"), right after the barcode line, on every product page, so the next scan starts from the page the last
+  one opened; written hidden, search.js showing it;
 - the barcode's drawing (`shopper.bars.drawing`, `<svg class="defs">` holding the path `id="ean"`), once, right after
-  the barcode line, when the code has bars and a part shows its mark (a label; NO_LABEL's parts show none), so a page
-  carries no drawing nothing uses;
+  the scanner's block, when the code has bars and a part shows its mark (a label; NO_LABEL's parts show none), so a
+  page carries no drawing nothing uses;
 - the badge row: its heading, `<h2 class="elsewhere" hidden>` "Elsewhere today", then `<nav class="badges">`, a badge
   `<a data-column="<key>" href="#c-<key>" class="badge <class>">` per store type with a point today (on a hole too:
   its few files list it), each the store type's name, a separator the stylesheet hides (`<i> · </i>`) and, in `<b>`,
@@ -69,8 +72,9 @@ A section, in this order, on one line:
   - F10's sentence naming the column (the gate is closed in step one: an open gate stops the page, since step one has
     no odds line).
 
-Nothing is hidden without the script (the plan): the only `hidden` attribute is the row's heading's, and the site's
-stylesheet hides only what has one (`[hidden]{display:none!important}`), so it cannot show a part the script hid.
+Nothing is hidden without the script (the plan): the only `hidden` attributes are the scanner's button's, a control
+that does nothing without the script, which shows it, and the row's heading's; the site's stylesheet hides only what
+has one (`[hidden]{display:none!important}`), so it cannot show a part the script hid.
 `search.js` reads this markup (its header comment), and every fact stays in the HTML with the script blocked. The page
 holds no style of its own: the label's greens and yellow, light and dark, and every rule of the page, the chart's
 strokes and the barcode's bars among them (their SVGs draw none), are the site's one stylesheet's
@@ -93,7 +97,7 @@ from shopper.deals import Deal, deal_from_row
 from shopper.history import ColumnDay, Covered, Pair, Point
 from shopper.record import Gate
 from shopper.search import CHAIN_SPAN, browse_path
-from shopper.shell import page, text
+from shopper.shell import page, scan_block, text
 from shopper.verdict import Verdict
 from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FROM_FIELDS,
                            METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
@@ -306,6 +310,7 @@ def render_product(covered: Covered, pairs: Mapping[str, Pair], verdicts: Mappin
     bars = drawing(covered.code) if marked else ""
     main = "\n".join([f"<h1>{_span(covered.title)}</h1>", _names(covered),
                       f"<p>{text(BARCODE)} {text(covered.code)}{size}</p>",
+                      scan_block("../"),
                       *([bars] if bars else []),
                       *_row(pairs, verdicts, day),
                       *(_section(key, covered, pairs.get(key), verdicts[key], column_days, day, promotions_errors)

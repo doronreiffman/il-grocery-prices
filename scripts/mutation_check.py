@@ -184,6 +184,9 @@ SCAN_CSS = ("src/shopper/static/scan.css", ["tests/test_scan_look.py"])
 SCAN_JS_FOR_LIBRARY = ("src/shopper/static/scan.js", ["tests/test_scan_library.py"])
 # search.js's could-not-start line with the scanner's tests, which hold it to scan.js's own (Task 8).
 SEARCH_JS_FOR_SCAN_JS = ("src/shopper/static/search.js", ["tests/test_scan_js.py"])
+# The stylesheet's product grid with the product tests, which hold the badge row's grid row to the page's children above
+# it, the scanner's block among them (Task 10).
+LOOK_FOR_PRODUCT = ("src/shopper/static/look.css", ["tests/test_product.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
@@ -3443,7 +3446,7 @@ MUTATIONS = {
     # the site's look: the front page's headline, line and labels; a store page's title, lead, table and badge
     "the headline's DEAL off its label (q36 front)": (SHOP_PAGES, '<h1><span class="yes">{text(yes)}</span> or ', '<h1>{text(yes)} or '),
     "the headline's NO DEAL on the deal's label (q36 front)": (SHOP_PAGES, ' or <span class="no">{text(no)}</span>?</h1>', ' or <span class="yes">{text(no)}</span>?</h1>'),
-    'the old line under the headline (q36 front)': (SHOP_PAGES, '{text(ROOT_LINE)}</p></div>', '{text("Pick the store you\'re in, then look up a product: each sale is checked against what it usually costs there.")}</p></div>'),
+    'the old line under the headline (q36 front)': (SHOP_PAGES, '{text(ROOT_LINE)}</p>{scan_block("")}</div>', '{text("Pick the store you\'re in, then look up a product: each sale is checked against what it usually costs there.")}</p>{scan_block("")}</div>'),
     "the root's tab title the question (q36 front)": (SHOP_PAGES, '    return page(SITE_NAME, ', '    return page(f"{FRONT_TITLE} - {SITE_NAME}", '),
     'a count on a store type not read (q36 front)': (SHOP_PAGES, '    return front.promotions if read else None\n', '    return front.promotions\n'),
     # shopper: the front page's label carries its store page's headline's M (q40, the owner's word of 2026-11-22)
@@ -5254,6 +5257,66 @@ MUTATIONS = {
     # a rule the task states beyond the brief's list: the button takes the picker's hover
     "the button without the picker's hover (q35 scanner pages)": (
         LOOK, "#pick a:hover,.yours a:hover,[data-scan]:hover{", "#pick a:hover,.yours a:hover{"),
+    # the barcode scanner (q35), Task 10's planted bugs, part 10b: the button on the pages, the method page's entry,
+    # Elsewhere today's row
+    "the button showing without the script (q35 scanner pages)": (
+        SHOP_SHELL, 'SCAN_TAG = \'<button data-scan="{up}\' + SCANNER + \'" hidden>\'',
+        'SCAN_TAG = \'<button data-scan="{up}\' + SCANNER + \'">\''),
+    "the button naming the scanner from its own folder (q35 scanner pages)": (
+        SHOP_SHELL, 'SCAN_TAG = \'<button data-scan="{up}\' + SCANNER',
+        'SCAN_TAG = \'<button data-scan="\' + SCANNER'),
+    "a store page without the button (q35 scanner pages)": (
+        SHOP_PAGES, 'autocomplete="off">{scan_button(UP)}{link}</section>',
+        'autocomplete="off">{link}</section>'),
+    "the store page's button after the browse link (q35 scanner pages)": (
+        SHOP_PAGES, '{scan_button(UP)}{link}</section>',
+        '{link}{scan_button(UP)}</section>'),
+    "the front page without the button (q35 scanner pages)": (
+        SHOP_PAGES, '</p>{scan_block("")}</div>\')',
+        "</p></div>')"),
+    "the front page's button above its headline (q35 scanner pages)": (
+        SHOP_PAGES, '    hero = (f\'<div class="hero"><h1><span class="yes">{text(yes)}</span> or <span class="no">{text(no)}</span>?</h1>\'\n'
+        '            f\'\\n<p class="lede">{text(ROOT_LINE)}</p>{scan_block("")}</div>\')\n',
+        '    hero = (f\'<div class="hero">{scan_block("")}<h1><span class="yes">{text(yes)}</span> or \'\n'
+        '            f\'<span class="no">{text(no)}</span>?</h1>\\n<p class="lede">{text(ROOT_LINE)}</p></div>\')\n'),
+    "the method page holding a button (q35 scanner pages)": (
+        SHOP_PAGES, 'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', _section_links(sections),',
+        'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', scan_block(""), _section_links(sections),'),
+    "the method page silent on scanning (q35 scanner pages)": (
+        SHOP_PAGES, '        ("Scanning a barcode.",\n'
+        '         f"On a store\'s page, a product\'s page and the front page, \\"{SCAN_BUTTON}\\" opens this device\'s camera and "\n'
+        '         "reads a product\'s barcode from its picture, on the device itself: no picture is sent or kept, and the camera "\n'
+        '         "stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it "\n'
+        '         "is the only one in the picture and it reads the same twice in a row; the site is then asked for that "\n'
+        '         "product\'s page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves "\n'
+        '         "one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, "\n'
+        '         "with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "\n'
+        '         "assets/LICENSE-barcode-detector.txt)."),\n',
+        ''),
+    "a product page without the button (q35 scanner pages)": (
+        SHOP_PRODUCT, '                      scan_block("../"),\n',
+        ''),
+    "the product's button after the badge row (q35 scanner pages)": (
+        SHOP_PRODUCT, '                      scan_block("../"),\n'
+        '                      *([bars] if bars else []),\n'
+        '                      *_row(pairs, verdicts, day),\n',
+        '                      *([bars] if bars else []),\n'
+        '                      *_row(pairs, verdicts, day),\n'
+        '                      scan_block("../"),\n'),
+    "Elsewhere today a row above the label (q35 scanner pages)": (
+        LOOK_FOR_PRODUCT, 'grid-row:5/span 20',
+        'grid-row:4/span 20'),
+    # beyond the brief's list, one for each page kind's depth, which the brief's markup states: the button names
+    # the scanner from the site's root at its own page's depth
+    "a store page's button named from the root's depth (q35 scanner pages)": (
+        SHOP_PAGES, 'autocomplete="off">{scan_button(UP)}',
+        'autocomplete="off">{scan_button("")}'),
+    "the front page's button named from a folder down (q35 scanner pages)": (
+        SHOP_PAGES, '</p>{scan_block("")}</div>\')',
+        '</p>{scan_block("../")}</div>\')'),
+    "a product page's button named from the root's depth (q35 scanner pages)": (
+        SHOP_PRODUCT, '                      scan_block("../"),\n',
+        '                      scan_block(""),\n'),
 }
 
 

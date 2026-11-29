@@ -26,6 +26,7 @@ from basket.stores import Store
 from basket.words import ALWAYS as BASKET_ALWAYS, CHAIN_NAMES, METHOD_INTRO, TITLE as BASKET_TITLE, joined
 from shopper.columns import BY_KEY, COLUMNS, FLOOR
 import shopper.pages as pages_module
+import shopper.shell as shell_module
 import shopper.words as words_module
 from shopper.history import READ_DAYS, ColumnDay
 from shopper.check import _link_problem, _tags
@@ -117,8 +118,8 @@ def _header(page: str) -> str:
 def test_the_root_is_the_picker_grouped_by_chain():
     """The design's "What a visitor sees" 1 and 3, in the site's look (q36): the headline and the owner's line, the
     picker ("Which store are you in?", the nine store types grouped by chain, each a label linking to its front page),
-    and the hiring line kept from the old front page; no deal, no table, no search box, and the one script. The same
-    bytes whatever order the fronts and the column-days come in."""
+    and the hiring line kept from the old front page; no deal, no table, no search box, and the one script; the
+    scanner's block ends the hero (q35). The same bytes whatever order the fronts and the column-days come in."""
     assert PICK_TITLE == "Which store are you in?"
     assert PICK_GROUPS == (("shufersal", ("shufersal-deal", "shufersal-express", "shufersal-sheli",
                                           "shufersal-universe")),
@@ -131,7 +132,8 @@ def test_the_root_is_the_picker_grouped_by_chain():
     links = re.findall(r'<li><a href="([^"]+)">([^<]+?)(?: <small>.*?</small>)?</a></li>', picker)
     assert links == [(f"store/{key}.html", BY_KEY[key].name) for key in PICK_ORDER]
     assert sorted(PICK_ORDER) == sorted(column.key for column in COLUMNS)              # each of the nine, once
-    assert '</p></div>\n<section id="pick" data-page="root">' in page                 # the hero, then the picker
+    # the hero, ending with the scanner's block, then the picker
+    assert f'</p>{shell_module.scan_block("")}</div>\n<section id="pick" data-page="root">' in page
     for absent in ("<table", "<tr", 'class="deals"', '<input id="q"', "data-store", "data-column", "<details"):
         assert absent not in page, absent
     assert page.count("<script") == 1 and SCRIPT in page
@@ -151,10 +153,10 @@ def test_the_front_headline_is_deal_or_no_deal():
     assert ROOT_LINE == ("Find out if a sale is actually a deal: pick the store you're in, then look up the product. "
                          "Each sale is checked against what it usually costs there.")
     page = _root()
-    hero, = re.findall(r'<div class="hero">(.*?)</div>', page, re.DOTALL)
+    hero, = re.findall(r'<div class="hero">(.*?)</div>\n<section id="pick"', page, re.DOTALL)
     h1, = re.findall(r"<h1>(.*?)</h1>", page)
     assert h1 == '<span class="yes">Deal</span> or <span class="no">No Deal</span>?' and _read(h1) == ROOT_TITLE
-    assert hero == f'<h1>{h1}</h1>\n<p class="lede">{ROOT_LINE}</p>'
+    assert hero == f'<h1>{h1}</h1>\n<p class="lede">{ROOT_LINE}</p>{shell_module.scan_block("")}'
     assert page.count("<title>") == 1 and "<title>Deal or No Deal</title>" in page
     assert FRONT_TITLE not in page.replace(_card_tags(page), "")    # the card's alt text alone names the question
 
@@ -208,6 +210,17 @@ def test_the_chains_headings_stay_for_screen_readers():
         keys for _, keys in PICK_GROUPS]
     assert ("#pick h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}"
             in asset_files()[STYLESHEET].decode("utf-8"))
+
+
+def test_the_root_offers_a_scan_under_its_line():
+    """The barcode scanner on the root (q35, the owner, 2026-11-27: the page a post links; docs/barcode-scanner.md,
+    "Where the button sits"): the button in its block, `div.scan`, right under the owner's line, at the hero's end, so
+    the picker follows it; once."""
+    page = _root()
+    hero, = re.findall(r'<div class="hero">(.*?)</div>\n<section id="pick" data-page="root">', page, re.DOTALL)
+    assert hero == ('<h1><span class="yes">Deal</span> or <span class="no">No Deal</span>?</h1>\n'
+                    f'<p class="lede">{ROOT_LINE}</p>{shell_module.scan_block("")}')
+    assert page.count("data-scan") == 1
 
 
 def test_the_hiring_links_stand_alone():
@@ -284,8 +297,8 @@ def test_each_store_page_names_its_store_and_puts_search_first():
 def test_a_store_page_has_the_always_phrases_and_the_search_box():
     """The design's "Words": the four ALWAYS phrases on a store page, with or without a row, on a hole or a promotion
     hole too (the site check holds every store page to them), from the fold-out's note; the search box,
-    `<input id="q">`, labelled in the design's words, with its browse link from the site's root; `noindex`, the date
-    line and the credit line (the shared shell)."""
+    `<input id="q">`, labelled in the design's words, the scanner's button directly under it (q35), then its browse
+    link from the site's root; `noindex`, the date line and the credit line (the shared shell)."""
     holes = (_days(holes={(SHELI, DAY)}), _days(promo_holes={(SHELI, DAY)}))
     pages = [_storepage(), _storepage(_front(rows=[])), _storepage(_front(rows=[], checked=0, ready=False)),
              *(_storepage(days=days) for days in holes)]
@@ -296,15 +309,16 @@ def test_a_store_page_has_the_always_phrases_and_the_search_box():
             assert flatten(phrase) in text, phrase
         assert page.count("<script") == 1 and page.count(SCRIPT_TAG.format(up="../")) == 1
         assert ('<section class="search"><label for="q">Type a product name or the barcode</label>'
-                '<input id="q" type="search" autocomplete="off"><p><a href="../browse/05d2.html">Browse by first letter'
-                '</a></p></section>') in page
+                f'<input id="q" type="search" autocomplete="off">{shell_module.scan_button("../")}'
+                '<p><a href="../browse/05d2.html">Browse by first letter</a></p></section>') in page
         assert '<meta name="robots" content="noindex">' in page
         assert flatten(date_line(DAY)) in text and flatten(CREDIT_START) in text and "not shopping advice." in text
         _no_never_phrase_and_no_pronoun(page)
     # the owner's plain words (2026-11-10): the empty table repeats nothing of the lead line above it
     assert ('<td colspan="4" role="cell">No deals to show.</td>' in _storepage(_front(rows=[]))
             and NO_DEALS not in _storepage())
-    assert '<input id="q" type="search" autocomplete="off"></section>' in _storepage(browse=None)
+    assert (f'<input id="q" type="search" autocomplete="off">{shell_module.scan_button("../")}</section>'
+            in _storepage(browse=None))
 
 
 def test_every_page_header_names_the_site_and_the_day():
@@ -682,6 +696,16 @@ def test_the_header_says_pick_your_store_before_a_pick():
     assert 'document.querySelector("nav.badges")' in SEARCH_JS
 
 
+def test_no_other_page_holds_a_scan_button():
+    """The design's "Where the button sits": the root, a store page and a product page each hold the button once, from
+    the site's root at the page's depth; the method, record, basket and browse pages hold none."""
+    kinds = ["front", "store", "method", "record", "basket", "product", "browse"]
+    for (page, up), kind in zip(_every_page(), kinds, strict=True):
+        held = kind in ("front", "store", "product")
+        assert page.count("data-scan") == (1 if held else 0), kind
+        assert (shell_module.scan_button(up) in page) is held, kind
+
+
 # ---- the method page ----
 
 def _store(id_: str, sub_chain: str | None, name: str | None = None) -> Store:
@@ -1016,6 +1040,31 @@ def test_every_rule_a_page_cites_is_one_the_method_page_names():
     assert set(cited) <= named, {rule: pages for rule, pages in cited.items() if rule not in named}
     assert not {"P7", "P8", "P9"} & set(cited)
     assert "Track record - Deal or No Deal" in cited["S0"]
+
+
+# The method page's entry on scanning (q35: docs/barcode-scanner-plan.md, "Questions for the owner" 1), word for word
+SCANNING = ('On a store\'s page, a product\'s page and the front page, "Scan a barcode" opens this device\'s camera '
+            "and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, "
+            "and the camera stops when the view closes, a page opens or the page is hidden. A code counts when "
+            "its check digit holds, it is the only one in the picture and it reads the same twice in a row; the "
+            "site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode "
+            "reader of its own, the site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector "
+            "library (MIT License), both from this site, with their licence texts beside them "
+            "(assets/LICENSE-zxing-cpp.txt and assets/LICENSE-barcode-detector.txt).")
+
+
+def test_the_method_page_says_how_a_scan_reads():
+    """The barcode scanner's entry on the method page (q35, the design's [D5] as the plan's "Questions for the owner" 1
+    words it): "Scanning a barcode." right after "The store you pick.", in exactly those words, no NEVER phrase and no
+    "we", "our" or "us"; each licence text it names is one the site publishes."""
+    rules = _rules_of(_method())
+    names = re.findall(r"<li><b>([^<]*)</b> <span>", rules)
+    assert names[names.index("The store you pick.") + 1] == "Scanning a barcode."
+    assert names.count("Scanning a barcode.") == 1
+    assert unescape(_rule(rules, "Scanning a barcode.")) == SCANNING
+    _no_never_phrase_and_no_pronoun(f"<p>{SCANNING}</p>")
+    named = re.findall(r"assets/LICENSE-[\w.-]+\.txt", SCANNING)
+    assert len(named) == 2 and all(name in asset_files() for name in named), named
 
 
 def test_the_method_page_carries_the_baskets_method_as_its_own_section():

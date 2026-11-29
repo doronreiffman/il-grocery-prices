@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from html import unescape
+from html.parser import HTMLParser
 
 import pytest
 
@@ -20,7 +21,7 @@ from basket.check import PRONOUNS, flatten, strip_tags
 from basket.record import money
 from basket.words import too_few
 from shopper import product, shell, words
-from shopper.assets import STYLESHEET
+from shopper.assets import SCANNER, STYLESHEET
 from shopper.bars import drawing, mark
 from shopper.chart import render_chart
 from shopper.columns import BY_KEY, COLUMNS
@@ -33,6 +34,7 @@ from shopper.verdict import verdict
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, AT_SOME_STORES, CHAINS_LINE, FINE_PRINT, FROM_FIELDS, MORNING,
                            NEVER, ODDS_WORDS, PRICE_NOT_READ, SITE_NAME, credit, date_line, last_across,
                            no_odds_yet, unreadable)
+from test_look import WIDE, _rules
 
 DAY = date(2026, 11, 20)
 CODE = "2000000000046"
@@ -501,14 +503,14 @@ def test_the_price_part_sets_todays_price_as_on_a_shelf_edge():
 
 
 def test_the_label_carries_the_products_barcode():
-    """The site look's barcode: drawn once a page, right after the barcode line (`drawing`, so `id="ean"` once), and
-    shown by reference at the end of every label's price part (`mark`); an unread sale price's part holds the mark
-    alone."""
+    """The site look's barcode: drawn once a page, right after the barcode line and the scanner's block (q35:
+    `drawing`, so `id="ean"` once), before the badge row, and shown by reference at the end of every label's price part
+    (`mark`); an unread sale price's part holds the mark alone."""
     assert drawing(CODE) and mark(CODE)
     covered, pairs = _largest()
     page = _render(covered, pairs)
     (line,) = re.findall(r"<p>Barcode [^<]*</p>", page)
-    assert f'{line}\n{drawing(CODE)}\n<h2 class="elsewhere" hidden>' in page
+    assert f'{line}\n{shell.scan_block("../")}\n{drawing(CODE)}\n<h2 class="elsewhere" hidden>' in page
     assert page.count(drawing(CODE)) == 1 and page.count('id="ean"') == 1 and page.count('<svg class="defs"') == 1
     sections = _sections(page)
     for key, body in sections.items():
@@ -546,7 +548,7 @@ def test_a_page_with_no_label_carries_no_drawing():
     assert (verdicts[DEAL].call, verdicts[RAMI].call) == ("too_few", "not_sold")
     page = _render(covered, pairs, column_days=days)
     assert '<svg class="defs"' not in page and 'id="ean"' not in page and "<use" not in page
-    assert f"<p>Barcode {CODE}</p>\n<h2 " in page
+    assert f'<p>Barcode {CODE}</p>\n{shell.scan_block("../")}\n<h2 ' in page        # the scanner's block, no drawing
     selling = {**pairs, RAMI: _pair(RAMI, _listed("10.00"))}                  # Rami Levy sells it today
     page = _render(covered, selling, column_days=days)
     assert page.count(drawing(CODE)) == 1 and page.count(mark(CODE)) == 1
@@ -918,11 +920,14 @@ def test_with_the_script_blocked_every_store_types_part_is_in_the_html():
 
 def test_nothing_is_hidden_without_the_script():
     """"Nothing is hidden without the script" (the plan), as the script hides parts with its own `hidden` attribute
-    (Task 4): the only `hidden` in the HTML is the Elsewhere heading's. What the style hides is the stylesheet's
-    (tests/test_look.py's `test_nothing_is_hidden_but_by_a_named_rule`)."""
+    (Task 4): the only `hidden` in the HTML are the scanner's button's (q35), a control that does nothing without the
+    script, which shows it (docs/barcode-scanner.md, "Where the button sits": no dead button), and the Elsewhere
+    heading's. What the style hides is the stylesheet's (tests/test_look.py's
+    `test_nothing_is_hidden_but_by_a_named_rule`)."""
     for covered, pairs in (_typical(), _largest(), _shops()):
         page = _render(covered, pairs)
-        assert re.findall(r"<[^>]*\shidden(?=[\s>=])[^>]*>", page) == ['<h2 class="elsewhere" hidden>']
+        assert re.findall(r"<[^>]*\shidden(?=[\s>=])[^>]*>", page) == [shell.SCAN_TAG.format(up="../"),
+                                                                       '<h2 class="elsewhere" hidden>']
 
 
 def test_a_product_sold_nowhere_today_has_no_badges_and_every_part():
@@ -1045,3 +1050,79 @@ def test_the_product_page_and_the_browse_pages_share_one_shell():
     assert frame(product_page) == frame(browse)
     assert f"</title>\n{HEAD}\n</head>" in product_page and f"</title>\n{HEAD}\n</head>" in browse
     assert '<body class="t-product">' in product_page and '<body class="t-browse">' in browse
+
+
+# ---- the barcode scanner's button (q35, docs/barcode-scanner.md: "Where the button sits" and "How it loads") ----
+
+def test_the_scan_button_names_the_scanner_from_the_pages_depth():
+    """"Scan a barcode", written hidden (a browser without the script shows no dead button; search.js shows it), its
+    `data-scan` the scanner's script, `scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's root
+    at the page's depth, which search.js loads as written on the first tap; on the root and a product page in its block,
+    `div.scan`, where a failure's line shows."""
+    assert SCANNER.startswith("assets/scan.") and SCANNER.endswith(".js")
+    assert shell.scan_button("../") == '<button data-scan="../' + SCANNER + '" hidden>Scan a barcode</button>'
+    assert shell.scan_button("") == '<button data-scan="' + SCANNER + '" hidden>Scan a barcode</button>'
+    for up in ("", "../"):
+        assert shell.scan_block(up) == '<div class="scan">' + shell.scan_button(up) + "</div>", up
+
+
+def test_a_product_pages_scan_button_follows_its_barcode_line():
+    """The button on every product page (the owner, 2026-11-27: the next scan starts from the page the last one
+    opened), in its block right after the barcode line, before the barcode's drawing and the badge row, once."""
+    page = _render(*_typical())
+    block = shell.scan_block("../")
+    (line,) = re.findall(r"<p>Barcode [^<]*</p>", page)
+    assert page.count(block) == 1 and page.count("data-scan") == 1
+    assert f"{line}\n{block}\n" in page
+    assert page.index(block) < page.index('<svg class="defs"') < page.index('<h2 class="elsewhere" hidden>')
+
+
+class _Children(HTMLParser):
+    """`main`'s children, in order: each one's tag and class."""
+    VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
+                      "wbr"})
+
+    def __init__(self):
+        super().__init__()
+        self.depth, self.found = None, []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "main":
+            self.depth = 0
+        elif self.depth is not None:
+            if self.depth == 0:
+                self.found.append((tag, dict(attrs).get("class")))
+            self.depth += tag not in self.VOID
+
+    def handle_startendtag(self, tag, attrs):
+        if self.depth == 0:
+            self.found.append((tag, dict(attrs).get("class")))
+
+    def handle_endtag(self, tag):
+        if tag == "main":
+            self.depth = None
+        elif self.depth is not None:
+            self.depth -= 1
+
+
+def _main_children(page: str) -> list[tuple[str, str | None]]:
+    parser = _Children()
+    parser.feed(page)
+    parser.close()
+    return parser.found
+
+
+def test_elsewhere_today_starts_level_with_the_label():
+    """The product page's two columns from 64rem, with the script (docs/site-look.md, "A product page"): the badge row's
+    heading and the row itself sit in the right-hand column from the grid row after `main`'s children above them, the
+    title, the names, the barcode line and the scanner's block (the drawing's `<svg class="defs">` is placed
+    absolutely, so it takes no row), level with the first part's label, which the grid places there."""
+    children = _main_children(_render(*_typical()))
+    placed = [child for child in children[:children.index(("h2", "elsewhere"))] if child != ("svg", "defs")]
+    assert placed == [("h1", None), ("ul", "names"), ("p", None), ("div", "scan")]
+    assert ("svg", "defs") in children and ("position", "absolute") in [
+        declaration for rule in _rules() if rule.media == "" and rule.selector == ".defs"
+        for declaration in rule.declarations]
+    (row,) = [dict(rule.declarations) for rule in _rules() if rule.media == WIDE
+              and rule.selector == ".js .t-product main>.elsewhere,.js .t-product main>nav.badges"]
+    assert row["grid-row"] == f"{len(placed) + 1}/span 20" == "5/span 20"

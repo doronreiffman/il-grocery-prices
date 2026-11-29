@@ -872,7 +872,7 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 .js .t-product main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:2.5rem;align-items:start}
 .js .t-product main>*{grid-column:1/-1}
 .js .t-product main>section[data-column],.js .t-product main>.not-sold{grid-column:1/9}
-.js .t-product main>.elsewhere,.js .t-product main>nav.badges{grid-column:9/13;grid-row:4/span 20}
+.js .t-product main>.elsewhere,.js .t-product main>nav.badges{grid-column:9/13;grid-row:5/span 20}
 .js .t-product main>.elsewhere{margin-top:1.5rem}
 .js .t-product main>nav.badges{margin-top:1.5rem}
 .js .t-product main>.elsewhere:not([hidden])+nav.badges{margin-top:4.2rem}

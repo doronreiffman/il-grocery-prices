@@ -11,7 +11,8 @@ The root page, `index.html`, also the portfolio's landing page, its tab titled w
 (`shopper.words.SITE_NAME`): the hero, the headline "Deal or No Deal?" (`shopper.words.ROOT_TITLE`, set in capitals by
 the stylesheet) with "Deal" on the green label (`class="yes"`) and "No Deal" on the yellow one (`class="no"`), "or" and
 the question mark plain, and under it, after a line break, the owner's line on what the site does
-(`shopper.words.ROOT_LINE`); the picker; then the hiring line (question M (f)), its four links side by side, a single
+(`shopper.words.ROOT_LINE`), then the barcode scanner's button in its block (`shopper.shell.scan_block`, q35), which
+ends the hero; the picker; then the hiring line (question M (f)), its four links side by side, a single
 space between them, which the stylesheet's flex row does not draw (it draws no text of white space alone), so without
 the stylesheet the four do not run together. The picker is `<section id="pick" data-page="root">`, the pick link's
 target and search.js's mark for the root (with a remembered pick it shows "Your store" above the headline, a link to
@@ -36,7 +37,8 @@ neither sorts nor filters by store type: it shows the first FRONT_LIMIT (100) ro
 promotion hole there (`shown_rows`), whatever it is handed. Top to bottom, in the owner's plain words: the store type's
 name as a small label over the title, the owner's question (`shopper.words.FRONT_TITLE`), its last word on the green
 label (`class="yes"`); the line under it (`shopper.words.FRONT_SUBTITLE`); the search box, `<input id="q">`
-(`shopper.words.SEARCH_LABEL`), and a link to the browse pages, which need no script; the lead line
+(`shopper.words.SEARCH_LABEL`), the barcode scanner's button directly under it (`shopper.shell.scan_button`, q35), and
+a link to the browse pages, which need no script; the lead line
 (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet" until `column_ready`,
 else the headline, "At Carrefour Market today: 1,130 of 4,210 promotions are actually deals.", whose N is every deal of
 the front, never only those shown, its two numbers, "1,130 of 4,210", in bold); the filters, CSS only: two checkboxes,
@@ -66,12 +68,12 @@ chosen and how many the day's store list includes; the stores left out by rule, 
 the store list, and store 779 (Task 15's carry: ALWAYS_SENTENCE says this page gives the rules); Carrefour's table,
 store by store, and how it was drawn; the included stores in no column, chain by chain, each by id and its listed name
 (with its sub-chain where the columns go by sub-chain); any column under the floor that day; the rules in plain words
-with the code's own constants: P1 to P6 and P10 (RULES), then store first's S0 to S8, the front page's list and the pick
-(`store_rules`, in place of P7, P8 and P9: built with the page, from the constants as they stand, so a changed constant
-changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11 (FORECAST_RULES); the NEVER list as
-`<ul id="never-words">`, the only place its phrases appear; what is measured and what is inferred; the law; how to
-reproduce a page; and the headline basket's method, `basket.page.method_parts` byte for byte, in a section whose id
-(`BASKET_SECTION`) is not its inner heading's (S6).
+with the code's own constants: P1 to P6 and P10 (RULES), then store first's S0 to S8, the front page's list, the pick
+and the barcode scanner (`store_rules`, in place of P7, P8 and P9: built with the page, from the constants as they
+stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11
+(FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is measured and
+what is inferred; the law; how to reproduce a page; and the headline basket's method, `basket.page.method_parts` byte
+for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
 
 The record page: `scorecard_section`, a function of the scorecard alone, so the guard can render it again from the
 site-day file (Task 21): how many columns are tested at once, the model versions scored so far (the scorecard's
@@ -119,13 +121,13 @@ from shopper.items import HORIZON, by_number
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, whole
 from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
-from shopper.shell import band, head, page, text
+from shopper.shell import band, head, page, scan_block, scan_button, text
 from shopper.verdict import DEAL_MIN, FRONT_LIMIT, SHADES, DealRow
 from shopper.words import (ALWAYS_SENTENCE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS, FRONT_SUBTITLE,
                            FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, NO_VERDICT, NONE_YET, NUMBER_WORDS, RECORD_TITLE,
-                           ROOT_LINE, ROOT_TITLE, SEARCH_LABEL, SITE_NAME, STORE_RULES, STORY_HEADING, badge,
-                           columns_tested, conditions, credit, date_range, formats_note, headline, how_often, last_low,
-                           marked_none, no_odds_yet, price_text, promotions_today, reason, store_lead,
+                           ROOT_LINE, ROOT_TITLE, SCAN_BUTTON, SEARCH_LABEL, SITE_NAME, STORE_RULES, STORY_HEADING,
+                           badge, columns_tested, conditions, credit, date_range, formats_note, headline, how_often,
+                           last_low, marked_none, no_odds_yet, price_text, promotions_today, reason, store_lead,
                            store_promotions_line, unreadable, verdict_words)
 
 BASKET_SECTION = "headline-basket"     # the basket's method on the method page: not its inner heading's id, "basket"
@@ -253,10 +255,11 @@ def checked_shown(front: StoreFront, today: ColumnDay) -> int | None:
 
 
 def _search(browse: str | None) -> str:
-    """The search box (search.js, the shell's one script, finds it) and the browse link, from the site's root."""
+    """The search box (search.js, the shell's one script, finds it), the scanner's button directly under it (q35) and
+    the browse link, each from the site's root."""
     link = f'<p><a href="{UP}{escape(browse)}">{text(BROWSE_LINK)}</a></p>' if browse else ""
     return (f'<section class="search"><label for="q">{text(SEARCH_LABEL)}</label>'
-            f'<input id="q" type="search" autocomplete="off">{link}</section>')
+            f'<input id="q" type="search" autocomplete="off">{scan_button(UP)}{link}</section>')
 
 
 def _filters() -> str:
@@ -349,7 +352,7 @@ def render_root(day: date, collected_by: str, fronts: Mapping[str, StoreFront],
     `column_days` holding each store type's day, for its label's count."""
     yes, no = ROOT_TITLE.removesuffix("?").split(" or ")
     hero = (f'<div class="hero"><h1><span class="yes">{text(yes)}</span> or <span class="no">{text(no)}</span>?</h1>'
-            f'\n<p class="lede">{text(ROOT_LINE)}</p></div>')
+            f'\n<p class="lede">{text(ROOT_LINE)}</p>{scan_block("")}</div>')
     parts = [hero, _picker(fronts, column_days, day)]
     parts.append(_hiring())
     links = [(BASKET_TITLE, "basket.html"), (RECORD_TITLE, "record.html"), (METHOD_TITLE, "method.html")]
@@ -561,10 +564,12 @@ def _bands() -> str:
 
 
 def store_rules() -> tuple[tuple[str, str], ...]:
-    """S0 to S8, the front page's list and the pick (docs/store-first.md, "The rules", "The front page's list" and
-    "Q2's one script"; as built: `shopper.verdict`'s docstring, the store pages' and search.js's), in plain words. Built
-    when the page is, from the code's constants as they stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS,
-    FRONT_LIMIT) and the words the pages say (NO_VERDICT, NONE_YET), so a changed constant or word changes the page."""
+    """S0 to S8, the front page's list, the pick (docs/store-first.md, "The rules", "The front page's list" and "Q2's
+    one script"; as built: `shopper.verdict`'s docstring, the store pages' and search.js's) and the barcode scanner
+    (q35: docs/barcode-scanner.md, "What the shopper sees", the method page's entry, as docs/barcode-scanner-plan.md's
+    "Questions for the owner" 1 words it), in plain words. Built when the page is, from the code's constants as they
+    stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT) and the words the pages say
+    (NO_VERDICT, NONE_YET, SCAN_BUTTON), so a changed constant or word changes the page."""
     return (
         ("S0 Days tracked.",
          f"A product's days tracked at a column are the days, of the {READ_DAYS} before the page's day, on which the "
@@ -659,6 +664,15 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          f"with the others as badges under \"{ELSEWHERE}\". Where storage is blocked the site forgets the pick; with "
          "the script blocked, a product page shows every one of its parts, and the root's links still reach each "
          "front page."),
+        ("Scanning a barcode.",
+         f"On a store's page, a product's page and the front page, \"{SCAN_BUTTON}\" opens this device's camera and "
+         "reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera "
+         "stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it "
+         "is the only one in the picture and it reads the same twice in a row; the site is then asked for that "
+         "product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves "
+         "one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, "
+         "with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "
+         "assets/LICENSE-barcode-detector.txt)."),
     )
 
 def _section(id_: str, heading: str, *parts: str) -> str:

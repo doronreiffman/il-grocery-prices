@@ -18,9 +18,17 @@ store line; on the front page alone the chains' line (`shopper.words.CHAINS_LINE
 type's front page included: search.js reads the site's root from its href and, once a store type is picked and
 remembered, writes "<store type> · change" there, but on the front page, where it hides the store line beside its
 "Your store" shortcut (its header comment). A store type's front page marks its main part with `data-store`
-(`store`), from which the script sets the pick. Nothing else is loaded, from here or elsewhere. `up` is the path from
-the page's folder to the site's root, "../" for `p/`, `browse/` and `store/` and "" for the root pages, so every link,
-the stylesheet and the script resolve in the build.
+(`store`), from which the script sets the pick. Nothing else is loaded, from here or elsewhere, before a tap on the
+scanner's button (below). `up` is the path from the page's folder to the site's root, "../" for `p/`, `browse/` and
+`store/` and "" for the root pages, so every link, the stylesheet and the script resolve in the build.
+
+The barcode scanner's button (q35: docs/barcode-scanner.md, "Where the button sits" and "How it loads"), "Scan a
+barcode" (`shopper.words.SCAN_BUTTON`), goes on three page kinds and no other: each store type's front page, directly
+under its search box (`scan_button`), and every product page and the root, each in its block, `<div class="scan">`,
+where search.js puts a failure's line (`scan_block`). The build writes it with the `hidden` attribute (SCAN_TAG), so a
+browser without the script shows no dead button; search.js shows it. Its `data-scan` names the scanner's script,
+`scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's root at the page's depth (`up`), which
+search.js loads as written on the first tap: nothing of the scanner loads before a tap.
 
 The front page alone (the owner, 2026-11-23: the post links the front page; a shared product or store page keeps a
 bare card) carries the link preview card's tags between its title and the stylesheet (docs/link-preview.md, "What
@@ -36,8 +44,9 @@ from collections.abc import Sequence
 from datetime import date
 from html import escape
 
-from shopper.assets import CARD_IMAGE, STYLESHEET
-from shopper.words import CARD_ALT, CARD_DESCRIPTION, CARD_TITLE, CHAINS_LINE, SITE_NAME, credit, date_line
+from shopper.assets import CARD_IMAGE, SCANNER, STYLESHEET
+from shopper.words import (CARD_ALT, CARD_DESCRIPTION, CARD_TITLE, CHAINS_LINE, SCAN_BUTTON, SITE_NAME, credit,
+                           date_line)
 
 PICK = "Pick your store"           # the header's store line before a pick (store-first.md, "Words")
 SCRIPT_TAG = '<script src="{up}search.js" defer></script>'      # the site's one script, in every page's head
@@ -46,11 +55,23 @@ ADDRESS = "https://d153udx05irk2f.cloudfront.net/"     # the site's address, as 
 CARD_TAGS = (("og:type", "website"), ("og:title", CARD_TITLE), ("og:description", CARD_DESCRIPTION),
              ("og:url", ADDRESS), ("og:image", ADDRESS + CARD_IMAGE), ("og:image:alt", CARD_ALT),
              ("og:image:width", "1200"), ("og:image:height", "630"))     # the front page's card (q45), in order
+SCAN_TAG = '<button data-scan="{up}' + SCANNER + '" hidden>'    # the scanner's button, written hidden (q35)
 
 
 def text(value: str) -> str:
     """`value` escaped for a text node; quotes stay as written."""
     return escape(value, quote=False)
+
+
+def scan_button(up: str) -> str:
+    """The scanner's button (the module's docstring), hidden until search.js shows it, naming `scan.js` from the site's
+    root (`up`): a store page's, under its search box."""
+    return SCAN_TAG.format(up=up) + text(SCAN_BUTTON) + "</button>"
+
+
+def scan_block(up: str) -> str:
+    """The scanner's button in its block, where search.js puts a failure's line: a product page's and the root's."""
+    return '<div class="scan">' + scan_button(up) + "</div>"
 
 
 def head(up: str) -> str:
