@@ -15,9 +15,10 @@ as `tests/test_shop_guard.py` makes one.
 The user the scripts expect, `GROCERY_AWS_ARN`, is a made-up one (`ARN`) given in the environment. Every test runs a
 copy of the script, made in its own temporary folder (the tests of `scripts/local.env` beside a `local.env` of their
 own), so the repo's own scripts never run here and its `local.env`, which holds the reader's real user, is never read
-or written. Each copy runs from an empty environment: HOME, PATH of the stand-ins' folder then /usr/bin and /bin (where
-no `aws` is), and the stand-ins' own variables; so a command no stand-in answers, the real `aws` among them, is not
-found, and no AWS profile or key of the environment the tests run in reaches a script.
+or written. Each copy runs from an empty environment: HOME a fresh folder in the test's own, PATH of the stand-ins'
+folder then /usr/bin and /bin (where no `aws` is), and the stand-ins' own variables; so a command no stand-in answers,
+the real `aws` among them, is not found, no `~/.aws` is found, and no AWS profile or key of the environment the tests
+run in reaches a script.
 """
 import os
 import re
@@ -109,18 +110,23 @@ def _stand_ins(tmp_path: Path) -> Path:
 def _run(tmp_path: Path, script: str | Path, *args: str,
          **env: str | None) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
     """Run a copy of `scripts/<script>` made in `tmp_path` (or the copy, or a script of the test's own, at the path
-    given, which must be in `tmp_path`) from an empty environment: HOME, PATH of the stand-ins' folder then /usr/bin
-    and /bin, the stand-ins' own variables, and `env` added, a None leaving that variable out. So a command the test
-    did not stand in is not found, the real `aws` among them, and nothing of the environment the tests run in (an AWS
-    profile or key) reaches the script. The stand-in python runs the real one, `REAL_PYTHON`, given by its path. The
-    run and each call's arguments."""
-    assert shutil.which("aws", path=SYSTEM_PATH) is None
+    given, which must lead into `tmp_path`) from an empty environment: HOME a fresh folder, `tmp_path / "home"`, PATH
+    of the stand-ins' folder then /usr/bin and /bin, the stand-ins' own variables, and `env` added, a None leaving
+    that variable out; `env` never gives PATH or HOME. So a command the test did not stand in is not found, the real
+    `aws` among them, no `~/.aws` (a profile, a key) is found, and nothing of the environment the tests run in reaches
+    the script. The stand-in python runs the real one, `REAL_PYTHON`, given by its path. The run and each call's
+    arguments."""
+    given = sorted(env.keys() & {"PATH", "HOME"})
+    assert not given, f"a test may not give {', '.join(given)}: the runner gives it"
+    assert shutil.which("aws", path=SYSTEM_PATH) is None, f"{SYSTEM_PATH} holds an aws"
     path = script if isinstance(script, Path) else _copy(tmp_path, script, None)
-    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"
+    assert path.resolve().is_relative_to(tmp_path.resolve()), f"{path} is not a copy made in {tmp_path}"
     bin_dir = _stand_ins(tmp_path)
     calls = tmp_path / "calls"
     calls.write_text("")
-    env = {"HOME": os.environ["HOME"], "PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}", "AWS_CALLS": str(calls),
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    env = {"HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}", "AWS_CALLS": str(calls),
            "TMPDIR": str(tmp_path), "PYTHON": str(bin_dir / "python"), "REAL_PYTHON": sys.executable,
            "FAKE_BUCKET": str(tmp_path / "published"), "P_KEYS": "None\n", "GROCERY_AWS_ARN": ARN} | env
     env = {key: value for key, value in env.items() if value is not None}
@@ -161,7 +167,7 @@ def _code(script: str) -> list[str]:
 # ---- the runner: a script run here reaches nothing the test did not give it ----
 
 # The variables the runner gives every script, and those a shell sets of itself in the environment it hands on: bash
-# (macOS's sh) PWD, SHLVL and _, dash (Ubuntu's sh) PWD and, after a cd, OLDPWD.
+# (macOS's sh) PWD, SHLVL and _, and after a cd OLDPWD; dash (Ubuntu's sh) PWD, and after a cd OLDPWD.
 RUNNER_OWN = {"HOME", "PATH", "AWS_CALLS", "TMPDIR", "PYTHON", "REAL_PYTHON", "FAKE_BUCKET", "P_KEYS",
               "GROCERY_AWS_ARN"}
 SHELL_OWN = {"PWD", "OLDPWD", "SHLVL", "_"}
@@ -189,9 +195,9 @@ def test_a_script_run_here_finds_no_command_the_test_did_not_stand_in(tmp_path, 
 
 
 def test_a_script_run_here_sees_only_the_variables_the_runner_gives(tmp_path, monkeypatch):
-    """Nothing of the tests' own environment reaches a script, an AWS profile included: it sees HOME, PATH of the
-    stand-ins' folder then /usr/bin and /bin, the stand-ins' variables and those the test adds, and what its shell
-    sets."""
+    """Nothing of the tests' own environment reaches a script, an AWS profile included: it sees a fresh HOME in the
+    test's folder (so no `~/.aws` is found), PATH of the stand-ins' folder then /usr/bin and /bin, the stand-ins'
+    variables and those the test adds, and what its shell sets."""
     monkeypatch.setenv("AWS_PROFILE", "outer")
     monkeypatch.setenv("OUTER_ONLY", "outer")
     run, calls = _run(tmp_path, _probe(tmp_path, "env -0\n"), SITE_BUCKET=SITE_BUCKET)
@@ -199,7 +205,7 @@ def test_a_script_run_here_sees_only_the_variables_the_runner_gives(tmp_path, mo
     seen = dict(variable.split("=", 1) for variable in run.stdout.split("\0") if variable)
     assert set(seen) - SHELL_OWN == RUNNER_OWN | {"SITE_BUCKET"}
     assert seen["PATH"] == os.pathsep.join((str(tmp_path / "bin"), "/usr/bin", "/bin"))
-    assert seen["HOME"] == os.environ["HOME"]
+    assert seen["HOME"] == str(tmp_path / "home") and (tmp_path / "home").is_dir()
 
 
 def test_a_script_run_here_is_a_copy_beside_the_stand_ins(tmp_path):
@@ -216,6 +222,35 @@ def test_the_runner_refuses_a_script_outside_the_test_s_folder(tmp_path):
     runs."""
     with pytest.raises(AssertionError, match="is not a copy made in"):
         _run(tmp_path, ROOT / "scripts" / "sync.sh", "2026-11-07")
+
+
+def test_the_runner_refuses_a_path_that_leaves_the_test_s_folder_through_a_link(tmp_path):
+    """A path is checked by where it leads, not by its name: through the copy's src/ link, a path under the test's
+    folder can name the repo's own script."""
+    _copy(tmp_path, "sync.sh", None)
+    through_the_link = tmp_path / "copy" / "src" / ".." / "scripts" / "sync.sh"
+    assert os.path.realpath(through_the_link) == str((ROOT / "scripts" / "sync.sh").resolve())
+    with pytest.raises(AssertionError, match="is not a copy made in"):
+        _run(tmp_path, through_the_link, "2026-11-07")
+
+
+def test_the_runner_refuses_a_system_folder_that_holds_an_aws(tmp_path, monkeypatch):
+    """The folders after the stand-ins' must hold no `aws`, or a script whose stand-in is missing would reach it: a
+    machine whose `aws` came in a system package, in /usr/bin, stops every run here before it starts."""
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "aws").write_text("#!/bin/sh\nexit 0\n")
+    (system / "aws").chmod(0o755)
+    monkeypatch.setattr(sys.modules[__name__], "SYSTEM_PATH", os.pathsep.join((str(system), "/usr/bin", "/bin")))
+    with pytest.raises(AssertionError, match="holds an aws"):
+        _run(tmp_path, _probe(tmp_path, "true\n"))
+
+
+@pytest.mark.parametrize("name", ["PATH", "HOME"])
+def test_the_runner_refuses_a_path_or_home_of_the_test_s_own(tmp_path, name):
+    """The runner gives PATH and HOME itself; a test's own (the tests' PATH, say) would undo the rule unseen."""
+    with pytest.raises(AssertionError, match=f"a test may not give {name}"):
+        _run(tmp_path, _probe(tmp_path, "true\n"), **{name: os.environ[name]})
 
 
 # ---- sync.sh ----

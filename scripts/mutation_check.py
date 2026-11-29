@@ -509,8 +509,13 @@ RUNNER_COMMANDS = ("tests/test_scripts.py", [_R + "test_a_script_run_here_finds_
 RUNNER_VARIABLES = ("tests/test_scripts.py", [_R + "test_a_script_run_here_sees_only_the_variables_the_runner_gives"])
 RUNNER_COPY = ("tests/test_scripts.py", [_R + "test_a_script_run_here_is_a_copy_beside_the_stand_ins"])
 RUNNER_OUTSIDE = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_script_outside_the_test_s_folder"])
-_RUNNER_COPY = ('    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)\n'
-                '    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"\n')
+RUNNER_LINK = ("tests/test_scripts.py",
+               [_R + "test_the_runner_refuses_a_path_that_leaves_the_test_s_folder_through_a_link"])
+RUNNER_MACHINE = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_system_folder_that_holds_an_aws"])
+RUNNER_GIVEN = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_path_or_home_of_the_test_s_own"])
+_RUNNER_INSIDE = ('    assert path.resolve().is_relative_to(tmp_path.resolve()), '
+                  'f"{path} is not a copy made in {tmp_path}"\n')
+_RUNNER_COPY = '    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)\n' + _RUNNER_INSIDE
 # The site run's timing script (Task 25a), its --make guard.
 TIME_SITE_RUN = ("scripts/time_site_run.py", ["tests/test_time_site_run.py"])
 EXTRACT = ("src/basket/extract.py", ["tests/test_extract.py"])
@@ -4606,12 +4611,21 @@ MUTATIONS = {
         RUNNER_COMMANDS, '"PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}",',
         '"PATH": f"{bin_dir}{os.pathsep}{os.environ[\'PATH\']}",'),
     "the tests' own environment passed on (q56 runner)": (
-        RUNNER_VARIABLES, '    env = {"HOME": os.environ["HOME"], "PATH"',
-        '    env = os.environ | {"HOME": os.environ["HOME"], "PATH"'),
+        RUNNER_VARIABLES, '    env = {"HOME": str(home), "PATH"', '    env = os.environ | {"HOME": str(home), "PATH"'),
+    "the real HOME passed on (q56 runner)": (
+        RUNNER_VARIABLES, '    env = {"HOME": str(home), "PATH"', '    env = {"HOME": os.environ["HOME"], "PATH"'),
     "the repo's own script run, not a copy (q56 runner)": (
         RUNNER_COPY, _RUNNER_COPY, '    path = script if isinstance(script, Path) else ROOT / "scripts" / script\n'),
-    "a script outside the test's folder run (q56 runner)": (
-        RUNNER_OUTSIDE, '    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"\n', ''),
+    "a script outside the test's folder run (q56 runner)": (RUNNER_OUTSIDE, _RUNNER_INSIDE, ''),
+    "a path given checked by its name alone (q56 runner)": (
+        RUNNER_LINK, 'path.resolve().is_relative_to(tmp_path.resolve())', 'tmp_path in path.parents'),
+    "the machine check removed (q56 runner)": (
+        RUNNER_MACHINE,
+        '    assert shutil.which("aws", path=SYSTEM_PATH) is None, f"{SYSTEM_PATH} holds an aws"\n', ''),
+    "PATH taken from the test's own variables (q56 runner)": (
+        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"HOME"}'),
+    "HOME taken from the test's own variables (q56 runner)": (
+        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"PATH"}'),
 }
 
 
