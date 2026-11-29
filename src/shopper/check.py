@@ -32,6 +32,12 @@ each chain's promotions error and every day scored to date. Every `.html` under 
   `<link` (another depth or form, another file) or none is refused, but a `<link>` to another origin, refused above,
   is not refused again (docs/site-look.md, "The site check"; the site-look plan's Task 7).
 - No inline style: no `<style` as written, and no tag with a `style` attribute.
+- The barcode scanner's button (docs/barcode-scanner.md, "What the site check adds"): `index.html`, each store type's
+  front page (`store/*.html`) and each product page (`p/*.html`) hold exactly one tag that carries `data-scan`, and as
+  written the button's tag at the page's own depth, hidden, `<button data-scan="<up>assets/scan.<hash>.js" hidden>`
+  (`shopper.shell.SCAN_TAG`), exactly once: none, a second, one shown (no `hidden`: a browser without the script
+  would show a dead button) or one naming the scanner from another depth is refused. No other page holds a tag that
+  carries `data-scan`. It is no link: the link rule below reads `href` and `src` alone.
 - Every relative `href` and `src` resolves to a file in the build, and one with a fragment to a page that holds that id
   (`method.html#headline-basket`). The exceptions are the record's files, which went up on their own day and are never
   deleted (B5): a link to `forecasts/<d>.csv.gz` resolves when the build's `forecasts/ledger.csv` names day d, and one
@@ -126,7 +132,7 @@ from shopper.freeze import scores_site_key, site_key
 from shopper.pages import store_path
 from shopper.product import CHAIN_SPAN, MAX_PAGE
 from shopper.search import PIECE_MAX
-from shopper.shell import ADDRESS, SCRIPT_TAG
+from shopper.shell import ADDRESS, SCAN_TAG, SCRIPT_TAG
 from shopper.words import ALWAYS, CREDIT_START, NEVER, ODDS_WORDS, date_line, no_odds_yet, unreadable
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
@@ -262,6 +268,21 @@ def _sheet_problems(name: str, written: str, tags: list[tuple[str, dict[str, str
     return problems
 
 
+def _scan_problems(name: str, written: str, tags: list[tuple[str, dict[str, str]]]) -> list[str]:
+    """The page's scan button (the module's docstring): on a page that holds one, a line when other than one tag
+    carries `data-scan`, and a line when the page as written does not hold the button's tag at its depth as often as
+    tags carry `data-scan` (each tag the button's, and the tag written nowhere else); on any other page, a line when a
+    tag carries `data-scan`."""
+    held = sum("data-scan" in found for _, found in tags)
+    if not (name == INDEX or STORE.fullmatch(name) or PRODUCT.fullmatch(name)):
+        return [f"{name}: a scan button, on a page that holds none"] if held else []
+    tag = SCAN_TAG.format(up="../" * name.count("/"))
+    problems = [f"{name}: {held} scan buttons, not one"] if held != 1 else []
+    if written.count(flatten(tag)) != held:
+        problems.append(f"{name}: a scan button other than {tag}")
+    return problems
+
+
 def _section_problems(name: str, attributes: Mapping[str, str], body: str, shown: Mapping) -> list[str]:
     """A product page's section of a column: F10 when the column's gate is closed, P10 when its chain's promotions
     were not read (the module's docstring). The chain is the column's, never the section's `data-chain`, so a markup
@@ -315,6 +336,7 @@ def _page(site_dir: Path, name: str, path: Path, day: date | None, shown: Mappin
     problems += [f"{name}: loads from another origin: {url!r}" for url in loaded
                  if (parts := _split(url)) is not None and _elsewhere(parts)]      # one not a URL: the link rule's
     problems += _sheet_problems(name, written, tags)
+    problems += _scan_problems(name, written, tags)
     product = PRODUCT.fullmatch(name) is not None
     if STORE.fullmatch(name) or product:
         problems += [f"{name}: missing an always phrase: {phrase!r}" for phrase in ALWAYS if not says(phrase, read)]

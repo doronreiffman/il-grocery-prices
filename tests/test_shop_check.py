@@ -35,7 +35,7 @@ from shopper.pages import store_path
 from shopper.product import page_path
 from shopper.score import DaySummary, summary_json, summary_path
 from shopper.search import CHAIN_SPAN
-from shopper.shell import ADDRESS, SCRIPT_TAG
+from shopper.shell import ADDRESS, SCAN_TAG, SCRIPT_TAG, scan_button
 from shopper.siteday import site_day_path
 from shopper.words import ALWAYS, CREDIT_START, NEVER, ODDS_WORDS, date_line, no_odds_yet, unreadable
 from shopper.wordindex import EMPTY_MANIFEST, node_key
@@ -653,6 +653,86 @@ def test_the_views_stylesheet_loads_nothing(site, css, problem):
     data = path.read_bytes() + css.encode("utf-8")
     path.write_bytes(data)
     assert check_site(site) == [renamed(VIEW_SHEET, f"{FOLDER}/scan.css", data), f"{VIEW_SHEET}: {problem}"]
+
+
+# ---- the barcode scanner's button on the pages (q35: docs/barcode-scanner.md, "What the site check adds") ----
+
+HOLDERS = ["index.html", STORE, MILK_PAGE]          # the root, a store type's front page and a product page
+UNHELD = ["method.html", "record.html", "basket.html", "browse/05d1.html"]
+
+
+def depth(name: str) -> str:
+    """The path from the page's folder to the site's root: "" for a root page, "../" for one in a folder."""
+    return "../" * name.count("/")
+
+
+def shown(tag: str) -> str:
+    """The button's tag without `hidden`: a browser without the script would show it."""
+    assert tag.count(" hidden>") == 1, tag
+    return tag.replace(" hidden>", ">")
+
+
+def test_the_build_writes_one_hidden_button_on_each_page_that_holds_one(site):
+    """The root, every store type's front page and every product page hold the button's tag as the build writes it
+    (`shopper.shell.SCAN_TAG`: hidden, naming the scanner at the page's depth), once; no other page holds a
+    `data-scan`; and the site passes."""
+    names = set()
+    for path in sorted(site.rglob("*.html")):
+        name = path.relative_to(site).as_posix()
+        names.add(name)
+        text = path.read_text(encoding="utf-8")
+        held = int(name == "index.html" or name.startswith(("store/", "p/")))
+        assert text.count("data-scan") == text.count(SCAN_TAG.format(up=depth(name))) == held, name
+    assert {*HOLDERS, *UNHELD} <= names
+    assert check_site(site) == []
+
+
+@pytest.mark.parametrize("name", HOLDERS)
+@pytest.mark.parametrize("count", [0, 2])
+def test_a_page_that_holds_the_button_holds_one(site, name, count):
+    """The button taken out, or a second put in, is the count's line alone."""
+    button = scan_button(depth(name))
+    if count:
+        add(site, name, button)
+    else:
+        replace(site, name, button, "")
+    assert check_site(site) == [f"{name}: {count} scan buttons, not one"]
+
+
+@pytest.mark.parametrize("name, wrong", [
+    ("index.html", shown(SCAN_TAG.format(up=""))),
+    (STORE, shown(SCAN_TAG.format(up="../"))),
+    (MILK_PAGE, shown(SCAN_TAG.format(up="../"))),
+    ("index.html", SCAN_TAG.format(up="../")),
+    (STORE, SCAN_TAG.format(up="")),
+    (MILK_PAGE, SCAN_TAG.format(up="")),
+], ids=["root-shown", "store-shown", "product-shown", "root-a-folder-down", "store-from-the-root",
+        "product-from-the-root"])
+def test_the_button_is_hidden_at_the_pages_depth(site, name, wrong):
+    """The button shown (no `hidden`: a browser without the script would show a dead button) or naming the scanner
+    from another depth (its script would not load) is another button than the build's. `data-scan` is no link, so
+    the link rule names nothing."""
+    tag = SCAN_TAG.format(up=depth(name))
+    replace(site, name, tag, wrong)
+    assert check_site(site) == [f"{name}: a scan button other than {tag}"]
+
+
+def test_the_buttons_tag_is_written_once(site):
+    """The page as written holds the button's tag exactly once: the tag a second time, as the page's text (escaped, so
+    no tag), is another button than the build's."""
+    tag = SCAN_TAG.format(up="")
+    add(site, "index.html", f"<p>{html.escape(tag)}</p>")
+    assert check_site(site) == [f"index.html: a scan button other than {tag}"]
+
+
+@pytest.mark.parametrize("name, markup", [
+    *((name, scan_button(depth(name))) for name in UNHELD),
+    ("method.html", scan_button("") * 2),               # two: one line
+    ("browse/05d1.html", '<p data-scan="">x</p>'),      # any tag carrying data-scan
+], ids=[*UNHELD, "method.html-two", "browse-any-tag"])
+def test_no_other_page_holds_a_button(site, name, markup):
+    add(site, name, markup)
+    assert check_site(site) == [f"{name}: a scan button, on a page that holds none"]
 
 
 # ---- the front page's link preview card (q45: docs/link-preview.md, "What the site check adds") ----

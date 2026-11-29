@@ -5317,6 +5317,37 @@ MUTATIONS = {
     "a product page's button named from the root's depth (q35 scanner pages)": (
         SHOP_PRODUCT, '                      scan_block("../"),\n',
         '                      scan_block(""),\n'),
+    # the barcode scanner (q35), Task 11's planted bugs: the site check holds the root, every store page and every
+    # product page to one hidden scan button at the page's depth, and every other page to none
+    "a page with two scan buttons passes (q35 scanner check)": (
+        SHOP_CHECK, 'scan buttons, not one"] if held != 1 else []', 'scan buttons, not one"] if held < 1 else []'),
+    "a page without its button passes (q35 scanner check)": (
+        SHOP_CHECK, 'scan buttons, not one"] if held != 1 else []', 'scan buttons, not one"] if held > 1 else []'),
+    "a button shown without the script passes (q35 scanner check)": (
+        SHOP_CHECK, "    if written.count(flatten(tag)) != held:\n",
+        '    if written.count(flatten(tag).removesuffix(" hidden>")) != held:\n'),
+    "a button at another depth passes (q35 scanner check)": (
+        SHOP_CHECK, "    if written.count(flatten(tag)) != held:\n",
+        '    if written.replace("../", "").count(flatten(tag).replace("../", "")) != held:\n'),
+    "a button on a page that holds none passes (q35 scanner check)": (
+        SHOP_CHECK, '        return [f"{name}: a scan button, on a page that holds none"] if held else []\n',
+        "        return []\n"),
+    # beyond the brief's list, one for each rule it states that it plants nothing for: the tag written exactly once,
+    # each of the three page kinds that hold the button, and any tag carrying data-scan counted, not only a button
+    "the button's tag a second time, as text, passes (q35 scanner check)": (
+        SHOP_CHECK, "    if written.count(flatten(tag)) != held:\n", "    if written.count(flatten(tag)) < held:\n"),
+    "the front page held to no button (q35 scanner check)": (
+        SHOP_CHECK, "    if not (name == INDEX or STORE.fullmatch(name) or PRODUCT.fullmatch(name)):\n",
+        "    if not (STORE.fullmatch(name) or PRODUCT.fullmatch(name)):\n"),
+    "a store page held to no button (q35 scanner check)": (
+        SHOP_CHECK, "    if not (name == INDEX or STORE.fullmatch(name) or PRODUCT.fullmatch(name)):\n",
+        "    if not (name == INDEX or PRODUCT.fullmatch(name)):\n"),
+    "a product page held to no button (q35 scanner check)": (
+        SHOP_CHECK, "    if not (name == INDEX or STORE.fullmatch(name) or PRODUCT.fullmatch(name)):\n",
+        "    if not (name == INDEX or STORE.fullmatch(name)):\n"),
+    "a tag other than a button carrying data-scan passes (q35 scanner check)": (
+        SHOP_CHECK, '    held = sum("data-scan" in found for _, found in tags)\n',
+        '    held = sum("data-scan" in found for tag, found in tags if tag == "button")\n'),
 }
 
 
