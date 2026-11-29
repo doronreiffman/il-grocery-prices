@@ -644,7 +644,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 #pick .chain,#pick ul{display:contents}
 #pick li{display:block;max-width:none}
 #pick a{display:flex;flex-direction:column;justify-content:space-between;height:100%;min-height:6.4rem;padding:.7rem .8rem .6rem;border:2px solid var(--ink);border-radius:5px;font-weight:700;line-height:1.2;text-decoration:none}
-#pick a:hover,.yours a:hover{background:var(--ink);color:var(--bg)}
+#pick a:hover,.yours a:hover,[data-scan]:hover{background:var(--ink);color:var(--bg)}
 #pick small{margin-top:.8rem;color:var(--ink-2);font-size:.6875rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
 #pick small b{display:block;color:var(--ink);font:800 2.125rem/.95 var(--narrow);letter-spacing:0;font-variant-numeric:tabular-nums}
 #pick a:hover small,#pick a:hover b,.yours a:hover small{color:var(--bg)}
@@ -658,6 +658,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .search input{width:100%;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
+[data-scan]{width:100%;min-height:3rem;margin-top:1rem;padding:0 1rem;border:var(--rule);border-radius:5px;background:var(--bg);color:var(--ink);font:700 1.0625rem var(--text);cursor:pointer}
 #results ul,.t-browse ul.names{padding:0;list-style:none}
 #results li,.t-browse ul.names li{max-width:none;padding-bottom:.5rem;border-bottom:1px solid var(--line);break-inside:avoid}
 #results a,table.front th a,.t-browse ul.names a{display:block;padding:.6rem 0 .1rem;font-weight:700;text-decoration:none}
@@ -843,6 +844,7 @@ h1{font-size:3.75rem}
 .t-store h1{font-size:4.5rem}
 .t-store main>.lede{font-size:1.625rem}
 .search input,#results{max-width:40rem}
+[data-scan]{width:auto}
 table.front td+td,table.front th+th+th{text-align:right}
 table.front td+td{font-size:1.0625rem}
 .t-product h1{font-size:2.75rem}
@@ -876,6 +878,6 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 .js .t-product main>.elsewhere:not([hidden])+nav.badges{margin-top:4.2rem}
 .js .verdict b{font-size:clamp(3rem,4.9vw,4rem)}
 }
-@media print{.store,.search,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}
+@media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}
 @media (forced-colors:active){.deals>input:checked+label::before{background:CanvasText}}
 ```

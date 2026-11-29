@@ -5243,6 +5243,17 @@ MUTATIONS = {
     "a script not UTF-8 left to crash the check (q35 scanner files)": (
         SHOP_CHECK, 'decode("utf-8", "replace") for key in (SEARCH_JS, SCANNER, SCAN_STYLE)',
         'decode("utf-8") for key in (SEARCH_JS, SCANNER, SCAN_STYLE)'),
+    # the barcode scanner (q35), Task 10's planted bugs, part 10a: the button's dress in the stylesheet
+    "the button without the search box's edge (q35 scanner pages)": (
+        LOOK, "padding:0 1rem;border:var(--rule);border-radius:5px;", "padding:0 1rem;border-radius:5px;"),
+    "the button under 48 pixels (q35 scanner pages)": (
+        LOOK, "[data-scan]{width:100%;min-height:3rem;", "[data-scan]{width:100%;min-height:2.75rem;"),
+    "the button printed (q35 scanner pages)": (
+        LOOK, "@media print{.store,.search,.scan,", "@media print{.store,.search,"),
+    "the button full width on a desktop (q35 scanner pages)": (LOOK, "[data-scan]{width:auto}\n", ""),
+    # a rule the task states beyond the brief's list: the button takes the picker's hover
+    "the button without the picker's hover (q35 scanner pages)": (
+        LOOK, "#pick a:hover,.yours a:hover,[data-scan]:hover{", "#pick a:hover,.yours a:hover{"),
 }
 
 

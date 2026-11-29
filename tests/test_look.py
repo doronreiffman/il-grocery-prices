@@ -298,7 +298,7 @@ def test_nothing_is_hidden_but_by_a_named_rule():
         ("", "#f-club:checked~.table tbody tr[data-club],#f-spend:checked~.table tbody tr[data-spend]", "none"),
         ("", "nav .badge i", "none"),
         (PHONE, ".chart .near", "none"),
-        (PRINT, ".store,.search,.letters,.toc,.deals>input,.deals>label,.yours", "none"),
+        (PRINT, ".store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours", "none"),
     ]
     important = [rule.selector for rule in _rules() for name, value in rule.declarations
                  if name == "display" and "important" in value]
@@ -338,7 +338,7 @@ def test_no_motion_and_nothing_from_outside():
 def test_print_leaves_out_the_controls():
     hidden = {selector for rule in _rules() if rule.media == PRINT and ("display", "none") in rule.declarations
               for selector in split(rule.selector, ",")}
-    assert hidden == {".store", ".search", ".letters", ".toc", ".deals>input", ".deals>label", ".yours"}
+    assert hidden == {".store", ".search", ".scan", ".letters", ".toc", ".deals>input", ".deals>label", ".yours"}
 
 
 def test_the_headers_no_deal_is_the_yellow_label():
@@ -586,3 +586,20 @@ def test_the_warnings_bar_is_the_warning_lines_alone():
     barred = [part for rule in _rules() for name, value in rule.declarations
               if name == "border-left" and value == ".375rem solid var(--ink)" for part in split(rule.selector, ",")]
     assert sorted(barred) == [".revised", ".warn", "p.few"]
+
+
+# ---- the barcode scanner's button (q35, docs/barcode-scanner.md: "What the shopper sees", "Where the button sits") ----
+
+def test_the_scan_button_wears_the_search_boxs_dress():
+    """"Scan a barcode" (`button[data-scan]`) wears the search box's dress: the 2.5-pixel ink edge (`--rule`) and
+    5-pixel corners, bold words, at least 3rem (48 pixels) high; the column's full width on a phone, as wide as its
+    words from 48rem; and the picker's hover, ink ground and paper words. Print leaves it out with its block (`.scan`,
+    test_print_leaves_out_the_controls)."""
+    button = _declared("[data-scan]")
+    assert ((button.get("border"), button.get("border-radius"), button.get("min-height"), button.get("width"))
+            == ("var(--rule)", "5px", "3rem", "100%"))
+    assert button["font"].split()[0] == "700"
+    desktop = [rule.declarations for rule in _rules() if rule.media == TABLET and rule.selector == "[data-scan]"]
+    assert desktop == [[("width", "auto")]]
+    (hover,) = [rule for rule in _rules() if rule.media == "" and "#pick a:hover" in split(rule.selector, ",")]
+    assert "[data-scan]:hover" in split(hover.selector, ",")
