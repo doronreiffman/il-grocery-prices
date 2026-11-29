@@ -14,7 +14,12 @@ script, what the storage holds and where `location.replace` was sent (nowhere, n
 
 The word index (the product-names plan's Task 2): the script's tokens, word entries, steps, `pickNode` and `wordsFor`
 are held to their Python twins in `shopper.wordindex`, each name walked by code point, and with `?words=on` in the page's
-address a search reads the word index after today's lookup; without it the script searches as before."""
+address a search reads the word index after today's lookup; without it the script searches as before.
+
+The scan button (the barcode scanner, q35): the script shows it, asks for nothing of the scanner before a tap, asks for
+the scanner's file once, on the first tap, hands scan.js typed search's barcode rule and page lookup, and writes each
+failure's line under the search box, or under the button, linking a search, on a page with none. The harness's stand-in
+for scan.js does each handoff's steps."""
 import json
 import random
 import re
@@ -24,11 +29,12 @@ from pathlib import Path
 
 import pytest
 
+from basket.check import PRONOUNS, flatten
 from shopper.columns import COLUMNS
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import (MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key, order_key, pick, step,
                                tokens)
-from shopper.words import not_sold
+from shopper.words import NEVER, not_sold
 from test_wordindex import NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _catalogue, _item, _searches
 from words_registry import extras, registry
 
@@ -560,6 +566,210 @@ def test_a_pick_link_with_no_href_leaves_search_working():
                              "search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]}})
     assert '<a href="p/7290000000008.html">' in found["html"]
     assert found["stored"] == {"store": "osherad"}
+
+
+# the scan button (the barcode scanner, q35: docs/barcode-scanner.md): the button, the tap and the shared lookup
+
+GOOD = "7290000000015"   # passes the GS1 check digit, as every code scan.js hands over does
+SCAN_FILE = "assets/scan.0123456789.js"
+SCAN_FAILED = "The scanner could not start."
+TYPE_INSTEAD = "Type the numbers under the barcode instead."
+UNREACHED = "Could not reach the site just now. Try again."   # FAILED above, whole
+NO_CAMERA = "No camera found."
+SCAN_KINDS = ["store", "product", "root"]
+
+
+def _scan_button(up):
+    """The button as the build writes it: hidden, naming the scanner's file at the page's depth."""
+    return _el("button", {"data-scan": f"{up}{SCAN_FILE}", "hidden": ""}, "Scan a barcode")
+
+
+def _shown_button(up):
+    return f'<button data-scan="{up}{SCAN_FILE}">Scan a barcode</button>'
+
+
+def _scanning(kind, up=None):
+    """A page with the scan button: a store page's search section holds the label, the box, the button and the browse
+    link; a product page and the root hold `div.scan` with the button. Returns the page and its `up`."""
+    if kind == "store":
+        section = _el("section", {"class": "search"}, _el("label", {"for": "q"}, "Find a product"), _el("input", {"id": "q"}),
+                      _scan_button("../"), _el("p", {}, _el("a", {"href": "../browse/index.html"}, "Browse")))
+        return [_header("../"), _el("main", {"data-store": "osherad"}, section)], "../"
+    up = ("../" if kind == "product" else "") if up is None else up
+    dom = _product_page(PARTS, BADGES) if kind == "product" else _root_page(up)
+    if kind == "product":
+        dom[0] = _header(up)
+    dom[1][2].insert(1, _el("div", {"class": "scan"}, _scan_button(up)))   # after the name, or the headline's block
+    return dom, up
+
+
+def _scan(kind, storage=None, up=None, **more):
+    dom, _ = _scanning(kind, up)
+    return _site(dom, storage, **more)
+
+
+def _failure_line(reason, kind, href=None):
+    """The results box's line after a failure: under the search box, the reason and TYPE_INSTEAD as text; on a page
+    with none, TYPE_INSTEAD links to a search."""
+    if kind == "store":
+        return f"<p>{reason} {TYPE_INSTEAD}</p>"
+    return f'<p>{reason} <a href="{href}">{TYPE_INSTEAD}</a></p>'
+
+
+def test_the_scanners_lines_are_the_designs():
+    assert _run("scanwords", None) == {"SCAN_FAILED": SCAN_FAILED, "TYPE_INSTEAD": TYPE_INSTEAD, "NO_PAGE": NO_PAGE,
+                                       "FAILED": UNREACHED}
+    assert UNREACHED.startswith(FAILED)
+
+
+def test_the_scanners_lines_keep_the_pages_rules():
+    """The script's own two lines: no NEVER phrase and no "we", "our" or "us", flattened as the site check flattens
+    (basket.check)."""
+    lines = _run("scanwords", None)
+    for word in (lines["SCAN_FAILED"], lines["TYPE_INSTEAD"]):
+        assert [phrase for phrase in NEVER if flatten(phrase) in flatten(word)] == [], word
+        assert not PRONOUNS.search(flatten(word)), word
+
+
+@pytest.mark.parametrize("kind", SCAN_KINDS)
+def test_the_scan_button_shows_once_the_script_runs(kind):
+    dom, up = _scanning(kind)
+    page = _site(dom)["page"]
+    assert _shown_button(up) in page
+    assert page.count("<button") == 1
+
+
+@pytest.mark.parametrize("kind", SCAN_KINDS)
+def test_nothing_of_the_scanner_is_asked_before_a_tap(kind):
+    found = _scan(kind)
+    assert (found["appended"], found["requests"], found["handoffs"]) == ([], [], 0)
+
+
+@pytest.mark.parametrize("kind, follows", [
+    ("store", '<input id="q"></input>' + _shown_button("../") + '<div id="results" aria-live="polite"></div>'
+              '<p><a href="../browse/index.html">Browse</a></p></section>'),
+    ("product", '<div class="scan">' + _shown_button("../") + '<div id="results" aria-live="polite"></div></div>'),
+    ("root", '<div class="scan">' + _shown_button("") + '<div id="results" aria-live="polite"></div></div>'),
+], ids=SCAN_KINDS)
+def test_the_results_box_follows_the_scan_button(kind, follows):
+    """On a store page the section reads the box, the button, the results box and the browse link; on a page with no
+    search box the script adds the results box right after the button. One results box on every page."""
+    page = _scan(kind)["page"]
+    assert follows in page
+    assert page.count('id="results"') == 1
+
+
+@pytest.mark.parametrize("rapid", [False, True], ids=["taps-apart", "a-double-tap"])
+def test_a_tap_asks_for_the_scanners_file_once(rapid):
+    # Review Focus 4: the button is off from the tap, so a second and a third tap, before the file answers or while
+    # the view is open, ask for nothing twice.
+    found = _scan("store", taps=3, scanner={"rapid": rapid})
+    assert found["appended"] == [["script", f"../{SCAN_FILE}"]]
+    assert found["handoffs"] == 1
+    assert found["disabled"] is True
+    assert found["requests"] == []
+
+
+def test_a_second_scan_reuses_the_scanner():
+    found = _scan("store", taps=2, scanner={"does": [[{"closed": True}], []]})
+    assert found["appended"] == [["script", f"../{SCAN_FILE}"]]
+    assert found["handoffs"] == 2
+
+
+@pytest.mark.parametrize("kind", SCAN_KINDS)
+def test_the_view_closed_gives_the_button_back(kind):
+    # Review Focus 2: on, and focused, the shopper back where the tap was.
+    found = _scan(kind, taps=1, scanner={"does": [[{"closed": True}]]})
+    assert (found["disabled"], found["focused"]) == (False, "button")
+    assert found["html"] == ""
+
+
+@pytest.mark.parametrize("answer, looked", [
+    ({"status": 200}, {"page": f"../p/{GOOD}.html"}),
+    ({"status": 403}, {"none": NO_PAGE}), ({"status": 404}, {"none": NO_PAGE}), ({"status": 500}, {"none": NO_PAGE}),
+    ({"reject": True}, {"unreached": UNREACHED}),
+], ids=["200", "403", "404", "500", "no-answer"])
+def test_the_scanners_lookup_is_the_typed_searchs(answer, looked):
+    found = _scan("store", taps=1, scanner={"does": [[{"lookup": GOOD}]]}, responses={f"../p/{GOOD}.html": answer})
+    assert found["looked"] == [looked]
+    assert found["requests"] == [{"url": f"../p/{GOOD}.html", "method": "HEAD"}]
+
+
+def test_the_scanners_code_is_the_typed_searchs():
+    steps = [{"codeOf": "0" + GOOD}, {"codeOf": " 12345678 "}, {"codeOf": "1234567"}, {"codeOf": "7290000a00015"}]
+    found = _scan("root", taps=1, scanner={"does": [steps]})
+    assert found["coded"] == [GOOD, "12345678", None, None]
+
+
+@pytest.mark.parametrize("kind, href", [("store", None), ("product", "../index.html#pick"), ("root", "index.html#pick")])
+def test_a_scanner_that_does_not_load_could_not_start(kind, href):
+    found = _scan(kind, taps=1, scanner={"loads": [False]})
+    assert found["html"] == _failure_line(SCAN_FAILED, kind, href)
+    assert (found["disabled"], found["focused"]) == (False, "q" if kind == "store" else "button")
+    assert found["handoffs"] == 0
+
+
+@pytest.mark.parametrize("scanner, handoffs", [({"defines": False}, 0), ({"does": [[{"throws": True}]]}, 1)],
+                         ids=["defines-none", "throws"])
+def test_a_scanner_that_will_not_start_could_not_start(scanner, handoffs):
+    found = _scan("store", taps=1, scanner=scanner)
+    assert found["html"] == _failure_line(SCAN_FAILED, "store")
+    assert (found["disabled"], found["focused"], found["handoffs"]) == (False, "q", handoffs)
+
+
+def test_a_scanner_that_did_not_load_is_asked_for_again_on_the_next_tap():
+    found = _scan("store", taps=2, scanner={"loads": [False, True]})
+    assert found["appended"] == [["script", f"../{SCAN_FILE}"]] * 2
+    assert found["handoffs"] == 1
+
+
+def test_a_scanner_file_that_defined_no_scanner_is_asked_for_again_on_the_next_tap():
+    found = _scan("store", taps=2, scanner={"defines": False})
+    assert found["appended"] == [["script", f"../{SCAN_FILE}"]] * 2
+    assert found["html"] == _failure_line(SCAN_FAILED, "store")
+    assert found["disabled"] is False
+
+
+def test_a_failure_on_a_store_page_shows_under_the_search_box():
+    found = _scan("store", taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
+    assert found["html"] == f"<p>{NO_CAMERA} {TYPE_INSTEAD}</p>"
+    assert (found["disabled"], found["focused"]) == (False, "q")
+
+
+@pytest.mark.parametrize("up, storage, href", [
+    ("../", {"store": "osherad"}, "../store/osherad.html"), ("../", {}, "../index.html#pick"),
+    ("../", {"store": "garbage"}, "../index.html#pick"), ("../", "blocked", "../index.html#pick"),
+    ("", {"store": "osherad"}, "store/osherad.html"), ("", {}, "index.html#pick"),
+])
+def test_a_failure_on_a_page_with_no_search_box_links_a_search(up, storage, href):
+    # The picked store type's front page, where the search box is, or the picker with none.
+    found = _scan("product" if up else "root", storage, taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
+    assert (f'<div class="scan">{_shown_button(up)}<div id="results" aria-live="polite"><p>{NO_CAMERA} '
+            f'<a href="{href}">{TYPE_INSTEAD}</a></p></div></div>') in found["page"]
+    assert (found["disabled"], found["focused"]) == (False, "button")
+
+
+def test_a_failures_line_is_escaped():
+    reason = "<b>\"x\" & 'y'</b>"
+    escaped = "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;"
+    store = _scan("store", taps=1, scanner={"does": [[{"failed": reason}]]})
+    assert store["html"] == f"<p>{escaped} {TYPE_INSTEAD}</p>"
+    root = _scan("root", up="a\"b&/", taps=1, scanner={"does": [[{"failed": reason}]]})   # a root no build writes
+    assert root["html"] == f'<p>{escaped} <a href="a&quot;b&amp;/index.html#pick">{TYPE_INSTEAD}</a></p>'
+
+
+@pytest.mark.parametrize("status", [403, 404, 500, 204, 301, 200, "reject"])
+def test_typed_barcode_search_is_unchanged_beside_the_button(status):
+    # The typed-barcode cases above, on a store page with the button and on one without: the same requests and lines.
+    answer = {"reject": True} if status == "reject" else {"status": status}
+    responses = {"../search/pieces.json": {"status": 200, "body": []}, f"../p/{CODE}.html": answer}
+    typed = {"inputs": [{"value": "0" + CODE}], "responses": responses}
+    beside, alone = _scan("store", **typed), _site(_store_page("osherad"), **typed)
+    assert (beside["requests"], beside["html"]) == (alone["requests"], alone["html"])
+    assert {"url": f"../p/{CODE}.html", "method": "HEAD"} in beside["requests"]
+    line = (f'<p><a href="../p/{CODE}.html">Open the page for barcode {CODE}</a></p>' if status == 200
+            else f"<p>{UNREACHED}</p>" if status == "reject" else f"<p>{NO_PAGE}</p>")
+    assert beside["html"] == line
 
 
 # the word index, held to its Python twin (the product-names plan's Task 2)

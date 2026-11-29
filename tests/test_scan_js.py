@@ -170,6 +170,15 @@ def test_the_scanners_words_keep_the_pages_rules():
         assert not PRONOUNS.search(flatten(word)), word
 
 
+def test_the_scanners_could_not_start_line_is_the_pages():
+    """search.js writes its own "could not start" line when the scanner's file does not load or will not start, and
+    scan.js hands over WORDS.start when its camera or reader will not: the shopper reads one sentence either way."""
+    done = subprocess.run(["node", "tests/search_harness.js", "scanwords"], input="null", capture_output=True, text=True,
+                          cwd=ROOT, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert _run("words", None)["WORDS"]["start"] == json.loads(done.stdout)["SCAN_FAILED"]
+
+
 # the script as text
 
 def test_the_scanner_is_plain_ascii_and_names_no_outside_address():

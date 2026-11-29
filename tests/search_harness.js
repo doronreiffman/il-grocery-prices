@@ -32,22 +32,41 @@
    notSoldLine [key, ...]                                   -> [line, ...]
    onBadge     [[pick, key], ...]                           -> [{show, setPick}, ...]
 
+   The scanner's lines:
+   scanwords   any JSON (null)                              -> {SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED}
+
    A page:
-   page        {dom?, storage?, hash?, search?, clicks?, inputs?, responses?}
+   page        {dom?, storage?, hash?, search?, clicks?, taps?, scanner?, inputs?, responses?}
                dom is the page's elements inside <html>, each [tag, {attribute: value}, [child, ...]], a child an
                element or a text; without it the page is a search box (#q) alone, at the site's root. storage is
                {key: value} (the default, {}), "throws" (getItem and setItem throw) or "blocked" (reading localStorage
                throws, as when the browser blocks site data). hash is location.hash and search location.search (each
                "" by default; search "?words=on" turns the word index on). The script runs; then
-               each click taps the badge (a[data-column]) of that key; then each input's value is typed into the search
-               box, waiting for its answer unless wait is false, with a fake fetch that answers {status, body, delay?,
-               reject?} and records every request. The answer: {requests: [{url, method}, ...], html: the results box's
-               content, page: the page as HTML, stored: the storage's {key: value} after (null unless an object),
-               replaced: the urls given to location.replace}. A throw anywhere in the script fails the op (exit 1). */
+               each click taps the badge (a[data-column]) of that key; then the scan button (button[data-scan]) is
+               tapped `taps` times (0 by default), a disabled button taking no tap, as in a browser; then each input's
+               value is typed into the search box, waiting for its answer unless wait is false, with a fake fetch that
+               answers {status, body, delay?, reject?} and records every request. The answer: {requests: [{url,
+               method}, ...], html: the results box's content, page: the page as HTML, stored: the storage's
+               {key: value} after (null unless an object), replaced: the urls given to location.replace, and the
+               scanner's below}. A throw anywhere in the script fails the op (exit 1).
+               scanner is {loads?, does?, defines?, rapid?}. An element appended to document.head is recorded, and a
+               script element is answered after the tap's own code has run: loads holds each script element's answer
+               in order, true (load) or false (error), true for any past its end. One that loads first defines
+               window.scanBarcode, unless defines is false: scan.js's stand-in, which counts each call as a handoff and
+               does that handoff's list in does (one list per handoff, none past its end) after the call has
+               returned, each step in turn: {lookup: code} (the handoff's answer recorded in looked), {codeOf: raw}
+               (its answer in coded), {failed: reason} or {closed: true}; {throws: true}, first in a list, makes the
+               call itself throw. Each tap waits until every script element has answered and every handoff's list is
+               done; with rapid true, the taps come one after another before any answer (a double tap on a slow
+               network), and the answers follow. The answer gains appended ([tag, src] for each element appended to
+               the head, in order), handoffs (the calls), looked, coded, focused (the id, else the tag, of the element
+               last given the focus, null for none; a disabled element takes none, as in a browser) and disabled (the
+               scan button's, null on a page with none). */
 const fs = require("fs");
 const path = require("path");
 
 const SCRIPT = path.join(__dirname, "..", "src", "shopper", "static", "search.js");
+let focused = null;   // the id, else the tag, of the element last given the focus
 
 // The fake page: only the DOM the script uses. A selector is one compound selector (a tag, #id, .class, [attribute]),
 // never a combinator; any other throws, so a script that needs more of the DOM fails here instead of passing by luck.
@@ -98,6 +117,9 @@ class Element {
   get parentElement() { return this.parent; }
   get hidden() { return this.hasAttribute("hidden"); }
   set hidden(value) { if (value) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
+  get disabled() { return this.hasAttribute("disabled"); }
+  set disabled(value) { if (value) this.setAttribute("disabled", ""); else this.removeAttribute("disabled"); }
+  focus() { if (!this.disabled) focused = this.id || this.tag; }   // a disabled element takes no focus
   get classList() {
     return {
       add: (name) => {
@@ -120,7 +142,7 @@ class Element {
 
   html() {
     const attributes = Object.entries(this.attributes).map(([name, value]) =>
-      (name === "hidden" && value === "" ? " hidden" : " " + name + "=\"" + value + "\"")).join("");
+      ((name === "hidden" || name === "disabled") && value === "" ? " " + name : " " + name + "=\"" + value + "\"")).join("");
     const inside = this.children.map((child) => (child instanceof Element ? child.html() : child)).join("");
     return "<" + this.tag + attributes + ">" + inside + this.innerHTML + "</" + this.tag + ">";
   }
@@ -139,12 +161,58 @@ function storageFrom(description, held = {}) {
   };
 }
 
-async function page({ dom, storage = {}, hash = "", search = "", clicks = [], inputs = [], responses = {} }) {
+// scan.js's side of a page: the head's script elements answered, and a stand-in scanBarcode doing each handoff's steps.
+function scannerSide({ loads = [], does = [], defines = true }) {
+  const side = { appended: [], handoffs: 0, looked: [], coded: [], started: [] };
+  let scripts = 0;
+  async function perform(handoff, steps) {
+    await null;   // after the call has returned, as scan.js's camera answers
+    for (const step of steps) {
+      if (step.lookup !== undefined) side.looked.push(await handoff.lookup(step.lookup));
+      else if (step.codeOf !== undefined) side.coded.push(handoff.codeOf(step.codeOf));
+      else if (step.failed !== undefined) handoff.failed(step.failed);
+      else if (step.closed === true) handoff.closed();
+      else throw new Error("the scanner has no step " + JSON.stringify(step));
+    }
+  }
+  function scanBarcode(handoff) {
+    const steps = does[side.handoffs] || [];
+    side.handoffs += 1;
+    if (steps.length > 0 && steps[0].throws === true) throw new Error("the scanner would not start");
+    side.started.push(perform(handoff, steps));
+  }
+  async function answer(script, loaded) {
+    await new Promise((resolve) => setTimeout(resolve, 0));   // the network's answer, after the tap's own code
+    if (loaded && defines) globalThis.scanBarcode = scanBarcode;
+    await script.fire(loaded ? "load" : "error", { type: loaded ? "load" : "error", target: script });
+  }
+  side.head = new Element("head");
+  side.head.append = (...nodes) => {
+    Element.prototype.append.apply(side.head, nodes);
+    for (const node of nodes) {
+      side.appended.push([node.tag, node.getAttribute("src")]);
+      if (node.tag === "script") side.started.push(answer(node, loads[scripts++] ?? true));
+    }
+  };
+  side.settled = async () => {   // every script element answered and every handoff's steps done, however many follow
+    let seen = -1;
+    while (seen !== side.started.length) {
+      seen = side.started.length;
+      await Promise.all(side.started);
+    }
+  };
+  return side;
+}
+
+async function page({ dom, storage = {}, hash = "", search = "", clicks = [], taps = 0, scanner = {}, inputs = [],
+  responses = {} }) {
   const requests = [];
   const replaced = [];
   const root = new Element("html", {}, dom || [["input", { id: "q" }, []]]);
+  const side = scannerSide(scanner);
   globalThis.document = {
     documentElement: root,
+    head: side.head,
     getElementById: (id) => root.querySelectorAll("[id]").find((element) => element.id === id) || null,
     querySelector: (selector) => root.querySelector(selector),
     querySelectorAll: (selector) => root.querySelectorAll(selector),
@@ -175,6 +243,14 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], in
     if (!badge) throw new Error("no badge for " + key);
     await badge.fire("click", { type: "click", target: badge, preventDefault() {} });
   }
+  const button = root.querySelector("button[data-scan]");
+  if (taps > 0 && button === null) throw new Error("no scan button to tap");
+  const tapped = [];
+  for (let tap = 0; tap < taps; tap++) {
+    if (!button.disabled) tapped.push(button.fire("click", { type: "click", target: button, preventDefault() {} }));
+    if (!scanner.rapid) await Promise.all(tapped).then(side.settled);
+  }
+  await Promise.all(tapped).then(side.settled);
   const box = document.getElementById("q");
   const pending = [];
   for (const input of inputs) {
@@ -185,7 +261,11 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], in
   }
   await Promise.all(pending);
   const results = document.getElementById("results");
-  return { requests, html: results ? results.innerHTML : "", page: root.html(), stored: held, replaced };
+  return {
+    requests, html: results ? results.innerHTML : "", page: root.html(), stored: held, replaced,
+    appended: side.appended, handoffs: side.handoffs, looked: side.looked, coded: side.coded, focused,
+    disabled: button === null ? null : button.disabled,
+  };
 }
 
 function picker(op, payload, script) {
@@ -253,6 +333,10 @@ async function main() {
     else if (op === "matches") answer = search.matches(payload.entries, payload.query);
     else if (op === "barcodeOf") answer = payload.map((text) => search.barcodeOf(text));
     else if (op === "today") answer = today(payload, search);
+    else if (op === "scanwords") {
+      const { SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED } = search;
+      answer = { SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED };
+    }
     else answer = await wordIndex(op, payload, search);
   }
   process.stdout.write(JSON.stringify(answer));
