@@ -5028,6 +5028,15 @@ MUTATIONS = {
         SCAN_JS,
         '  if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening\'s read\n',
         ""),
+    # Task 6's fix round 1: the review's Important 1 and Minor 2
+    "a reader's fault not starting the count again (q35 scanner reading)": (
+        SCAN_JS, "      previous = null;   // a fault between two reads starts the count again\n", ""),
+    "a browser's reader that will not start left unanswered (q35 scanner reading)": (
+        SCAN_JS, "  }).catch(() => end(WORDS.start));   // the browser's reader would not start\n",
+        "  }).catch(() => {});\n"),
+    "a library reader that will not start left unanswered (q35 scanner reading)": (
+        SCAN_JS, "      return api.BarcodeDetector.getSupportedFormats().then((supported) => {\n",
+        "      api.BarcodeDetector.getSupportedFormats().then((supported) => {\n"),
 }
 
 

@@ -608,6 +608,33 @@ def test_a_library_that_does_not_load_cannot_start():
     assert (answer["tracks"], answer["timers"], answer["open"], _made(answer)) == ([1, 1], 0, False, [])
 
 
+def test_a_reader_fault_between_two_reads_starts_the_count_again():
+    """The fix round's Important 1: a fault is something between two reads, so the code read by the browser's reader,
+    then its fault, then the same code read once by the library is no read."""
+    payload = {"builtIn": {"frames": [[CODE], "throws"]}, "steps": [{"wait": 600}]}
+    once = _view(**payload, library={"frames": [[CODE]]})
+    assert (_lookups(once), _made(once)) == ([], [BUILT_IN, FROM_LIBRARY])
+    assert _lookups(_view(**payload, library={"frames": [[CODE], [CODE]]})) == [f"lookup {CODE}"]
+
+
+def test_a_browser_reader_that_will_not_start_cannot_start():
+    """The fix round's Minor 2: a browser's reader whose constructor throws, a reader that will not start."""
+    answer = _view(builtIn={"construct": "throws"})
+    assert answer["log"][-1] == f"failed {WORDS['start']}"
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["tracks"], answer["timers"], answer["open"]) == ([1, 1], 0, False)
+    assert (_made(answer), _library(answer)) == ([], [])
+
+
+@pytest.mark.parametrize("library", [{"formats": "throws"}, {"construct": "throws"}])   # its list, or its constructor
+def test_a_library_reader_that_will_not_start_cannot_start(library):
+    """The fix round's Minor 2: the library's script loads, but its reader will not start."""
+    answer = _view(builtIn=None, library=library)
+    assert answer["log"][-1] == f"failed {WORDS['start']}"
+    assert _ends(answer) == [answer["log"][-1]]
+    assert (answer["tracks"], answer["timers"], answer["open"], _made(answer)) == ([1, 1], 0, False, [])
+
+
 # every reading answer that comes after its own opening ended drops itself
 
 @pytest.mark.parametrize("formats", [["ean_13"], ["qr_code"]])   # the browser's own reader, or the library's

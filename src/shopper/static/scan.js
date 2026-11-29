@@ -255,6 +255,7 @@ function scanBarcode(handoff) {
   let minute = null;
   const unpaged = new Set();
   view.said.textContent = WORDS.starting;
+  // A line already empty is left alone, so that the tests' record of every text the line takes holds no empty ones.
   if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening's read
   const styled = askStylesheet();
   const camera = askCamera();
@@ -338,7 +339,7 @@ function scanBarcode(handoff) {
       }
     }, () => {
       if (scanning !== mine) return;   // the reader threw after this opening ended
-      previous = null;
+      previous = null;   // a fault between two reads starts the count again
       if (!fromBrowser) {
         end(WORDS.start);   // the library's reader threw: the browser's own gave way already, or there is none
         return;

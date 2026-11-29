@@ -43,13 +43,16 @@
                   play         "plays" or an error's name (play() rejects with that DOMException) ("plays")
                   playAfter    play()'s answer, at once (0, the default) or on the clock after that many ms
                   builtIn      the browser's own reader: null (no BarcodeDetector) or {formats, frames, after,
-                               formatsAfter}, each key optional: formats, what getSupportedFormats() lists (["ean_13"]),
-                               or "throws" (it rejects); formatsAfter, that answer's ms (0); frames, each attempt's raw
-                               values, or "throws" (that detect() rejects), past the list [] ([]); after, the ms a
-                               detect() takes (0). Left out, a reader that lists EAN-13 and reads nothing
-                  library      the library's script: "fails" (its element fires error) or {frames, after, formatsAfter}
-                               as builtIn's, its getSupportedFormats() listing LIBRARY_FORMATS below ({}): on its load
-                               it defines BarcodeDetectionAPI, whose prepareZXingModule and constructor are recorded
+                               formatsAfter, construct}, each key optional: formats, what getSupportedFormats() lists
+                               (["ean_13"]), or "throws" (it rejects); formatsAfter, that answer's ms (0); frames, each
+                               attempt's raw values, or "throws" (that detect() rejects), past the list [] ([]); after,
+                               the ms a detect() takes (0); construct, "makes" or "throws" (its constructor throws, a
+                               reader that will not start) ("makes"). Left out, a reader that lists EAN-13 and reads
+                               nothing
+                  library      the library's script: "fails" (its element fires error) or {formats, frames, after,
+                               formatsAfter, construct} as builtIn's, formats LIBRARY_FORMATS below when left out
+                               ({}): on its load it defines BarcodeDetectionAPI, whose prepareZXingModule and
+                               constructor are recorded
                   libraryAfter its script's load or error, on the clock that many ms after its element joins the
                                head (0), as a link's
                   lookups      {code: "page" | "none" | "unreached"}, how the handoff's lookup answers each code, any
@@ -97,9 +100,9 @@ const NO_PAGE = searchLine("NO_PAGE");
 const FAILED = searchLine("FAILED");
 // The readers' stand-ins. The default browser reader lists EAN-13 and reads nothing; the library's list stands in for
 // barcode-detector's own, which holds these and many more.
-const BUILT_IN = { formats: ["ean_13"], frames: [], after: 0, formatsAfter: 0 };
-const LIBRARY = { frames: [], after: 0, formatsAfter: 0 };
 const LIBRARY_FORMATS = ["aztec", "code_128", "ean_13", "ean_8", "qr_code", "upc_a", "upc_e"];
+const BUILT_IN = { formats: ["ean_13"], frames: [], after: 0, formatsAfter: 0, construct: "makes" };
+const LIBRARY = { formats: LIBRARY_FORMATS, frames: [], after: 0, formatsAfter: 0, construct: "makes" };
 const LOOKUPS = ["page", "none", "unreached"];
 
 function together(files) {
@@ -222,6 +225,11 @@ class Page {
                           libraryAfter, lookups, lookupAfter });
     this.builtIn = builtIn === null ? null : { ...BUILT_IN, ...builtIn };
     this.library = library === "fails" ? "fails" : { ...LIBRARY, ...library };
+    for (const spec of [this.builtIn, this.library]) {
+      if (spec !== null && spec !== "fails" && !["makes", "throws"].includes(spec.construct)) {
+        throw new Error("unknown construct " + spec.construct);
+      }
+    }
     this.detects = 0;
     this.lists = { builtIn: 0, library: 0 };
     this.frameAt = { builtIn: 0, library: 0 };   // each kind's next frame, over every reader of that kind
@@ -300,6 +308,12 @@ class Page {
       : resolve(frame.map((rawValue) => ({ rawValue, format: "ean_13" })))));
   }
 
+  // A reader of `kind` ("built-in" or "library") made, as its stand-in `spec` says: recorded, or a throw.
+  made(kind, spec, options) {
+    if (spec.construct === "throws") throw new DOMException("the reader stand-in's answer", "NotSupportedError");
+    this.log.push("detector " + kind + " " + options.formats.join(","));
+  }
+
   // The browser's own BarcodeDetector, as builtIn says.
   builtInReader() {
     const page = this;
@@ -311,7 +325,7 @@ class Page {
           ? reject(new DOMException("the reader stand-in's answer", "NotSupportedError"))
           : resolve(spec.formats.slice())));
       }
-      constructor(options) { page.log.push("detector built-in " + options.formats.join(",")); }
+      constructor(options) { page.made("built-in", spec, options); }
       detect() { return page.detect("builtIn", spec); }
     };
   }
@@ -328,9 +342,11 @@ class Page {
       BarcodeDetector: class {
         static getSupportedFormats() {
           page.lists.library += 1;
-          return page.later(spec.formatsAfter, (resolve) => resolve(LIBRARY_FORMATS.slice()));
+          return page.later(spec.formatsAfter, (resolve, reject) => (spec.formats === "throws"
+            ? reject(new DOMException("the reader stand-in's answer", "NotSupportedError"))
+            : resolve(spec.formats.slice())));
         }
-        constructor(options) { page.log.push("detector library " + options.formats.join(",")); }
+        constructor(options) { page.made("library", spec, options); }
         detect() { return page.detect("library", spec); }
       },
     };
