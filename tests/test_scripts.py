@@ -12,9 +12,12 @@ listing or `il-grocery-prices` for the collector stack's outputs, as the CLI fai
 `tests/test_shop_check.py`); every other module, the publish guard, runs for real (`shopper.guard`), over a build made
 as `tests/test_shop_guard.py` makes one.
 
-The user the scripts expect, `GROCERY_AWS_ARN`, is a made-up one (`ARN`) given in the environment. The tests of
-`scripts/local.env` run a copy of the script beside a `local.env` of their own, so the repo's own, which holds the
-reader's real user, is never read or written here.
+The user the scripts expect, `GROCERY_AWS_ARN`, is a made-up one (`ARN`) given in the environment. Every test runs a
+copy of the script, made in its own temporary folder (the tests of `scripts/local.env` beside a `local.env` of their
+own), so the repo's own scripts never run here and its `local.env`, which holds the reader's real user, is never read
+or written. Each copy runs from an empty environment: HOME, PATH of the stand-ins' folder then /usr/bin and /bin (where
+no `aws` is), and the stand-ins' own variables; so a command no stand-in answers, the real `aws` among them, is not
+found, and no AWS profile or key of the environment the tests run in reaches a script.
 """
 import os
 import re
@@ -89,9 +92,8 @@ FAKE_PYTHON = """#!/bin/sh
 if [ "$2" = shopper.check ]; then exit "${CHECK_EXIT:-0}"; fi
 exec "$REAL_PYTHON" "$@"
 """
-# Variables the scripts or the stand-ins read, never taken from the environment the tests run in.
-_OWN = ("SITE_DIR", "PYTHON", "SITE_BUCKET", "IDENTITY", "DISTRIBUTION", "CHECK_EXIT", "P_KEYS", "FAKE_BUCKET",
-        "FAIL_READ", "FAIL_SYNC", "ARCHIVE_BUCKET", "GROCERY_AWS_ARN")
+# The system's folders a script run here may find a command in, besides the stand-ins': no `aws` is in either.
+SYSTEM_PATH = os.pathsep.join(("/usr/bin", "/bin"))
 
 
 def _stand_ins(tmp_path: Path) -> Path:
@@ -106,18 +108,23 @@ def _stand_ins(tmp_path: Path) -> Path:
 
 def _run(tmp_path: Path, script: str | Path, *args: str,
          **env: str | None) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
-    """Run `scripts/<script>` (or the script at the path given) with the stand-ins on PATH and `env` added, a None
-    leaving that variable out; the run and each call's arguments."""
+    """Run a copy of `scripts/<script>` made in `tmp_path` (or the copy, or a script of the test's own, at the path
+    given, which must be in `tmp_path`) from an empty environment: HOME, PATH of the stand-ins' folder then /usr/bin
+    and /bin, the stand-ins' own variables, and `env` added, a None leaving that variable out. So a command the test
+    did not stand in is not found, the real `aws` among them, and nothing of the environment the tests run in (an AWS
+    profile or key) reaches the script. The stand-in python runs the real one, `REAL_PYTHON`, given by its path. The
+    run and each call's arguments."""
+    assert shutil.which("aws", path=SYSTEM_PATH) is None
+    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)
+    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"
     bin_dir = _stand_ins(tmp_path)
     calls = tmp_path / "calls"
     calls.write_text("")
-    base = {key: value for key, value in os.environ.items() if key not in _OWN}
-    env = base | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "AWS_CALLS": str(calls),
-                  "TMPDIR": str(tmp_path), "PYTHON": str(bin_dir / "python"), "REAL_PYTHON": sys.executable,
-                  "FAKE_BUCKET": str(tmp_path / "published"), "P_KEYS": "None\n", "GROCERY_AWS_ARN": ARN} | env
+    env = {"HOME": os.environ["HOME"], "PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}", "AWS_CALLS": str(calls),
+           "TMPDIR": str(tmp_path), "PYTHON": str(bin_dir / "python"), "REAL_PYTHON": sys.executable,
+           "FAKE_BUCKET": str(tmp_path / "published"), "P_KEYS": "None\n", "GROCERY_AWS_ARN": ARN} | env
     env = {key: value for key, value in env.items() if value is not None}
-    path = script if isinstance(script, Path) else ROOT / "scripts" / script
-    run = subprocess.run(["sh", str(path), *args], env=env, capture_output=True, text=True)
+    run = subprocess.run(["/bin/sh", str(path), *args], env=env, capture_output=True, text=True)
     return run, [call.strip("\n").split("\n") for call in calls.read_text().split("--\n") if call.strip()]
 
 
@@ -126,20 +133,6 @@ def _sync(tmp_path: Path, day: str, **env: str) -> list[list[str]]:
     run, calls = _run(tmp_path, "sync.sh", day, **env)
     assert run.returncode == 0, run.stderr
     return calls
-
-
-def _sync_alone(tmp_path: Path, day: str, **env: str) -> list[list[str]]:
-    """Run a copy of sync.sh for `day` from an empty environment: HOME, PATH of the stand-ins' folder, /usr/bin and
-    /bin (where no `aws` is), and the stand-ins' own variables, with `env` added; each AWS call's arguments."""
-    assert shutil.which("aws", path="/usr/bin:/bin") is None
-    calls = tmp_path / "calls"
-    calls.write_text("")
-    env = {"HOME": os.environ["HOME"], "PATH": f"{_stand_ins(tmp_path)}:/usr/bin:/bin", "AWS_CALLS": str(calls),
-           "TMPDIR": str(tmp_path), "FAKE_BUCKET": str(tmp_path / "published"), "P_KEYS": "None\n",
-           "GROCERY_AWS_ARN": ARN} | env
-    run = subprocess.run(["sh", str(_copy(tmp_path, "sync.sh", None)), day], env=env, capture_output=True, text=True)
-    assert run.returncode == 0, run.stderr
-    return [call.strip("\n").split("\n") for call in calls.read_text().split("--\n") if call.strip()]
 
 
 def _syncs(calls: list[list[str]]) -> list[list[str]]:
@@ -163,6 +156,66 @@ def _passes(path: str, filters: list[tuple[str, str]]) -> bool:
 def _code(script: str) -> list[str]:
     """The script's lines that are not comments."""
     return [line for line in (ROOT / "scripts" / script).read_text().splitlines() if not line.lstrip().startswith("#")]
+
+
+# ---- the runner: a script run here reaches nothing the test did not give it ----
+
+# The variables the runner gives every script, and those a shell sets of itself in the environment it hands on: bash
+# (macOS's sh) PWD, SHLVL and _, dash (Ubuntu's sh) PWD and, after a cd, OLDPWD.
+RUNNER_OWN = {"HOME", "PATH", "AWS_CALLS", "TMPDIR", "PYTHON", "REAL_PYTHON", "FAKE_BUCKET", "P_KEYS",
+              "GROCERY_AWS_ARN"}
+SHELL_OWN = {"PWD", "OLDPWD", "SHLVL", "_"}
+
+
+def _probe(tmp_path: Path, text: str) -> Path:
+    """A script of the test's own, in `tmp_path`."""
+    probe = tmp_path / "probe.sh"
+    probe.write_text(text)
+    return probe
+
+
+def test_a_script_run_here_finds_no_command_the_test_did_not_stand_in(tmp_path, monkeypatch):
+    """A command on the tests' own PATH, and in none of the folders the runner gives (the stand-ins', /usr/bin and
+    /bin), is not found; so neither would the real `aws` be, were its stand-in missing or misnamed."""
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    (outer / "outer-only").write_text(f"#!/bin/sh\n: > '{tmp_path / 'reached'}'\n")
+    (outer / "outer-only").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{os.environ['PATH']}{os.pathsep}{outer}")
+    assert shutil.which("outer-only") == str(outer / "outer-only")  # the tests' own PATH finds it
+    run, calls = _run(tmp_path, _probe(tmp_path, "outer-only\n"))
+    assert run.returncode == 127 and "outer-only" in run.stderr, run.stderr
+    assert not (tmp_path / "reached").exists()
+
+
+def test_a_script_run_here_sees_only_the_variables_the_runner_gives(tmp_path, monkeypatch):
+    """Nothing of the tests' own environment reaches a script, an AWS profile included: it sees HOME, PATH of the
+    stand-ins' folder then /usr/bin and /bin, the stand-ins' variables and those the test adds, and what its shell
+    sets."""
+    monkeypatch.setenv("AWS_PROFILE", "outer")
+    monkeypatch.setenv("OUTER_ONLY", "outer")
+    run, calls = _run(tmp_path, _probe(tmp_path, "env -0\n"), SITE_BUCKET=SITE_BUCKET)
+    assert run.returncode == 0, run.stderr
+    seen = dict(variable.split("=", 1) for variable in run.stdout.split("\0") if variable)
+    assert set(seen) - SHELL_OWN == RUNNER_OWN | {"SITE_BUCKET"}
+    assert seen["PATH"] == os.pathsep.join((str(tmp_path / "bin"), "/usr/bin", "/bin"))
+    assert seen["HOME"] == os.environ["HOME"]
+
+
+def test_a_script_run_here_is_a_copy_beside_the_stand_ins(tmp_path):
+    """The runner runs a copy of the script made in the test's folder, never the repo's own: publish.sh with no
+    SITE_DIR looks for the site/ folder beside the scripts' folder it runs from, and names it."""
+    run, calls = _run(tmp_path, "publish.sh", SITE_DIR=None)
+    assert run.returncode == 1
+    assert run.stderr == f"no folder at {tmp_path / 'copy' / 'site'}; nothing uploaded\n"
+    assert calls == []
+
+
+def test_the_runner_refuses_a_script_outside_the_test_s_folder(tmp_path):
+    """A path given is a copy or a script the test made in its folder; the repo's own script is refused before it
+    runs."""
+    with pytest.raises(AssertionError, match="is not a copy made in"):
+        _run(tmp_path, ROOT / "scripts" / "sync.sh", "2026-11-07")
 
 
 # ---- sync.sh ----
@@ -242,7 +295,7 @@ THE_DAYS_TABLES = [str(_PRICES), str(_PRICES.with_name("report.json")), str(_PRO
 @pytest.mark.parametrize("key", THE_DAYS_TABLES)
 def test_sync_sh_brings_the_named_day_s_prices_and_promotions_tables(tmp_path, key):
     """One copy brings each, the archive's copy winning unless the local file has its size and S3's exact time."""
-    [call] = _brought(_sync_alone(tmp_path, DAY.isoformat()), ARCHIVE, "data", key)
+    [call] = _brought(_sync(tmp_path, DAY.isoformat()), ARCHIVE, "data", key)
     assert "--exact-timestamps" in call
     assert call[-4:] == PROFILE
 
@@ -250,7 +303,7 @@ def test_sync_sh_brings_the_named_day_s_prices_and_promotions_tables(tmp_path, k
 def test_sync_sh_leaves_out_the_promotion_texts_and_other_days_tables(tmp_path):
     """The texts beside the day's promotions table, and another day's prices and promotions tables, stay in the
     archive. Each beside a file the same run brings, so the test cannot pass with no copy of the tables at all."""
-    calls = _sync_alone(tmp_path, DAY.isoformat())
+    calls = _sync(tmp_path, DAY.isoformat())
     before = date(2026, 11, 6)
     for kept, left in ((_PROMOTIONS, texts_path(Path("tables"), "osherad", DAY)),
                        (_PRICES, table_path(Path("tables"), "osherad", before)),
@@ -262,7 +315,7 @@ def test_sync_sh_leaves_out_the_promotion_texts_and_other_days_tables(tmp_path):
 def test_sync_sh_keeps_s3s_time_on_the_items_tables(tmp_path):
     """A report rewritten with a count of the same width keeps its size, and without --exact-timestamps the CLI leaves
     a local file of the same size that is not newer than the object (`aws s3 sync help`)."""
-    calls = _sync_alone(tmp_path, DAY.isoformat())
+    calls = _sync(tmp_path, DAY.isoformat())
     for key in (_ITEMS, _ITEMS.with_name("report.json")):
         [call] = _brought(calls, ARCHIVE, "data", str(key))
         assert "--exact-timestamps" in call
@@ -289,7 +342,7 @@ def test_sync_sh_reads_the_archive_bucket_from_the_collector_stack(tmp_path):
     """The archive bucket's name is the collector stack's output (template.yaml's `ArchiveBucketName`), read after the
     identity check, and every copy from the archive is from that bucket."""
     other = f"{ARCHIVE_PREFIX}ba9876543210"
-    calls = _sync_alone(tmp_path, "2026-11-07", ARCHIVE_BUCKET=other)
+    calls = _sync(tmp_path, "2026-11-07", ARCHIVE_BUCKET=other)
     assert calls[0][:2] == ["sts", "get-caller-identity"] and calls[1] == ARCHIVE_OUTPUT
     archive = [call for call in _syncs(calls) if call[3].startswith("data/")]
     assert len(archive) == 9 and all(call[2].startswith(f"s3://{other}/") for call in archive)
@@ -593,12 +646,15 @@ NOTHING = {"sync.sh": "nothing synced", "publish.sh": "nothing uploaded"}
 
 def _copy(tmp_path: Path, script: str, local_env: str | None) -> Path:
     """A copy of `script` in a `scripts/` folder of its own, beside a `local.env` holding `local_env` (none when None):
-    the repo's own `scripts/local.env` is never read or written by a test."""
+    the repo's own `scripts/local.env` is never read or written by a test. Beside the `scripts/` folder, `src/` is a
+    link to the repo's, the code publish.sh's guard runs (`PYTHONPATH=src`, from the folder above its own)."""
     folder = tmp_path / "copy" / "scripts"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / script).write_text((ROOT / "scripts" / script).read_text())
     if local_env is not None:
         (folder / "local.env").write_text(local_env)
+    if not (folder.parent / "src").is_symlink():
+        (folder.parent / "src").symlink_to(ROOT / "src", target_is_directory=True)
     return folder / script
 
 

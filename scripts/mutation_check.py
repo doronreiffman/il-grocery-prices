@@ -502,6 +502,15 @@ DEV_PINS_WALKER = ("tests/test_dev_pins.py", [_P + "test_the_tree_follows_the_ex
 DBT_PINS_SHARED = ("requirements-dbt.txt", ["tests/test_dbt_project.py::test_both_environments_run_the_same_duckdb"])
 # scripts/local.env, which holds the reader's own AWS user, ignored by git (q42).
 GITIGNORE = (".gitignore", ["tests/test_scripts.py"])
+# The scripts' test runner (q56): a copy of the script, run from an empty environment. Each break names the one test of
+# tests/test_scripts.py that must catch it by itself.
+_R = "tests/test_scripts.py::"
+RUNNER_COMMANDS = ("tests/test_scripts.py", [_R + "test_a_script_run_here_finds_no_command_the_test_did_not_stand_in"])
+RUNNER_VARIABLES = ("tests/test_scripts.py", [_R + "test_a_script_run_here_sees_only_the_variables_the_runner_gives"])
+RUNNER_COPY = ("tests/test_scripts.py", [_R + "test_a_script_run_here_is_a_copy_beside_the_stand_ins"])
+RUNNER_OUTSIDE = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_script_outside_the_test_s_folder"])
+_RUNNER_COPY = ('    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)\n'
+                '    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"\n')
 # The site run's timing script (Task 25a), its --make guard.
 TIME_SITE_RUN = ("scripts/time_site_run.py", ["tests/test_time_site_run.py"])
 EXTRACT = ("src/basket/extract.py", ["tests/test_extract.py"])
@@ -4589,6 +4598,20 @@ MUTATIONS = {
         DEV_PINS_WALKER, "        if name in extras and asked <= extras[name]:\n", "        if name in extras:\n"),
     "every requirement in the tree followed, its marker ignored (q55 pins)": (
         DEV_PINS_WALKER, "            if marker is None or any(", "            if True or any("),
+    # the scripts' test runner (q56): what a script run by tests/test_scripts.py can reach
+    "the tests' own PATH after the system's (q56 runner)": (
+        RUNNER_COMMANDS, '"PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}",',
+        '"PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}{os.pathsep}{os.environ[\'PATH\']}",'),
+    "the tests' own PATH in place of the system's (q56 runner)": (
+        RUNNER_COMMANDS, '"PATH": f"{bin_dir}{os.pathsep}{SYSTEM_PATH}",',
+        '"PATH": f"{bin_dir}{os.pathsep}{os.environ[\'PATH\']}",'),
+    "the tests' own environment passed on (q56 runner)": (
+        RUNNER_VARIABLES, '    env = {"HOME": os.environ["HOME"], "PATH"',
+        '    env = os.environ | {"HOME": os.environ["HOME"], "PATH"'),
+    "the repo's own script run, not a copy (q56 runner)": (
+        RUNNER_COPY, _RUNNER_COPY, '    path = script if isinstance(script, Path) else ROOT / "scripts" / script\n'),
+    "a script outside the test's folder run (q56 runner)": (
+        RUNNER_OUTSIDE, '    assert tmp_path in path.parents, f"{path} is not a copy made in {tmp_path}"\n', ''),
 }
 
 
