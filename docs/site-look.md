@@ -187,19 +187,19 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Motion.** None: no transition, no animation.
 
-**Print.** The store line, the search box, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
+**Print.** The store line, the search box, the "Scan a barcode" button, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
 
 ## Page by page
 
-**The front page.** With a store remembered, "YOUR STORE Shufersal Deal →" first, above the headline (the script's; "The front page stays put, with a shortcut to your store"). The headline "DEAL OR NO DEAL?" in the narrow cut, capitals, at 132 pixels on a desktop (one line there, two on a phone): DEAL on the full green label, NO DEAL on the yellow no-deal label, "OR" and the question mark plain. The owner's line under it; a rule; "WHICH STORE ARE YOU IN?" and the nine labels; then the four links ("Built by ...", "How this is made", "Track record", "Code on GitHub") as small capitals, underlined.
+**The front page.** With a store remembered, "YOUR STORE Shufersal Deal →" first, above the headline (the script's; "The front page stays put, with a shortcut to your store"). The headline "DEAL OR NO DEAL?" in the narrow cut, capitals, at 132 pixels on a desktop (one line there, two on a phone): DEAL on the full green label, NO DEAL on the yellow no-deal label, "OR" and the question mark plain. The owner's line under it, and under the line the "Scan a barcode" button, hidden until the script runs; a rule; "WHICH STORE ARE YOU IN?" and the nine labels; then the four links ("Built by ...", "How this is made", "Track record", "Code on GitHub") as small capitals, underlined.
 
-**A store page.** The store's name as a small label; the title question "IS IT ACTUALLY A DEAL?", smaller, on one line on a desktop, its last word on the full green label; the subtitle; the search box and "Browse by first letter"; a rule; the headline in bold with its two numbers in the narrow cut ("At Carrefour Market today: **14 of 4,196** promotions are actually deals."); the two filters; the table.
+**A store page.** The store's name as a small label; the title question "IS IT ACTUALLY A DEAL?", smaller, on one line on a desktop, its last word on the full green label; the subtitle; the search box, the "Scan a barcode" button directly under it, hidden until the script runs, and "Browse by first letter"; a rule; the headline in bold with its two numbers in the narrow cut ("At Carrefour Market today: **14 of 4,196** promotions are actually deals."); the two filters; the table.
 
 - **On a desktop** the table has four columns: the product's name in bold with its barcode under it; the small green label, in its shade, with the condition under it; the price today in bold, right-aligned; the usual price in the second ink, right-aligned.
 - **On a phone** each row is a block: the name and barcode; under them the label at the left with its condition, and at the right the price today in bold over "Usually ₪26.80". Nothing scrolls sideways. The table keeps its table roles for screen readers.
 - With no row to show, the line the page already has ("None yet: a product needs 20 days of price history first.") stands as the headline and the table says "No deals to show."
 
-**A product page.** The name; the names as each chain lists it; the barcode and size line. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
+**A product page.** The name; the names as each chain lists it; the barcode and size line, and right after it the "Scan a barcode" button, hidden until the script runs. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
 
 | State | What shows |
 |---|---|

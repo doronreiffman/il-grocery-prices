@@ -24,7 +24,7 @@ So the site asks which store the shopper is in first, then answers per product w
 
 - Prices by branch. The records keep prices per store type, and for promotions only how many branches carry one, not which (owner, 2026-11-11: the picker is by store type).
 - Tap or hover on the chart (owner, 2026-11-11: fine for version one).
-- A camera barcode scanner (owner, 2026-11-11: a future change).
+- A camera barcode scanner (owner, 2026-11-11: a future change; built since: [barcode-scanner.md](barcode-scanner.md)).
 - Accounts, sign-ups, price-drop alerts.
 - Where the forecast's odds show once they exist. The no-odds sentence moves into the fold-out; the odds' place is a later design.
 - Any change to collecting or extracting.
