@@ -180,6 +180,8 @@ SCAN_JS = ("src/shopper/static/scan.js", ["tests/test_scan_js.py"])
 WORDS_FOR_SCAN_JS = ("src/shopper/words.py", ["tests/test_scan_js.py"])
 # The view's own stylesheet, read as text by its tests.
 SCAN_CSS = ("src/shopper/static/scan.css", ["tests/test_scan_look.py"])
+# scan.js's libraryDetector with the real library and its .wasm under Node, a test of its own that no stand-in runs.
+SCAN_JS_FOR_LIBRARY = ("src/shopper/static/scan.js", ["tests/test_scan_library.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
@@ -5037,6 +5039,20 @@ MUTATIONS = {
     "a library reader that will not start left unanswered (q35 scanner reading)": (
         SCAN_JS, "      return api.BarcodeDetector.getSupportedFormats().then((supported) => {\n",
         "      api.BarcodeDetector.getSupportedFormats().then((supported) => {\n"),
+    # the barcode scanner (q35), Task 7's planted bugs: the real library and its .wasm under Node. The brief's one; then
+    # one for each further rule the test states: nothing asked but the site's .wasm, and the drawn EAN-13 read
+    "the real library's wasm not the site's (q35 scanner library)": (
+        SCAN_JS_FOR_LIBRARY, "locateFile: () => new URL(FILES.wasm, here).href", "locateFile: (path) => path"),
+    "the real library's reader made before it is told where its wasm is (q35 scanner library)": (
+        SCAN_JS_FOR_LIBRARY,
+        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  return new api.BarcodeDetector({ formats });\n",
+        "  const made = new api.BarcodeDetector({ formats });\n"
+        "  api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });\n"
+        "  return made;\n"),
+    "the real library's reader not asked for EAN-13 (q35 scanner library)": (
+        SCAN_JS_FOR_LIBRARY, "  return new api.BarcodeDetector({ formats });\n",
+        '  return new api.BarcodeDetector({ formats: formats.filter((format) => format !== "ean_13") });\n'),
 }
 
 

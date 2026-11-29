@@ -78,7 +78,18 @@
                 not an attribute here); listening, how many listeners the window and the document still hold;
                 detects, how many times detect() was called, over every reader; lists, {builtIn, library}, how many
                 times each reader's getSupportedFormats() was called. The frames of each kind of reader run on over
-                every reader of that kind the page makes, so a second opening reads where the first stopped. */
+                every reader of that kind the page makes, so a second opening reads where the first stopped.
+   library      {modules, scale, quiet, height} -> {found: [[format, rawValue], ...], asked: [url, ...]}
+                the committed library, src/shopper/static/scanner/barcode-detector.js, run for real
+                (vm.runInThisContext) with its committed zxing_reader.wasm, the one test of scan.js without stand-ins
+                for the library: its reader made by scan.js's libraryDetector for EAN-13, EAN-8 and UPC-A, as the page
+                at SCAN_SRC makes it, then asked once to detect() a picture of the modules ("1" a bar, as
+                shopper.bars.modules gives them): an ImageData, white with black bars, scale pixels a module, quiet
+                modules of white at each side, height pixels high. Node has neither ImageData nor DOMRectReadOnly (the
+                library gives each code's box as one): plain stand-ins are given where it has none. fetch answers only
+                SITE_WASM, the .wasm beside SCAN_SRC, with the committed file as a Response of type application/wasm,
+                and refuses any other address. The answer: found, each code detect() gave, its format and its digits;
+                asked, every address fetch was asked, in order. */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -482,9 +493,52 @@ async function view(payload) {
   return page.answer();
 }
 
+// The library op: the committed library and its .wasm, for real.
+const SCANNER = path.join(STATIC, "scanner");
+const SITE_WASM = "https://site.example/assets/zxing_reader.wasm";   // the .wasm beside SCAN_SRC
+
+// The browser's ImageData and DOMRectReadOnly as far as the library uses them: their fields.
+class ImageDataStandIn {
+  constructor(data, width, height) { Object.assign(this, { data, width, height }); }
+}
+class DOMRectReadOnlyStandIn {
+  constructor(x = 0, y = 0, width = 0, height = 0) { Object.assign(this, { x, y, width, height }); }
+}
+
+// The modules as a picture: white, a module's `scale` columns black for each "1", `quiet` white modules at each side.
+function drawn(modules, scale, quiet, height) {
+  if (!/^[01]+$/.test(modules)) throw new Error("modules are 1s and 0s, not " + JSON.stringify(modules));
+  const row = "0".repeat(quiet) + modules + "0".repeat(quiet);
+  const width = row.length * scale;
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);   // white and opaque
+  for (let x = 0; x < width; x += 1) {
+    if (row[Math.floor(x / scale)] !== "1") continue;
+    for (let y = 0; y < height; y += 1) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);   // black, opaque
+  }
+  return new ImageData(data, width, height);
+}
+
+async function library({ modules, scale, quiet, height }) {
+  const wasm = fs.readFileSync(path.join(SCANNER, "zxing_reader.wasm"));
+  const asked = [];
+  globalThis.fetch = (url) => {
+    asked.push(String(url));
+    if (String(url) !== SITE_WASM) return Promise.reject(new TypeError("the harness's fetch refuses " + url));
+    return Promise.resolve(new Response(wasm, { headers: { "Content-Type": "application/wasm" } }));
+  };
+  if (typeof globalThis.ImageData === "undefined") globalThis.ImageData = ImageDataStandIn;
+  if (typeof globalThis.DOMRectReadOnly === "undefined") globalThis.DOMRectReadOnly = DOMRectReadOnlyStandIn;
+  vm.runInThisContext(fs.readFileSync(path.join(SCANNER, "barcode-detector.js"), "utf8"),
+    { filename: "barcode-detector.js" });
+  const reader = scan.libraryDetector(globalThis.BarcodeDetectionAPI, SCAN_SRC, ["ean_13", "ean_8", "upc_a"]);
+  const found = await reader.detect(drawn(modules, scale, quiet, height));
+  return { found: found.map((code) => [code.format, code.rawValue]), asked };
+}
+
 const OPS = {
   together,
   view,
+  library,
   words: () => ({ WORDS: scan.WORDS, FORMATS: scan.FORMATS, FILES: scan.FILES }),
   isGs1: (payload) => payload.map((digits) => scan.isGs1(digits)),
   readOf: (payload) => payload.map((values) => scan.readOf(values, barcodeOf)),
