@@ -1,13 +1,14 @@
 """The project's own environment, .venv (q55; docs/operations.md, "Develop"): requirements-dev.txt holds every package
 its tools need, each at one exact version, resolved on the day the file names from the packages uploaded at least a
 month before it; and every install of it, in CI's two workflows, in the runbook and in the file's own header, takes
-the file alone (--no-deps) and then runs pip check, so nothing unpinned comes in. The pins it shares with
+the file alone (--no-deps), each pin from a wheel (--only-binary=:all:), and then runs pip check, so nothing unpinned
+comes in. The pins it shares with
 requirements-dbt.txt are held equal there (tests/test_dbt_project.py).
 
-The tree is read from the packages installed here, so these tests pass only in an environment the pins made: a
-package one of them needs and the file lacks shows up as a package needed and not pinned, and a pin installed at
-another version as a difference. Nothing here reads the clock or the network: the month is counted back from the day
-the file states."""
+The tree is read from the packages installed here, so the tree test passes only where each pinned package is
+installed at its pinned version, whatever else is installed beside them: a package one of them needs and the file
+lacks shows up as a package needed and not pinned, and a pin installed at another version as a difference. Nothing
+here reads the clock or the network: the month is counted back from the day the file states."""
 import re
 from datetime import date, timedelta
 from importlib import metadata
@@ -27,7 +28,8 @@ NAME, VERSION = r"[A-Za-z0-9][A-Za-z0-9._-]*", r"[0-9][0-9A-Za-z.]*"
 PIN = re.compile(rf"({NAME})==({VERSION})")
 RESOLVED = re.compile(r"Resolved on (\d{4}-\d{2}-\d{2}) from the packages uploaded before (\d{4}-\d{2}-\d{2})\b")
 RESOLVE = re.compile(rf"pip install --uploaded-prior-to=(\S+) -c requirements-dbt\.txt((?: {NAME}=={VERSION})+)")
-INSTALL = ["pip install --no-deps -r requirements-dev.txt", "pip check"]
+# The file alone, each pin from a wheel (a build from source would fetch its build tools unpinned), then checked.
+INSTALL = ["pip install --no-deps --only-binary=:all: -r requirements-dev.txt", "pip check"]
 PIP = re.compile(r"\bpip\b")
 
 
@@ -79,9 +81,18 @@ def _version(name: str) -> str | None:
         return None
 
 
-def _tree(tops) -> dict[str, str | None]:
-    """`tops` and every package they need, and theirs, by name to the version installed here: each requirement read from
-    the installed package's metadata, its marker evaluated for this Python with the extras asked of the package."""
+def _requires(name: str) -> list[str] | None:
+    """The requirement lines of the package installed here, None when it is not installed."""
+    try:
+        return metadata.requires(name) or []
+    except metadata.PackageNotFoundError:
+        return None
+
+
+def _tree(tops, requires=_requires, version=_version) -> dict[str, str | None]:
+    """`tops` and every package they need, and theirs, by name to its version: each package's requirement lines from
+    `requires`, each marker evaluated for this Python with the extras asked of the package. Both lookups default to the
+    packages installed here."""
     extras: dict[str, set[str]] = {}
     todo = [(_name(top), set()) for top in tops]
     while todo:
@@ -89,16 +100,12 @@ def _tree(tops) -> dict[str, str | None]:
         if name in extras and asked <= extras[name]:
             continue
         extras[name] = extras.get(name, set()) | asked
-        try:
-            requires = metadata.requires(name) or []
-        except metadata.PackageNotFoundError:
-            continue
-        for line in requires:
+        for line in requires(name) or []:
             requirement = Requirement(line)
             marker = requirement.marker
             if marker is None or any(marker.evaluate({"extra": extra}) for extra in {"", *extras[name]}):
                 todo.append((_name(requirement.name), set(requirement.extras)))
-    return {name: _version(name) for name in extras}
+    return {name: version(name) for name in extras}
 
 
 def _a_month_before(day: date) -> date:
@@ -140,9 +147,24 @@ def test_every_line_is_an_exact_pin_or_lambda_s_file():
 
 
 def test_the_pins_are_the_resolve_s_tree_as_installed_here():
-    # Every package the resolve's packages need is pinned, nothing else is, and each at the version installed here. In
-    # an environment the pins did not make this reads another tree: make it again (docs/operations.md, "Develop").
+    # Every package the resolve's packages need is pinned, nothing else is, and each at the version installed here. Where
+    # a pinned package is installed at another version, or not at all, this fails: install the pins again
+    # (docs/operations.md, "Develop").
     assert _pins() == _tree(_asked(_resolve()))
+
+
+def test_the_tree_follows_the_extras_asked_and_no_other():
+    # Stand-in metadata, as no extra in the real tree adds a package: a asks b plainly and f; f asks b with its extra
+    # x, which pulls in c; b's extra y, asked by no one, would pull in d; a's own extra z, not asked of a, would pull in
+    # e; and g is required only on Windows. b is reached twice, so both orders of a's requirements are walked: the
+    # extra counts whether b is first reached with it or without it.
+    for first, second in (("b", "f"), ("f", "b")):
+        requires = {"a": [first, second, "e; extra == 'z'", "g; sys_platform == 'win32'"], "f": ["b[x]>=1"],
+                    "b": ["c; extra == 'x'", "d; extra == 'y'"], "c": [], "d": [], "e": [], "g": []}
+        versions = {"a": "1", "b": "2", "c": "3", "d": "4", "e": "5", "f": "6", "g": "7"}
+        assert _tree(["a"], requires.get, versions.get) == {"a": "1", "b": "2", "c": "3", "f": "6"}, first
+    # A package not installed is kept, with no version, and its requirements unread.
+    assert _tree(["a"], {"a": ["h"]}.get, {"a": "1"}.get) == {"a": "1", "h": None}
 
 
 def test_the_resolve_took_only_packages_a_month_old():

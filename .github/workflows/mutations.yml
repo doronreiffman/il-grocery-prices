@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      # Every package pinned, installed alone and then checked, as in ci.yml.
-      - run: pip install --no-deps -r requirements-dev.txt && pip check
+      # Every package pinned, installed alone from wheels and then checked, as in ci.yml.
+      - run: 'pip install --no-deps --only-binary=:all: -r requirements-dev.txt && pip check'
       # Node is for the behaviour tests of search.js only, as in ci.yml.
       - uses: actions/setup-node@v4
         with:

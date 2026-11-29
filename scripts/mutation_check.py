@@ -475,7 +475,7 @@ DBT_LINEAGE = ("scripts/dbt_lineage.py", ["tests/test_dbt_lineage.py"])
 # The runbook's install of .venv-dbt, which the project's test holds to CI's.
 OPERATIONS_FOR_DBT = ("docs/operations.md", ["tests/test_dbt_project.py"])
 # Develop's install line, with the line before it: the dbt layer's section repeats the install, and both are held.
-_DEVELOP_DBT_INSTALL = ('pip install --no-deps -r requirements-dev.txt && pip check\n'
+_DEVELOP_DBT_INSTALL = ('pip install --no-deps --only-binary=:all: -r requirements-dev.txt && pip check\n'
                         'python3.13 -m venv .venv-dbt && .venv-dbt/bin/pip install --no-deps packaging==26.3 && '
                         '.venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt')
 # the dev pins (q55): requirements-dev.txt, the two workflows' install of it and the runbook's, each break aimed at the
@@ -488,7 +488,18 @@ DEV_PINS_INSTALL = ("requirements-dev.txt", [_P + "test_the_runbook_and_the_file
 CI_FOR_DEV_PINS = (".github/workflows/ci.yml", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
 WEEKLY_FOR_DEV_PINS = (".github/workflows/mutations.yml", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
 OPERATIONS_FOR_DEV_PINS = ("docs/operations.md", [_P + "test_the_runbook_and_the_file_install_the_pins_as_ci_does"])
-_DEV_INSTALL = "pip install --no-deps -r requirements-dev.txt && pip check"
+_DEV_INSTALL = "pip install --no-deps --only-binary=:all: -r requirements-dev.txt && pip check"
+# The install with each of its three guards dropped: the pins' own requirements fetched, source builds let through,
+# no check after.
+_DEV_WITH_DEPS = _DEV_INSTALL.replace(" --no-deps", "")
+_DEV_FROM_SOURCE = _DEV_INSTALL.replace(" --only-binary=:all:", "")
+_DEV_UNCHECKED = _DEV_INSTALL.replace(" && pip check", "")
+# A workflow's step for it, quoted: YAML reads ": " in a bare value as a key, and --only-binary=:all: holds one.
+_RUN = "- run: '%s'\n"
+# The tree walker itself, held by its stand-in test: no extra in the real tree adds a package (q55 fix round 1).
+DEV_PINS_WALKER = ("tests/test_dev_pins.py", [_P + "test_the_tree_follows_the_extras_asked_and_no_other"])
+# A package both environments pin, at one version in both: the second assertion of the dbt layer's DuckDB test.
+DBT_PINS_SHARED = ("requirements-dbt.txt", ["tests/test_dbt_project.py::test_both_environments_run_the_same_duckdb"])
 # scripts/local.env, which holds the reader's own AWS user, ignored by git (q42).
 GITIGNORE = (".gitignore", ["tests/test_scripts.py"])
 # The site run's timing script (Task 25a), its --make guard.
@@ -4545,23 +4556,39 @@ MUTATIONS = {
         DEV_PINS_RESOLVE, " pytest==9.1.1 pytest-cov==7.1.0 ", " pytest==9.1.0 pytest-cov==7.1.0 "),
     "the dev resolve without the dbt pins held (q55 pins)": (DEV_PINS_RESOLVE, " -c requirements-dbt.txt ", " "),
     "the dev pins' header installing with deps (q55 pins)": (
-        DEV_PINS_INSTALL, "#   .venv/bin/pip install --no-deps -r requirements-dev.txt\n",
-        "#   .venv/bin/pip install -r requirements-dev.txt\n"),
+        DEV_PINS_INSTALL, "#   .venv/bin/" + _DEV_INSTALL.partition(" && ")[0] + "\n",
+        "#   .venv/bin/" + _DEV_WITH_DEPS.partition(" && ")[0] + "\n"),
+    "the dev pins' header building from source (q55 pins)": (
+        DEV_PINS_INSTALL, "#   .venv/bin/" + _DEV_INSTALL.partition(" && ")[0] + "\n",
+        "#   .venv/bin/" + _DEV_FROM_SOURCE.partition(" && ")[0] + "\n"),
     "the dev pins' header without pip check (q55 pins)": (DEV_PINS_INSTALL, "#   .venv/bin/pip check\n", ""),
-    "CI's dev install with deps (q55 pins)": (
-        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL, "run: pip install -r requirements-dev.txt && pip check"),
-    "CI's dev install without pip check (q55 pins)": (
-        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: pip install --no-deps -r requirements-dev.txt\n"),
+    "CI's dev install with deps (q55 pins)": (CI_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_WITH_DEPS),
+    "CI's dev install building from source (q55 pins)": (CI_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_FROM_SOURCE),
+    "CI's dev install without pip check (q55 pins)": (CI_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_UNCHECKED),
     "an unpinned pip install added to CI (q55 pins)": (
-        CI_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: " + _DEV_INSTALL + "\n      - run: pip install pytest-xdist\n"),
-    "the weekly run's dev install with deps (q55 pins)": (
-        WEEKLY_FOR_DEV_PINS, "run: " + _DEV_INSTALL, "run: pip install -r requirements-dev.txt && pip check"),
+        CI_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_INSTALL + "      - run: pip install pytest-xdist\n"),
+    "the weekly run's dev install with deps (q55 pins)": (WEEKLY_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_WITH_DEPS),
+    "the weekly run's dev install building from source (q55 pins)": (
+        WEEKLY_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_FROM_SOURCE),
     "the weekly run's dev install without pip check (q55 pins)": (
-        WEEKLY_FOR_DEV_PINS, "run: " + _DEV_INSTALL + "\n", "run: pip install --no-deps -r requirements-dev.txt\n"),
+        WEEKLY_FOR_DEV_PINS, _RUN % _DEV_INSTALL, _RUN % _DEV_UNCHECKED),
     "the runbook's dev install with deps (q55 pins)": (
-        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", "pip install -r requirements-dev.txt && pip check\n"),
+        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", _DEV_WITH_DEPS + "\n"),
+    "the runbook's dev install building from source (q55 pins)": (
+        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", _DEV_FROM_SOURCE + "\n"),
     "the runbook's dev install without pip check (q55 pins)": (
-        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", "pip install --no-deps -r requirements-dev.txt\n"),
+        OPERATIONS_FOR_DEV_PINS, _DEV_INSTALL + "\n", _DEV_UNCHECKED + "\n"),
+    "a package shared with the dbt environment pinned at another version there (q55 pins)": (
+        DBT_PINS_SHARED, "\nsix==1.17.0\n", "\nsix==1.16.0\n"),
+    "the tree's markers read without the extras asked (q55 pins)": (
+        DEV_PINS_WALKER, 'for extra in {"", *extras[name]})', 'for extra in {""})'),
+    "the extras asked of a package not carried to it (q55 pins)": (
+        DEV_PINS_WALKER, "todo.append((_name(requirement.name), set(requirement.extras)))",
+        "todo.append((_name(requirement.name), set()))"),
+    "a package reached again with new extras not walked again (q55 pins)": (
+        DEV_PINS_WALKER, "        if name in extras and asked <= extras[name]:\n", "        if name in extras:\n"),
+    "every requirement in the tree followed, its marker ignored (q55 pins)": (
+        DEV_PINS_WALKER, "            if marker is None or any(", "            if True or any("),
 }
 
 

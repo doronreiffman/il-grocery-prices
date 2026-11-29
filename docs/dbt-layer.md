@@ -229,7 +229,7 @@ The count, an estimate: 60 to 80 planted bugs. At 5 to 10 s for a model's and 15
 | What | Where | Why, in one sentence |
 |---|---|---|
 | The project | `dbt/`: `dbt_project.yml`, `profiles.yml`, `models/`, `tests/`, `macros/` | The name a reader looks for. |
-| The pins | `requirements-dbt.txt`, beside `requirements-dev.txt` | A full lock of another tool's 59 packages does not belong in the file that mirrors what Lambda runs. |
+| The pins | `requirements-dbt.txt`, beside `requirements-dev.txt` | A full lock of another tool's 59 packages does not belong in the file that mirrors what Lambda runs. Since 2026-11-29, `requirements-dev.txt` pins its whole tree too, 24 packages (q55). |
 | The environment | `.venv-dbt/`, git-ignored | dbt's 59 packages (314 MB on disk) stay out of the environment the collector's tests run in, so an analysis tool can never change or mask what the collector imports. |
 | The database | `data/dbt.duckdb` | `data/` is already git-ignored and already holds what is derived from real rows. |
 | dbt's output | `dbt/target/`, `dbt/logs/`, git-ignored | dbt's defaults. |
