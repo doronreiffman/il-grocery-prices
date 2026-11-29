@@ -10,8 +10,10 @@ import codecs
 import gzip
 import io
 import json
+import os
 import zipfile
 from datetime import date, datetime, timezone
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 import pytest
@@ -386,3 +388,34 @@ def test_inputs_remove_records_the_removal_on_the_israel_day(tmp_path, capsys):
     body = path.read_bytes()
     assert main(["--data", str(data), "inputs", "remove", A, "תנובה", "--reason", "again"], now=lambda: NOW) == 1
     assert "already removed on 2026-11-25" in capsys.readouterr().err and path.read_bytes() == body
+
+
+class Stopped(Exception):
+    """A command stopped as it writes: a Ctrl-C, a Mac gone to sleep."""
+
+
+@pytest.mark.parametrize("command", ["grow", "remove"])
+def test_a_stop_as_the_snapshot_is_written_keeps_the_last_one(tmp_path, monkeypatch, command):
+    # the snapshot holds the owner's removals: it is written whole into a file beside it, then renamed over it
+    data = tmp_path / "data"
+    day_data(data, DAY, {A: product(A, {"shufersal-deal": "חלב 3%"})}, [("shufersal", 1, [(A, "חלב 3%", "תנובה")])])
+    assert main(["--data", str(data), "inputs", "grow", "--day", "2026-11-23"]) == 0
+    path = data / "names" / "snapshot.jsonl.gz"
+    body = path.read_bytes()
+    day_data(data, LATER, {A: product(A, {"shufersal-deal": "חלב 3%", "osherad": "חלב תנובה 3%"})}, [])
+    argv = {"grow": ["grow", "--day", "2026-11-24"], "remove": ["remove", A, "תנובה", "--reason", "synthetic"]}[command]
+    renamed = []
+
+    def stop(source, target):
+        renamed.append((Path(source), Path(target)))
+        raise Stopped(target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", stop)
+        with pytest.raises(Stopped):
+            main(["--data", str(data), "inputs", *argv], now=lambda: NOW)
+    [(source, target)] = renamed
+    assert target == path and source.parent == path.parent and source != path
+    assert path.read_bytes() == body                                   # the last snapshot, whole
+    assert main(["--data", str(data), "inputs", *argv], now=lambda: NOW) == 0
+    assert path.read_bytes() != body and list(path.parent.iterdir()) == [path]   # nothing left beside it

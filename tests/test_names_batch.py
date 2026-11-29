@@ -21,6 +21,7 @@ import pytest
 from anthropic.types import MessageTokensCount
 from anthropic.types.messages import MessageBatch, MessageBatchIndividualResponse
 
+from names import batch as names_batch
 from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
@@ -46,7 +47,7 @@ ANSWER = {"brand": "", "en": "Peanut snack", "he": [], "size": {"amount": "", "u
 COUNTED = 1747                                   # the trial's 1,678 cached tokens and 69 more
 SHARED = 1678                                    # the shared part's tokens: SYSTEM, the schema and "{}"
 OWN = "the client's own"                         # the retries of the client the batch was given
-ONE =Decimal("0.01024") + Decimal(COUNTED) * Decimal("1.05") * 4 / 1_000_000    # one Opus request's reserve
+ONE = Decimal("0.01024") + Decimal(COUNTED) * Decimal("1.05") * 4 / 1_000_000   # one Opus request's reserve
 SPENT = (70 * 2 + 80 * 10 + Decimal("1678") * Decimal("0.10")) / 1_000_000          # one USAGE answer on Opus
 
 
@@ -106,9 +107,9 @@ class FakeClient:
     `messages.batches.with_raw_response.create` (its headers name `creation_workspace`), `retrieve` and `results`,
     each answering with the SDK's own types; and `with_options(max_retries=...)`, a client whose calls are this one's,
     each call's retries recorded in `retries`. A batch reports in_progress for `polls` retrieves, then ended; its
-    results replay `answers` by barcode, or a passing answer. A call named in `lost` ("create <batch id>" or
-    "results <batch id>") raises Lost, once: a creation before it makes the batch, a results stream after its first
-    result."""
+    results replay `answers` by barcode, or a passing answer. A call named in `lost` ("create <batch id>", "results
+    <batch id>", "count <n>" or "raw count <n>", the nth call of its kind) raises Lost, once: a creation before it makes
+    the batch, a results stream after its first result, a count before it answers."""
 
     def __init__(self, answers=(), count=COUNTED, polls=0, shared=SHARED, workspace=WORKSPACE,
                  creation_workspace=WORKSPACE):
@@ -145,10 +146,12 @@ class FakeClient:
 
     def _count_tokens(self, **params):
         self.calls.append(("count", params))
+        self._lose(f"count {self.kinds().count('count')}")
         return self._tokens(params)
 
     def _raw_count(self, **params):
         self.calls.append(("raw count", params))
+        self._lose(f"raw count {self.kinds().count('raw count')}")
         named = self.workspace.pop(0) if isinstance(self.workspace, list) else self.workspace
         sent = httpx2.Request("POST", "https://api.anthropic.com/v1/messages/count_tokens",
                               headers={"anthropic-version": API_VERSION})
@@ -236,6 +239,38 @@ def last(role, model=OPUS, numbers=(1,), **changed) -> list[LastReading]:
     marks = {**fingerprints(model), **changed}
     return [LastReading(code(n), role, {"input": input_fingerprint(given(snap(numbers), code(n))), **marks})
             for n in numbers]
+
+
+class Saves:
+    """The batch's `_save` wrapped: each save's two files kept as written, and Lost raised at the first save for which
+    `stop(batches)` holds, before it writes anything (`before`) or right after it has written both."""
+
+    def __init__(self, monkeypatch, stop, before=False):
+        self.kept, self.stop, self.before = [], stop, before
+        real = names_batch._save
+
+        def save(folder, record, batches):
+            stopping = self.stop is not None and self.stop(batches)
+            if stopping:
+                self.stop = None
+                if self.before:
+                    raise Lost("before a save")
+            real(folder, record, batches)
+            self.kept.append({name: (folder / name).read_bytes() for name in ("batches.json", "record.json")})
+            if stopping:
+                raise Lost("right after a save")
+
+        monkeypatch.setattr(names_batch, "_save", save)
+
+
+def first_collected(batches) -> bool:
+    """The save that records the first batch collected, and every one after it."""
+    return bool(batches) and batches[0]["collected"]
+
+
+def custom_ids(folder: Path) -> list[str]:
+    body = gzip.decompress((folder / "answers.jsonl.gz").read_bytes()).decode("utf-8")
+    return [json.loads(raw)["custom_id"] for raw in body.splitlines()]
 
 
 # the prompt
@@ -664,6 +699,94 @@ def test_a_run_stopped_while_it_sends_is_not_collected(tmp_path):
         waiting(tmp_path / "run", commit=COMMIT, clean=True)
 
 
+@pytest.mark.parametrize("stop", ["raw count 2", "count 3"])      # the next slice's workspace read, its first product
+def test_a_run_stopped_while_it_counts_the_next_slice_is_collected(tmp_path, stop):
+    # after a batch is collected and before the next is created nothing is out and nothing is being created
+    fake = FakeClient()
+    fake.lost = {stop}
+    with pytest.raises(Lost):
+        go(fake, tmp_path, numbers=range(1, 5), cap=2)
+    folder = tmp_path / "run"
+    assert fake.created() == [[code(1), code(2)]] and record_of(folder)["ended"] == "waiting"
+    done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+    assert done.ended == "sent" and fake.created() == [[code(1), code(2)], [code(3), code(4)]]
+    assert fake.kinds().count("results") == 2                         # the first batch read once
+    assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == [code(n) for n in range(1, 5)]
+
+
+def test_a_run_stopped_between_its_two_files_is_collected_whole(tmp_path, monkeypatch):
+    # batches.json written with the batch collected, record.json not: the record is what --collect reads, so the batch
+    # is collected again, and the next slices are sized from what was spent
+    saves = Saves(monkeypatch, first_collected)
+    fake = FakeClient()
+    with pytest.raises(Lost):
+        go(fake, tmp_path, numbers=range(1, 7), max_usd=3 * ONE + Decimal("0.0001"))
+    folder = tmp_path / "run"
+    (folder / "record.json").write_bytes(saves.kept[-2]["record.json"])       # the record as the save before left it
+    assert json.loads((folder / "batches.json").read_text())[0]["collected"] and record_of(folder)["spent_usd"] == "0"
+    done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+    assert fake.created() == [[code(1), code(2), code(3)], [code(4), code(5)], [code(6)]]   # each under what is left
+    assert done.ended == "sent" and Decimal(done.record["spent_usd"]) == 6 * SPENT
+    assert [answer["barcode"] for answer in done.record["answers"]] == [code(n) for n in range(1, 7)]
+    assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == [code(n) for n in range(1, 7)]
+    assert custom_ids(folder) == [code(n) for n in range(1, 7)]
+    batches = json.loads((folder / "batches.json").read_text())
+    assert [entry["usd"] for entry in batches] == [str(3 * SPENT), str(2 * SPENT), str(SPENT)]
+
+
+def test_a_batch_collected_again_holds_each_answer_once(tmp_path, monkeypatch):
+    # stopped after the batch's answers and readings were written and before its record counted them, or between the
+    # answers and the readings: --collect collects the batch again, and each answer and reading is kept once
+    stopped = []
+
+    def stop_at_readings(source, target, real=os.replace):
+        if Path(target).name == "readings.jsonl" and not stopped:
+            stopped.append(target)
+            raise Lost("as readings.jsonl is replaced")
+        real(source, target)
+
+    for case in ("before the save", "before the readings"):
+        fake = FakeClient()
+        with monkeypatch.context() as patch:
+            if case == "before the save":
+                Saves(patch, first_collected, before=True)
+            else:
+                patch.setattr(os, "replace", stop_at_readings)
+            with pytest.raises(Lost):
+                go(fake, tmp_path / case, numbers=range(1, 5), cap=2)
+        folder = tmp_path / case / "run"
+        assert record_of(folder)["answers"] == [] and custom_ids(folder) == [code(1), code(2)]
+        done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+        assert done.ended == "sent" and fake.created() == [[code(1), code(2)], [code(3), code(4)]]
+        assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == [code(n) for n in range(1, 5)]
+        assert custom_ids(folder) == [code(n) for n in range(1, 5)]
+        assert [answer["barcode"] for answer in done.record["answers"]] == [code(n) for n in range(1, 5)]
+        assert Decimal(done.record["spent_usd"]) == 4 * SPENT and done.record["outcomes"]["succeeded"] == 4
+    assert stopped
+
+
+def test_each_file_of_the_run_is_written_whole_record_json_last(tmp_path, monkeypatch):
+    # each into a file beside it, then renamed over it, so a stop mid-write leaves the file as it was; record.json,
+    # what --collect reads, is written after batches.json at every save
+    renamed, real = [], os.replace
+
+    def spy(source, target):
+        renamed.append((Path(source), Path(target)))
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", spy)
+    made = go(FakeClient(), tmp_path, numbers=range(1, 5), cap=2)
+    assert made.ended == "sent"
+    assert all(source.parent == target.parent == made.folder and source != target for source, target in renamed)
+    names = [target.name for _, target in renamed]
+    assert {"batches.json", "record.json", "answers.jsonl.gz", "readings.jsonl"} <= set(names)
+    assert names.count("answers.jsonl.gz") == names.count("readings.jsonl") == 2            # once a slice
+    pairs = [name for name in names if name in ("batches.json", "record.json")]
+    assert len(pairs) > 2 and pairs == ["batches.json", "record.json"] * (len(pairs) // 2)
+    assert sorted(path.name for path in made.folder.iterdir()) == ["answers.jsonl.gz", "batches.json", "readings.jsonl",
+                                                                    "record.json", "requests.jsonl"]
+
+
 # the record
 
 def test_the_record_holds_what_reproduces_and_prices_the_run(tmp_path):
@@ -796,6 +919,7 @@ def test_the_dry_run_sends_nothing(tmp_path):
     # no cache hit (docs/product-names.md, section 10): each request writes the shared part, the rest at the input price
     assert figures.no_cache == 3 * (SHARED * 4 + (tokens - SHARED) * 2 + 82 * 10) / 1_000_000
     assert figures.reserve == 3 * reserve(174_700, OPUS)
+    assert made.record["workspace"] == WORKSPACE                  # the workspace that would pay, as counting names it
 
 
 # the key
@@ -941,16 +1065,35 @@ def test_collect_takes_only_the_run_folder(tmp_path, capsys):
     assert "give --model and --products" in capsys.readouterr().err
 
 
-def test_the_dry_run_prints_its_three_figures(tmp_path, capsys):
+def test_the_dry_run_prints_its_three_figures_and_the_workspace(tmp_path, capsys):
     data = write_data(tmp_path, numbers=(1, 2, 3))
-    fake = FakeClient(count=174_700)
     argv = ["--data", str(data), "batch", "--model", "opus", "--products", "all", "--dry-run"]
-    assert main(argv, now=lambda: NOW, head=lambda path: COMMIT, status=lambda path, paths=(): "",
-                connect=lambda: fake) == 0
-    out = capsys.readouterr().out
-    assert ("3 products to read, 524,100 input tokens counted: about $0.14 at the trial's cache pattern, $1.06 with "
-            "no cache hit; a reserve of $2.23; nothing was sent") in out
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): ""}
+    figures = ("3 products to read, 524,100 input tokens counted: about $0.14 at the trial's cache pattern, $1.06 with "
+               "no cache hit; a reserve of $2.23; ")
+    fake = FakeClient(count=174_700)
+    assert main(argv, connect=lambda: fake, **options) == 0
+    assert capsys.readouterr().out == (f"{figures}the workspace that pays, as the counting endpoint names it: "
+                                       f"{WORKSPACE}; nothing was sent\n")             # and no run folder
     assert fake.kinds() == ["count"] * 3 + ["raw count"] and not (data / "names" / "runs").exists()
+    fake = FakeClient(count=174_700, workspace=None)
+    assert main(argv, connect=lambda: fake, **options) == 0
+    assert capsys.readouterr().out == (f"{figures}the counting endpoint's answer names no workspace (no "
+                                       "anthropic-workspace-id header), so a run that sends would stop before its "
+                                       "first slice; nothing was sent\n")
+
+
+def test_the_run_s_folder_is_printed_before_anything_is_sent(tmp_path, capsys):
+    # an API error after the retries, or a Ctrl-C, ends in a traceback, not in the run's last line
+    data = write_data(tmp_path)
+    fake = FakeClient()
+    fake.lost = {"create msgbatch_synthetic01"}
+    argv = ["--data", str(data), "batch", "--model", "opus", "--products", "all", "--max-usd", "5"]
+    with pytest.raises(Lost):
+        main(argv, now=lambda: NOW, head=lambda path: COMMIT, status=lambda path, paths=(): "", connect=lambda: fake,
+             sleep=Sleeps())
+    [folder] = (data / "names" / "runs" / "2026-11-27").iterdir()
+    assert capsys.readouterr().out == f"the run's folder: {folder}\n"
 
 
 def test_a_half_comes_from_the_freeze(tmp_path, monkeypatch, capsys):

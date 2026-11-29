@@ -28,7 +28,7 @@ the site run:
         [--role shown|brands|compare] [--slice <n>] [--dry-run] [--read-all] [--last-readings <readings.jsonl>]
                                                             the model's readings (`names.batch`), a paid step on the
                                                             owner's go; --dry-run counts the input (free) and prints
-                                                            the three figures
+                                                            the three figures and the workspace that would pay
     --collect <run folder>                                  a waiting run's batch collected, then its remaining slices
                                                             sent under what is left of its --max-usd (the owner's go)
 
@@ -46,14 +46,16 @@ scoring's file mirrors its archive key: names/scorings/<the Israel day it was ma
 
 `inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
 when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
-owner's removal in the snapshot itself.
+owner's removal in the snapshot itself. Each writes the snapshot whole (`names.inputs.write_whole`), so a stop
+mid-write leaves the last one, its removals with it.
 
 `batch` reads the snapshot, the freeze for "tuning", "held-out" and "sample", and the last readings file given
 (`--last-readings`, a run's readings.jsonl) for "pending" and for the mixed-run refusal; `--role` is "compare" unless
 given, and `--slice` SLICE_CAP. It refuses before the key is read: `--collect` with any other option (a waiting run
 sends under its own arguments), no `--model` or `--products`, `--read-all` with products other than "all" (it reads
 every product again), and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
-run writes under names/runs/ (`names.batch.run_folder`).
+run writes under names/runs/ (`names.batch.run_folder`), and its folder is printed before anything is sent, so a run
+that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
@@ -79,10 +81,10 @@ from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.batch import (COMPARE, KINDS, MODELS, ROLES, SLICE_CAP, WAITING, BadReadings, Refused, choose, client,
-                         collect, read_readings, refuse, run, run_folder, waiting)
+from names.batch import (COMPARE, KINDS, MODELS, ROLES, SLICE_CAP, WAITING, WORKSPACE_HEADER, BadReadings, Refused,
+                         choose, client, collect, read_readings, refuse, run, run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
-                          write_snapshot)
+                          write_snapshot, write_whole)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -282,7 +284,7 @@ def _grow(args) -> None:
     before = read_snapshot(path.read_bytes()) if path.is_file() else EMPTY
     after, grew = grow(before, covered, makers, args.day)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(write_snapshot(after))
+    write_whole(path, write_snapshot(after))
     print(f"{len(grew)} of the registry's {len(covered)} products grew, {_values(after) - _values(before)} values "
           f"added; {counts['files']} price files read ({counts['rows']} rows, {counts['placeholders']} placeholders "
           f"dropped), {counts['unreadable']} unreadable and passed over; the snapshot in {path}")
@@ -292,7 +294,7 @@ def _remove(args, now) -> None:
     path = args.data / SNAPSHOT
     snapshot = read_snapshot(path.read_bytes())
     day = now().astimezone(ISRAEL).date()
-    path.write_bytes(write_snapshot(remove(snapshot, args.barcode, args.text, args.reason, day)))
+    write_whole(path, write_snapshot(remove(snapshot, args.barcode, args.text, args.reason, day)))
     print(f"removed {args.text!r} from {args.barcode} on {day.isoformat()} ({args.reason}): given leaves it out and "
           "grow never adds it back; the reason is kept for the run's record")
 
@@ -314,15 +316,19 @@ def _slice(text: str) -> int:
 
 
 def _batch_report(made) -> str:
-    """What a batch run printed: a dry run's three figures, or what was sent, spent, read and dropped."""
+    """What a batch run printed: a dry run's three figures and the workspace that would pay, or what was sent, spent,
+    read and dropped."""
     record = made.record
     skipped = "; ".join(f"{count} {why}" for why, count in record["skipped"].items() if count)
     skipped = f" ({skipped} skipped)" if skipped else ""
     if made.figures is not None:
-        found = made.figures
+        found, workspace = made.figures, record["workspace"]
+        pays = (f"the workspace that pays, as the counting endpoint names it: {workspace}" if workspace is not None
+                else f"the counting endpoint's answer names no workspace (no {WORKSPACE_HEADER} header), so a run "
+                     "that sends would stop before its first slice")
         return (f"{found.products} products to read{skipped}, {found.tokens:,} input tokens counted: about "
                 f"${found.estimate:.2f} at the trial's cache pattern, ${found.no_cache:.2f} with no cache hit; a "
-                f"reserve of ${found.reserve:.2f}; nothing was sent")
+                f"reserve of ${found.reserve:.2f}; {pays}; nothing was sent")
     batches = len(record["batches"])
     outcomes = ", ".join(f"{count} {status}" for status, count in record["outcomes"].items() if count) or "none yet"
     dropped = "; ".join(f"{rule}: {count}" for rule, count in sorted(record["dropped"].items()))
@@ -367,9 +373,12 @@ def _batch(args, now, head, status, connect, sleep) -> None:
                  "dry_run": args.dry_run, "read_all": args.read_all,
                  "last_readings": None if args.last_readings is None else str(args.last_readings),
                  "last_readings_sha256": None if body is None else _sha256(body)}
-    print(_batch_report(run(connect(), products, snapshot, model, role, args.max_usd, run_folder(args.data, made),
-                            lambda: made, commit=commit, clean=clean, read_all=args.read_all, dry_run=args.dry_run,
-                            last=last, sleep=sleep, cap=cap, arguments=arguments)))
+    folder, connected = run_folder(args.data, made), connect()
+    if not args.dry_run:          # before anything is sent: a run that ends in a traceback prints no last line
+        print(f"the run's folder: {folder}", flush=True)
+    print(_batch_report(run(connected, products, snapshot, model, role, args.max_usd, folder, lambda: made,
+                            commit=commit, clean=clean, read_all=args.read_all, dry_run=args.dry_run, last=last,
+                            sleep=sleep, cap=cap, arguments=arguments)))
 
 
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,

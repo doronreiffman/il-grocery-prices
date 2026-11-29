@@ -34,7 +34,9 @@ The file. `write_snapshot` writes one JSON line a value, `{"barcode", "kind", "t
 removal, `{"barcode", "kind": "removed", "text", "day", "reason"}`, sorted by barcode, kind, text, day and then chain or
 reason, gzipped with mtime 0, so one snapshot is always the same bytes. `read_snapshot` reads it back, the lines split
 at line feeds only: JSON leaves the line separators U+2028 and U+0085 inside a text as they are, and `str.splitlines`
-would split there. A line of another kind is refused (BadSnapshot).
+would split there. A line of another kind is refused (BadSnapshot). The commands write it with `write_whole`: into a
+file beside it, then renamed over it, so a stop mid-write (a Ctrl-C, a Mac gone to sleep) leaves the last snapshot
+whole, its removals with it, where a file written in place would be cut. The batch writes its run's files the same way.
 
 What the model is given. `given` is a product's distinct names and its distinct manufacturer strings, placeholders and
 removed texts left out, each sorted by normalised text, then text, the first kept of texts that normalise alike: the
@@ -42,6 +44,7 @@ same values always give the same input, so the input's fingerprint is stable.
 """
 import gzip
 import json
+import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -222,6 +225,14 @@ def write_snapshot(snapshot: Snapshot) -> bytes:
                   + [(removal.barcode, REMOVED, removal.text, removal.day.isoformat(), removal.reason)
                      for removal in snapshot.removed])
     return gzip.compress("".join(map(_line, rows)).encode("utf-8"), mtime=0)
+
+
+def write_whole(path: Path, data: bytes) -> None:
+    """`data` written to `path` whole or not at all (the module's docstring): into a file beside it, in the same folder
+    so the rename cannot cross disks, then renamed over it (`os.replace`, which replaces a file in one step)."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
 
 
 def read_snapshot(body: bytes) -> Snapshot:
