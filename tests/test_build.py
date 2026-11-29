@@ -1,10 +1,12 @@
 """The build command: one day's three steps (extract, basket, page), the revision rule (B12), the golden day."""
 import gzip
+import inspect
+import itertools
 import json
 import os
 import re
-from collections.abc import Mapping
-from datetime import date, datetime, timezone
+from collections.abc import Callable, Mapping
+from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 
@@ -26,7 +28,11 @@ DAY = date(2026, 1, 1)
 MILK, PASTA, EGGS = "2000000000015", "2000000000022", "2000000000039"  # the test basket's: 1 L, 500 g, 12 eggs
 NOW = datetime(2026, 1, 1, 12, 5, tzinfo=timezone.utc)  # 14:05 in Israel
 LATER = datetime(2026, 1, 2, 9, 0, tzinfo=timezone.utc)  # 11:00 in Israel, the next day
-LAST = datetime(2026, 1, 3, 9, 0, tzinfo=timezone.utc)
+# A run id starts with the build's time of day in UTC and holds no date, so the same time of day on another date starts
+# the same name. No two builds of one test here share a time of day, apart from the overwrite test, which means to
+# (q57); tests/conftest.py keeps the run ids made in one test apart in any case.
+LATER_STILL = LATER + timedelta(seconds=1)  # a second build the same morning, in its own second
+LAST = datetime(2026, 1, 3, 9, 30, tzinfo=timezone.utc)  # 11:30 in Israel, a day after LATER and not at its time of day
 PAST = 1_000_000_000_000_000_000  # a modification time, in ns, that no write of this test gives a file
 CHAIN_IDS = {"shufersal": "7290027600007", "ramilevy": "7290058140886", "osherad": "7290103152017",
              "carrefour": "7290055700007", "yochananof": "7290803800003"}
@@ -147,6 +153,17 @@ def records(data: Path) -> list[Path]:
     return sorted((data / "basket" / f"date={DAY.isoformat()}").glob("basket-*.json"))
 
 
+def built(data: Path) -> list[str]:
+    """When each of the day's records says it was built, in order."""
+    return sorted(json.loads(path.read_text(encoding="utf-8"))["built_at"] for path in records(data))
+
+
+def ticking(start: datetime) -> Callable[[], datetime]:
+    """A stand-in for main()'s clock: `start` at the first call, and a second later at each call after it."""
+    times = (start + timedelta(seconds=n) for n in itertools.count())
+    return lambda: next(times)
+
+
 # ---- the golden day ----
 
 def test_golden_day_matches(tmp_path):
@@ -231,7 +248,7 @@ def test_differing_numbers_without_reason_raise(tmp_path):
     assert len(records(data)) == 2  # the refused run's record is kept all the same
     reprice(data, "carrefour", "002", ("7.50", "6.26", "14.10"))  # the highest total moves: the headline differs
     with pytest.raises(RevisionNeeded) as raised:
-        build_at(data, site, LATER, rebuild=True)
+        build_at(data, site, LATER_STILL, rebuild=True)
     assert (f": chains.carrefour.items.{EGGS}, chains.carrefour.total, chains.yochananof.items.{MILK}, "
             "chains.yochananof.total, headline differ.") in str(raised.value)
 
@@ -321,20 +338,22 @@ def test_missing_basket_item_in_a_chain_is_left_out_not_a_crash(tmp_path):
 def test_main_prints_each_chain_the_headline_and_what_it_did(tmp_path, capsys):
     data, site = golden_tree(tmp_path), tmp_path / "site"
     args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1"]
-    assert main(args + ["--collected-by", "11:00"]) == 0
+    clock = ticking(NOW)
+    assert main(args + ["--collected-by", "11:00"], clock=clock) == 0
     out = capsys.readouterr().out
     assert re.search(r"^osherad: extracted in \d+\.\d s, 6 rows$", out, re.MULTILINE)
     assert re.search(r"^shufersal: extracted in \d+\.\d s, 7 rows$", out, re.MULTILINE)  # and the placeholder
     assert "Lowest listed total today: Osher Ad, ₪22.65." in out and "Highest: Carrefour, ₪27.16, 20% more." in out
     assert f"published: {day_file(site)}" in out
     assert json.loads(day_file(site).read_text(encoding="utf-8"))["collected_by"] == "11:00"
-    assert main(args) == 0
+    assert main(args, clock=clock) == 0
     out = capsys.readouterr().out
     assert "osherad: table kept, 6 rows" in out and "unchanged:" in out
     reprice(data, "yochananof", "001", ("6.56", "5.20", "12.50"))
-    assert main(args + ["--rebuild", "--revise", "a parser fix"]) == 0
+    assert main(args + ["--rebuild", "--revise", "a parser fix"], clock=clock) == 0
     assert f"revised: {day_file(site)}" in capsys.readouterr().out
     assert json.loads(day_file(site).read_text(encoding="utf-8"))["revised"]["reason"] == "a parser fix"
+    assert built(data) == ["2026-01-01T12:05:00+00:00", "2026-01-01T12:05:01+00:00", "2026-01-01T12:05:02+00:00"]
 
 
 def test_main_exit_codes(tmp_path, capsys, monkeypatch):
@@ -342,29 +361,36 @@ def test_main_exit_codes(tmp_path, capsys, monkeypatch):
         return ["--day", "2026-01-01", "--data", str(data), "--site", str(data.parent / "site"),
                 "--basket", str(BASKET), *more]
 
+    clock = ticking(NOW)
     data = golden_tree(tmp_path / "bad-basket")
-    assert main(args(data)) == 1  # the test basket's three items, under the default minimum of 25
+    assert main(args(data), clock=clock) == 1  # the test basket's three items, under the default minimum of 25
     assert "3 items; the basket holds 25 to 40" in capsys.readouterr().err
 
     data = golden_tree(tmp_path / "revision")
-    assert main(args(data, "--min-items", "1")) == 0
+    assert main(args(data, "--min-items", "1"), clock=clock) == 0
     reprice(data, "yochananof", "001", ("6.56", "5.20", "12.50"))
     capsys.readouterr()
-    assert main(args(data, "--min-items", "1", "--rebuild")) == 1
+    assert main(args(data, "--min-items", "1", "--rebuild"), clock=clock) == 1
     refused = capsys.readouterr().err
     assert f"chains.yochananof.items.{MILK}" in refused
     for blank in ("", "  \t ", "a parser fix\nand more", "a parser fix\rand more"):  # B12: one line of text
-        assert main(args(data, "--min-items", "1", "--rebuild", "--revise", blank)) == 1
+        assert main(args(data, "--min-items", "1", "--rebuild", "--revise", blank), clock=clock) == 1
         assert capsys.readouterr().err == refused
     assert json.loads((data.parent / "site" / "days" / "2026-01-01.json").read_text(encoding="utf-8"))["revised"] is None
+    assert built(data) == [f"2026-01-01T12:05:0{second}+00:00" for second in range(1, 7)]  # a refused build's too
 
     data = golden_tree(tmp_path / "no-store-list")
     (data / "raw" / "chain=yochananof" / "date=2026-01-01" / store_list("yochananof")[0]).unlink()
-    assert main(args(data, "--min-items", "1")) == 1
+    assert main(args(data, "--min-items", "1"), clock=clock) == 1
     assert "no store list for chain 'yochananof'" in capsys.readouterr().err
 
     # A chain's table is absent when its extraction did not run: here the extraction is stubbed to write nothing.
     monkeypatch.setattr(build, "extract", lambda raw_dir, slug, day, tables_dir: None)
     data = golden_tree(tmp_path / "no-table")
-    assert main(args(data, "--min-items", "1")) == 1
+    assert main(args(data, "--min-items", "1"), clock=clock) == 1
     assert "no table for chain 'shufersal'" in capsys.readouterr().err
+
+
+def test_main_builds_at_the_wall_clock_in_utc_unless_given_another():
+    clock = inspect.signature(main).parameters["clock"].default
+    assert clock.func == datetime.now and clock.args == (timezone.utc,) and clock.keywords == {}

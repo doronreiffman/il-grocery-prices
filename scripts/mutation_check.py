@@ -539,6 +539,7 @@ PAGE = ("src/basket/page.py", ["tests/test_page.py"])
 # tests/test_check.py is the collector's morning check; the basket check's tests have their own file
 CHECK_BASKET = ("src/basket/check.py", ["tests/test_basket_check.py"])
 BUILD = ("src/basket/build.py", ["tests/test_build.py"])
+CONFTEST = ("tests/conftest.py", ["tests/test_conftest.py"])
 GUARD = ("src/basket/guard.py", ["tests/test_guard.py"])
 ARCHIVE = ("src/basket/archive.py", ["tests/test_archive.py"])
 SITE = ("src/basket/site.py", ["tests/test_site.py"])
@@ -4626,6 +4627,25 @@ MUTATIONS = {
         RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"HOME"}'),
     "HOME taken from the test's own variables (q56 runner)": (
         RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"PATH"}'),
+    # q57: the tests' run ids counted, not random; the basket and site build commands' clocks given to them
+    "a test's run ids not counted from 0001, the per-test patch removed (q57 times)": (
+        CONFTEST, '    monkeypatch.setattr(collector.run, "secrets", _Count(1))\n', "    pass\n"),
+    "a shared fixture's run ids random, the run-wide patch removed (q57 times)": (
+        CONFTEST, '        patch.setattr(collector.run, "secrets", _Count(SHARED_START))\n', ""),
+    "the secrets module's own token_hex counted too (q57 times)": (
+        CONFTEST, '    monkeypatch.setattr(collector.run, "secrets", _Count(1))\n',
+        '    monkeypatch.setattr(collector.run, "secrets", _Count(1))\n'
+        '    monkeypatch.setattr(secrets, "token_hex", collector.run.secrets.token_hex)\n'),
+    "a test that asks for the real secrets module given the count (q57 times)": (
+        CONFTEST, '    monkeypatch.setattr(collector.run, "secrets", secrets)\n', "    pass\n"),
+    "the build command at the wall clock, not the one it is given (q57 times)": (
+        BUILD, "args.basket, clock(), args.revise,", "args.basket, datetime.now(timezone.utc), args.revise,"),
+    "the build command's own clock without a time zone (q57 times)": (
+        BUILD, "partial(datetime.now, timezone.utc)) -> int:", "partial(datetime.now)) -> int:"),
+    "the site build command at the wall clock, not the one it is given (q57 times)": (
+        SHOP_BUILD, "args.site, clock(), args.collected_by,", "args.site, datetime.now(timezone.utc), args.collected_by,"),
+    "the site build command's own clock without a time zone (q57 times)": (
+        SHOP_BUILD, "partial(datetime.now, timezone.utc)) -> int:", "partial(datetime.now)) -> int:"),
 }
 
 

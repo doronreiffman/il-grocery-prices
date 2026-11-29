@@ -849,15 +849,18 @@ def test_naive_now_refused():
 
 # ---- run ids ----
 
+@pytest.mark.usefixtures("random_run_ids")
 def test_new_run_id_is_utc_time_mode_and_four_hex():
     run_id = new_run_id(datetime(2026, 10, 31, 6, 30, 5, tzinfo=ISRAEL), "main")
     assert re.fullmatch(r"043005Z-main-[0-9a-f]{4}", run_id)
 
 
+@pytest.mark.usefixtures("random_run_ids")
 def test_new_run_id_from_utc():
     assert new_run_id(datetime(2026, 11, 1, 23, 59, 59, tzinfo=timezone.utc), "retry").startswith("235959Z-retry-")
 
 
+@pytest.mark.usefixtures("random_run_ids")
 def test_new_run_id_differs_between_calls():
     """A manual re-run in the same second must not collide with a stored manifest."""
     ids = {new_run_id(NOW, "main") for _ in range(20)}

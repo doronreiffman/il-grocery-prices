@@ -10,6 +10,7 @@ tested apart, over pairs built by hand as tests/test_product.py builds them. Nam
 synthetic."""
 import gzip
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -51,7 +52,7 @@ from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as real_word_files
 from shopper.wordprobe import stand_ins
 from shopper import words
-from test_build import BASKET, DAY, EGGS, MILK, PASTA, golden_tree
+from test_build import BASKET, DAY, EGGS, MILK, PASTA, built, golden_tree, ticking
 import test_product as product
 from test_history import _row, _table
 
@@ -646,7 +647,8 @@ def test_the_command_prints_what_it_did(tmp_path, capsys):
     data, site = tree(tmp_path), tmp_path / "site"
     args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1",
             "--collected-by", "11:48"]
-    assert main(args) == 0
+    clock = ticking(AFTER)
+    assert main(args, clock=clock) == 0
     out = capsys.readouterr().out
     assert "osherad: tables kept" in out
     assert "covered: 5 products" in out and "pages: 5 product pages" in out
@@ -654,22 +656,28 @@ def test_the_command_prints_what_it_did(tmp_path, capsys):
     assert f"published: {site_day_path(site, DAY)}" in out and f"published: {site / 'days' / '2026-01-01.json'}" in out
     assert "store pages: 1 deal of 1 checked" in out
     assert _site_day(site)["collected_by"] == "11:48"
-    assert main(args) == 0
+    assert main(args, clock=clock) == 0
     assert f"unchanged: {site_day_path(site, DAY)}" in capsys.readouterr().out
     items_path(data / "tables", "ramilevy", DAY).unlink()
-    assert main(args) == 0
+    assert main(args, clock=clock) == 0
     out = capsys.readouterr().out
     assert re.search(r"^ramilevy: extracted in \d+\.\d s$", out, re.MULTILINE)
     published = json.loads(site_day_path(site, DAY).read_text(encoding="utf-8"))
     site_day_path(site, DAY).write_text(json.dumps(_other_numbers(published)), encoding="utf-8")
-    assert main(args) == 1
+    assert main(args, clock=clock) == 1
     assert "columns differ" in capsys.readouterr().err
-    assert main(args + ["--revise", "a counting fix"]) == 0
+    assert main(args + ["--revise", "a counting fix"], clock=clock) == 0
     assert f"revised: {site_day_path(site, DAY)}" in capsys.readouterr().out
     (data / archive_key(DAY)).parent.mkdir(parents=True)
     (data / archive_key(DAY)).write_bytes(_frozen_file())
-    assert main(args) == 1
+    assert main(args, clock=clock) == 1
     assert "2026-01-01" in capsys.readouterr().err
+    assert built(data) == [f"2026-01-01T22:30:0{second}+00:00" for second in range(5)]  # the sixth writes none
+
+
+def test_the_command_builds_at_the_wall_clock_in_utc_unless_given_another():
+    clock = inspect.signature(main).parameters["clock"].default
+    assert clock.func == datetime.now and clock.args == (timezone.utc,) and clock.keywords == {}
 
 
 # ---- the one pass's fronts ----
@@ -782,7 +790,7 @@ def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, cap
               _synced(data, DAY, body, STAMP)]
     _published_ledger(site, *frozen)
     assert main(["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET),
-                 "--min-items", "1", "--collected-by", "11:48"]) == 0
+                 "--min-items", "1", "--collected-by", "11:48"], clock=ticking(AFTER)) == 0
     out = capsys.readouterr().out
     assert (f"forecasts: same, 1 row, SHA-256 {_sha(body)}, S3 time 2026-01-01T10:33:07Z") in out
     assert "due, scored only by the site run in Lambda: 2025-12-18" in out
@@ -980,7 +988,7 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
 
     monkeypatch.setattr(shop_build, "build_site", kept)
     assert main(["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET),
-                 "--min-items", "1", "--collected-by", "11:48"]) == 0
+                 "--min-items", "1", "--collected-by", "11:48"], clock=ticking(AFTER)) == 0
     [outcome] = outcomes
     out = capsys.readouterr().out
     words, figures = [key for key in outcome.pages if key.startswith("search/w/")], outcome.words

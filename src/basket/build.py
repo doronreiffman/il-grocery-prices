@@ -40,7 +40,8 @@ neither page nor the marker, and still writes `days/<day>.json` unless the publi
 Either way the outcome carries the day as the pages show it (`public`) and each chain's stores left out by rule
 (`exclusions`, by slug), for those pages.
 
-Only `main` reads the time of day, and gives it as `now`; the extraction timer feeds the printout alone.
+Only `main` reads the time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as
+`now`; the extraction timer feeds the printout alone.
 """
 import argparse
 import json
@@ -49,6 +50,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -222,7 +224,7 @@ def _differing(new: dict, old: dict) -> list[str]:
     return found
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(datetime.now, timezone.utc)) -> int:
     parser = argparse.ArgumentParser(description="Build one day's basket page: extract, price, publish (B12).")
     parser.add_argument("--day", type=date.fromisoformat, required=True)
     parser.add_argument("--data", type=Path, default=Path("data"))
@@ -235,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--collected-by", metavar="HH:MM", help="default: now, in Israel time")
     args = parser.parse_args(argv)
     try:
-        outcome = build_day(args.day, args.data, args.site, args.basket, datetime.now(timezone.utc), args.revise,
+        outcome = build_day(args.day, args.data, args.site, args.basket, clock(), args.revise,
                             args.rebuild, tuple(args.chains), args.min_items, args.collected_by)
     except (BadBasket, MissingTable, NoStoreList, RevisionNeeded) as error:
         print(error, file=sys.stderr)

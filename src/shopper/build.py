@@ -107,7 +107,7 @@ reach alerts once, not every morning after (the ruling on the task review's (b))
 (3) and the one pass (5) took, for the site run's summary (the plan's Task 23: measured, not tuned), and logs each as it
 ends, a line a step (`STEP_LINE`, as the site run logs its own steps), so a run refused or killed later still leaves
 them (the task review's finding 2); and the word index's seconds (11), its step `words`, and its figures. Only `main`
-reads the time of day, and gives it as `now`.
+reads the time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as `now`.
 """
 import argparse
 import json
@@ -119,6 +119,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 from basket.archive import kind_key
@@ -613,7 +614,7 @@ def _days(days) -> str:
     return ", ".join(day.isoformat() for day in days)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(datetime.now, timezone.utc)) -> int:
     parser = argparse.ArgumentParser(description="Build one day's shopper site on the Mac (the read-only freezer).")
     parser.add_argument("--day", type=date.fromisoformat, required=True)
     parser.add_argument("--collected-by", metavar="HH:MM", required=True,
@@ -626,7 +627,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--revise", metavar="REASON", help="republish a published day whose numbers changed")
     args = parser.parse_args(argv)
     try:
-        outcome = build_site(args.day, args.data, args.site, datetime.now(timezone.utc), args.collected_by,
+        outcome = build_site(args.day, args.data, args.site, clock(), args.collected_by,
                              ReadOnlyFreezer(args.data), revise=args.revise, rebuild=args.rebuild,
                              basket_path=args.basket, min_items=args.min_items)
     except (BadBasket, BadPriceFile, ForecastsDiffer, MissingTable, NoStoreList, NotFrozenYet, NotSynced,
