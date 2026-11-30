@@ -20,6 +20,7 @@ from basket.check import PRONOUNS, flatten
 from shopper import chart
 from shopper.deals import to_agora
 from shopper.history import READ_DAYS, ColumnDay, Pair, Point
+from shopper.measures import whole
 from shopper.verdict import Day, Verdict, verdict
 from shopper.words import CHART_KEY, NEVER, STATS_HEADS, chart_label, chart_summary, short_day
 
@@ -260,6 +261,85 @@ def test_the_axis_holds_the_prices_paid_today_included():
     parts = _read(chart.render_chart(found, DAY))
     assert [(each.get("y"), each.text) for each in parts["ax"]] == [("4", "₪5"), ("104", "₪4.50"), ("204", "₪4")]
     assert _paths(parts["lines"])["grid"] == "M0 100H10M0 0H10"
+
+
+# ---- the heights: each price's worked out once in its chart ----
+
+def _heights(found: Verdict) -> list[tuple[str, int, int]]:
+    """Every height `found`'s chart draws a price at, as (what, drawn, worked out directly): each axis figure, each
+    gridline, each day's price on the line, today's on the line and its dot, the usual price's dashes. Directly is the
+    module's rule over the prices drawn: the place from the axis's top (0) to its bottom (PLOT), whole pixels, half
+    up."""
+    drawn = [*(each.price for each in found.priced), *(p for p in (found.today_price, found.usual) if p is not None)]
+    bottom, top, _ = chart.axis(min(drawn), max(drawn))
+
+    def direct(price: Decimal) -> int:
+        return whole(Fraction(top - price) / Fraction(top - bottom) * chart.PLOT)
+
+    parts = _read(chart.render_chart(found, DAY))
+    paths = _paths(parts["lines"])
+    first = min(each.day for each in found.days)
+    figures = [D(each.text.removeprefix("₪")) for each in parts["ax"]]                  # top to bottom
+    heights = [(each.text, int(each.get("y")) - 4, direct(price)) for each, price in zip(parts["ax"], figures)]
+    heights += [(f"grid ₪{price}", int(run[0][2]), direct(price))                       # every step but the bottom
+                for price, run in zip(reversed(figures[:-1]), _pieces(paths["grid"]), strict=True)]
+    for each in found.priced:
+        name = "sale" if each.on_sale else "paid"
+        (height,) = _covered(paths[name], (each.day - first).days)
+        heights.append((f"{each.day} {name}", int(height), direct(each.price)))
+    if found.today_price is not None:
+        name = "sale" if found.counting else "paid"
+        (height,) = _covered(paths[name], (DAY - first).days)
+        (dot,) = [entry[2] for entry in _now(parts["now"]) if entry[0] == "circle"]
+        heights += [("today", int(height), direct(found.today_price)), ("today's dot", dot, direct(found.today_price))]
+    if "usual" in paths:
+        heights.append(("usual", int(_pieces(paths["usual"])[0][0][2]), direct(found.usual)))
+    return heights
+
+
+def test_each_chart_works_out_its_own_heights():
+    """A height depends on its chart's axis, so a price's height is remembered within its chart only: two charts on
+    different axes that share prices (₪4.00, today's in both; ₪5.00, the usual price in both; the axis's ₪3, ₪4 and
+    ₪5) draw each at their own axis's height, every height the one worked out directly, whichever is drawn first."""
+    narrow = _verdict([_shelf(3), _shelf(2, "4.00"), _shelf(1, "4.00")], today="4.00", usual="5.00", call="no_deal")
+    wide = _verdict([_shelf(3, "8.00"), _shelf(2, "4.50"), _shelf(1, "4.00")], today="4.00", usual="5.00",
+                    call="no_deal")
+    for order in ((narrow, wide), (wide, narrow)):
+        for found in order:
+            heights = _heights(found)
+            assert [entry for entry in heights if entry[1] != entry[2]] == [], found.days
+            assert len(heights) == (11 if found is narrow else 17)
+            # axis(4.00, 5.00) is (3, 5, 1): ₪4 at 100, ₪5 at 0; axis(4.00, 8.00) is (3, 8, 1): ₪4 at 160, ₪5 at 120
+            four, five = (100, 0) if found is narrow else (160, 120)
+            assert {("today's dot", four, four), ("usual", five, five), ("₪4", four, four)} <= set(heights)
+
+
+def test_a_price_is_worked_out_once_in_its_chart_whatever_its_spelling(monkeypatch):
+    """A chart draws few prices at many points (each day, the axis, the gridlines, the usual price, today), and works
+    each price's height out once: the same height at every point, the one worked out directly. Equal prices are one
+    price whatever their spelling (₪5 as "5", "5.0", "5.00" and "5.000", the axis's own ₪5 and ₪4.50 among them), and
+    the chart is the same bytes as with one spelling throughout."""
+    spelled = ("5", "5.0", "5.00", "4.5", "5.000", "5.00", "5")                       # 7 days back to yesterday
+    found = _verdict([_shelf(7 - n, listed) for n, listed in enumerate(spelled)], today="4.50", usual="5.0",
+                     call="no_deal")
+    plain = _verdict([_shelf(7 - n, f"{D(listed):.2f}") for n, listed in enumerate(spelled)], today="4.50",
+                     usual="5.00", call="no_deal")
+    worked = []
+
+    def counted(value: Fraction) -> int:
+        worked.append(value)
+        return whole(value)
+
+    monkeypatch.setattr(chart, "whole", counted)
+    drawn = chart.render_chart(found, DAY)
+    # A span of 8 days has no date marks, whose places whole() would work out too: every call here is a height.
+    assert "<line" not in drawn
+    # axis(4.50, 5.00) is (4.0, 5.0, 0.5): ₪5 at 0, ₪4.50 at 100, ₪4 at 200, each worked out once for its 15 points
+    assert sorted(whole(value) for value in worked) == [0, 100, 200]
+    heights = _heights(found)
+    assert len(heights) == 15 and [entry for entry in heights if entry[1] != entry[2]] == []
+    assert {height for _, height, _ in heights} == {0, 100, 200}
+    assert drawn == chart.render_chart(plain, DAY)
 
 
 # ---- how it is drawn ----

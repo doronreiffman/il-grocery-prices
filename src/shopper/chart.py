@@ -200,9 +200,18 @@ def render_chart(found: Verdict, day: date) -> str:
         known.append((last, found.today_price, found.counting))
     drawn = [*(price for _, price, _ in known), *([] if found.usual is None else [found.usual])]
     bottom, top, step = axis(min(drawn), max(drawn))
+    # Each price's height is worked out once and remembered: a chart draws a few prices at many points (each day, the
+    # axis, the gridlines, the usual price, today), and a Fraction division at every point cost about a tenth of the
+    # site run's pass (on a Mac, 30 days of history, 2026-11-30). A height depends on this chart's own axis (`top`,
+    # `bottom`), so the memory is this call's alone, never kept between charts. Equal prices share a key whatever their
+    # spelling: Decimal("4.5") == Decimal("4.50"), with the same hash.
+    heights: dict[Decimal, int] = {}
 
     def up(price: Decimal) -> int:
-        return whole(Fraction(top - price) / Fraction(top - bottom) * PLOT)
+        height = heights.get(price)
+        if height is None:
+            height = heights[price] = whole(Fraction(top - price) / Fraction(top - bottom) * PLOT)
+        return height
 
     points = [(at, up(price), sale) for at, price, sale in known]
     pens = {"gap": _Pen(), "gap sale": _Pen(), "paid": _Pen(), "sale": _Pen()}

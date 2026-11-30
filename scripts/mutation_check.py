@@ -5417,6 +5417,19 @@ MUTATIONS = {
     "the method entry naming its pages in the old words (q35 scanner final)": (
         SHOP_PAGES, "On a store type's front page, a product's page and the root page",
         "On a store's page, a product's page and the front page"),
+    # the price chart's heights, each price's worked out once in its chart (q59): the memory is the chart's alone, keyed
+    # by the price's value
+    "the heights remembered across charts (q59 chart)": (
+        SHOP_CHART, "    heights: dict[Decimal, int] = {}\n",
+        '    heights: dict[Decimal, int] = render_chart.__dict__.setdefault("heights", {})\n'),
+    "a remembered height keyed by its whole shekels (q59 chart)": (
+        SHOP_CHART, "        height = heights.get(price)\n        if height is None:\n            height = heights[price] = ",
+        "        height = heights.get(int(price))\n        if height is None:\n            height = heights[int(price)] = "),
+    "a remembered height keyed by its spelling (q59 chart)": (
+        SHOP_CHART, "        height = heights.get(price)\n        if height is None:\n            height = heights[price] = ",
+        "        height = heights.get(str(price))\n        if height is None:\n            height = heights[str(price)] = "),
+    "a height worked out again at every point (q59 chart)": (
+        SHOP_CHART, "        height = heights.get(price)\n", "        height = None\n"),
 }
 
 
