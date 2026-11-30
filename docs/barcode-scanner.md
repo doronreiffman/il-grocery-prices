@@ -141,7 +141,7 @@ Also: the scripts' words pass the pages' word rules (no NEVER phrase, no "we", "
 
 Rates as [site-look.md](site-look.md)'s "Cost" takes them: $0.025 a GB-month of storage, $0.0055 for 1,000 writes; UNVERIFIED, not read from AWS's price list for this design.
 
-- **Storage.** 946,860 + 43,758 + 12,426 of licences + about 9,500 of the site's two files: about 1.01 MB, once. 0.001 GB × $0.025 = $0.00003 a month.
+- **Storage.** 946,860 + 43,758 + 12,426 of licences + about 9,500 of the site's two files + 21,980 of the stylesheet under its new name: about 1.03 MB, once. 0.001 GB × $0.025 = $0.00003 a month.
 - **Writes.** Seven files, once, the six and the stylesheet under its new name: $0.00004. Every page and `search.js` go up every morning already, so the button adds no write. It adds about 2.6 MB to a morning's upload (about 25,000 product pages at about 105 bytes each), and the site bucket keeps each page's earlier versions for 30 days: about 78 MB more stored, about $0.002 a month.
 - **Transfer.** A first scan on a phone with no reader of its own fetches about 0.34 to 0.43 MB, or 1.0 MB when CloudFront skips compression [S5]; a phone with its own, about 4 KB. A thousand first scans a month is 0.34 to 1.0 GB: inside CloudFront's free tier as before ([shopper-site.md](shopper-site.md), "Cost").
 - **Lambda.** Each function's package carries about 1 MB more before compression (both take all of `src/`: `template.yaml:84`, `:576`). The run puts seven more files, once, the six and the stylesheet under its new name.
