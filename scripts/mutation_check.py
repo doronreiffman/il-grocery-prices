@@ -2210,8 +2210,8 @@ MUTATIONS = {
     'a closed day at d - 13 (q22 F3)': (SHOP_FORECAST, '    for back in range(READ_DAYS, HORIZON - 1, -1):\n', '    for back in range(READ_DAYS, HORIZON - 2, -1):\n'),
     'a closed day at d - 91 (q22 F3)': (SHOP_FORECAST, '    for back in range(READ_DAYS, HORIZON - 1, -1):\n', '    for back in range(READ_DAYS + 1, HORIZON - 1, -1):\n'),
     'closed days newest first (q22 F3)': (SHOP_FORECAST, '    for back in range(READ_DAYS, HORIZON - 1, -1):\n', '    for back in range(HORIZON, READ_DAYS + 1):\n'),
-    'a day after d read (q22 F3)': (SHOP_FORECAST, '        result = _judged(read[at + AHEAD.start:at + AHEAD.stop])\n', '        result = _judged(read[at + 1 + AHEAD.start:at + 1 + AHEAD.stop])\n'),
-    'a closed day with five holes kept (q22 F3)': (SHOP_FORECAST, '        if result.value is not None:\n', '        if True:\n'),
+    'a day after d read (q22 F3)': (SHOP_FORECAST, '        value = _value(read[at + AHEAD.start:at + AHEAD.stop])[0]\n', '        value = _value(read[at + 1 + AHEAD.start:at + 1 + AHEAD.stop])[0]\n'),
+    'a closed day with five holes kept (q22 F3)': (SHOP_FORECAST, '        if value is not None:\n', '        if True:\n'),
     'a closed day not eligible kept (q22 F3)': (SHOP_FORECAST, '        if _answer(*read[at]) != "yes":\n            continue\n', '        if False:\n            continue\n'),
     # shopper: the version 1 model, its two baselines and the forecasts file, per column (q22 F4, F5)
     'n0 of 3 (q22 F4)': (SHOP_FORECAST, 'N0 = 30 ', 'N0 = 3 '),
@@ -2241,7 +2241,9 @@ MUTATIONS = {
     'no days since written as 0 (q22 F4)': (SHOP_FORECAST, '"" if row.days_since is None else row.days_since', 'row.days_since or 0'),
     'A from the pair under 20 days (q22 F5)': (SHOP_FORECAST, '        if n >= A_MIN_DAYS:\n', '        if n:\n'),
     'A from the column at 20 days (q22 F5)': (SHOP_FORECAST, 'if n >= A_MIN_DAYS:', 'if n > A_MIN_DAYS:'),
-    'A over all days, not closed ones (q22 F5)': (SHOP_FORECAST, 'own = [result.value for _, result in closed]', 'own = [v for v in (outcome(pair, column_days, day - timedelta(days=back)).value for back in range(1, READ_DAYS + 1)) if v is not None]'),
+    # through `_value`, not `outcome` (q59): `outcome` would stop on a past point's promotions, not carried, and be
+    # caught for that, not for the rule
+    'A over all days, not closed ones (q22 F5)': (SHOP_FORECAST, 'own = [value for _, value in closed]', 'own = [v for v in (_value([_read(pair, column_days, day - timedelta(days=back) + timedelta(days=ahead)) for ahead in AHEAD])[0] for back in range(1, READ_DAYS + 1)) if v is not None]'),
     'B with one run (q22 F5)': (SHOP_FORECAST, '    if len(found) < 2:\n        return False\n', '    if len(found) < 2:\n        return bool(found)\n'),
     "B's answer on a closed day read from later runs (q22 F5)": (SHOP_FORECAST, 'rule_b.setdefault((pair.column, _b_says(before, seen))', 'rule_b.setdefault((pair.column, _b_says(found, seen))'),
     "B's gap from the runs' starts (q22 F5)": (SHOP_FORECAST, 'start = last.end + (last.start - previous.end)', 'start = last.end + (last.start - previous.start)'),
@@ -3225,7 +3227,7 @@ MUTATIONS = {
     # chain's stores, not the column's (q22 P2)", the golden alone to catch them
     "the horizon fifteen days, in the golden (q22 golden)": (FORECAST_FOR_SHOP_GOLDEN, 'AHEAD = range(1, HORIZON + 1) ', 'AHEAD = range(1, HORIZON + 2) '),
     "n0 of 3, in the golden (q22 golden)": (FORECAST_FOR_SHOP_GOLDEN, 'N0 = 30 ', 'N0 = 3 '),
-    "a day after d read, in the golden (q22 golden)": (FORECAST_FOR_SHOP_GOLDEN, '        result = _judged(read[at + AHEAD.start:at + AHEAD.stop])\n', '        result = _judged(read[at + 1 + AHEAD.start:at + 1 + AHEAD.stop])\n'),
+    "a day after d read, in the golden (q22 golden)": (FORECAST_FOR_SHOP_GOLDEN, '        value = _value(read[at + AHEAD.start:at + AHEAD.stop])[0]\n', '        value = _value(read[at + 1 + AHEAD.start:at + 1 + AHEAD.stop])[0]\n'),
     "wide over the chain's counted stores, not the column's, in the golden (q22 golden)": (PROMOS_FOR_SHOP_GOLDEN, 'k.stores * 2 >= n.counted AS wide', 'k.stores * 2 >= (SELECT count(*) FROM store_columns) AS wide'),
     "the median over the chain's stores, not the column's, in the golden (q22 golden)": (ITEMS_FOR_SHOP_GOLDEN, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     # the speedups (the plan's Task 25a): each rule a speedup adds
@@ -5484,6 +5486,11 @@ MUTATIONS = {
         SHOP_VERDICT, "Day(point.day, point.day_price,", "Day(point.day, Decimal(money(point.listed)),"),
     "a tracked day's price taken from the latest point (q59 verdict)": (
         SHOP_VERDICT, "Day(point.day, point.day_price,", "Day(point.day, pair.points[max(pair.points)].day_price,"),
+    # the forecast's closed days carry their outcomes' values (q59): judged with its evidence, a closed day of outcome 1
+    # reads a past day's promotions, which the pass does not carry (tests/test_forecast.py's `_Read` streams as it will)
+    "closed days judged with their evidence (q59 forecast)": (
+        SHOP_FORECAST, "value = _value(read[at + AHEAD.start:at + AHEAD.stop])[0]",
+        "value = _judged(read[at + AHEAD.start:at + AHEAD.stop]).value"),
 }
 
 

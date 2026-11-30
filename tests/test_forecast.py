@@ -3,13 +3,15 @@
 model, its two baselines and the forecasts file (F4, F5, question F; the plan's Task 11).
 
 Pairs and column-days are built by hand in the shapes `shopper.history` yields them (a struct's `start` and `end` are
-dates, as DuckDB gives them back); a hand-built `History` streams such pairs to `forecasts`; two tests read pairs back
-from items tables through `load` and `History.pairs`. Every expected share is worked out by hand in the fixture's
-docstring."""
+dates, as DuckDB gives them back); a hand-built `History` streams such pairs to `forecasts` as the pass streams them,
+each point before the history's day without its promotions (None: docs/past-day-prices.md, section 2); two tests read
+pairs back from items tables through `load` and `History.pairs`. Every expected share is worked out by hand in the
+fixture's docstring."""
 import csv
 import gzip
 import io
 import random
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
@@ -237,11 +239,12 @@ def test_t_equal_to_d_minus_14_is_closed_and_d_minus_13_is_not():
     points[ahead(-5)] = _on(ahead(-5))   # the window of d - 14 ends at d, and of d - 15 at d - 1
     found = closed_days(_pair(points), column_days, DAY)
     assert [t for t, _ in found] == [ahead(-READ_DAYS), ahead(-15), ahead(-14)]   # d - 91 and d - 13 are not
-    assert [result.value for _, result in found] == [0, 1, 1]   # d - 90's window (d - 89 to d - 76) holds none
-    assert dict(found)[ahead(-14)] == Outcome(value=1, holes=0, first_day=ahead(-5), promotion_id="7")
+    assert [value for _, value in found] == [0, 1, 1]   # d - 90's window (d - 89 to d - 76) holds none
+    assert outcome(_pair(points), column_days, ahead(-14)) == Outcome(value=1, holes=0, first_day=ahead(-5),
+                                                                      promotion_id="7")
 
 
-def test_closed_days_are_the_eligible_ones_with_their_outcomes():
+def test_closed_days_are_the_eligible_ones_with_their_values():
     column_days = _days(DEAL, range(-60, 2))
     points = {
         ahead(-40): _point(ahead(-40)),                              # eligible; the promotion at -38 follows
@@ -251,8 +254,9 @@ def test_closed_days_are_the_eligible_ones_with_their_outcomes():
         ahead(-30): _on(ahead(-30)),
         ahead(-20): _point(ahead(-20)),                              # eligible, nothing after
     }
-    found = closed_days(_pair(points), column_days, DAY)
-    assert found == [(ahead(-40), Outcome(1, 0, ahead(-38), "7")), (ahead(-20), NONE)]
+    assert closed_days(_pair(points), column_days, DAY) == [(ahead(-40), 1), (ahead(-20), 0)]
+    assert outcome(_pair(points), column_days, ahead(-40)) == Outcome(1, 0, ahead(-38), "7")
+    assert outcome(_pair(points), column_days, ahead(-20)) == NONE
 
 
 def test_a_closed_day_with_more_than_four_holes_is_left_out():
@@ -260,9 +264,8 @@ def test_a_closed_day_with_more_than_four_holes_is_left_out():
     (-40 to -27) holds 4."""
     column_days = _days(DEAL, range(-60, 2), price_holes=(-30, -29, -28, -27, -26))
     points = {ahead(-40): _point(ahead(-40)), ahead(-41): _point(ahead(-41)), ahead(-20): _point(ahead(-20))}
-    found = closed_days(_pair(points), column_days, DAY)
-    assert [t for t, _ in found] == [ahead(-41), ahead(-20)]
-    assert found[0][1].holes == 4
+    assert closed_days(_pair(points), column_days, DAY) == [(ahead(-41), 0), (ahead(-20), 0)]
+    assert outcome(_pair(points), column_days, ahead(-41)).holes == 4
 
 
 def test_a_closed_day_that_was_a_hole_is_left_out():
@@ -287,7 +290,7 @@ def test_later_days_change_nothing():
         assert eligible(_pair(full), full_days, day) == eligible(_pair(points), column_days, day) == "yes"
         assert closed_days(_pair(full), full_days, day) == closed_days(_pair(points), column_days, day)
     last = closed_days(_pair(points), column_days, DAY)[-1]
-    assert last == (ahead(-14), NONE)
+    assert last == (ahead(-14), 0)
 
 
 # Through the history
@@ -314,10 +317,10 @@ def test_a_pair_read_back_from_items_tables_has_its_outcomes(tmp_path):
         value=1, holes=1, first_day=DAY - timedelta(days=10), promotion_id="7")
     found = dict(closed_days(pair, history.column_days, DAY))
     assert DAY - timedelta(days=14) in found and DAY - timedelta(days=12) not in found
-    assert found[DAY - timedelta(days=14)].value == 1
-    assert found[DAY - timedelta(days=20)] == Outcome(value=1, holes=1, first_day=DAY - timedelta(days=10),
-                                                      promotion_id="7")
-    assert found[DAY - timedelta(days=90)] == NONE
+    assert [found[DAY - timedelta(days=back)] for back in (14, 20, 90)] == [1, 1, 0]
+    assert outcome(pair, history.column_days, DAY - timedelta(days=20)) == Outcome(
+        value=1, holes=1, first_day=DAY - timedelta(days=10), promotion_id="7")
+    assert outcome(pair, history.column_days, DAY - timedelta(days=90)) == NONE
 
 
 def test_the_target_versions_fixed_values():
@@ -332,14 +335,28 @@ CODES = ("2000000000015", "2000000000022", "2000000000039", "2000000000046", "20
 
 
 class _Read(History):
-    """A history of hand-built pairs, streamed by code, then column, as `History.pairs` streams them."""
+    """A history of hand-built pairs, streamed by code, then column, as `History.pairs` streams them for the pass: each
+    point before the history's day without its promotions (None), unless every day's are asked for."""
 
     def __init__(self, column_days, pairs):
         super().__init__(DAY, column_days, {})
         self._pairs = sorted(pairs, key=lambda pair: (pair.code, pair.column))
 
-    def pairs(self):
-        yield from self._pairs
+    def pairs(self, every_day=False):
+        for pair in self._pairs:
+            if every_day:
+                yield pair
+                continue
+            yield replace(pair, points={seen: point if seen >= self.day else replace(point, promotions=None)
+                                        for seen, point in pair.points.items()})
+
+
+class _EveryDay(_Read):
+    """A `_Read` whose pairs always carry every day's promotions, as the stream gives them when asked for every
+    day's."""
+
+    def pairs(self, every_day=False):
+        return super().pairs(every_day=True)
 
 
 def _shape(code: str, on=(), off=(), column=DEAL) -> Pair:
@@ -528,6 +545,33 @@ def test_forecasts_read_nothing_after_the_day():
     assert forecasts(_Read(later_days, later), DAY) == forecasts(_Read(column_days, pairs), DAY)
 
 
+def test_the_forecasts_need_no_past_promotions():
+    """The pass streams each point before its day without its promotions (None; docs/past-day-prices.md, section 2):
+    the forecasts, and every random pair's closed days, are the same as from pairs carrying every day's. Over the
+    fixtures and 200 random pairs with promotions of every shape, some with a pair's own share and closed days of
+    outcome 1."""
+    rng = random.Random(59)
+    columns = (DEAL, EXPRESS, SHELI)
+    randoms = [shopper_random.pair(rng, columns[n % 3], shopper_random.code(1000 + n), ahead(-READ_DAYS), DAY)
+               for n in range(200)]
+    pairs = [*_hazard_pairs(), *_b_pairs(EXPRESS), *_blend_pairs(SHELI), *randoms]
+    column_days = _records(*columns)
+    streamed, every_day = _Read(column_days, pairs), _EveryDay(column_days, pairs)
+    assert any(point.promotions is None for pair in streamed.pairs() for point in pair.points.values())
+    assert all(point.promotions is not None for pair in every_day.pairs() for point in pair.points.values())
+    rows = forecasts(streamed, DAY)
+    assert rows == forecasts(every_day, DAY)
+    assert any(row.a_from == "pair" for row in rows)
+    codes = {pair.code for pair in randoms}
+    values = []
+    for past, carried in zip(streamed.pairs(), every_day.pairs(), strict=True):
+        if past.code in codes:
+            found = closed_days(past, column_days, DAY)
+            assert found == closed_days(carried, column_days, DAY)
+            values += [value for _, value in found]
+    assert 1 in values
+
+
 def test_forecasts_read_through_load(tmp_path):
     # Deal's tables from DAY - 29 (30 days of records); a learner off promotion on -29 (outcome 0) and -20 (outcome
     # 1: a run at -10), and a probe listed on DAY
@@ -674,7 +718,8 @@ def test_closed_days_outcomes_and_answers_as_before():
     """Task 25a: `closed_days` reads each of the 91 days once and takes every t's answer and window from those
     readings; `outcome` and `eligible` read through the same two rules. Over random pairs (holes of every kind, days
     with no column-day, unread promotions, evidence of every shape) the answers are the same as before, for every t
-    and both ends of the window, and some t are left out for more than four holes."""
+    and both ends of the window, and some t are left out for more than four holes. `closed_days` gives each closed
+    day's value alone (q59), compared with the value of the outcome it gave before."""
     rng = random.Random(10)
     first, last = ahead(-READ_DAYS - 2), ahead(HORIZON + 2)
     unscored = closed = 0
@@ -682,7 +727,8 @@ def test_closed_days_outcomes_and_answers_as_before():
         column = (DEAL, EXPRESS, SHELI)[n % 3]
         column_days = shopper_random.column_days(rng, column, SHUF, first, last)
         pair = shopper_random.pair(rng, column, shopper_random.code(n), first, last)
-        assert closed_days(pair, column_days, DAY) == _closed_days_before(pair, column_days, DAY)
+        assert closed_days(pair, column_days, DAY) == [(seen, result.value) for seen, result
+                                                       in _closed_days_before(pair, column_days, DAY)]
         for seen in shopper_random.days(first, last):
             assert outcome(pair, column_days, seen) == _outcome_before(pair, column_days, seen)
             assert eligible(pair, column_days, seen) == _eligible_before(pair, column_days, seen)

@@ -34,8 +34,10 @@ Inputs pinned to the day (F3). A forecast for day d reads only tables of days up
 whose windows have closed by then, t at most d - 14 (their outcomes are in d's tables), and within the 90 days read
 (`shopper.history.READ_DAYS`): `closed_days` is those t at the pair's column that are eligible ("yes") and whose
 window holds at most 4 holes (question F (b) and (c): a window the scoring rule would leave unscored is left out of the
-history too), each with its outcome, by day. Nothing after d is read: `eligible` reads the day itself, `outcome` days
-t + 1 to t + 14 and no more. A test builds the same answers with and without points after d.
+history too), each with its outcome's value, by day. No closed day reads a promotion: the model learns from the
+values alone, and the evidence is `outcome`'s alone, which scoring calls (the pass streams a past day's point without
+its promotions: docs/past-day-prices.md, section 2). Nothing after d is read: `eligible` reads the day itself,
+`outcome` days t + 1 to t + 14 and no more. A test builds the same answers with and without points after d.
 
 The model, version 1 (F4, question F). Everything is learnt per column (S1: the design's "for each chain" and "the
 chain's share" are the column's), from the closed days of every pair at the column. A column's share is the share of
@@ -126,8 +128,9 @@ def _read(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: da
     return _hole(column_days, pair.column, day), pair.points.get(day)
 
 
-def _judged(window: Sequence[tuple[bool, Point | None]]) -> Outcome:
-    """F1 over a window's days in day order, each as `_read` gives it (the module's docstring)."""
+def _value(window: Sequence[tuple[bool, Point | None]]) -> tuple[int | None, int, Point | None]:
+    """F1's value over a window's days in day order (1, 0, or None with more than MAX_HOLES holes), its holes, and its
+    first day read on a wide promotion (None without a 1): no promotion is read."""
     holes, first = 0, None
     for hole, point in window:
         if hole:
@@ -136,9 +139,17 @@ def _judged(window: Sequence[tuple[bool, Point | None]]) -> Outcome:
         if first is None and point is not None and point.on_promotion:
             first = point
     if holes > MAX_HOLES:
-        return Outcome(value=None, holes=holes, first_day=None, promotion_id=None)
+        return None, holes, None
     if first is None:
-        return Outcome(value=0, holes=holes, first_day=None, promotion_id=None)
+        return 0, holes, None
+    return 1, holes, first
+
+
+def _judged(window: Sequence[tuple[bool, Point | None]]) -> Outcome:
+    """`_value`, then a 1's evidence from its first day's promotions: `outcome`'s, which scoring calls."""
+    value, holes, first = _value(window)
+    if value != 1:
+        return Outcome(value=value, holes=holes, first_day=None, promotion_id=None)
     wide = _running(first)
     return Outcome(value=1, holes=holes, first_day=first.day, promotion_id=min(wide, key=by_number, default=None))
 
@@ -168,10 +179,11 @@ def eligible(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day:
 
 
 def closed_days(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay],
-                day: date) -> list[tuple[date, Outcome]]:
+                day: date) -> list[tuple[date, int]]:
     """The days t from day - READ_DAYS to day - HORIZON on which the pair is eligible and whose windows hold at most
-    MAX_HOLES holes, each with its outcome, earliest first. Each day of day - READ_DAYS to day is read once and every
-    t's answer and window taken from those readings, not looked up again for each t (the plan's Task 25a)."""
+    MAX_HOLES holes, each with its outcome's value, earliest first: no promotion is read (`_value`; the evidence is
+    `outcome`'s). Each day of day - READ_DAYS to day is read once and every t's answer and window taken from those
+    readings, not looked up again for each t (the plan's Task 25a)."""
     start = day - timedelta(days=READ_DAYS)
     read = [_read(pair, column_days, start + timedelta(days=n)) for n in range(READ_DAYS + 1)]
     found = []
@@ -180,9 +192,9 @@ def closed_days(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay],
         at = READ_DAYS - back                                       # seen's reading in `read`
         if _answer(*read[at]) != "yes":
             continue
-        result = _judged(read[at + AHEAD.start:at + AHEAD.stop])
-        if result.value is not None:
-            found.append((seen, result))
+        value = _value(read[at + AHEAD.start:at + AHEAD.stop])[0]
+        if value is not None:
+            found.append((seen, value))
     return found
 
 
@@ -253,13 +265,13 @@ def forecasts(history: History, day: date) -> list[Forecast]:
         found = runs(pair, column_days, day)
         share = shares.setdefault(pair.column, _Tally())
         closed = closed_days(pair, column_days, day)
-        for seen, result in closed:
+        for seen, value in closed:
             before = [run for run in found if run.end < seen]
-            hazard.setdefault((pool, _since(before, seen)), _Tally()).add(result.value)
-            rule_b.setdefault((pair.column, _b_says(before, seen)), _Tally()).add(result.value)
-            share.add(result.value)
+            hazard.setdefault((pool, _since(before, seen)), _Tally()).add(value)
+            rule_b.setdefault((pair.column, _b_says(before, seen)), _Tally()).add(value)
+            share.add(value)
         if eligible(pair, column_days, day) == "yes":
-            own = [result.value for _, result in closed]   # A's days: the pair's closed days
+            own = [value for _, value in closed]   # A's days: the pair's closed days
             waiting.append((pair.column, pair.code, pool, len(own), sum(own), _since(found, day),
                             _b_says(found, day)))
     rows = []
