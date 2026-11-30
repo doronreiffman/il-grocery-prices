@@ -20,7 +20,7 @@
    4. The site has its page: the handoff's lookup.
    The detector is asked for EAN-13, EAN-8 and UPC-A, less any it does not list, and never UPC-E (formatsFor). The
    browser's own detector is used when it lists EAN-13, unless the page's address carries ?scan=library, the switch
-   for checks (usesBuiltIn). Otherwise the library's: its script, asked for beside the camera, and its reader, each
+   for checks (usesBuiltIn). Otherwise the library's: its script, asked for at the tap, and its reader, each
    kept for the page, the reader told first to take its .wasm from beside this script (libraryDetector): made first, it
    fetches the .wasm from the library's own outside address at once. A browser's reader that throws on a read gives way
    to the library's, once; the library's throwing, or its script not loading, is a failure to start, and drops it (the
@@ -33,16 +33,19 @@
    again and reading goes on. A code the site has no page for is asked once an opening.
 
    The view and the camera's life (the design's "How it loads" and "The camera's life"). A call opens the view unless
-   one is open: it asks for the view's stylesheet and the camera at once, shows the view once the stylesheet has
-   loaded, says "Starting the camera..." until the picture moves, then the aiming words; the hint comes 5 seconds and
-   the camera goes off a minute after the picture moves. A view not shown 10 seconds after the tap (its stylesheet
-   stalled) is a failure to start, since it leaves no Close to press. A stylesheet that fails or stalls so is dropped,
-   and the next tap asks again; one still loading when its opening ends another way is kept. One function stops every
-   track, clears every timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc,
-   the page left or hidden, the minute, the 10 seconds, a page opening and each failure. Each opening keeps its own
-   state, and every answer that comes after its own opening has ended, a failure among them, drops itself (the
-   stylesheet, the camera, the picture playing, a reader's format list, the library's script, an attempt and the site's
-   answer): a camera that answers late goes off at once, and a later opening is never touched.
+   one is open; where the browser's <dialog> cannot open, it fails at once, asking for nothing. It asks for the view's
+   stylesheet at the tap, shows the view once the stylesheet has loaded and only then asks for the camera, so that a
+   view never shown asks for none; says "Starting the camera..." until the picture moves, then the aiming words; the
+   hint comes 5 seconds after the picture moves, and the camera goes off a minute after its stream arrives, the picture
+   moves or the last read. A view not shown 10 seconds after the tap (its stylesheet stalled) is a failure to start,
+   since it leaves no Close to press. A stylesheet that fails or stalls so is dropped, and the next tap asks again; one
+   still loading when its opening ends another way is kept. One function stops every track, takes the stream off the
+   video, clears every timer, removes the page's listeners and closes the view, and every way out calls it: Close, Esc,
+   the view closed any other way, the page left or hidden, the minute, the 10 seconds, a page opening and each
+   failure. Each opening keeps its own state, and every answer that comes after its own opening has ended, a failure
+   among them, drops itself (the stylesheet, the camera, the picture playing, a reader's format list, the library's
+   script, an attempt and the site's answer): a camera that answers late goes off at once, and a later opening is never
+   touched.
 
    Its files: the library's script, its .wasm reader and the view's stylesheet, by plain name, as one JSON object
    between the two FILES marks below. The site's build writes their hashed names in, and each is found beside this
@@ -74,8 +77,8 @@ const WORDS = {
 };
 // The view's pace, in milliseconds. One attempt at a time, each next one EVERY after the last one ended (the design's
 // [D21]). The hint comes HINT_AFTER after the picture moves, unless a code is read first; the camera goes off GIVE_UP
-// after the picture moves or after the last read; a view not shown SHOW_WITHIN after the tap ends the opening, the
-// camera off.
+// after its stream arrives, the picture moves or the last read; a view not shown SHOW_WITHIN after the tap ends the
+// opening.
 const EVERY = 150;
 const HINT_AFTER = 5000;
 const GIVE_UP = 60000;
@@ -149,10 +152,12 @@ function makeElement(tag, attributes, text) {
 
 // The view, once a page, appended to the body: a dialog with its title; the camera's picture in a frame, with the
 // aiming outline over it; the state's line and the digits' line, read aloud as they change; the small print; and
-// Close. Close and Esc (the dialog's cancel) end the open view.
+// Close. Close, Esc (the dialog's cancel) and the dialog closed any other way end the open view. Null, with nothing
+// appended, where the browser has no <dialog>: an unknown element would show at the page's end.
 function buildView() {
   if (scanView !== null) return scanView;
   const dialog = makeElement("dialog", { class: "scan-view", "aria-labelledby": "scan-title" });
+  if (typeof dialog.showModal !== "function") return null;   // a dialog that cannot open
   const video = makeElement("video", { playsinline: "", muted: "", autoplay: "" });
   video.muted = true;         // the attribute alone leaves a made element's sound on
   video.playsInline = true;   // an iPhone plays it in the page, not full screen
@@ -167,6 +172,9 @@ function buildView() {
   const close = makeElement("button", {}, WORDS.close);
   close.addEventListener("click", () => scanning.end());
   dialog.addEventListener("cancel", () => scanning.end());
+  dialog.addEventListener("close", () => {   // also after stop() closes it, the opening ended already
+    if (scanning !== null) scanning.end();
+  });
   dialog.append(makeElement("h2", { id: "scan-title" }, WORDS.title), frame, lines, small, close);
   document.body.append(dialog);
   scanView = { dialog, video, said, digits };
@@ -220,8 +228,8 @@ function askLibrary() {
 // .wasm from beside `here`. The order matters and fails silently: a reader made first fetches the .wasm from the
 // library's own outside address at once. Told again with a new function, the library drops the module it has and
 // loads the .wasm afresh from the site (its prepareZXingModule compares the old and new settings value by value), so
-// it is told only with a reader: once a page, and again for the reader after one whose .wasm did not load, which the
-// library would otherwise keep failing on its failed module.
+// it is told with each reader made: the page's first, and the one after any read that failed in its open opening,
+// which forgets the reader (a module whose .wasm did not load would otherwise keep failing).
 function libraryDetector(api, here, formats) {
   api.prepareZXingModule({ overrides: { locateFile: () => new URL(FILES.wasm, here).href } });
   return new api.BarcodeDetector({ formats });
@@ -260,24 +268,27 @@ function stopTracks(stream) {
 function scanBarcode(handoff) {
   if (scanning !== null) return;   // a view is open
   const view = buildView();
+  if (view === null) {   // nothing asked, nothing left in the page
+    handoff.failed(WORDS.start);
+    return;
+  }
   const mine = { stream: null, timers: [], end };
   scanning = mine;
   // This opening's reading: its reader; whether that is the browser's own, which gives way to the library's once;
   // whether the picture moves; the attempt before's readOf; the hint's and the minute's timers; the codes the site has
-  // no page for.
+  // no page for, each with the site's line.
   let reader = null;
   let fromBrowser = false;
   let moves = false;
   let previous = null;
   let hint = null;
   let minute = null;
-  const unpaged = new Set();
+  const unpaged = new Map();
   view.said.textContent = WORDS.starting;
   // A line already empty is left alone, so that the tests' record of every text the line takes holds no empty ones.
   if (view.digits.textContent !== "") view.digits.textContent = "";   // an earlier opening's read
   const sheet = askStylesheet();
   const styled = sheet.loaded;
-  const camera = askCamera();
   window.addEventListener("pagehide", onPageHide);
   document.addEventListener("visibilitychange", onVisibility);
   const showLimit = setTimeout(() => {   // a stylesheet that never comes, dropped so that the next opening asks again
@@ -285,22 +296,14 @@ function scanBarcode(handoff) {
     end(WORDS.start);
   }, SHOW_WITHIN);
   mine.timers.push(showLimit);
+  // The view shown once its stylesheet has loaded, and only then the camera asked for: never on with no view in front.
   styled.then(() => {
     clearTimeout(showLimit);   // the view shows in time
-    if (scanning === mine) view.dialog.showModal();
+    if (scanning !== mine) return;   // the stylesheet came after this opening ended: no view and no camera
+    view.dialog.showModal();
+    askCamera().then(watch, (error) => end(reasonOf(error)));
   }, () => end(WORDS.start));
-  camera.then((stream) => {
-    if (scanning === mine) mine.stream = stream;
-    else stopTracks(stream);   // the view ended while the camera was asked: it goes off at once
-  }, (error) => end(reasonOf(error)));
-  Promise.all([styled, camera]).then(() => {
-    if (scanning !== mine) return;
-    view.video.srcObject = mine.stream;
-    view.video.play().then(() => {
-      if (scanning === mine) moving();
-    }, () => end(WORDS.start));
-  }, () => {});   // each failure is answered above
-  // The reader, asked for beside the camera: the browser's own when it lists EAN-13, else the library's.
+  // The reader, asked for at the tap: the browser's own when it lists EAN-13, else the library's.
   builtInList().then((supported) => {
     if (scanning !== mine) return;   // the browser's list came after this opening ended
     if (!usesBuiltIn(supported, location.search)) {
@@ -311,8 +314,21 @@ function scanBarcode(handoff) {
     ready(new BarcodeDetector({ formats: formatsFor(supported) }));
   }).catch(() => end(WORDS.start));   // the browser's reader would not start
 
-  // The library's reader: its script, once a page; then the formats it lists; then the reader, made once a page. A
-  // script that does not load, or a reader that will not start, is a failure to start.
+  // The camera's stream: on the video, the minute started, then played.
+  function watch(stream) {
+    if (scanning !== mine) {
+      stopTracks(stream);   // the view ended while the camera was asked: it goes off at once
+      return;
+    }
+    mine.stream = stream;
+    view.video.srcObject = stream;
+    startMinute();   // from the stream's arrival, so that a picture that never plays ends too
+    view.video.play().then(() => {
+      if (scanning === mine) moving();
+    }, () => end(WORDS.start));
+  }
+  // The library's reader: its script; then the formats it lists; then the reader, kept for later openings until a
+  // read fails in its open opening. A script that does not load, or a reader that will not start, fails to start.
   function fromLibrary() {
     askLibrary().then(() => {
       if (scanning !== mine) return undefined;   // the library came after this opening ended
@@ -381,6 +397,7 @@ function scanBarcode(handoff) {
     clearTimeout(hint);   // the hint never again this opening
     startMinute();        // a minute from this read
     if (unpaged.has(code)) {
+      view.said.textContent = unpaged.get(code);   // the site's line again, over any since
       next();
       return;
     }
@@ -391,7 +408,7 @@ function scanBarcode(handoff) {
         location.assign(answer.page);
         return;
       }
-      if (answer.none !== undefined) unpaged.add(code);   // asked once an opening
+      if (answer.none !== undefined) unpaged.set(code, answer.none);   // asked once an opening
       view.said.textContent = answer.none !== undefined ? answer.none : answer.unreached;
       next();
     });
@@ -402,9 +419,10 @@ function scanBarcode(handoff) {
   function onVisibility() {
     if (document.visibilityState === "hidden") end();
   }
-  // Every track stopped, every timer cleared, the page's listeners removed, the view closed.
+  // Every track stopped, the stream off the video, every timer cleared, the page's listeners removed, the view closed.
   function stop() {
     if (mine.stream !== null) stopTracks(mine.stream);
+    view.video.srcObject = null;   // no frame held in the page, or shown under the next opening
     for (const timer of mine.timers) clearTimeout(timer);
     window.removeEventListener("pagehide", onPageHide);
     document.removeEventListener("visibilitychange", onVisibility);

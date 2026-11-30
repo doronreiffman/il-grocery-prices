@@ -17,24 +17,27 @@
                 they share in a page. For each: the throw it raised, as text (null with none); the global properties
                 there before it that it replaced or removed; the ones it added. A top-level function is such a
                 property; a top-level const or let is not, but one that clashes with an earlier name throws.
-   view         {search?, style?, styleAfter?, camera?, cameraAfter?, tracks?, play?, playAfter?, builtIn?, library?,
-                libraryAfter?, lookups?, lookupAfter?, steps?}
-                -> {log, said, digits, constraints, tracks, timers, open, video, views, view, listening, detects, lists,
-                head}
+   view         {search?, dialog?, style?, styleAfter?, camera?, cameraAfter?, tracks?, play?, playAfter?, builtIn?,
+                library?, libraryAfter?, lookups?, lookupAfter?, steps?}
+                -> {log, said, digits, constraints, tracks, timers, open, video, stream, streamAtShow, views, view,
+                listening, detects, lists, head}
                 scan.js loaded afresh in a fake page that gives only what a camera view touches: a document (head,
                 body, currentScript, whose src is https://site.example/assets/scan.js while the script runs and null
                 after, as in a browser, visibilityState, listeners), the window's listeners, navigator.mediaDevices,
                 location (search, href https://site.example/, the page's address, and assign), a hand-stepped
-                setTimeout and clearTimeout, a dialog (showModal, close, open, its cancel), a video (srcObject, muted,
-                playsInline, play()), a link that fires load or error once in the head, a script element that does
-                the same, each able to leave the head (remove(), a browser's: nothing for one in no parent), the
-                browser's own BarcodeDetector and the library's BarcodeDetectionAPI. Then
+                setTimeout and clearTimeout, a dialog (showModal, close, open, its cancel and close events: close()
+                on an open dialog fires close on the clock at 0, as a browser fires it after the call), a video
+                (srcObject, muted, playsInline, play()), a link that fires load or error once in the head, a script
+                element that does the same, each able to leave the head (remove(), a browser's: nothing for one in no
+                parent), the browser's own BarcodeDetector and the library's BarcodeDetectionAPI. Then
                 globalThis.scanBarcode is called at time 0 with a recording handoff (its codeOf search.js's own
                 barcodeOf, required before the fake page is made; its lookup answering as lookups says) and the steps
                 run, every settled promise's handlers running before each timer. No one can press in a view that is not
                 open: a press then throws. More than 1,000 timers in a row at one time, a loop that never lets the
                 clock move, throw. Every key is optional:
                   search       location.search ("")
+                  dialog       "opens" or "none" ("opens"): "none", a browser without <dialog>, whose made dialog is an
+                               unknown element, with no showModal, close or open
                   style        "loads" or "fails" ("loads"): the stylesheet's event, always on the clock, styleAfter
                                milliseconds after its link joins the head (0): a link's answer comes from the
                                network, so even at 0 it comes after every settled promise. Either may be a list, one
@@ -65,10 +68,11 @@
                                search.js's FAILED}, as the handoff's lookup does at the site's root
                   lookupAfter  that answer, at once (0, the default) or on the clock after that many ms
                   steps        in order, each {wait: ms}, {press: "close" | "escape"} (Esc fires the dialog's cancel
-                               and, unless the script prevents it, closes the dialog, as a browser does), {page:
-                               "hide" | "hidden" | "visible"} (the window's pagehide, or the document's
-                               visibilityState and its visibilitychange) or {again: true} (a second call, with a new
-                               handoff) ([])
+                               and, unless the script prevents it, closes the dialog, as a browser does), {dialog:
+                               "close"} (the open dialog closed by another way, its close() called from outside the
+                               script: its close event and no cancel), {page: "hide" | "hidden" | "visible"} (the
+                               window's pagehide, or the document's visibilityState and its visibilitychange) or
+                               {again: true} (a second call, with a new handoff) ([])
                 The answer: log, in order, "style <href>" (the stylesheet's link joins the head), "camera"
                 (getUserMedia asked), "script <src>" (the library's script element joins the head), "prepare <what
                 locateFile() answers>" (prepareZXingModule called), "detector built-in <formats>" or "detector
@@ -79,8 +83,11 @@
                 the first camera ask's, or null; tracks, each track's stop count over every stream, in the order made;
                 timers, the script's timers still set at the end; open, whether the dialog is; video, {playsinline,
                 muted}, each true when the video carries the attribute and its property is true (null with no video);
-                views, how many dialogs the body holds; view, the dialog's markup at the end (null with none; open is
-                not an attribute here); listening, how many listeners the window and the document still hold;
+                stream, whether the video holds a stream (its srcObject) at the end (null with no video);
+                streamAtShow, for each showModal, whether the video held a stream as the view was shown; views, how
+                many dialog elements the body holds, an unknown one among them; view, the dialog's markup at the end
+                (null with none; open is not an attribute here); listening, how many listeners the window and the
+                document still hold;
                 detects, how many times detect() was called, over every reader; lists, {builtIn, library}, how many
                 times each reader's getSupportedFormats() was called; head, what the head holds at the end, each
                 element as its log entry when it joined ("style <href>" or "script <src>"). The frames of each kind of
@@ -217,8 +224,14 @@ class Dialog extends Element {
     if (this.open) return;   // already open and modal: a browser does nothing
     this.open = true;
     this.page.log.push("shown");
+    const video = this.descendants().find((element) => element instanceof Video);
+    this.page.streamAtShow.push(video !== undefined && video.srcObject !== null);
   }
-  close() { this.open = false; }
+  close() {   // as a browser's: on an open dialog, its close event after the call; on a closed one, nothing
+    if (!this.open) return;
+    this.open = false;
+    this.page.at(0, () => this.fire("close"));
+  }
 }
 
 class Video extends Element {
@@ -249,9 +262,10 @@ function nth(option, index, otherwise) {
 }
 
 class Page {
-  constructor({ search = "", style = "loads", styleAfter = 0, camera = "plays", cameraAfter = 0, tracks = 2,
-                play = "plays", playAfter = 0, builtIn = {}, library = {}, libraryAfter = 0, lookups = {},
+  constructor({ search = "", dialog = "opens", style = "loads", styleAfter = 0, camera = "plays", cameraAfter = 0,
+                tracks = 2, play = "plays", playAfter = 0, builtIn = {}, library = {}, libraryAfter = 0, lookups = {},
                 lookupAfter = 0 }) {
+    if (!["opens", "none"].includes(dialog)) throw new Error("unknown dialog " + dialog);
     for (const one of [].concat(style)) if (!["loads", "fails"].includes(one)) throw new Error("unknown style " + one);
     const libraries = [].concat(library).map((one) => {
       if (one === "fails") return one;
@@ -263,7 +277,7 @@ class Page {
     for (const [code, kind] of Object.entries(lookups)) {
       if (!LOOKUPS.includes(kind)) throw new Error("unknown lookup " + kind + " for " + code);
     }
-    Object.assign(this, { search, style, styleAfter, camera, cameraAfter, trackCount: tracks, play, playAfter,
+    Object.assign(this, { search, dialog, style, styleAfter, camera, cameraAfter, trackCount: tracks, play, playAfter,
                           libraryAfter, lookups, lookupAfter });
     this.builtIn = builtIn === null ? null : { ...BUILT_IN, ...builtIn };
     this.library = Array.isArray(library) ? libraries : libraries[0];
@@ -277,6 +291,7 @@ class Page {
     this.lists = { builtIn: 0, library: 0 };
     this.frameAt = { builtIn: 0, library: 0 };   // each kind's next frame, over every reader of that kind
     this.log = [];
+    this.streamAtShow = [];   // for each showModal, whether the video held a stream then
     this.asked = [];   // each camera ask's constraints
     this.stops = [];   // each track's stop count, over every stream, in the order made
     this.now = 0;
@@ -288,8 +303,8 @@ class Page {
       body: new Element(this, "body"),
       currentScript: { src: SCAN_SRC },
       visibilityState: "visible",
-      createElement: (tag) => (tag === "dialog" ? new Dialog(this) : tag === "video" ? new Video(this)
-        : new Element(this, tag)),
+      createElement: (tag) => (tag === "dialog" && this.dialog === "opens" ? new Dialog(this)
+        : tag === "video" ? new Video(this) : new Element(this, tag)),   // with dialog "none", an unknown element
     });
   }
 
@@ -462,7 +477,7 @@ class Page {
       closed: () => { this.log.push("closed"); },
     });
   }
-  views() { return this.document.body.children.filter((child) => child instanceof Dialog); }
+  views() { return this.document.body.children.filter((child) => child instanceof Element && child.tag === "dialog"); }
   pressable(what) {
     const dialog = this.views()[0];
     if (dialog === undefined || !dialog.open) throw new Error(what + " with no view open");
@@ -477,6 +492,8 @@ class Page {
       let prevented = false;
       dialog.fire("cancel", { preventDefault() { prevented = true; } });
       if (!prevented) dialog.close();
+    } else if (step.dialog === "close") {
+      this.pressable("The dialog closed").close();
     } else if (step.page === "hide") {
       this.window.fire("pagehide");
     } else if (step.page === "hidden" || step.page === "visible") {
@@ -504,11 +521,13 @@ class Page {
       constraints: this.asked.length > 0 ? this.asked[0] : null,
       tracks: this.stops,
       timers: this.queue.filter((entry) => entry.mine).length,
-      open: dialog !== null && dialog.open,
+      open: dialog !== null && dialog.open === true,
       video: video === undefined ? null : {
         playsinline: video.hasAttribute("playsinline") && video.playsInline === true,
         muted: video.hasAttribute("muted") && video.muted === true,
       },
+      stream: video === undefined ? null : video.srcObject !== null,
+      streamAtShow: this.streamAtShow,
       views: views.length,
       view: dialog === null ? null : dialog.html(),
       listening: this.window.listening() + this.document.listening(),

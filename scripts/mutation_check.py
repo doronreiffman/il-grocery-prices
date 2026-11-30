@@ -4787,19 +4787,21 @@ MUTATIONS = {
     "the video not played in the page (q35 scanner camera)": (
         SCAN_JS, "  video.playsInline = true;", "  video.playsInline = false;"),
     "the video with sound (q35 scanner camera)": (SCAN_JS, "  video.muted = true;", "  video.muted = false;"),
+    # re-pointed in the final review's fix round: the dialog's close event now ends the opening, so a Close that only
+    # closes the dialog, or an Esc left to the browser, still turns the camera off; each break now leaves the view open
     "Close leaving the camera on (q35 scanner camera)": (
-        SCAN_JS, 'close.addEventListener("click", () => scanning.end());',
-        'close.addEventListener("click", () => dialog.close());'),
+        SCAN_JS, 'close.addEventListener("click", () => scanning.end());', 'close.addEventListener("click", () => {});'),
     "Esc leaving the camera on (q35 scanner camera)": (
-        SCAN_JS, 'dialog.addEventListener("cancel", () => scanning.end());', 'dialog.addEventListener("cancel", () => {});'),
+        SCAN_JS, 'dialog.addEventListener("cancel", () => scanning.end());',
+        'dialog.addEventListener("cancel", (event) => event.preventDefault());'),
     "a hidden page leaving the camera on (q35 scanner camera)": (
         SCAN_JS, '  document.addEventListener("visibilitychange", onVisibility);\n', ""),
     "leaving the page with the camera on (q35 scanner camera)": (
         SCAN_JS, '  window.addEventListener("pagehide", onPageHide);\n', ""),
     "a timer left after the view closes (q35 scanner camera)": (
         SCAN_JS, "    for (const timer of mine.timers) clearTimeout(timer);\n", ""),
-    "a camera that answers late left on (q35 scanner camera)": (
-        SCAN_JS, "    else stopTracks(stream);   // the view ended while the camera was asked: it goes off at once\n", ""),
+    "a camera that answers late left on (q35 scanner camera)": (   # re-pointed in the final review's fix round
+        SCAN_JS, "      stopTracks(stream);   // the view ended while the camera was asked: it goes off at once\n", ""),
     "a refusal said as no camera (q35 scanner camera)": (
         SCAN_JS, 'if (error.name === "NotAllowedError") return WORDS.refused;',
         'if (error.name === "NotAllowedError") return WORDS.camera;'),
@@ -4813,14 +4815,16 @@ MUTATIONS = {
     "the view written as markup (q35 scanner camera)": (
         SCAN_JS, "  if (text !== undefined) made.textContent = text;", "  if (text !== undefined) made.innerHTML = text;"),
     # every answer that comes after its own opening ended drops itself (the controller's ruling on tokens)
-    "a stylesheet that loads after the view ended showing it (q35 scanner camera)": (
-        SCAN_JS, "    if (scanning === mine) view.dialog.showModal();", "    view.dialog.showModal();"),
+    "a stylesheet that loads after the view ended showing it (q35 scanner camera)": (   # re-pointed, final fix round
+        SCAN_JS, "    if (scanning !== mine) return;   // the stylesheet came after this opening ended: no view and no camera\n",
+        ""),
     "a picture that moves after the view closed setting its line and timers (q35 scanner camera)": (
         SCAN_JS, "      if (scanning === mine) moving();", "      moving();"),
+    # these two re-pointed in the final review's fix round, to the camera's answer in watch()
     "a first opening's late camera left on during the second (q35 scanner camera)": (
-        SCAN_JS, "    if (scanning === mine) mine.stream = stream;", "    if (scanning !== null) mine.stream = stream;"),
+        SCAN_JS, "    if (scanning !== mine) {\n      stopTracks(stream);", "    if (scanning === null) {\n      stopTracks(stream);"),
     "an ended opening's late camera touching the shared video (q35 scanner camera)": (
-        SCAN_JS, "    if (scanning !== mine) return;\n    view.video.srcObject", "    view.video.srcObject"),
+        SCAN_JS, "at once\n      return;\n    }\n    mine.stream = stream;", "at once\n    }\n    mine.stream = stream;"),
     # rules the task states beyond the brief's list: every track, the page's listeners, a call while open, the view and
     # its stylesheet once a page, the stylesheet beside the script, a browser without getUserMedia, play() failing
     "one track left on (q35 scanner camera)": (
@@ -4838,8 +4842,9 @@ MUTATIONS = {
         SCAN_JS, "  return new URL(name, HERE).href;", "  return name;"),
     "a browser without getUserMedia breaking the scanner (q35 scanner camera)": (
         SCAN_JS, '  if (!devices || typeof devices.getUserMedia !== "function") {', "  if (!devices) {"),
-    "a picture that will not play said as a refusal (q35 scanner camera)": (
-        SCAN_JS, "    }, () => end(WORDS.start));\n  }, () => {});", "    }, (error) => end(reasonOf(error)));\n  }, () => {});"),
+    "a picture that will not play said as a refusal (q35 scanner camera)": (   # re-pointed in the final fix round
+        SCAN_JS, "      if (scanning === mine) moving();\n    }, () => end(WORDS.start));",
+        "      if (scanning === mine) moving();\n    }, (error) => end(reasonOf(error)));"),
     # Task 4's fix round 1: the review's Important 1 and 2 and its Minor 2
     "an ended opening's late failure ending the open one (q35 scanner camera)": (
         SCAN_JS, "    if (scanning !== mine) return;   // ended already\n", ""),
@@ -4850,8 +4855,9 @@ MUTATIONS = {
     "the view left open after it ends (q35 scanner camera)": (SCAN_JS, "    view.dialog.close();\n", ""),
     "the minute said as a failure to start (q35 scanner camera)": (
         SCAN_JS, "setTimeout(() => end(WORDS.minute), GIVE_UP)", "setTimeout(() => end(WORDS.start), GIVE_UP)"),
-    "a stylesheet that fails said as no camera (q35 scanner camera)": (
-        SCAN_JS, "  }, () => end(WORDS.start));\n  camera.then(", "  }, () => end(WORDS.camera));\n  camera.then("),
+    "a stylesheet that fails said as no camera (q35 scanner camera)": (   # re-pointed in the final fix round
+        SCAN_JS, "    askCamera().then(watch, (error) => end(reasonOf(error)));\n  }, () => end(WORDS.start));",
+        "    askCamera().then(watch, (error) => end(reasonOf(error)));\n  }, () => end(WORDS.camera));"),
     "no starting line while the camera starts (q35 scanner camera)": (
         SCAN_JS, "  view.said.textContent = WORDS.starting;\n", ""),
     "no aiming words once the picture moves (q35 scanner camera)": (
@@ -4951,8 +4957,8 @@ MUTATIONS = {
         "    next();\n    reader.detect(view.video).then((found) => {\n"),
     "a code with no page asked again in one opening (q35 scanner reading)": (
         SCAN_JS, "    if (unpaged.has(code)) {\n", "    if (false) {\n"),
-    "a code with no page never asked again (q35 scanner reading)": (
-        SCAN_JS, "  const unpaged = new Set();\n", "  const unpaged = view.unpaged || (view.unpaged = new Set());\n"),
+    "a code with no page never asked again (q35 scanner reading)": (   # re-pointed in the final fix round
+        SCAN_JS, "  const unpaged = new Map();\n", "  const unpaged = view.unpaged || (view.unpaged = new Map());\n"),
     "a page opened with the camera on (q35 scanner reading)": (
         SCAN_JS,
         "        end();   // the camera off and the button given back, then the page\n"
@@ -4997,9 +5003,10 @@ MUTATIONS = {
     "a format list that throws stopping the scanner (q35 scanner reading)": (
         SCAN_JS, "BarcodeDetector.getSupportedFormats()).catch(() => null);",
         "BarcodeDetector.getSupportedFormats());"),
-    "the library asked for only once the camera answers (q35 scanner reading)": (
-        SCAN_JS, "  builtInList().then((supported) => {\n",
-        "  Promise.all([styled, camera]).then(builtInList).then((supported) => {\n"),
+    # renamed and re-pointed in the final review's fix round: the camera is asked once the view shows, and has no
+    # promise at the tap to wait on; the library is still asked at the tap
+    "the library asked for only once the view is shown (q35 scanner reading)": (
+        SCAN_JS, "  builtInList().then((supported) => {\n", "  styled.then(builtInList).then((supported) => {\n"),
     "a library that does not load leaving the camera on (q35 scanner reading)": (
         SCAN_JS, '      script.addEventListener("error", reject);\n', ""),
     "the library's script added on each opening (q35 scanner reading)": (
@@ -5022,8 +5029,9 @@ MUTATIONS = {
         SCAN_JS, "    view.digits.textContent = WORDS.barcode + code;\n", ""),
     "a page found and not opened (q35 scanner reading)": (
         SCAN_JS, "        location.assign(answer.page);\n", ""),
-    "a site not reached kept as having no page (q35 scanner reading)": (
-        SCAN_JS, "      if (answer.none !== undefined) unpaged.add(code);", "      unpaged.add(code);"),
+    "a site not reached kept as having no page (q35 scanner reading)": (   # re-pointed in the final fix round
+        SCAN_JS, "      if (answer.none !== undefined) unpaged.set(code, answer.none);",
+        "      unpaged.set(code, answer.none !== undefined ? answer.none : answer.unreached);"),
     "the site's not-reached line not shown (q35 scanner reading)": (
         SCAN_JS, "answer.none !== undefined ? answer.none : answer.unreached", "answer.none"),
     "the site's no-page line not shown (q35 scanner reading)": (
@@ -5256,8 +5264,8 @@ MUTATIONS = {
         LOOK, "@media print{.store,.search,.scan,", "@media print{.store,.search,"),
     "the button full width on a desktop (q35 scanner pages)": (LOOK, "[data-scan]{width:auto}\n", ""),
     # a rule the task states beyond the brief's list: the button takes the picker's hover
-    "the button without the picker's hover (q35 scanner pages)": (
-        LOOK, "#pick a:hover,.yours a:hover,[data-scan]:hover{", "#pick a:hover,.yours a:hover{"),
+    "the button without the picker's hover (q35 scanner pages)": (   # re-pointed in the final fix round
+        LOOK, "#pick a:hover,.yours a:hover,[data-scan]:enabled:hover{", "#pick a:hover,.yours a:hover{"),
     # the barcode scanner (q35), Task 10's planted bugs, part 10b: the button on the pages, the method page's entry,
     # Elsewhere today's row
     "the button showing without the script (q35 scanner pages)": (
@@ -5283,15 +5291,16 @@ MUTATIONS = {
     "the method page holding a button (q35 scanner pages)": (
         SHOP_PAGES, 'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', _section_links(sections),',
         'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', scan_block(""), _section_links(sections),'),
-    "the method page silent on scanning (q35 scanner pages)": (
-        SHOP_PAGES, '        ("Scanning a barcode.",\n'
-        '         f"On a store\'s page, a product\'s page and the front page, \\"{SCAN_BUTTON}\\" opens this device\'s camera and "\n'
-        '         "reads a product\'s barcode from its picture, on the device itself: no picture is sent or kept, and the camera "\n'
-        '         "stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it "\n'
-        '         "is the only one in the picture and it reads the same twice in a row; the site is then asked for that "\n'
-        '         "product\'s page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves "\n'
-        '         "one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, "\n'
-        '         "with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "\n'
+    "the method page silent on scanning (q35 scanner pages)": (   # re-pointed in the final fix round
+        SHOP_PAGES,
+        '        ("Scanning a barcode.",\n'
+        '         f"On a store type\'s front page, a product\'s page and the root page, \\"{SCAN_BUTTON}\\" opens this device\'s "\n'
+        '         "camera and reads a product\'s barcode from its picture, on the device itself: no picture is sent or kept, "\n'
+        '         "and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check "\n'
+        '         "digit holds, it is the only one in the picture and it reads the same twice in a row; the site is then asked "\n'
+        '         "for that product\'s page, as for a typed barcode. Where the browser has no barcode reader of its own, the "\n'
+        '         "site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both "\n'
+        '         "from this site, with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "\n'
         '         "assets/LICENSE-barcode-detector.txt)."),\n',
         ''),
     "a product page without the button (q35 scanner pages)": (
@@ -5349,6 +5358,65 @@ MUTATIONS = {
     "a tag other than a button carrying data-scan passes (q35 scanner check)": (
         SHOP_CHECK, '    held = sum("data-scan" in found for _, found in tags)\n',
         '    held = sum("data-scan" in found for tag, found in tags if tag == "button")\n'),
+    # the barcode scanner (q35), the final review's fix round (after Task 14): scan.js, its Important 1, the ruling on
+    # [D23] and its Minors 2, 3, 5 and 7, the brief's one planted bug each, then one for each further rule a test
+    # states; the six the review found missing (deferred 34, 168 and 186), each a rule an earlier test holds; and the
+    # owner's two answers, the scan button dimmed while it is off and the method entry's page names
+    "a browser without dialog opening a view that cannot show (q35 scanner final)": (
+        SCAN_JS, '  if (typeof dialog.showModal !== "function") return null;   // a dialog that cannot open\n', ""),
+    "a browser without dialog left with an unknown element at the page's end (q35 scanner final)": (
+        SCAN_JS, '  if (typeof dialog.showModal !== "function") return null;',
+        '  if (typeof dialog.showModal !== "function") { document.body.append(dialog); return null; }'),
+    "a browser without dialog said as no camera (q35 scanner final)": (
+        SCAN_JS, "    handoff.failed(WORDS.start);\n", "    handoff.failed(WORDS.camera);\n"),
+    "the camera asked at the tap (q35 scanner final)": (
+        SCAN_JS,
+        "  styled.then(() => {\n"
+        "    clearTimeout(showLimit);   // the view shows in time\n"
+        "    if (scanning !== mine) return;   // the stylesheet came after this opening ended: no view and no camera\n"
+        "    view.dialog.showModal();\n"
+        "    askCamera().then(watch, ",
+        "  const asked = askCamera();\n"
+        "  styled.then(() => {\n"
+        "    clearTimeout(showLimit);   // the view shows in time\n"
+        "    if (scanning !== mine) return;   // the stylesheet came after this opening ended: no view and no camera\n"
+        "    view.dialog.showModal();\n"
+        "    asked.then(watch, "),
+    "the camera asked before the view is shown (q35 scanner final)": (
+        SCAN_JS, "    view.dialog.showModal();\n    askCamera().then(watch, ",
+        "    const asked = askCamera();\n    view.dialog.showModal();\n    asked.then(watch, "),
+    "a picture that never plays leaving the camera on (q35 scanner final)": (
+        SCAN_JS, "    startMinute();   // from the stream's arrival, so that a picture that never plays ends too\n", ""),
+    "a view closed another way leaving the camera on (q35 scanner final)": (
+        SCAN_JS,
+        '  dialog.addEventListener("close", () => {   // also after stop() closes it, the opening ended already\n'
+        "    if (scanning !== null) scanning.end();\n"
+        "  });\n", ""),
+    "the stopped stream left on the video (q35 scanner final)": (
+        SCAN_JS, "    view.video.srcObject = null;   // no frame held in the page, or shown under the next opening\n", ""),
+    "a code with no page read again leaving the last line up (q35 scanner final)": (
+        SCAN_JS, "      view.said.textContent = unpaged.get(code);   // the site's line again, over any since\n", ""),
+    "the scanner's script not uploaded by publish.sh (q35 scanner final)": (
+        PUBLISH_SCRIPT, "upload --include 'assets/*.js' --content-type 'text/javascript; charset=utf-8' --size-only\n", ""),
+    "the scanner's script sent as another type by publish.sh (q35 scanner final)": (
+        PUBLISH_SCRIPT, "--include 'assets/*.js' --content-type 'text/javascript; charset=utf-8'",
+        "--include 'assets/*.js' --content-type 'application/octet-stream'"),
+    "the view's stylesheet shipped under its plain name (q35 scanner final)": (
+        SHOP_ASSETS, "    names[SCAN_SHEET] = hashed(SCAN_SHEET, view)\n", "    names[SCAN_SHEET] = SCAN_SHEET\n"),
+    "a scanner's unreadable files refused without naming scan.js (q35 scanner final)": (
+        SHOP_ASSETS, 'raise ValueError(f"{SCAN_SCRIPT}: {error}") from error', "raise ValueError(str(error)) from error"),
+    "the method page's scanning entry not right after the store you pick (q35 scanner final)": (
+        SHOP_PAGES, '         "front page."),\n        ("Scanning a barcode.",\n',
+        '         "front page."),\n        ("A note.", "A note."),\n        ("Scanning a barcode.",\n'),
+    "the product's button after the barcode's drawing (q35 scanner final)": (
+        SHOP_PRODUCT, '                      scan_block("../"),\n                      *([bars] if bars else []),\n',
+        '                      *([bars] if bars else []),\n                      scan_block("../"),\n'),
+    "the scan button not dimmed while it is off (q35 scanner final)": (LOOK, "[data-scan]:disabled{opacity:.6}\n", ""),
+    "the off scan button inverted on hover (q35 scanner final)": (
+        LOOK, "[data-scan]:enabled:hover{", "[data-scan]:hover{"),
+    "the method entry naming its pages in the old words (q35 scanner final)": (
+        SHOP_PAGES, "On a store type's front page, a product's page and the root page",
+        "On a store's page, a product's page and the front page"),
 }
 
 

@@ -665,13 +665,13 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "the script blocked, a product page shows every one of its parts, and the root's links still reach each "
          "front page."),
         ("Scanning a barcode.",
-         f"On a store's page, a product's page and the front page, \"{SCAN_BUTTON}\" opens this device's camera and "
-         "reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera "
-         "stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it "
-         "is the only one in the picture and it reads the same twice in a row; the site is then asked for that "
-         "product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves "
-         "one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, "
-         "with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "
+         f"On a store type's front page, a product's page and the root page, \"{SCAN_BUTTON}\" opens this device's "
+         "camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, "
+         "and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check "
+         "digit holds, it is the only one in the picture and it reads the same twice in a row; the site is then asked "
+         "for that product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the "
+         "site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both "
+         "from this site, with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and "
          "assets/LICENSE-barcode-detector.txt)."),
     )
 

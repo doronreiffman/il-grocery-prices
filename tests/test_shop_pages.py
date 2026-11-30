@@ -1042,9 +1042,10 @@ def test_every_rule_a_page_cites_is_one_the_method_page_names():
     assert "Track record - Deal or No Deal" in cited["S0"]
 
 
-# The method page's entry on scanning (q35: docs/barcode-scanner-plan.md, "Questions for the owner" 1), word for word
-SCANNING = ('On a store\'s page, a product\'s page and the front page, "Scan a barcode" opens this device\'s camera '
-            "and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, "
+# The method page's entry on scanning (q35: docs/barcode-scanner-plan.md, "Questions for the owner" 1, its pages named
+# as the owner reworded them on 2026-11-30, after the final review), word for word
+SCANNING = ('On a store type\'s front page, a product\'s page and the root page, "Scan a barcode" opens this device\'s '
+            "camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, "
             "and the camera stops when the view closes, a page opens or the page is hidden. A code counts when "
             "its check digit holds, it is the only one in the picture and it reads the same twice in a row; the "
             "site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode "
