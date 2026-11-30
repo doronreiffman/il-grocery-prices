@@ -31,7 +31,7 @@ The words, and where each line shows, are a draft for the owner [D1]. The small 
 
 **The method page** gains one entry beside "The store you pick." (`src/shopper/pages.py:650`) [D5], a draft for the owner:
 
-> Scanning a barcode. On a store's page, a product's page and the front page, "Scan a barcode" opens this device's camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it is the only one in the picture and it reads the same twice in a row; the site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and assets/LICENSE-barcode-detector.txt).
+> Scanning a barcode. On a store type's front page, a product's page and the root page, "Scan a barcode" opens this device's camera and reads a product's barcode from its picture, on the device itself: no picture is sent or kept, and the camera stops when the view closes, a page opens or the page is hidden. A code counts when its check digit holds, it is the only one in the picture and it reads the same twice in a row; the site is then asked for that product's page, as for a typed barcode. Where the browser has no barcode reader of its own, the site serves one: zxing-cpp (Apache License 2.0) through the barcode-detector library (MIT License), both from this site, with their licence texts beside them (assets/LICENSE-zxing-cpp.txt and assets/LICENSE-barcode-detector.txt).
 
 ## Where the button sits
 
@@ -149,7 +149,7 @@ Rates as [site-look.md](site-look.md)'s "Cost" takes them: $0.025 a GB-month of 
 
 ## Deploy
 
-Before merge, `docs/README.md` gains this document's line and operations.md's "Review" gains the Mac check above. Then, on the owner's go, a deploy of its own [D30]. The collector's stack takes the new code (the build, and the upload's `.wasm` type); the site's stack does not change. The next site run puts the six assets, then the pages. A page or a `search.js` cached for its five minutes meets the other half safely in either order: an old script finds no button, and an old page has none to show. Then the phone check. Going back is a revert and a deploy: the next run writes the store pages without the button, and the assets stay, named by nothing, since nothing in the code deletes.
+Before merge, `docs/README.md` gains this document's line and operations.md's "Review" gains the Mac check above. Then, on the owner's go, a deploy of its own [D30]. The collector's stack takes the new code (the build, and the upload's `.wasm` type); the site's stack does not change. The next site run puts seven assets, the six and the stylesheet under its new name, then the pages. A page or a `search.js` cached for its five minutes meets the other half safely in either order: an old script finds no button, and an old page has none to show. Then the phone check. Going back is a revert and a deploy: the next run writes the store pages without the button, and the assets stay, named by nothing, since nothing in the code deletes.
 
 ## Non-goals
 

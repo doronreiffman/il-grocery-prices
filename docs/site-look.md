@@ -572,12 +572,11 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 @font-face{font-family:"Shelf Narrow";src:url(archivo-narrow.woff2) format("woff2");font-weight:800;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
 @font-face{font-family:"Shelf Narrow";src:url(heebo-hebrew.woff2) format("woff2");font-weight:800;font-display:swap;size-adjust:84%;unicode-range:U+0590-05FF,U+20AA}
 :root{color-scheme:light dark;--bg:#ffffff;--ink:#111111;--ink-2:#555555;--line:#d6d6d6;--soft:#f1f1ee;--d1:#c8f1d5;--d2:#6fdc9b;--d3:#22b35e;--on-deal:#111111;--nd:#ffd60a;--on-nd:#111111;--nd-edge:#111111;--sale:#0b7a3b;--plate:#ffffff;--bars:#111111;--rule:2.5px solid var(--ink);--text:Shelf,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--narrow:"Shelf Narrow","Arial Narrow","Roboto Condensed",Impact,sans-serif}
-@media (prefers-color-scheme:dark){:root{--bg:#131313;--ink:#f2f2ef;--ink-2:#b4b4b0;--line:#3d3d3a;--soft:#222220;--d1:#27995a;--d2:#34b76a;--d3:#4fe08c;--nd:#ffd60a;--on-nd:#111111;--nd-edge:#ffd60a;--sale:#4fe08c}}
 .deal-1{--fill:var(--d1)}
 .deal-2{--fill:var(--d2)}
 .deal-3,.brand b,h1 .yes{--fill:var(--d3)}
 .deal-1,.deal-2,.deal-3,.brand b,h1 .yes{--edge:var(--ink)}
-@media (prefers-color-scheme:dark){.deal-1,.deal-2,.deal-3,.brand b,h1 .yes{--edge:var(--fill)}}
+@media (prefers-color-scheme:dark){:root{--bg:#131313;--ink:#f2f2ef;--ink-2:#b4b4b0;--line:#3d3d3a;--soft:#222220;--d1:#27995a;--d2:#34b76a;--d3:#4fe08c;--nd:#ffd60a;--on-nd:#111111;--nd-edge:#ffd60a;--sale:#4fe08c}.deal-1,.deal-2,.deal-3,.brand b,h1 .yes{--edge:var(--fill)}}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--text)}
@@ -625,7 +624,7 @@ span.badge,nav .badge b{display:inline-block;padding:.28em .55em .22em;border:1.
 span.badge:is(.deal-1,.deal-2,.deal-3),nav :is(.deal-1,.deal-2,.deal-3) b{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
 span.badge.no-deal,nav .no-deal b{border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
 .warn,p.few{margin-top:1.25rem;padding:.35rem 0 .35rem .875rem;border-left:.375rem solid var(--ink);font-weight:600}
-.hero{padding:2.25rem 0 2.25rem}
+.hero{padding:2.25rem 0}
 .hero h1{font-size:4.4rem;line-height:.88}
 h1 .yes,h1 .no{display:inline-block;margin:.04em 0 0 -.06em;padding:.07em .14em 0;border:3px solid var(--ink);border-radius:6px}
 h1 .yes{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
@@ -644,7 +643,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 #pick .chain,#pick ul{display:contents}
 #pick li{display:block;max-width:none}
 #pick a{display:flex;flex-direction:column;justify-content:space-between;height:100%;min-height:6.4rem;padding:.7rem .8rem .6rem;border:2px solid var(--ink);border-radius:5px;font-weight:700;line-height:1.2;text-decoration:none}
-#pick a:hover,.yours a:hover,[data-scan]:hover{background:var(--ink);color:var(--bg)}
+#pick a:hover,.yours a:hover,[data-scan]:enabled:hover{background:var(--ink);color:var(--bg)}
 #pick small{margin-top:.8rem;color:var(--ink-2);font-size:.6875rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
 #pick small b{display:block;color:var(--ink);font:800 2.125rem/.95 var(--narrow);letter-spacing:0;font-variant-numeric:tabular-nums}
 #pick a:hover small,#pick a:hover b,.yours a:hover small{color:var(--bg)}
@@ -659,6 +658,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
 [data-scan]{width:100%;min-height:3rem;margin-top:1rem;padding:0 1rem;border:var(--rule);border-radius:5px;background:var(--bg);color:var(--ink);font:700 1.0625rem var(--text);cursor:pointer}
+[data-scan]:disabled{opacity:.6}
 #results ul,.t-browse ul.names{padding:0;list-style:none}
 #results li,.t-browse ul.names li{max-width:none;padding-bottom:.5rem;border-bottom:1px solid var(--line);break-inside:avoid}
 #results a,table.front th a,.t-browse ul.names a{display:block;padding:.6rem 0 .1rem;font-weight:700;text-decoration:none}
