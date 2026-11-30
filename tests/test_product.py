@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 
 import pytest
 
+import shopper_random
 from basket.check import PRONOUNS, flatten, strip_tags
 from basket.record import money
 from basket.words import too_few
@@ -99,10 +100,10 @@ def _pair(column: str, listed: dict[date, str], *, on=(), promotions=(), next_st
     points = {}
     for day, price in listed.items():
         today = day == DAY
-        points[day] = Point(day=day, listed=Decimal(price), low=Decimal(price), high=Decimal(price) + 1,
-                            listing=STORES - 2, wide=wide or not today, on_promotion=day in on,
-                            next_start=next_start if today else None,
-                            promotions=tuple(promotions) if today else tuple((sales or {}).get(day, ())))
+        points[day] = shopper_random.priced(
+            Point(day=day, listed=Decimal(price), low=Decimal(price), high=Decimal(price) + 1, listing=STORES - 2,
+                  wide=wide or not today, on_promotion=day in on, next_start=next_start if today else None,
+                  promotions=tuple(promotions) if today else tuple((sales or {}).get(day, ())), day_price=None))
     return Pair(column=column, code=CODE, points=points)
 
 
@@ -648,8 +649,9 @@ def test_a_hole_day_says_no_last_listed_across():
     registry = Covered(code=CODE, title=covered.title, names=covered.names, size=covered.size,
                        first_covered=covered.first_covered, last_wide={DEAL: back(1), RAMI: back(1)})
     listed = {day: point for day, point in pairs[DEAL].points.items()}
-    listed[DAY] = Point(day=DAY, listed=Decimal("11.90"), low=Decimal("11.90"), high=Decimal("12.90"), listing=5,
-                        wide=False, on_promotion=False, next_start=None, promotions=())   # all 5 stores with a file
+    listed[DAY] = shopper_random.priced(   # all 5 stores with a file
+        Point(day=DAY, listed=Decimal("11.90"), low=Decimal("11.90"), high=Decimal("12.90"), listing=5, wide=False,
+              on_promotion=False, next_start=None, promotions=(), day_price=None))
     holed = _days(holes=[(DEAL, DAY), (RAMI, DAY)])
     gone = {day: point for day, point in pairs[RAMI].points.items() if day != DAY}
     sections = _sections(_render(registry, {DEAL: Pair(column=DEAL, code=CODE, points=listed),

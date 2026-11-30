@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
 
+import shopper_random
 from shopper.history import ENOUGH, ColumnDay, Pair, Point
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, Run, days_since, promotion_points, runs, whole
 
@@ -31,8 +32,9 @@ def _pair(column: str, listed: dict[date, str], promoted=(), unread=()) -> Pair:
     points = {}
     for day, price in listed.items():
         on = None if day in unread else day in promoted
-        points[day] = Point(day=day, listed=Decimal(price), low=Decimal(price), high=Decimal(price), listing=4,
-                            wide=True, on_promotion=on, next_start=None, promotions=())
+        points[day] = shopper_random.priced(Point(day=day, listed=Decimal(price), low=Decimal(price),
+                                                  high=Decimal(price), listing=4, wide=True, on_promotion=on,
+                                                  next_start=None, promotions=(), day_price=None))
     return Pair(column=column, code=CODE, points=points)
 
 

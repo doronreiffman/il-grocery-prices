@@ -434,3 +434,9 @@ Every run below is heavy: one at a time, through the lock script (`python3 "$LOC
 ## Deviations
 
 (Append here when reality forces a change from this plan: what changed, why, and when.)
+
+- **Before Task 1 (30 November 2026).** The baseline on this branch at 8d8d94e: the full test command, 3,449 passed in 1,208.35 s, coverage 99.87%, exit 0; the staleness check, `3497 none stale`. As expected.
+- **`$SCRATCH` is the plan's work folder,** `.superpowers/sdd/past-day-prices-plan/scratch` in this worktree (ignored by git), not a session's scratch folder: the build spans more than one session, and a session's scratch folder ends with it. The three tools are there, with the texts above.
+- **"Commit this plan" was already done:** the plan is in git since c0d2904, with its pre-flight review folded in at 8d8d94e.
+- **Task 6's preparation was brought forward** (the owner asked for work in parallel where it fits): the base worktree `../il-grocery-prices-past-prices-base` was made at 3f4b106 before Task 1, and the days from 27 to 30 November synced in the main checkout while Tasks 1 to 5 ran. Task 6's own steps are unchanged.
+- **The full test command's limit is 1,800 s from Task 1 on** (the owner's pick, 1 December 2026), in both places of the command: `python3 "$LOCK_SCRIPT" 1800 perl -e 'alarm shift; exec @ARGV' 1800 $PY -m pytest ...`. Full runs on this Mac took 980 to 1,360 s, and the runs cut at 1,400 s were cut by a busy Mac, not a stuck test. `scripts/mutation_check.py`'s own `TIME_LIMIT` (1,400 s for each planted bug's tests) is a separate limit and is unchanged. `tests/test_suite_time_limit.py`'s docstring still quotes 1400; Task 8's commit updates it.

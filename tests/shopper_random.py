@@ -7,13 +7,22 @@ or no column-day at all. `pair` gives points of every shape the items tables hol
 or not, on a promotion, off one or unread (None), a start ahead or none, and promotions that run that day or do not,
 wide or not, with a kind or none, valid or not, weighed or not, with conditions or none; prices change now and then,
 and the days on a promotion come in runs. `write_tables` writes such a history as items tables through
-`tests/test_history.py`'s writer, for the tests that read it back through `load`."""
+`tests/test_history.py`'s writer, for the tests that read it back through `load`.
+
+It also keeps the day price's rule (S1 of docs/store-first.md) as it stood before the history's query worked it out
+(docs/past-day-prices.md, section 1): `day_price_before`, `shopper.verdict.day_price` word for word with its own copy of
+S3's filter, and `priced`, which gives a point made by hand its day price by that rule. Every test helper that makes a
+point by hand makes it through `priced`, and the as-before tests compare the query's day price with it."""
 import random
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
+from basket.record import money
 from shopper.columns import columns_of
+from shopper.deals import deal_from_row, to_agora
 from shopper.history import ColumnDay, Pair, Point
 
 PRICES = tuple(Decimal(text) for text in ("4.90", "5.00", "5.40", "9.90", "10.00", "12.35", "12.40", "12.45"))
@@ -52,7 +61,7 @@ def promotion(rng: random.Random, day: date) -> dict:
     low, high = (Decimal("3.10"), Decimal("4.40")) if kind == "2" and rng.random() < 0.7 else (None, None)
     return {"promotion_id": str(rng.randrange(1, 10 ** 6)), "description": "promotion", "start": start, "end": end,
             "kind": kind, "buy": Decimal(rng.choice(("1.000", "1.000", "2.000", "1.500"))),
-            "price": None if exact is None else Decimal("4.49"), "price_exact": exact,
+            "price": None if exact is None else to_agora(Fraction(exact)), "price_exact": exact,
             "per": rng.choice(("unit", "unit", "kg")), "low": low, "high": high, "valid": valid,
             "why": None if valid else "the price is not read",
             "restrictions": rng.sample(["club", "chain_card", "other"], rng.choice((0, 0, 1, 2))),
@@ -81,12 +90,33 @@ def pair(rng: random.Random, column: str, code: str, first: date, last: date, de
         if read and (on or rng.random() < 0.15):
             structs = tuple(promotion(rng, day) for _ in range(rng.choice((1, 1, 1, 2))))
         listed = None if rng.random() < 0.03 else price
-        points[day] = Point(day=day, listed=listed, low=None if listed is None else listed - Decimal("0.10"),
-                            high=None if listed is None else listed + Decimal("0.20"), listing=rng.randrange(1, 9),
-                            wide=wide, on_promotion=on_promotion,
-                            next_start=day + timedelta(days=rng.randrange(1, 15)) if rng.random() < 0.05 else None,
-                            promotions=structs)
+        points[day] = priced(Point(day=day, listed=listed, low=None if listed is None else listed - Decimal("0.10"),
+                                   high=None if listed is None else listed + Decimal("0.20"),
+                                   listing=rng.randrange(1, 9), wide=wide, on_promotion=on_promotion,
+                                   next_start=day + timedelta(days=rng.randrange(1, 15)) if rng.random() < 0.05
+                                   else None, promotions=structs, day_price=None))
     return Pair(column=column, code=code, points=points)
+
+
+def _counts_before(struct: dict, day: date) -> bool:
+    """S3's filter as `shopper.verdict.counts_today` stated it before the day price moved into the query."""
+    return bool(struct["wide"] and struct["valid"] and struct["kind"] is not None
+                and struct["start"] <= day <= struct["end"])
+
+
+def day_price_before(point: Point, day: date) -> Decimal | None:
+    """`shopper.verdict.day_price` as it stood before the history's query worked the day price out (S1): the lower of
+    the listed price and the lowest promotion counting on `day`, as shown; None on a sale day of unknown price."""
+    listed = Decimal(money(point.listed))
+    deals = [to_agora(deal_from_row(found).price) for found in point.promotions if _counts_before(found, day)]
+    if deals:
+        return min(listed, *deals)
+    return None if point.on_promotion else listed
+
+
+def priced(point: Point) -> Point:
+    """The point with the day price `day_price_before` gives it on its own day; None when it has no listed price."""
+    return replace(point, day_price=None if point.listed is None else day_price_before(point, point.day))
 
 
 def code(n: int) -> str:

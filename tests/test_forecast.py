@@ -43,8 +43,9 @@ def _promotion(promotion_id="7", wide=True, kind="3", start=None, end=None):
 
 
 def _point(day: date, wide=True, on_promotion=False, next_start=None, promotions=()) -> Point:
-    return Point(day=day, listed=Decimal("10.00"), low=Decimal("10.00"), high=Decimal("10.00"), listing=4, wide=wide,
-                 on_promotion=on_promotion, next_start=next_start, promotions=tuple(promotions))
+    return shopper_random.priced(Point(day=day, listed=Decimal("10.00"), low=Decimal("10.00"), high=Decimal("10.00"),
+                                       listing=4, wide=wide, on_promotion=on_promotion, next_start=next_start,
+                                       promotions=tuple(promotions), day_price=None))
 
 
 def _on(day: date, *promotions, **kwargs) -> Point:

@@ -5,6 +5,7 @@ Task 8 and the second pre-flight's S1 and S4).
 The items tables here are written with Task 6's own columns and report (`shopper.items.COLUMNS`, `ColumnReport`,
 `ItemsReport`) through `basket.extract`'s writer; one test reads a table `shopper.items.write_items` wrote itself."""
 import json
+import os
 import random
 from dataclasses import asdict
 from datetime import date, timedelta
@@ -15,6 +16,7 @@ import duckdb
 import pytest
 
 from basket.extract import copy_sql, write_csv
+from basket.record import money
 from basket.rules import MissingTable
 from shopper.columns import columns_of
 from shopper.history import (BATCH, READ_DAYS, ColumnDay, Covered, History, Pair, Point, Window, counted, covered,
@@ -181,7 +183,8 @@ def test_the_items_table_task_6_writes_is_read(tmp_path):
     row = rows[(ITEM_SHELI, ITEM)]
     assert (pair.column, pair.code) == (ITEM_SHELI, ITEM)
     assert pair.points[ITEMS_DAY] == Point(day=ITEMS_DAY, listed=row["listed"], low=row["low"], high=row["high"],
-                                           listing=2, wide=True, on_promotion=None, next_start=None, promotions=())
+                                           listing=2, wide=True, on_promotion=None, next_start=None, promotions=(),
+                                           day_price=Decimal(money(row["listed"])))
 
 
 # The pairs
@@ -206,7 +209,8 @@ def test_pairs_come_by_code_then_column_with_a_point_for_each_day_listed(tmp_pat
     assert (promotion["promotion_id"], promotion["price"], promotion["start"], promotion["valid"]) == (
         "7", Decimal("7.90"), date(2026, 11, 15), True)
     assert pairs[3].points[DAY] == Point(day=DAY, listed=Decimal("4.50"), low=Decimal("4.00"), high=Decimal("5.00"),
-                                         listing=1, wide=False, on_promotion=False, next_start=None, promotions=())
+                                         listing=1, wide=False, on_promotion=False, next_start=None, promotions=(),
+                                         day_price=Decimal("4.50"))
     unread = pairs[0].points[DAY]
     assert (unread.on_promotion, unread.promotions) == (None, ())
 
@@ -217,6 +221,133 @@ def test_record_days_count_the_columns_days_with_a_record(tmp_path):
     _table(tmp_path, SHUF, back(5), [_row(SHELI, A)], promo_holes=(DEAL,))
     history = load(tmp_path, DAY, [SHUF])
     assert {key: history.record_days(key) for key in SHUF_COLUMNS} == {DEAL: 2, EXPRESS: 3, SHELI: 3, UNIVERSE: 3}
+
+
+# The day price (S1), worked out by the stream's query (docs/past-day-prices.md, section 1)
+
+def _deal(price: tuple[str | None, str], **changed) -> dict:
+    """A copy of PROMOTION at `price`, its two-place price and its exact price changed together (the query reads the
+    one, the rule as it stood the other), and changed as said."""
+    shown, exact = price
+    return {**PROMOTION, "price": shown, "price_exact": exact, **changed}
+
+
+AT_420, AT_450, AT_550 = ("4.20", "21/5"), ("4.50", "9/2"), ("5.50", "11/2")   # (two-place, exact)
+AT_300, AT_410 = ("3.00", "3"), ("4.10", "41/10")
+HUGE = (None, "10000000000")   # a deal of ₪10,000,000,000, which DECIMAL(12,2) cannot hold: no two-place price
+# Each clause's row: its name, its day, the row's fields (listed 5.00 unless said), and the day price it must have.
+# PROMOTION runs from back(5) to DAY + 10, so a copy counts on DAY unless changed.
+DAY_PRICE_ROWS = (
+    ("listed 4.995, no promotion", DAY, dict(listed="4.995", low="4.99", high="5.00"), "5.00"),
+    ("listed 4.994", DAY, dict(listed="4.994", low="4.99", high="5.00"), "4.99"),
+    ("two counting, 4.50 and 4.20", DAY,
+     dict(on_promotion=True, promotions=[_deal(AT_450), _deal(AT_420, promotion_id="8")]), "4.20"),
+    ("one counting at 5.50", DAY, dict(on_promotion=True, promotions=[_deal(AT_550)]), "5.00"),
+    ("one at 3.00 not wide, off promotion", DAY, dict(promotions=[_deal(AT_300, wide=False)]), "5.00"),
+    ("one at 3.00 not valid, beside one counting at 4.50", DAY,
+     dict(on_promotion=True, promotions=[_deal(AT_300, valid=False, why="not below twice the listed price"),
+                                         _deal(AT_450, promotion_id="8")]), "4.50"),
+    ("one at 3.00 with no kind, off promotion", DAY, dict(promotions=[_deal(AT_300, kind=None)]), "5.00"),
+    ("one at 4.20 starting on the row's day", DAY,
+     dict(on_promotion=True, promotions=[_deal(AT_420, start=DAY.isoformat())]), "4.20"),
+    ("one at 4.20 starting the day after", DAY,
+     dict(promotions=[_deal(AT_420, start=(DAY + timedelta(days=1)).isoformat())]), "5.00"),
+    ("one at 4.20 ending on the row's day", DAY,
+     dict(on_promotion=True, promotions=[_deal(AT_420, end=DAY.isoformat())]), "4.20"),
+    ("one at 4.20 that ended the day before", DAY, dict(promotions=[_deal(AT_420, end=back(1).isoformat())]), "5.00"),
+    ("a past day: one at 4.20 that ran on the row's day and ended before the build's", back(5),
+     dict(on_promotion=True, promotions=[_deal(AT_420, start=back(6).isoformat(), end=back(3).isoformat())]), "4.20"),
+    ("on promotion, nothing counting (one not valid)", DAY,
+     dict(on_promotion=True, promotions=[_deal(("7.90", "79/10"), valid=False, why="no price in the fields")]), None),
+    ("on promotion, one counting at 4.20", DAY, dict(on_promotion=True, promotions=[_deal(AT_420)]), "4.20"),
+    ("promotions not read", DAY, dict(on_promotion=None, promotions=None), "5.00"),
+    ("on promotion, one counting with no two-place price", DAY, dict(on_promotion=True, promotions=[_deal(HUGE)]),
+     "5.00"),
+    ("the same beside one counting at 4.10", DAY,
+     dict(on_promotion=True, promotions=[_deal(HUGE), _deal(AT_410, promotion_id="8")]), "4.10"),
+)
+
+
+def _text(price: Decimal | None) -> str | None:
+    return None if price is None else str(price)
+
+
+def test_the_day_price_clause_by_clause(tmp_path):
+    """S1 as the query states it, a row for each clause that it alone decides (the design's "Tests and planted bugs"):
+    the listed price to two places, S3's five tests on the row's own day, the lower of the two, a sale day of unknown
+    price, an unread day, and a deal with no two-place price. Compared as text, so that the places count; each day
+    price is also the rule as it stood (`shopper_random.day_price_before`), on the test's own data."""
+    rows = {day: [] for day in (DAY, back(5))}
+    for n, (_, day, fields, _) in enumerate(DAY_PRICE_ROWS):
+        rows[day].append(_row(RAMI, shopper_random.code(n), **{"listed": "5.00", **fields}))
+    for day, found in rows.items():
+        _table(tmp_path, RAMI, day, found)
+    points = {pair.code: pair.points for pair in load(tmp_path, DAY, [RAMI]).pairs()}
+    read = {name: points[shopper_random.code(n)][day] for n, (name, day, _, _) in enumerate(DAY_PRICE_ROWS)}
+    expected = {name: price for name, _, _, price in DAY_PRICE_ROWS}
+    assert {name: _text(point.day_price) for name, point in read.items()} == expected
+    assert {name: _text(shopper_random.day_price_before(point, point.day)) for name, point in read.items()} == expected
+
+
+def test_a_point_made_without_a_day_price_is_an_error():
+    """The design's section 2: the day price is a required field, so a point made without one is an error, never a
+    sale day of unknown price."""
+    with pytest.raises(TypeError):
+        Point(day=DAY, listed=Decimal("5.00"), low=Decimal("5.00"), high=Decimal("5.00"), listing=4, wide=True,
+              on_promotion=False, next_start=None, promotions=())
+
+
+def _compare_day_prices(history: History) -> tuple[int, int, int, int, int]:
+    """Every point's day price from the stream against the rule as it stood (`shopper_random.day_price_before` on the
+    point's own day), compared by `repr` so that the places count, the first three that differ named. Its counts: the
+    points, those with a promotion that counts, the sale days of unknown price, the days whose promotions were not
+    read, and the listed prices whose third decimal is a 5."""
+    points = counting = unknown = unread = fives = differ = 0
+    named = []
+    for pair in history.pairs():
+        for point in pair.points.values():
+            before = shopper_random.day_price_before(point, point.day)
+            if repr(point.day_price) != repr(before):
+                differ += 1
+                if len(named) < 3:
+                    named.append(f"{pair.column} {pair.code} {point.day}: {point.day_price!r}, before {before!r}")
+            points += 1
+            counting += any(shopper_random._counts_before(found, point.day) for found in point.promotions)
+            unknown += before is None
+            unread += point.on_promotion is None
+            fives += point.listed * 1000 % 10 == 5
+    assert not differ, f"{differ} day prices differ, the first {named}"
+    return points, counting, unknown, unread, fives
+
+
+def test_each_points_day_price_is_the_rule_as_it_stood(tmp_path):
+    """The design's "As before": the query's day price is the rule as it stood for every point of two chains' random
+    tables of 91 days (missing tables, holes, unread promotions, promotions that run that day or not, wide or not, with
+    a kind or none, valid or not), more rows than one fetch."""
+    rng = random.Random(59)
+    for slug, codes in ((SHUF, 60), (RAMI, 40)):
+        shopper_random.write_tables(rng, tmp_path, slug, back(READ_DAYS), DAY,
+                                    [shopper_random.code(n) for n in range(codes)])
+    points, counting, unknown, unread, _ = _compare_day_prices(load(tmp_path, DAY, [SHUF, RAMI]))
+    assert points > BATCH
+    assert counting > 0 and unknown > 0 and unread > 0
+
+
+@pytest.mark.skipif(not os.environ.get("GROCERY_REAL_TABLES"), reason="GROCERY_REAL_TABLES names no tables folder")
+def test_every_real_rows_day_price_is_the_rule_as_it_stood():
+    """The as-before test on real rows (docs/past-day-prices.md, "The proof that nothing visible changes"): every items
+    table with its report under the folder GROCERY_REAL_TABLES names (the Mac's synced `data/tables`), each with the
+    day its folder names, read as one history whose day is the latest. Run before a merge that touches the rule, and
+    whenever DuckDB's version changes; `-s` shows its counts."""
+    folder = Path(os.environ["GROCERY_REAL_TABLES"])
+    tables = {path: date.fromisoformat(path.parent.name.removeprefix("date="))
+              for path in sorted(folder.glob("items/chain=*/date=*/items.parquet"))
+              if path.with_name("report.json").is_file()}
+    assert tables, f"no items table with its report under {folder}"
+    points, counting, unknown, unread, fives = _compare_day_prices(History(max(tables.values()), {}, tables))
+    print(f"\n{len(tables)} tables, {points:,} rows: {counting:,} with a promotion that counts, {unknown:,} sale days "
+          f"of unknown price, {unread:,} days whose promotions were not read, {fives:,} listed prices whose third "
+          f"decimal is a 5")
 
 
 # The covered registry (P1 under S1, Call 10)
@@ -334,10 +465,9 @@ def test_an_empty_read_carries_the_registry_alone(tmp_path):
 # The windows (P6)
 
 def _pair(column: str, listed: dict[date, str]) -> Pair:
-    return Pair(column=column, code=A, points={day: Point(day=day, listed=Decimal(price), low=Decimal(price),
-                                                          high=Decimal(price), listing=4, wide=True,
-                                                          on_promotion=False, next_start=None, promotions=())
-                                               for day, price in listed.items()})
+    return Pair(column=column, code=A, points={day: shopper_random.priced(
+        Point(day=day, listed=Decimal(price), low=Decimal(price), high=Decimal(price), listing=4, wide=True,
+              on_promotion=False, next_start=None, promotions=(), day_price=None)) for day, price in listed.items()})
 
 
 def _days(column: str, days, holes=(), slug=SHUF) -> dict[tuple[str, date], ColumnDay]:
@@ -392,7 +522,8 @@ _POINTS_BEFORE = """
 
 
 def _pairs_before(history: History):
-    """`History.pairs` as it stood before Task 25a: DuckDB's own Decimals, each point made by keyword."""
+    """`History.pairs` as it stood before Task 25a: DuckDB's own Decimals, each point made by keyword; and its day price
+    by the rule as it stood before the query worked it out (`shopper_random.priced`)."""
     if not history.tables:
         return
     with history._connect() as con:
@@ -404,9 +535,10 @@ def _pairs_before(history: History):
                     if key is not None:
                         yield Pair(column=key[1], code=key[0], points=points)
                     key, points = (code, column), {}
-                points[day] = Point(day=day, listed=listed, low=low, high=high, listing=listing, wide=wide,
-                                    on_promotion=on_promotion, next_start=next_start,
-                                    promotions=tuple(promotions or ()))
+                points[day] = shopper_random.priced(
+                    Point(day=day, listed=listed, low=low, high=high, listing=listing, wide=wide,
+                          on_promotion=on_promotion, next_start=next_start, promotions=tuple(promotions or ()),
+                          day_price=None))
         if key is not None:
             yield Pair(column=key[1], code=key[0], points=points)
 

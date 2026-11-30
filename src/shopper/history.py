@@ -22,9 +22,12 @@ apart from `basket.rules.ChainDay` (the first pre-flight's N13).
 Pairs and points. A pair is a (column, product) with a point for each day read on which the column's table has a row
 for the product (a row per column and GS1 barcode listed above ₪0.01, Task 6): the listed price, the stores' range,
 how many stores list it, whether it is wide, on promotion (None when the chain's promotions were not read), the next
-start and the promotions on it. A hole day's rows are points too, for the page to show as from too few files; the
-windows and the registry skip them. `History.pairs` streams the pairs from DuckDB, by code, then column, the points by
-day.
+start, the promotions on it, and the day price: S1 of docs/store-first.md, the lower of the listed price and the lowest
+promotion that counts that day (S3's filter), as shown, or None on a sale day of unknown price. The day price is worked
+out by DuckDB in the stream's own query, from the row's own promotions, before anything reaches Python
+(docs/past-day-prices.md, section 1). A hole day's rows are points too, for the page to show as from too few files;
+the windows and the registry skip them. `History.pairs` streams the pairs from DuckDB, by code, then column, the points
+by day.
 
 The covered registry (P1 under S1, Call 10, question G). A product is covered once it is wide at some column on some
 day with a record at that column; a wide row on a hole day covers nothing (S1: a hole makes no listed-price claim).
@@ -74,10 +77,35 @@ REGISTRY_NULLABLE = ("size_amount", "size_kind", "last_wide")
 _REGISTRY_NAMES = ", ".join(f'"{name}"' for name, _ in REGISTRY)
 # The prices come as their text, each text made a Decimal once (`_Decimals`): DuckDB's own Decimals take about five
 # times as long to make, and a pass reads three a row, 36 million at full scale (the plan's Task 25a).
+# The last column is the row's day price (S1), worked out here from the row's own promotions. The rule is the one the
+# Python stated, `shopper.verdict.day_price` (kept as it stood in tests/shopper_random.py); docs/past-day-prices.md,
+# section 1, checks each clause against it. Clause by clause:
+# - the listed price to two places: DuckDB rounds a DECIMAL a half away from zero, which for any price above ₪0 is
+#   `basket.record.money`'s half up, as the Python took it;
+# - the deals: the promotions that count on the row's own day by S3's filter (wide, valid, with a kind, started on or
+#   before the day and not ended before it), each at its two-place price, which `shopper.deals.to_agora` wrote when the
+#   table was made; the Python rounded the exact price with the same function;
+# - with a deal, the lower of the listed price and the lowest deal, as the Python's lower of the two;
+# - with none, a day on promotion has no price: a sale day of unknown price;
+# - otherwise the listed price; an unread day's on_promotion is NULL and falls to the listed price, as None did;
+# - a deal with no two-place price (₪10,000,000,000 or more, which the table cannot hold) still counts among the deals,
+#   and the lower of the two passes over it: it can count only against a listed price of over ₪5,000,000,000, and is
+#   then never the lower, as in the Python.
+# The day price comes as its text, as the other prices do, so it keeps its two places. The two-place price, which
+# `shopper.items` writes and `shopper.deals` calls for the eye, is read here by S1: a change to how `shopper.items`
+# writes it would move verdicts.
 _POINTS = """
+    WITH priced AS (
+        SELECT *, round(listed, 2) AS shown,
+               [p.price FOR p IN promotions
+                IF p.wide AND p.valid AND p.kind IS NOT NULL AND p."start" <= day AND day <= p."end"] AS deals
+        FROM items)
     SELECT code, "column", day, CAST(listed AS VARCHAR), CAST(low AS VARCHAR), CAST(high AS VARCHAR), listing, wide,
-           on_promotion, next_start, promotions
-    FROM items ORDER BY code, "column", day
+           on_promotion, next_start, promotions,
+           CAST(CASE WHEN len(deals) > 0 THEN least(shown, list_min(deals))
+                     WHEN on_promotion THEN NULL
+                     ELSE shown END AS VARCHAR)
+    FROM priced ORDER BY code, "column", day
 """
 # Per (product, column) read: its latest day listed with that day's name and size, and its first and last wide days
 # with a record at the column.
@@ -99,8 +127,9 @@ _LISTINGS = """
 @dataclass(frozen=True)
 class Point:
     """A pair's row of one day: the column's listed price (P2), its stores' range, how many list it, wide (B6), on
-    promotion (None when the chain's promotions were not read), the next start and the promotions on it (Task 6's
-    structs, () when unread)."""
+    promotion (None when the chain's promotions were not read), the next start, the promotions on it (Task 6's
+    structs, () when unread) and its day price (S1, the module's docstring), required: a point made without one is an
+    error, never a sale day of unknown price."""
     day: date
     listed: Decimal | None
     low: Decimal | None
@@ -110,6 +139,7 @@ class Point:
     on_promotion: bool | None
     next_start: date | None
     promotions: tuple[dict, ...]
+    day_price: Decimal | None            # S1, worked out by the query; None on a sale day of unknown price
 
 
 @dataclass(frozen=True)
@@ -198,14 +228,15 @@ class History:
             result = con.execute(_POINTS)
             key, points = None, {}
             while batch := result.fetchmany(BATCH):
-                for code, column, day, listed, low, high, listing, wide, on_promotion, next_start, promotions in batch:
+                for (code, column, day, listed, low, high, listing, wide, on_promotion, next_start, promotions,
+                     day_price) in batch:
                     if (code, column) != key:
                         if key is not None:
                             yield Pair(column=key[1], code=key[0], points=points)
                         key, points = (code, column), {}
                     # by position, in Point's order: a frozen dataclass takes keywords about twice as long
                     points[day] = Point(day, decimals[listed], decimals[low], decimals[high], listing, wide,
-                                        on_promotion, next_start, tuple(promotions or ()))
+                                        on_promotion, next_start, tuple(promotions or ()), decimals[day_price])
             if key is not None:
                 yield Pair(column=key[1], code=key[0], points=points)
 

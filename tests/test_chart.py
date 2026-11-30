@@ -18,6 +18,7 @@ from fractions import Fraction
 
 import pytest
 
+import shopper_random
 from basket.check import PRONOUNS, flatten
 from shopper import chart
 from shopper.deals import to_agora
@@ -84,8 +85,9 @@ def _struct(price: str = "4.00", *, start: date = DAY, end: date = DAY + timedel
 
 def _point(day: date, listed: str = "5.00", *structs: dict) -> Point:
     on_promotion = any(found["start"] <= day <= found["end"] for found in structs)
-    return Point(day=day, listed=D(listed), low=D(listed), high=D(listed), listing=4, wide=True,
-                 on_promotion=on_promotion, next_start=None, promotions=tuple(structs))
+    return shopper_random.priced(Point(day=day, listed=D(listed), low=D(listed), high=D(listed), listing=4, wide=True,
+                                       on_promotion=on_promotion, next_start=None, promotions=tuple(structs),
+                                       day_price=None))
 
 
 def _column_days(holes=(), promo_holes=()) -> dict[tuple[str, date], ColumnDay]:

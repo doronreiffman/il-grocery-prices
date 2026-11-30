@@ -48,7 +48,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s, tests/test_wordprobe.py
 # 0.3 s, tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the
 # longest; on 2026-11-30, the barcode scanner's four (q35): tests/test_scan_js.py 6.5 s, tests/test_scan_library.py
-# 0.7 s, tests/test_scanner_files.py and tests/test_scan_look.py under 0.1 s each). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
+# 0.7 s, tests/test_scanner_files.py and tests/test_scan_look.py under 0.1 s each; on 2026-12-01, the day price's
+# clause test, tests/test_history.py::test_the_day_price_clause_by_clause, 0.31 s, q59). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
 # 933 s on the Mac (749.7 s in this change's own full run on 2026-11-11; 933 s in the same doc, at Task 25).
 # 1,400 s is twice the loaded run; the clean run has the same limit, so a clean golden run under load reads as passing.
 # A run that hangs costs the check this long, and its tests' clean run after it.
@@ -146,6 +147,9 @@ PROMOTIONS_FOR_SHOP_ITEMS = ("src/shopper/promotions.py", ["tests/test_items.py"
 SHOP_ITEMS = ("src/shopper/items.py", ["tests/test_items.py"])
 SHOP_EXTRACT = ("src/shopper/extract.py", ["tests/test_shop_extract.py"])
 SHOP_HISTORY = ("src/shopper/history.py", ["tests/test_history.py"])
+# The day price's rule (S1) in the history's query, clause by clause (q59): each break is caught by the clause test by
+# itself, a row it alone decides (docs/past-day-prices.md, "Tests and planted bugs").
+DAY_PRICE_CLAUSES = ("src/shopper/history.py", ["tests/test_history.py::test_the_day_price_clause_by_clause"])
 SHOP_FORECAST = ("src/shopper/forecast.py", ["tests/test_forecast.py"])
 SHOP_FREEZE = ("src/shopper/freeze.py", ["tests/test_freeze.py"])
 SHOP_SCORE = ("src/shopper/score.py", ["tests/test_score.py"])
@@ -1998,7 +2002,7 @@ MUTATIONS = {
     "a column's hole read as its chain's (q22 history)": (SHOP_HISTORY, 'hole=found["hole"],', 'hole=any(other["hole"] for other in report["columns"].values()),'),
     'a later day read (q22 history)': (SHOP_HISTORY, '        for back in range(READ_DAYS + 1):\n', '        for back in range(-1, READ_DAYS + 1):\n'),
     'ninety days read, not ninety-one (q22 history)': (SHOP_HISTORY, '        for back in range(READ_DAYS + 1):\n', '        for back in range(READ_DAYS):\n'),
-    'the pairs by column, not by code (q22 history)': (SHOP_HISTORY, 'FROM items ORDER BY code, "column", day', 'FROM items ORDER BY "column", code, day'),
+    'the pairs by column, not by code (q22 history)': (SHOP_HISTORY, 'FROM priced ORDER BY code, "column", day', 'FROM priced ORDER BY "column", code, day'),
     'covered needs every column (q22 P1)': (SHOP_HISTORY, 'if any(day is not None for day in days):', 'if all(day is not None for day in days):'),
     'covered on a hole day (q22 P1)': (SHOP_HISTORY, 'SELECT i.*, r.day IS NOT NULL AS record', 'SELECT i.*, true AS record'),
     'the registry not carried (q22 P1)': (SHOP_HISTORY, '    if previous is not None:\n        carried, first = _read_registry(previous)\n', '    if False:\n        carried, first = _read_registry(previous)\n'),
@@ -5431,6 +5435,53 @@ MUTATIONS = {
     "a height worked out again at every point (q59 chart)": (
         SHOP_CHART, "        height = heights.get(price)\n", "        height = None\n"),
     "the top's height worked out again (q59 chart)": (SHOP_CHART, "        if height is None:\n", "        if not height:\n"),
+    # each row's day price (S1) worked out by the history's query (q59): the rule clause by clause, each break caught by
+    # the clause test alone; four are the verdict's breaks of its day price, moved with the rule
+    "the listed price not rounded in the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "round(listed, 2) AS shown", "listed AS shown"),
+    "the listed price rounded down in the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "round(listed, 2) AS shown", "trunc(listed, 2) AS shown"),
+    "the listed price rounded up in the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "round(listed, 2) AS shown", "CAST(ceil(listed * 100) / 100 AS DECIMAL(13,2)) AS shown"),
+    "the highest counting deal taken for the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "least(shown, list_min(deals))", "least(shown, list_max(deals))"),
+    "the day price the listed price alone (q59 day price)": (
+        DAY_PRICE_CLAUSES, "THEN least(shown, list_min(deals))", "THEN shown"),
+    "a deal above the listed price taken for the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "least(shown, list_min(deals))", "list_min(deals)"),
+    "a not-wide deal in the day price (q59 day price)": (DAY_PRICE_CLAUSES, "IF p.wide AND p.valid", "IF p.valid"),
+    "an invalid deal in the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "p.wide AND p.valid AND p.kind", "p.wide AND p.kind"),
+    "a deal with no kind in the day price (q59 day price)": (DAY_PRICE_CLAUSES, "AND p.kind IS NOT NULL AND", "AND"),
+    "a deal not yet started in the day price (q59 day price)": (DAY_PRICE_CLAUSES, 'p."start" <= day AND ', ""),
+    "a deal's first day left out of the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, 'p."start" <= day', 'p."start" < day'),
+    "an ended deal in the day price (q59 day price)": (DAY_PRICE_CLAUSES, 'AND day <= p."end"]', "]"),
+    "a deal's last day left out of the day price (q59 day price)": (DAY_PRICE_CLAUSES, 'day <= p."end"', 'day < p."end"'),
+    # the latest day read is the build's day, whose table is required; a subquery is not allowed in a list
+    # comprehension (DuckDB 1.5.6: "subqueries in lambda expressions are not supported"), hence the window
+    "a past day's deals judged on the build's day (q59 day price)": (
+        DAY_PRICE_CLAUSES, 'p."start" <= day AND day <= p."end"] AS deals\n        FROM items)',
+        'p."start" <= last AND last <= p."end"] AS deals\n        FROM (SELECT *, max(day) OVER () AS last FROM items))'),
+    "a sale day of unknown price given the listed price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "                     WHEN on_promotion THEN NULL\n", ""),
+    "the day price's branches in the other order (q59 day price)": (
+        DAY_PRICE_CLAUSES,
+        "CASE WHEN len(deals) > 0 THEN least(shown, list_min(deals))\n                     WHEN on_promotion THEN NULL\n",
+        "CASE WHEN on_promotion THEN NULL\n                     WHEN len(deals) > 0 THEN least(shown, list_min(deals))\n"),
+    "an unread day read as a sale day of unknown price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "WHEN on_promotion THEN NULL", "WHEN on_promotion IS NOT FALSE THEN NULL"),
+    # the dbt model's form (dbt/models/intermediate/int_day_prices.sql)
+    "a deal with no two-place price read as unknown (q59 day price)": (
+        DAY_PRICE_CLAUSES, "WHEN len(deals) > 0 THEN", "WHEN list_min(deals) IS NOT NULL THEN"),
+    "the day price streamed as a floating-point number (q59 day price)": (
+        DAY_PRICE_CLAUSES, "ELSE shown END AS VARCHAR)", "ELSE shown END AS DOUBLE)"),
+    "the listed price streamed as the day price (q59 day price)": (
+        DAY_PRICE_CLAUSES, "decimals[day_price]", "decimals[listed]"),
+    # caught by tests/test_history.py::test_a_point_made_without_a_day_price_is_an_error: every other maker of a point
+    # gives its day price
+    "a point made without a day price taken as unknown (q59 day price)": (
+        SHOP_HISTORY, "day_price: Decimal | None", "day_price: Decimal | None = None"),
 }
 
 

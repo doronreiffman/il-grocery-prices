@@ -50,8 +50,9 @@ def _point(day: date, listed: str = "5.00", *structs: dict, on_promotion: bool |
     elif on_promotion is None:
         on_promotion = any(found["wide"] and found["kind"] is not None and found["start"] <= day <= found["end"]
                            for found in structs)
-    return Point(day=day, listed=D(listed), low=D(listed), high=D(listed), listing=4, wide=True,
-                 on_promotion=on_promotion, next_start=None, promotions=tuple(structs))
+    return shopper_random.priced(Point(day=day, listed=D(listed), low=D(listed), high=D(listed), listing=4, wide=True,
+                                       on_promotion=on_promotion, next_start=None, promotions=tuple(structs),
+                                       day_price=None))
 
 
 def _shelf(n: int, listed: str = "5.00") -> Point:
@@ -265,7 +266,7 @@ def test_the_calls_before_todays_promotions_know_no_price_today():
 
 def test_a_point_today_without_a_listed_price_is_not_sold():
     point = Point(day=DAY, listed=None, low=None, high=None, listing=0, wide=False, on_promotion=False, next_start=None,
-                  promotions=())
+                  promotions=(), day_price=None)
     assert _judge([*_history(), point]).call == "not_sold"
 
 
