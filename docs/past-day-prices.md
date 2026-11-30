@@ -2,7 +2,7 @@
 
 Grade: production. It changes the code that builds the live site every morning. It changes no page, no published file and nothing in the archive. This is a design, not a build plan.
 
-Status: proposed 2026-11-30, awaiting the owner's approval.
+Status: approved by the owner on 30 November 2026, with the calls below as written; the 600 MB limit later, on its own; deployed apart from the chart's cut.
 
 ## The problem, with its figures
 
@@ -279,7 +279,12 @@ About $0.07 a month less now and about $0.22 less at 91 days. Nothing is added: 
 5. `closed_days` gives values, not whole outcomes.
 6. The cuts under "Out" stay out.
 
-## Open questions for the owner
+## The owner's answers (30 November 2026)
+
+1. The 600 MB limit: later, on its own.
+2. The deploys: one each.
+
+The questions as they were put:
 
 1. **The 600 MB limit on the pass's DuckDB: in this change, or later on its own?**
    - *In:* one more setting on the pass's connection, with its test. On the first morning `Max Memory Used` should fall further (on the Mac at 91 days: 875 MiB against 1,525), if Lambda's figure follows the process, which is not known. That morning's seconds then cover two changes at once. One of them is a spill of about 650 MiB on Lambda's `/tmp`, whose speed nobody has measured.
