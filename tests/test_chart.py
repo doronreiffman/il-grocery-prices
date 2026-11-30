@@ -6,7 +6,9 @@ the dates along the bottom, the line, today's price at its end, then the key and
 Most verdicts are built by hand, since the chart is a function of the verdict and the day alone; the cases that turn
 on a day the column could not read (a promotion hole between two tracked days, and the calls that know no price today)
 go through `shopper.verdict.verdict`, with pairs and column-days built as tests/test_verdict.py builds them. The chart
-is read as XML. The heights are worked by hand from the axis rule and written out. Every figure is synthetic."""
+is read as XML. The heights are worked by hand from the axis rule and written out; the tests of each price's height
+worked out once in its chart also hold every drawn height to the rule, worked out in the test. Every figure is
+synthetic."""
 import random
 import re
 import xml.etree.ElementTree as ElementTree

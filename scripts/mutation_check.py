@@ -5430,6 +5430,7 @@ MUTATIONS = {
         "        height = heights.get(str(price))\n        if height is None:\n            height = heights[str(price)] = "),
     "a height worked out again at every point (q59 chart)": (
         SHOP_CHART, "        height = heights.get(price)\n", "        height = None\n"),
+    "the top's height worked out again (q59 chart)": (SHOP_CHART, "        if height is None:\n", "        if not height:\n"),
 }
 
 
