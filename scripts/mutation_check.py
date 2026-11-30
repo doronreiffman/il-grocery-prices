@@ -3394,10 +3394,6 @@ MUTATIONS = {
     # store first (q33): the verdict's rules, S0 to S8, and the front list (shopper.verdict)
     'a promotion hole counted as tracked (q33 verdict)': (SHOP_VERDICT, 'promotion_points(pair, column_days, day, READ_DAYS)', 'promotion_points(pair, {key: found.__class__(**{**vars(found), "promo_hole": False}) for key, found in column_days.items()}, day, READ_DAYS)'),
     'a price hole counted as tracked (q33 verdict)': (SHOP_VERDICT, 'promotion_points(pair, column_days, day, READ_DAYS)', 'promotion_points(pair, {key: found.__class__(**{**vars(found), "hole": False}) for key, found in column_days.items()}, day, READ_DAYS)'),
-    'the day price the listed price alone (q33 verdict)': (SHOP_VERDICT, '        return min(listed, *deals)\n', '        return listed\n'),
-    'a not-wide deal in the day price (q33 verdict)': (SHOP_VERDICT, 'counts_today(found, day)', 'counts_today({**found, "wide": True}, day)'),
-    'an invalid deal in the day price (q33 verdict)': (SHOP_VERDICT, 'counts_today(found, day)', 'counts_today({**found, "valid": True}, day)'),
-    'a sale day of unknown price given the listed price (q33 verdict)': (SHOP_VERDICT, '    return None if point.on_promotion else listed\n', '    return listed\n'),
     'the usual price the lower middle (q33 verdict)': (SHOP_VERDICT, '    return ordered[len(ordered) // 2]\n', '    return ordered[(len(ordered) - 1) // 2]\n'),
     'the usual price the mean of the middle two (q33 verdict)': (SHOP_VERDICT, '    return ordered[len(ordered) // 2]\n', '    return ordered[len(ordered) // 2] if len(ordered) % 2 else (ordered[len(ordered) // 2 - 1] + ordered[len(ordered) // 2]) / 2\n'),
     '₪1.00 not a deal (q33 verdict)': (SHOP_VERDICT, 'call = "deal" if saving >= DEAL_MIN else "no_deal"', 'call = "deal" if saving > DEAL_MIN else "no_deal"'),
@@ -5482,6 +5478,12 @@ MUTATIONS = {
     # gives its day price
     "a point made without a day price taken as unknown (q59 day price)": (
         SHOP_HISTORY, "day_price: Decimal | None", "day_price: Decimal | None = None"),
+    # the verdict's tracked days read each point's day price (q59): the verdict works none out; the four breaks of its
+    # own day price, retired with it, live in the history's query (the group above)
+    "the listed price taken for a tracked day's price (q59 verdict)": (
+        SHOP_VERDICT, "Day(point.day, point.day_price,", "Day(point.day, Decimal(money(point.listed)),"),
+    "a tracked day's price taken from the latest point (q59 verdict)": (
+        SHOP_VERDICT, "Day(point.day, point.day_price,", "Day(point.day, pair.points[max(pair.points)].day_price,"),
 }
 
 

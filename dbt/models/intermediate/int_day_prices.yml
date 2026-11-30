@@ -1,8 +1,10 @@
 models:
   - name: int_day_prices
     description: >-
-      Each store type's price for each product on each day it lists it, worked as the shopper site works it
-      (src/shopper/verdict.py): one row a store type, product and day of the items tables, with that day's report.
+      Each store type's price for each product on each day it lists it, worked as the shopper site works it (S3's
+      filter as src/shopper/verdict.py states it, S1's day price as src/shopper/history.py's query works it out,
+      S0's tracked day as src/shopper/measures.py reads it): one row a store type, product and day of the items
+      tables, with that day's report.
       A promotion counts on a day (rule S3) when it is carried by at least half the store type's counted stores
       (wide), its price was read (valid), it has a kind, and it runs that day, its first and last days included. The
       day price (rule S1) is the lower of the listed price, to the agora half up, and the lowest promotion that

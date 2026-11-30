@@ -1,6 +1,7 @@
 -- Each store type's price for each product on each day it lists it (int_day_prices.yml): S3's lowest promotion that
--- counts, S1's day price and S0's tracked day, as src/shopper/verdict.py works them. Built as a table:
--- product_deals reads it for its rows, their coverage and their history.
+-- counts, as src/shopper/verdict.py states the filter; S1's day price, as src/shopper/history.py's query works it out;
+-- and S0's tracked day, as src/shopper/measures.py reads it. Built as a table: product_deals reads it for its rows,
+-- their coverage and their history.
 {{ config(materialized='table') }}
 
 with items as (

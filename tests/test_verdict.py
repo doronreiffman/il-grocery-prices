@@ -16,8 +16,8 @@ from basket.record import money
 from shopper.deals import to_agora
 from shopper.history import READ_DAYS, ColumnDay, Pair, Point
 from shopper.measures import promotion_points
-from shopper.verdict import (CALLS, DEAL_MIN, Day, DealRow, Verdict, checked, counts_today, day_price, extremes,
-                             front_list, on_list, passes_bar, tracked, usual_price, verdict)
+from shopper.verdict import (CALLS, DEAL_MIN, Day, DealRow, Verdict, checked, counts_today, extremes, front_list,
+                             on_list, passes_bar, tracked, usual_price, verdict)
 
 DAY = date(2026, 11, 20)
 COLUMN = "shufersal-deal"
@@ -118,16 +118,19 @@ def test_a_tracked_day_has_prices_and_promotions_read():
     assert tracked(older, _column_days(first=READ_DAYS + 1), DAY) == ()
 
 
-def test_the_day_price_is_the_lower_of_listed_and_the_lowest_counting_deal():
-    """S1: the lower of the listed price and the lowest deal among the promotions that count (S3's filter)."""
-    structs = (_struct("4.50"), _struct("4.20"), _struct("3.00", wide=False), _struct("2", valid=False),
-               _struct("1.50", kind=None), _struct("1.00", end=back(1)), _struct("1.00", start=DAY + timedelta(days=1)))
-    assert day_price(_today("5.00", *structs), DAY) == D("4.20")
-    assert day_price(_today("5.00", _struct("5.50")), DAY) == D("5.00")       # a valid deal above the listed price
-    assert day_price(_today("5.00"), DAY) == D("5.00")
-    # figures as shown: a listed median of 4.995 shows 5.00, a deal of 10/3 shows 3.33
-    assert str(day_price(_today("4.995"), DAY)) == "5.00"
-    assert str(day_price(_today("5.00", _struct(Fraction(10, 3))), DAY)) == "3.33"
+def test_a_tracked_day_takes_its_points_day_price():
+    """S1: a tracked day's price is its point's `day_price`, as the history's query worked it out; the verdict works
+    nothing out. The points carry no promotions, so none of these prices could come from them, and today's own price
+    is no tracked day's."""
+    def made(day: date, day_price: str | None, on_promotion: bool) -> Point:
+        return Point(day=day, listed=D("5.00"), low=D("5.00"), high=D("5.00"), listing=4, wide=True,
+                     on_promotion=on_promotion, next_start=None, promotions=(),
+                     day_price=None if day_price is None else D(day_price))
+
+    pair = _pair([made(back(2), "4.20", True), made(back(1), "3.90", False), made(back(3), None, True),
+                  made(DAY, "6.00", False)])
+    assert tracked(pair, _column_days(), DAY) == (Day(back(3), None, True), Day(back(2), D("4.20"), True),
+                                                  Day(back(1), D("3.90"), False))
 
 
 def test_counts_today_is_wide_valid_with_a_kind_and_running():
@@ -304,7 +307,6 @@ def test_a_zero_link_promotion_is_not_a_sale():
     zero = _struct(None, kind=None, valid=False)
     found = _judge([*_history(), _today("5.00", zero, on_promotion=False)])
     assert (found.call, found.on_sale_today) == ("no_sale", False)
-    assert day_price(_today("5.00", zero, on_promotion=False), DAY) == D("5.00")
 
 
 # ---- S6 and S7 ----

@@ -21,7 +21,8 @@ read them.
 
 S1 Day price. On a tracked day, the lower of the listed price and the lowest price among the promotions that count that
 day. A day on promotion (`Point.on_promotion`: a wide struct with a kind running that day) with no promotion that
-counts is a sale day of unknown price: no day price, but on sale.
+counts is a sale day of unknown price: no day price, but on sale. The day price is worked out for every row by
+`shopper.history`'s query (`Point.day_price`), from the row's own promotions on its own day, and the verdict reads it.
 
 S2 Usual price. The day prices of the tracked days, sorted; the middle one, and of an even count the higher of the two
 middle ones (element len // 2), so a product on sale on exactly half its days keeps its shelf price as usual. A sale day
@@ -86,7 +87,7 @@ from decimal import Decimal
 
 from basket.record import money
 from shopper.deals import deal_from_row, to_agora
-from shopper.history import READ_DAYS, ColumnDay, Pair, Point, window
+from shopper.history import READ_DAYS, ColumnDay, Pair, window
 from shopper.items import by_number
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, promotion_points
 
@@ -157,19 +158,10 @@ def counts_today(struct: Mapping, day: date) -> bool:
     return bool(struct["wide"] and struct["valid"] and _running(struct, day))
 
 
-def day_price(point: Point, day: date) -> Decimal | None:
-    """S1: the lower of the listed price and the lowest promotion counting on `day`, as shown; None on a sale day of
-    unknown price (on promotion, no promotion counting)."""
-    listed = Decimal(money(point.listed))
-    deals = [to_agora(deal_from_row(found).price) for found in point.promotions if counts_today(found, day)]
-    if deals:
-        return min(listed, *deals)
-    return None if point.on_promotion else listed
-
-
 def tracked(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> tuple[Day, ...]:
-    """S0 and S1: the tracked days of the READ_DAYS before `day`, in day order, each with its day price."""
-    return tuple(Day(point.day, day_price(point, point.day), bool(point.on_promotion))
+    """S0 and S1: the tracked days of the READ_DAYS before `day`, in day order, each with its point's day price (the
+    history's query worked it out)."""
+    return tuple(Day(point.day, point.day_price, bool(point.on_promotion))
                  for point in promotion_points(pair, column_days, day, READ_DAYS))
 
 
