@@ -564,7 +564,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone): 21,700 bytes as written here, 21,744 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), and the barcode scanner's button (2026-11-30: its place on three pages, dimmed while off): 21,936 bytes as written here, 21,980 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
