@@ -1,4 +1,4 @@
-"""The full suite runs under a time limit on the Mac: `perl -e 'alarm shift; exec @ARGV' 1400 <python> -m pytest ...`,
+"""The full suite runs under a time limit on the Mac: `perl -e 'alarm shift; exec @ARGV' 1800 <python> -m pytest ...`,
 a SIGALRM timer that survives the exec into pytest. A process has one such timer, and one test arms it for itself
 (tests/test_mutation_check.py, `test_an_interrupt_kills_the_run_with_everything_it_started`). These tests run that one
 test in a Python of its own, its timer armed right before the test starts, and read what the timer holds after it

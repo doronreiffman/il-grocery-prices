@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Seconds a mutation's pytest run may take (q25), and the same tests' run unmutated after a time-out. The slowest target
 # tests are tests/test_golden_90.py: 417 to 552 s run alone on the Mac (docs/shopper-site-plan.md, Task 25 and its
 # speed-ups; 448 s on 2026-11-11) and about 689 s for its two big tests inside a full run beside another copy's (the
-# same doc). The other 99 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
+# same doc). The other 119 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
 # (tests/test_basket_handler.py, 2026-11-11; the five added since, at most 3 s each, 2026-11-16; the appendix's, under
 # 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s, tests/test_wordprobe.py
 # 0.3 s, tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the

@@ -3,9 +3,11 @@ name: Mutation check
 # The full mutation check: every planted bug in scripts/mutation_check.py, each expected to fail a test. A full run is too long for
 # every push (1 h 51 min on a Mac for 2,338 mutations, 2026-11-09), so it is scheduled weekly on main (Saturday 03:00 UTC) and runs
 # on demand from the Actions tab (owner, 2026-11-09). The weekly run of 2026-11-28 took 3 h 44 min for 3,164, under timeout-minutes
-# (the tests 15 min, the planted bugs 3 h 29 min). With the barcode scanner (q35), 3,492: about 4 h 9 min expected, the 328
-# added since at 4.5 s each (the average of the scanner's branch runs on a Mac, 2,779 planted-bug runs in 12,484 s), still
-# under timeout-minutes. Every push still runs the tests, with tests/test_mutation_targets.py (ci.yml).
+# (the tests 15 min, the planted bugs 3 h 29 min). With the barcode scanner (q35) and the chart's speed-up (q59), 3,497: about
+# 4 h 9 min expected, the 333 added since at 4.5 s each (the average of the scanner's branch runs on a Mac, 2,779 planted-bug
+# runs in 12,484 s). With the past days' change (q59), 3,526: about 4 h 11 min, the 29 more (33 added, 4 retired) at 4.8 s
+# each (the average of its branch run on a Mac, 345 planted-bug runs in 1,664 s, 2026-12-01). Still under timeout-minutes.
+# Every push still runs the tests, with tests/test_mutation_targets.py (ci.yml).
 
 on:
   schedule:
