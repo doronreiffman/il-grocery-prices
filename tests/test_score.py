@@ -3,14 +3,17 @@ and 21; the plan's Task 13, the first pre-flight's S9 and N17 and the second's B
 
 A frozen day T's forecasts file (Task 11's `forecasts_csv`, rows keyed by column) is scored by the build of T + 14
 against a history of that day: pairs and column-days built by hand in the shapes `shopper.history` yields them (Task
-10's tests' helpers), and once through `load` from items tables. Every expected sum is worked by hand from the
-frozen file's six-decimal strings beside the test."""
+10's tests' helpers), streamed as `History.pairs` streams them (each point before the build's day without its
+promotions, None, unless every day's are asked for: docs/past-day-prices.md, sections 2 and 4), and once through
+`load` from items tables. Every expected sum is worked by hand from the frozen file's six-decimal strings beside the
+test."""
 import csv
 import gzip
 import hashlib
 import io
 import json
 import random
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
@@ -60,14 +63,21 @@ def _days(column: str, price_holes=(), promo_holes=(), missing=(), absent=()):
 
 
 class _Read(History):
-    """A history of hand-built pairs for the build of `day`, streamed by code, then column, as `History.pairs`."""
+    """A history of hand-built pairs for the build of `day`, streamed by code, then column, as `History.pairs` streams
+    them (tests/test_forecast.py's `_Read`): each point before the history's day without its promotions (None), unless
+    every day's are asked for."""
 
     def __init__(self, column_days, pairs, day=BUILD):
         super().__init__(day, column_days, {})
         self._pairs = sorted(pairs, key=lambda pair: (pair.code, pair.column))
 
-    def pairs(self):
-        yield from self._pairs
+    def pairs(self, every_day=False):
+        for pair in self._pairs:
+            if every_day:
+                yield pair
+                continue
+            yield replace(pair, points={seen: point if seen >= self.day else replace(point, promotions=None)
+                                        for seen, point in pair.points.items()})
 
 
 def _one(code: str, column: str = DEAL, n: int = 2, *promotions) -> Pair:

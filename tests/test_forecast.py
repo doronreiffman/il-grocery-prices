@@ -4,7 +4,7 @@ model, its two baselines and the forecasts file (F4, F5, question F; the plan's 
 
 Pairs and column-days are built by hand in the shapes `shopper.history` yields them (a struct's `start` and `end` are
 dates, as DuckDB gives them back); a hand-built `History` streams such pairs to `forecasts` as the pass streams them,
-each point before the history's day without its promotions (None: docs/past-day-prices.md, section 2); two tests read
+each point before the history's day without its promotions (None: docs/past-day-prices.md, section 2); three tests read
 pairs back from items tables through `load` and `History.pairs`. Every expected share is worked out by hand in the
 fixture's docstring."""
 import csv
@@ -296,6 +296,8 @@ def test_later_days_change_nothing():
 # Through the history
 
 def test_a_pair_read_back_from_items_tables_has_its_outcomes(tmp_path):
+    """Read with every day's promotions, as scoring reads it, for `outcome`'s evidence; the pass's stream, today's
+    promotions alone, gives the same closed days."""
     promotion = {"promotion_id": "7", "description": "מבצע", "start": "2026-11-01", "end": "2026-12-31", "kind": "3",
                  "buy": "1.000", "price": "7.90", "price_exact": "79/10", "per": None, "low": None, "high": None,
                  "valid": True, "why": None, "restrictions": [], "programmes": [], "min_spend": None, "stores": 4,
@@ -309,7 +311,9 @@ def test_a_pair_read_back_from_items_tables_has_its_outcomes(tmp_path):
         holes = (DEAL,) if day == DAY - timedelta(days=12) else ()
         _table(tmp_path, SHUF, day, listed, holes=holes)
     history = load(tmp_path, DAY, [SHUF])
-    (pair,) = [found for found in history.pairs() if found.column == DEAL]
+    (pair,) = [found for found in history.pairs(every_day=True) if found.column == DEAL]
+    (streamed,) = [found for found in history.pairs() if found.column == DEAL]
+    assert closed_days(streamed, history.column_days, DAY) == closed_days(pair, history.column_days, DAY)
     assert eligible(pair, history.column_days, DAY) == "yes"
     assert eligible(pair, history.column_days, DAY - timedelta(days=10)) == "on_promotion"
     assert eligible(pair, history.column_days, DAY - timedelta(days=12)) == "hole"
@@ -593,6 +597,26 @@ def test_forecasts_read_through_load(tmp_path):
     half = Fraction(1, 2)
     assert forecasts(history, DAY) == [Forecast(column=DEAL, code=CODES[1], p=half, a=half, b=half, b_says=False,
                                                 days_since=None, n=0, a_from="column")]
+
+
+class _Carried(History):
+    """A history read back from items tables whose stream carries every day's promotions."""
+
+    def pairs(self, every_day=False):
+        return super().pairs(every_day=True)
+
+
+def test_forecasts_through_load_need_no_past_promotions(tmp_path):
+    """The pass streams the history with today's promotions alone (docs/past-day-prices.md, section 2): over random
+    items tables of 91 days read back through `load` (missing tables, holes, unread promotions, past promotions of
+    every shape), the forecasts are the same as from the stream carrying every day's."""
+    shopper_random.write_tables(random.Random(60), tmp_path, SHUF, DAY - timedelta(days=READ_DAYS), DAY,
+                                [shopper_random.code(n) for n in range(40)])
+    history = load(tmp_path, DAY, [SHUF])
+    carried = _Carried(history.day, history.column_days, history.tables)
+    assert any(point.promotions for pair in carried.pairs() for seen, point in pair.points.items() if seen < DAY)
+    rows = forecasts(history, DAY)
+    assert rows and rows == forecasts(carried, DAY)
 
 
 # The forecasts file

@@ -25,9 +25,10 @@ how many stores list it, whether it is wide, on promotion (None when the chain's
 start, the promotions on it, and the day price: S1 of docs/store-first.md, the lower of the listed price and the lowest
 promotion that counts that day (S3's filter), as shown, or None on a sale day of unknown price. The day price is worked
 out by DuckDB in the stream's own query, from the row's own promotions, before anything reaches Python
-(docs/past-day-prices.md, section 1). A hole day's rows are points too, for the page to show as from too few files;
-the windows and the registry skip them. `History.pairs` streams the pairs from DuckDB, by code, then column, the points
-by day.
+(docs/past-day-prices.md, section 1). The promotions are carried from the day `pairs` is given: the history's, so
+today's alone, or every day's for scoring; a point of a day not carried has None, never () (section 2). A hole day's
+rows are points too, for the page to show as from too few files; the windows and the registry skip them.
+`History.pairs` streams the pairs from DuckDB, by code, then column, the points by day.
 
 The covered registry (P1 under S1, Call 10, question G). A product is covered once it is wide at some column on some
 day with a record at that column; a wide row on a hole day covers nothing (S1: a hole makes no listed-price claim).
@@ -94,6 +95,10 @@ _REGISTRY_NAMES = ", ".join(f'"{name}"' for name, _ in REGISTRY)
 # The day price comes as its text, as the other prices do, so it keeps its two places. The two-place price, which
 # `shopper.items` writes and `shopper.deals` calls for the eye, is read here by S1: a change to how `shopper.items`
 # writes it would move verdicts.
+# A row's promotions are sent only from the day its caller gives (the named parameter `promotions_from`;
+# docs/past-day-prices.md, section 2), NULL before it, read as None: not carried, never "none". From that day on, a row
+# whose promotions were not read sends an empty list, read as (), as before. The day price is worked out from the
+# row's own promotions whatever is sent.
 _POINTS = """
     WITH priced AS (
         SELECT *, round(listed, 2) AS shown,
@@ -101,7 +106,7 @@ _POINTS = """
                 IF p.wide AND p.valid AND p.kind IS NOT NULL AND p."start" <= day AND day <= p."end"] AS deals
         FROM items)
     SELECT code, "column", day, CAST(listed AS VARCHAR), CAST(low AS VARCHAR), CAST(high AS VARCHAR), listing, wide,
-           on_promotion, next_start, promotions,
+           on_promotion, next_start, CASE WHEN day >= $promotions_from THEN coalesce(promotions, []) END,
            CAST(CASE WHEN len(deals) > 0 THEN least(shown, list_min(deals))
                      WHEN on_promotion THEN NULL
                      ELSE shown END AS VARCHAR)
@@ -128,8 +133,10 @@ _LISTINGS = """
 class Point:
     """A pair's row of one day: the column's listed price (P2), its stores' range, how many list it, wide (B6), on
     promotion (None when the chain's promotions were not read), the next start, the promotions on it (Task 6's
-    structs, () when unread) and its day price (S1, the module's docstring), required: a point made without one is an
-    error, never a sale day of unknown price."""
+    structs: a tuple when carried, () when there are none or they were not read that day; None when the stream did not
+    carry them, so that code reading a past day's promotions in the pass fails at once and never reads "none") and its
+    day price (S1, the module's docstring), required: a point made without one is an error, never a sale day of
+    unknown price."""
     day: date
     listed: Decimal | None
     low: Decimal | None
@@ -138,7 +145,7 @@ class Point:
     wide: bool
     on_promotion: bool | None
     next_start: date | None
-    promotions: tuple[dict, ...]
+    promotions: tuple[dict, ...] | None  # None when the stream did not carry them (`History.pairs`)
     day_price: Decimal | None            # S1, worked out by the query; None on a sale day of unknown price
 
 
@@ -219,13 +226,15 @@ class History:
         self.column_days = column_days
         self.tables = dict(tables)
 
-    def pairs(self) -> Iterator[Pair]:
-        """Every pair read, by code, then column, streamed from DuckDB."""
+    def pairs(self, every_day: bool = False) -> Iterator[Pair]:
+        """Every pair read, by code, then column, streamed from DuckDB. Each point's promotions are carried on the
+        history's day (today's alone), or on every day with `every_day`, and are None on a day not carried."""
         if not self.tables:
             return
+        since = date.min if every_day else self.day
         decimals = _Decimals()
         with self._connect() as con:
-            result = con.execute(_POINTS)
+            result = con.execute(_POINTS, {"promotions_from": since})
             key, points = None, {}
             while batch := result.fetchmany(BATCH):
                 for (code, column, day, listed, low, high, listing, wide, on_promotion, next_start, promotions,
@@ -236,7 +245,8 @@ class History:
                         key, points = (code, column), {}
                     # by position, in Point's order: a frozen dataclass takes keywords about twice as long
                     points[day] = Point(day, decimals[listed], decimals[low], decimals[high], listing, wide,
-                                        on_promotion, next_start, tuple(promotions or ()), decimals[day_price])
+                                        on_promotion, next_start, None if promotions is None else tuple(promotions),
+                                        decimals[day_price])
             if key is not None:
                 yield Pair(column=key[1], code=key[0], points=points)
 

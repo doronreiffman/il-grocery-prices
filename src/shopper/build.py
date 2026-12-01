@@ -48,7 +48,9 @@ In order:
    and, beside them, every covered product's page (`render_product`) with a verdict (`shopper.verdict.verdict`) worked
    once for each column the page has a section for (`section_keys`; no pair, None, at a column the read holds none
    of), each store type's front (`StoreFront`: the same verdicts' deals and checked, and the promotions line's
-   numbers) and the chains whose files mark a restricted promotion. A covered product the read no longer holds gets its
+   numbers) and the chains whose files mark a restricted promotion. The one pass carries each point's promotions on
+   the day alone: the verdict reads each day's price, the forecasts each day's sale flag, and no past day's promotions
+   are read (docs/past-day-prices.md, section 2). A covered product the read no longer holds gets its
    page after the pass, with no pair (Call 10: once covered, always a page, rebuilt daily). The pages are
    drawn into a folder apart and move into the site folder only once the day is published (9), so a refused build
    leaves every page as it was. That folder, `shopper-pages-` and a random suffix, is made beside the site folder: in

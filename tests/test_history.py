@@ -275,18 +275,23 @@ def _text(price: Decimal | None) -> str | None:
 def test_the_day_price_clause_by_clause(tmp_path):
     """S1 as the query states it, a row for each clause that it alone decides (the design's "Tests and planted bugs"):
     the listed price to two places, S3's five tests on the row's own day, the lower of the two, a sale day of unknown
-    price, an unread day, and a deal with no two-place price. Compared as text, so that the places count; each day
-    price is also the rule as it stood (`shopper_random.day_price_before`), on the test's own data."""
+    price, an unread day, and a deal with no two-place price. Compared as text, so that the places count. The day
+    prices are the pass's stream's, so the past day's row is priced from its own promotions, which that stream does
+    not carry; each is also the rule as it stood (`shopper_random.day_price_before`), on the test's own data, read
+    from the stream asked for every day's promotions, which that rule reads."""
     rows = {day: [] for day in (DAY, back(5))}
     for n, (_, day, fields, _) in enumerate(DAY_PRICE_ROWS):
         rows[day].append(_row(RAMI, shopper_random.code(n), **{"listed": "5.00", **fields}))
     for day, found in rows.items():
         _table(tmp_path, RAMI, day, found)
-    points = {pair.code: pair.points for pair in load(tmp_path, DAY, [RAMI]).pairs()}
+    history = load(tmp_path, DAY, [RAMI])
+    points = {pair.code: pair.points for pair in history.pairs()}
+    carried = {pair.code: pair.points for pair in history.pairs(every_day=True)}
     read = {name: points[shopper_random.code(n)][day] for n, (name, day, _, _) in enumerate(DAY_PRICE_ROWS)}
     expected = {name: price for name, _, _, price in DAY_PRICE_ROWS}
     assert {name: _text(point.day_price) for name, point in read.items()} == expected
-    assert {name: _text(shopper_random.day_price_before(point, point.day)) for name, point in read.items()} == expected
+    assert {name: _text(shopper_random.day_price_before(carried[shopper_random.code(n)][day], day))
+            for n, (name, day, _, _) in enumerate(DAY_PRICE_ROWS)} == expected
 
 
 def test_a_point_made_without_a_day_price_is_an_error():
@@ -298,13 +303,13 @@ def test_a_point_made_without_a_day_price_is_an_error():
 
 
 def _compare_day_prices(history: History) -> tuple[int, int, int, int, int]:
-    """Every point's day price from the stream against the rule as it stood (`shopper_random.day_price_before` on the
-    point's own day), compared by `repr` so that the places count, the first three that differ named. Its counts: the
-    points, those with a promotion that counts, the sale days of unknown price, the days whose promotions were not
-    read, and the listed prices whose third decimal is a 5."""
+    """Every point's day price from the stream, asked for every day's promotions (which the rule as it stood reads),
+    against that rule (`shopper_random.day_price_before` on the point's own day), compared by `repr` so that the places
+    count, the first three that differ named. Its counts: the points, those with a promotion that counts, the sale
+    days of unknown price, the days whose promotions were not read, and the listed prices whose third decimal is a 5."""
     points = counting = unknown = unread = fives = differ = 0
     named = []
-    for pair in history.pairs():
+    for pair in history.pairs(every_day=True):
         for point in pair.points.values():
             before = shopper_random.day_price_before(point, point.day)
             if repr(point.day_price) != repr(before):
@@ -348,6 +353,46 @@ def test_every_real_rows_day_price_is_the_rule_as_it_stood():
     print(f"\n{len(tables)} tables, {points:,} rows: {counting:,} with a promotion that counts, {unknown:,} sale days "
           f"of unknown price, {unread:,} days whose promotions were not read, {fives:,} listed prices whose third "
           f"decimal is a 5")
+
+
+# The promotions carried (docs/past-day-prices.md, section 2): the pass's stream carries the history's day's alone
+
+def _carried_tables(tables: Path) -> None:
+    """Rami Levy's tables of back(3) and DAY: A on a promotion counting at 7.90 from back(5) to DAY + 3 on both days;
+    on DAY, B with its promotions not read and C read with none."""
+    promotion = {**PROMOTION, "start": back(5).isoformat(), "end": (DAY + timedelta(days=3)).isoformat()}
+    _table(tables, RAMI, back(3), [_row(RAMI, A, on_promotion=True, promotions=[promotion])])
+    _table(tables, RAMI, DAY, [_row(RAMI, A, on_promotion=True, promotions=[promotion]),
+                               _row(RAMI, B, on_promotion=None, promotions=None), _row(RAMI, C, promotions=[])])
+
+
+def test_a_past_days_promotions_are_not_carried(tmp_path):
+    """The pass's stream carries a point's promotions on the history's day alone: a past point's are None (not
+    carried, never read as none), its day price still worked out from the row's own; today's carry theirs, () when
+    the day's were not read or there are none."""
+    _carried_tables(tmp_path)
+    points = {pair.code: pair.points for pair in load(tmp_path, DAY, [RAMI]).pairs()}
+    past = points[A][back(3)]
+    assert (past.promotions, _text(past.day_price)) == (None, "7.90")
+    (struct,) = points[A][DAY].promotions
+    assert struct["promotion_id"] == "7"
+    assert (points[B][DAY].on_promotion, points[B][DAY].promotions) == (None, ())
+    assert (points[C][DAY].on_promotion, points[C][DAY].promotions) == (False, ())
+
+
+def test_every_days_promotions_on_request(tmp_path):
+    """Asked for every day's promotions (as scoring asks), the stream carries a past point's too, and every point's
+    day price is the one the pass's stream gives."""
+    _carried_tables(tmp_path)
+    history = load(tmp_path, DAY, [RAMI])
+    carried = {pair.code: pair.points for pair in history.pairs(every_day=True)}
+    (struct,) = carried[A][back(3)].promotions
+    assert struct["promotion_id"] == "7"
+    prices = {(pair.code, day): _text(point.day_price) for pair in history.pairs()
+              for day, point in pair.points.items()}
+    assert {(code, day): _text(point.day_price) for code, found in carried.items()
+            for day, point in found.items()} == prices
+    assert prices[(A, back(3))] == "7.90"
 
 
 # The covered registry (P1 under S1, Call 10)
@@ -547,14 +592,15 @@ def test_the_pairs_stream_as_before(tmp_path):
     """Task 25a: the stream reads each price as its text, made a Decimal once, and makes each point by position; the
     pairs are the same as before, compared by `repr` so that each Decimal's places are compared too (5.40 is not
     5.4 there), over two chains' random tables of 91 days (missing tables, holes, unread promotions, prices that
-    change, promotions with conditions), more rows than one fetch. Pair by pair, so that a failure names the pairs
-    rather than make pytest diff two strings of millions of characters."""
+    change, promotions with conditions), more rows than one fetch. The stream is asked for every day's promotions, which
+    the stream before carried. Pair by pair, so that a failure names the pairs rather than make pytest diff two strings
+    of millions of characters."""
     rng = random.Random(8)
     first = back(READ_DAYS)
     for slug, codes in ((SHUF, 60), (RAMI, 40)):
         shopper_random.write_tables(rng, tmp_path, slug, first, DAY, [shopper_random.code(n) for n in range(codes)])
     history = load(tmp_path, DAY, [SHUF, RAMI])
-    found, before = list(history.pairs()), list(_pairs_before(history))
+    found, before = list(history.pairs(every_day=True)), list(_pairs_before(history))
     assert sum(len(pair.points) for pair in found) > BATCH
     assert [(pair.column, pair.code) for pair in found] == [(pair.column, pair.code) for pair in before]
     differ = [f"{new.column} {new.code}" for new, old in zip(found, before) if repr(new) != repr(old)]

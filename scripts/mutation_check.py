@@ -5491,6 +5491,32 @@ MUTATIONS = {
     "closed days judged with their evidence (q59 forecast)": (
         SHOP_FORECAST, "value = _value(read[at + AHEAD.start:at + AHEAD.stop])[0]",
         "value = _judged(read[at + AHEAD.start:at + AHEAD.stop]).value"),
+    # the history's query sends a row's promotions only from the day its caller gives (q59): the pass's stream carries
+    # the history's day's alone, a past point's None (not carried, never read as none); the day price is worked out
+    # from the row's own promotions whatever is sent (in DuckDB 1.5.6 the first break turns a past sale day into a day
+    # of unknown price, with no TypeError)
+    "a past day's price worked out from the promotions carried, not the row's own (q59 stream)": (
+        SHOP_HISTORY, "[p.price FOR p IN promotions",
+        "[p.price FOR p IN CASE WHEN day >= $promotions_from THEN promotions END"),
+    # the parameter kept: with no use of it left, DuckDB 1.5.6 refuses the query's excess parameter, and every stream
+    # would fail on that, not on the rule
+    "every day's promotions sent in the pass (q59 stream)": (
+        SHOP_HISTORY, "CASE WHEN day >= $promotions_from THEN coalesce(promotions, []) END",
+        "CASE WHEN $promotions_from IS NOT NULL THEN coalesce(promotions, []) END"),
+    "today's promotions not sent (q59 stream)": (SHOP_HISTORY, "THEN coalesce(promotions, []) END", "THEN NULL END"),
+    "promotions sent from the day after the history's (q59 stream)": (
+        SHOP_HISTORY, "day >= $promotions_from", "day > $promotions_from"),
+    "an unread day's promotions sent as not carried (q59 stream)": (
+        SHOP_HISTORY, "THEN coalesce(promotions, []) END", "THEN promotions END"),
+    "every day's promotions asked for, today's alone sent (q59 stream)": (
+        SHOP_HISTORY, "since = date.min if every_day else self.day", "since = self.day"),
+    "the pass given every day's promotions (q59 stream)": (
+        SHOP_HISTORY, "since = date.min if every_day else self.day", "since = date.min"),
+    "promotions not carried read as none (q59 stream)": (
+        SHOP_HISTORY, "None if promotions is None else tuple(promotions)", "tuple(promotions or ())"),
+    # scoring asks the stream for every day's promotions (q59): an outcome's evidence reads those of the window's days
+    "scoring asking for today's promotions alone (q59 scoring)": (
+        SHOP_SCORE, "history.pairs(every_day=True)", "history.pairs()"),
 }
 
 

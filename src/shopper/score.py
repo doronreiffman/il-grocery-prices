@@ -35,7 +35,9 @@ same rows give the same bytes. It goes to `scores/date=<t>/scores.csv.gz` in the
 pair is the history's for its column and barcode; an item the history holds no row of at all (no longer listed) is
 scored on its column's days alone, its outcome 0 unless the window holds more than 4 holes. The build reads the pairs
 from the window's tables alone (`window_history`: those of t + 1 to t + 14, the only days `outcome` reads, every
-column-day kept), so the same file comes from 14 of the 91 days' rows (the plan's Task 25a). The history must hold the
+column-day kept), so the same file comes from 14 of the 91 days' rows (the plan's Task 25a), and asks the stream for
+every day's promotions (`History.pairs` with `every_day`): an outcome's evidence reads the promotions of the window's
+days, which the pass's stream does not carry (docs/past-day-prices.md, section 4). The history must hold the
 whole window: day t + 14 at most the history's day (else the outcome is not known yet, and `outcome` would read the days
 not yet there as holes) and day t + 1 at most READ_DAYS (90) days before it (`reaches`; else the window was not read): a
 ValueError otherwise, since a scores file is never rewritten; `due` never lists such a day. The target is version 1's
@@ -163,7 +165,8 @@ def window_history(history: History, t: date) -> History:
 
 
 def scores_csv(frozen: Frozen, history: History) -> bytes:
-    """The scores file of the frozen day (the module's docstring), from the history of the build that scores it."""
+    """The scores file of the frozen day (the module's docstring), from the history of the build that scores it,
+    streamed with every day's promotions: an outcome's evidence reads the promotions of the window's days."""
     day = frozen.day
     last = day + timedelta(days=HORIZON)
     if last > history.day:
@@ -180,7 +183,7 @@ def scores_csv(frozen: Frozen, history: History) -> bytes:
     wanted = {(row[0], row[1]) for row in rows}
     column_days = history.column_days
     results = {(pair.column, pair.code): outcome(pair, column_days, day)
-               for pair in history.pairs() if (pair.column, pair.code) in wanted}
+               for pair in history.pairs(every_day=True) if (pair.column, pair.code) in wanted}
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow((*FILE_FIELDS, *SCORE_FIELDS))
