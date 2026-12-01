@@ -25,9 +25,10 @@ how many stores list it, whether it is wide, on promotion (None when the chain's
 start, the promotions on it, and the day price: S1 of docs/store-first.md, the lower of the listed price and the lowest
 promotion that counts that day (S3's filter), as shown, or None on a sale day of unknown price. The day price is worked
 out by DuckDB in the stream's own query, from the row's own promotions, before anything reaches Python
-(docs/past-day-prices.md, section 1). The promotions are carried from the day `pairs` is given: the history's, so
-today's alone, or every day's for scoring; a point of a day not carried has None, never () (section 2). A hole day's
-rows are points too, for the page to show as from too few files; the windows and the registry skip them.
+(docs/past-day-prices.md, section 1). The promotions are carried from the day the query is given: the history's own,
+so today's alone, or every day's with `pairs(every_day=True)`, as scoring asks; a point of a day not carried has None,
+never () (section 2). A hole day's rows are points too, for the page to show as from too few files; the windows and
+the registry skip them.
 `History.pairs` streams the pairs from DuckDB, by code, then column, the points by day.
 
 The covered registry (P1 under S1, Call 10, question G). A product is covered once it is wide at some column on some
@@ -79,8 +80,8 @@ _REGISTRY_NAMES = ", ".join(f'"{name}"' for name, _ in REGISTRY)
 # The prices come as their text, each text made a Decimal once (`_Decimals`): DuckDB's own Decimals take about five
 # times as long to make, and a pass reads three a row, 36 million at full scale (the plan's Task 25a).
 # The last column is the row's day price (S1), worked out here from the row's own promotions. The rule is the one the
-# Python stated, `shopper.verdict.day_price` (kept as it stood in tests/shopper_random.py); docs/past-day-prices.md,
-# section 1, checks each clause against it. Clause by clause:
+# Python stated before. That rule is kept as it stood in tests/shopper_random.py, as `day_price_before`, and
+# docs/past-day-prices.md, section 1, checks each clause against it. Clause by clause:
 # - the listed price to two places: DuckDB rounds a DECIMAL a half away from zero, which for any price above ₪0 is
 #   `basket.record.money`'s half up, as the Python took it;
 # - the deals: the promotions that count on the row's own day by S3's filter (wide, valid, with a kind, started on or

@@ -15,7 +15,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from basket.extract import copy_sql, write_csv
+from basket.extract import copy_sql, sql_text, write_csv
 from basket.record import money
 from basket.rules import MissingTable
 from shopper.columns import columns_of
@@ -297,7 +297,7 @@ def test_the_day_price_clause_by_clause(tmp_path):
 def test_a_point_made_without_a_day_price_is_an_error():
     """The design's section 2: the day price is a required field, so a point made without one is an error, never a
     sale day of unknown price."""
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="day_price"):
         Point(day=DAY, listed=Decimal("5.00"), low=Decimal("5.00"), high=Decimal("5.00"), listing=4, wide=True,
               on_promotion=False, next_start=None, promotions=())
 
@@ -317,7 +317,7 @@ def _compare_day_prices(history: History) -> tuple[int, int, int, int, int]:
                 if len(named) < 3:
                     named.append(f"{pair.column} {pair.code} {point.day}: {point.day_price!r}, before {before!r}")
             points += 1
-            counting += any(shopper_random._counts_before(found, point.day) for found in point.promotions)
+            counting += any(shopper_random.counts_before(found, point.day) for found in point.promotions)
             unknown += before is None
             unread += point.on_promotion is None
             fives += point.listed * 1000 % 10 == 5
@@ -342,17 +342,27 @@ def test_each_points_day_price_is_the_rule_as_it_stood(tmp_path):
 def test_every_real_rows_day_price_is_the_rule_as_it_stood():
     """The as-before test on real rows (docs/past-day-prices.md, "The proof that nothing visible changes"): every items
     table with its report under the folder GROCERY_REAL_TABLES names (the Mac's synced `data/tables`), each with the
-    day its folder names, read as one history whose day is the latest. Run before a merge that touches the rule, and
-    whenever DuckDB's version changes; `-s` shows its counts."""
+    day its folder names, read as one history whose day is the latest. The points compared must be every row of those
+    tables, counted by DuckDB over the same files, and at least one. An items table without its report is not read;
+    each is listed. Run before a merge that touches the rule, and whenever DuckDB's version changes; `-s` shows its
+    counts."""
     folder = Path(os.environ["GROCERY_REAL_TABLES"])
+    found = sorted(folder.glob("items/chain=*/date=*/items.parquet"))
     tables = {path: date.fromisoformat(path.parent.name.removeprefix("date="))
-              for path in sorted(folder.glob("items/chain=*/date=*/items.parquet"))
-              if path.with_name("report.json").is_file()}
+              for path in found if path.with_name("report.json").is_file()}
+    no_report = [path for path in found if path not in tables]
     assert tables, f"no items table with its report under {folder}"
     points, counting, unknown, unread, fives = _compare_day_prices(History(max(tables.values()), {}, tables))
-    print(f"\n{len(tables)} tables, {points:,} rows: {counting:,} with a promotion that counts, {unknown:,} sale days "
-          f"of unknown price, {unread:,} days whose promotions were not read, {fives:,} listed prices whose third "
-          f"decimal is a 5")
+    with duckdb.connect() as con:
+        (rows,) = con.execute(f"SELECT count(*) FROM read_parquet([{', '.join(sql_text(path) for path in tables)}], "
+                              "hive_partitioning = false)").fetchone()
+    print(f"\n{len(tables)} tables, {rows:,} rows, {points:,} points compared: {counting:,} with a promotion that "
+          f"counts, {unknown:,} sale days of unknown price, {unread:,} days whose promotions were not read, {fives:,} "
+          f"listed prices whose third decimal is a 5")
+    print(f"{len(no_report)} items tables without a report.json, not read"
+          + "".join(f"\n  {path}" for path in no_report))
+    assert points > 0, "no row compared"
+    assert points == rows, f"{points:,} points compared, but the tables read hold {rows:,} rows"
 
 
 # The promotions carried (docs/past-day-prices.md, section 2): the pass's stream carries the history's day's alone
@@ -374,6 +384,7 @@ def test_a_past_days_promotions_are_not_carried(tmp_path):
     points = {pair.code: pair.points for pair in load(tmp_path, DAY, [RAMI]).pairs()}
     past = points[A][back(3)]
     assert (past.promotions, _text(past.day_price)) == (None, "7.90")
+    assert points[A][DAY].promotions is not None
     (struct,) = points[A][DAY].promotions
     assert struct["promotion_id"] == "7"
     assert (points[B][DAY].on_promotion, points[B][DAY].promotions) == (None, ())
@@ -386,6 +397,7 @@ def test_every_days_promotions_on_request(tmp_path):
     _carried_tables(tmp_path)
     history = load(tmp_path, DAY, [RAMI])
     carried = {pair.code: pair.points for pair in history.pairs(every_day=True)}
+    assert carried[A][back(3)].promotions is not None
     (struct,) = carried[A][back(3)].promotions
     assert struct["promotion_id"] == "7"
     prices = {(pair.code, day): _text(point.day_price) for pair in history.pairs()

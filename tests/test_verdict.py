@@ -141,6 +141,23 @@ def test_counts_today_is_wide_valid_with_a_kind_and_running():
         assert not counts_today(struct, DAY), struct
 
 
+def test_counts_today_is_the_filter_the_history_query_states():
+    """S3's filter is stated twice: `counts_today` for today's price, and the history's query for each row's day price.
+    The query is tested clause by clause against the rule as it stood (`shopper_random.counts_before`). This test holds
+    `counts_today` to that same rule, so a change to one copy alone fails a test. Over random promotions, on the days
+    around each one's start and end."""
+    rng = random.Random(59)
+    seen = set()
+    for _ in range(400):
+        struct = shopper_random.promotion(rng, DAY)
+        for edge in (struct["start"], struct["end"]):
+            for day in (edge - timedelta(days=1), edge, edge + timedelta(days=1)):
+                found = counts_today(struct, day)
+                assert found == shopper_random.counts_before(struct, day), (struct, day)
+                seen.add(found)
+    assert seen == {True, False}
+
+
 def test_a_sale_day_of_unknown_price_has_no_day_price_and_is_on_sale():
     """S1 and S7: on promotion with no price that counts is a sale day of unknown price."""
     found = tracked(_pair([_unknown(1)]), _column_days(), DAY)

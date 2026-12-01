@@ -11,8 +11,9 @@ and the days on a promotion come in runs. `write_tables` writes such a history a
 
 It also keeps the day price's rule (S1 of docs/store-first.md) as it stood before the history's query worked it out
 (docs/past-day-prices.md, section 1): `day_price_before`, `shopper.verdict.day_price` word for word with its own copy of
-S3's filter, and `priced`, which gives a point made by hand its day price by that rule. Every test helper that makes a
-point by hand makes it through `priced`, and the as-before tests compare the query's day price with it."""
+S3's filter (`counts_before`, which tests/test_verdict.py also holds `shopper.verdict.counts_today` to), and `priced`,
+which gives a point made by hand its day price by that rule. Every test helper that makes a point by hand makes it
+through `priced`, and the as-before tests compare the query's day price with it."""
 import random
 from dataclasses import replace
 from datetime import date, timedelta
@@ -98,7 +99,7 @@ def pair(rng: random.Random, column: str, code: str, first: date, last: date, de
     return Pair(column=column, code=code, points=points)
 
 
-def _counts_before(struct: dict, day: date) -> bool:
+def counts_before(struct: dict, day: date) -> bool:
     """S3's filter as `shopper.verdict.counts_today` stated it before the day price moved into the query."""
     return bool(struct["wide"] and struct["valid"] and struct["kind"] is not None
                 and struct["start"] <= day <= struct["end"])
@@ -108,7 +109,7 @@ def day_price_before(point: Point, day: date) -> Decimal | None:
     """`shopper.verdict.day_price` as it stood before the history's query worked the day price out (S1): the lower of
     the listed price and the lowest promotion counting on `day`, as shown; None on a sale day of unknown price."""
     listed = Decimal(money(point.listed))
-    deals = [to_agora(deal_from_row(found).price) for found in point.promotions if _counts_before(found, day)]
+    deals = [to_agora(deal_from_row(found).price) for found in point.promotions if counts_before(found, day)]
     if deals:
         return min(listed, *deals)
     return None if point.on_promotion else listed

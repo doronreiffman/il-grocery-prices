@@ -11,7 +11,9 @@ today's price and the saving are `Decimal`s with two places, so "3 for ₪10.00"
 S3's filter (`counts_today`). A promotion counts on a day when its struct (one of the items table's `promotions`) is
 `wide` (carried by at least half the column's counted stores), `valid` (its price read, P4), has a kind, and runs that
 day (start <= day <= end). A struct with no kind, a `RewardType` 0 link, never counts and is never a sale, as the
-items table never puts such an item on promotion. Club-only and buy-2 promotions count, their conditions kept.
+items table never puts such an item on promotion. Club-only and buy-2 promotions count, their conditions kept. The
+history's query (`shopper.history`) states the same filter for each row's day price (S1): a change to one is a change
+to both.
 
 S0 Days tracked, read per product. The tracked days of the day's verdict are the days of the READ_DAYS (90) before
 it, today excluded, that `shopper.measures.promotion_points` reads: the column has a record (prices from enough
@@ -154,7 +156,8 @@ def _running(struct: Mapping, day: date) -> bool:
 
 
 def counts_today(struct: Mapping, day: date) -> bool:
-    """S3's filter: the promotion is wide, valid, has a kind and runs on `day`."""
+    """S3's filter: the promotion is wide, valid, has a kind and runs on `day`. The history's query states the same
+    filter for each row's day price (`shopper.history`, S1): a change here is a change there too."""
     return bool(struct["wide"] and struct["valid"] and _running(struct, day))
 
 
