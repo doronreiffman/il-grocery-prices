@@ -591,7 +591,7 @@ Step one's measurements, to note here at its manual runs ("Deploying step one", 
 
   On store first's code at 3,008 MB, its first morning with no alert, 15 November 2026 (103321Z-basket-3998, 15 days of history, 25,217 pages uploaded): `fetch` 24.2 s, `pass` 52.6 s, `build` 59.1 s, `check` 44.7 s, `upload` 71.2 s, `step total` 199.6 s; `Max Memory Used` 1,681 MB, in a fresh execution environment. Against 12 November's 75.9, 86.3 and 62.5 s above, the pass, the build and the check each took about 0.7 times as long; the code and the memory both changed between the two mornings, so how much of that the memory gave is not known. The five extractions that morning, `Max Memory Used`: Osher Ad 404 MB, Yochananof 606, Rami Levy 959, Carrefour 1,049, Shufersal 1,589; no out-of-memory error, no timeout.
 
-- **Measured for the past days' change (2026-12-01).** The change ([past-day-prices.md](past-day-prices.md); built, not yet merged or deployed) works out each past day's price in the history query and hands Python a row's promotions for the build's own day alone; scoring alone asks for every day's, for its evidence. Measured on the Mac.
+- **Measured for the past days' change (2026-12-01).** The change ([past-day-prices.md](past-day-prices.md); merged 2 December 2026, not yet deployed) works out each past day's price in the history query and hands Python a row's promotions for the build's own day alone; scoring alone asks for every day's, for its evidence. Measured on the Mac.
 
   First, this change's query against the rule as it stood (kept in the tests), at DuckDB's default threads: every row of the items tables of 1 to 30 November 2026 (150 tables, 3,907,595 rows) compared, every day price the same.
 
