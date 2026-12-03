@@ -59,6 +59,13 @@ that stores only its first 50 of more, the list is flagged: its products all mat
 missing or unreadable gives `today` ranked, not flagged. The list shown is `today` and the matches, each product once,
 ranked, at most 50, every one of today's products kept. A product is ranked and shown by its word entry when a word
 file read holds it, else by its today's entry (so its English is "").
+
+Shapes (the Phase 1 review). The word index's JSON is read as the script's `JSON.parse` reads it, with one kind of
+number, so a whole number written with a point (2.0) is a whole number. A manifest is read only when it is an object
+whose "v" is the whole number 1 (`true` is not, though `True == 1` in Python) and whose "nodes" is an object; a node
+only when its value is three whole numbers; a word file only when it is a list of word entries, each a list of strings
+but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file that cannot be
+had: `today` ranked, never an error, in Python and in the script alike.
 """
 import json
 import unicodedata
@@ -87,7 +94,7 @@ THOUSAND = Decimal(1000)
 @dataclass(frozen=True)
 class Extra:
     """A product's model names, as the build passes them (Tasks 3 and 17)."""
-    shown: str                   # the English name as shown; "" for none (held, search-only, names off, the probe)
+    shown: str                   # the English name as shown; "" for none (held, search-only, names off)
     names: tuple[str, ...]       # the names searched, as written: the English name first, then the everyday Hebrew names
 
 
@@ -276,15 +283,29 @@ def _node(prefix: str, pairs: set[tuple[str, int]], entries: list[list], encoded
         yield from _node(child, children[child], entries, encoded, toks, limit, nodes)
 
 
+def _is_node(value) -> bool:
+    """A manifest's node: [count, parts, whole], three whole numbers (`true` is none, as in the script)."""
+    return isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)
+
+
+def _is_entry(value) -> bool:
+    """A word entry's shape: a list of strings but for a whole number `p` in its fourth place, with one name or more."""
+    return (isinstance(value, list) and len(value) > 4 and type(value[3]) is int
+            and all(isinstance(field, str) for place, field in enumerate(value) if place != 3))
+
+
 def pick(manifest: Mapping, words: list[str]) -> Node | None:
     """The node whose file the lookup reads, or None when some word starts no product's token or none has two
-    characters (the module's docstring, "Picking a file")."""
-    nodes = manifest["nodes"]
+    characters (the module's docstring, "Picking a file"), or when the manifest's nodes, or a node the walk meets, are
+    of another shape ("Shapes")."""
+    nodes = manifest.get("nodes")
+    if not isinstance(nodes, dict):
+        return None
     found = []
     for word in words:
         for end in range(2, len(word) + 1):
             known = nodes.get(word[:end])
-            if known is None:
+            if not _is_node(known):     # missing, or of another shape: read as no token starting with the word
                 return None
             count, parts, whole = known
             if parts == 0:
@@ -297,14 +318,21 @@ def pick(manifest: Mapping, words: list[str]) -> Node | None:
     return min(found, key=lambda node: (KINDS.index(node.kind), node.count, len(node.prefix), node.prefix))
 
 
+def _number(text: str) -> int | float:
+    """A JSON number written with a point or an exponent, as `JSON.parse` has it: a whole one is an int (2.0 is 2)."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
 def _load(read: Callable[[str], bytes | None], key: str, keys: list[str]):
-    """The JSON a key holds, or None when it is missing or unreadable; the key is noted as read."""
+    """The JSON a key holds, its numbers read as the script reads them ("Shapes"), or None when it is missing or
+    unreadable; the key is noted as read."""
     keys.append(key)
     body = read(key)
     if body is None:
         return None
     try:
-        return json.loads(body)
+        return json.loads(body, parse_float=_number)
     except ValueError:
         return None
 
@@ -322,7 +350,7 @@ def lookup(read: Callable[[str], bytes | None], query: str, today: list[list]) -
     if len(today) >= SHOWN or not any(len(word) >= 2 for word in words):
         return _today_only(wanted, words, today, keys)
     manifest = _load(read, MANIFEST, keys)
-    if not isinstance(manifest, dict) or manifest.get("v") != VERSION:
+    if not isinstance(manifest, dict) or manifest.get("v") != VERSION or type(manifest["v"]) is not int:   # not true
         return _today_only(wanted, words, today, keys)
     node = pick(manifest, words)
     if node is None:
@@ -334,6 +362,8 @@ def lookup(read: Callable[[str], bytes | None], query: str, today: list[list]) -
     for key in word_files:
         part = _load(read, key, keys)
         if not isinstance(part, list):
+            return _today_only(wanted, words, today, keys)
+        if not all(_is_entry(item) for item in part):   # an entry of another shape: the file reads as missing
             return _today_only(wanted, words, today, keys)
         for item in part:
             if item[0] in held:

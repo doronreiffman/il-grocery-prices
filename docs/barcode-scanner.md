@@ -86,7 +86,7 @@ One code path, the `BarcodeDetector` interface. `scan.js` uses the browser's own
 
 1. **The `.wasm`'s address is set before the detector is made.** Left alone, the library fetches `https://fastly.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/reader/zxing_reader.wasm`, and its constructor starts that fetch at once [S3]. So `prepareZXingModule({overrides: {locateFile}})`, naming the site's own file, comes first. The wrong order is silent: the scanner works and the page calls a CDN.
 2. **A built-in reader that throws on a read is replaced by the library's, once** [D16]. A second failure is "The scanner could not start."
-3. **A switch for checks.** `?scan=library` in the page's address takes the library's path where the browser has its own, as `?words=on` switches the word index (`search.js:423`) [D17].
+3. **A switch for checks.** `?scan=library` in the page's address takes the library's path where the browser has its own, as the word index had a switch of its own, `?words=on`, until it became every visitor's search [D17].
 
 It asks for EAN-13, EAN-8 and UPC-A, less any the detector does not list [D18]. Not UPC-E: its eight digits are a short form whose check digit belongs to the long form (GS1's format as remembered, not read for this design: UNVERIFIED).
 

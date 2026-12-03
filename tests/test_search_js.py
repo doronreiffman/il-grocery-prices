@@ -12,9 +12,10 @@ The fake page (the harness's `page`) is a small DOM, a search box (`#q`) alone u
 location and a fetch that records its requests; the answers are the results box's HTML, the page's HTML after the
 script, what the storage holds and where `location.replace` was sent (nowhere, now, on any page).
 
-The word index (the product-names plan's Task 2): the script's tokens, word entries, steps, `pickNode` and `wordsFor`
-are held to their Python twins in `shopper.wordindex`, each name walked by code point, and with `?words=on` in the page's
-address a search reads the word index after today's lookup; without it the script searches as before.
+The word index (the product-names plan's Tasks 2 and 9): the script's tokens, word entries, steps, `pickNode` and
+`wordsFor` are held to their Python twins in `shopper.wordindex`, each name walked by code point, a manifest or word file
+of another shape included, and every search of a name reads the word index after today's lookup, whatever the page's
+address holds (the switch, `?words=on`, retired in Task 9).
 
 The scan button (the barcode scanner, q35): the script shows it, asks for nothing of the scanner before a tap, asks for
 the scanner's file once, on the first tap, hands scan.js typed search's barcode rule and page lookup, and writes each
@@ -32,10 +33,11 @@ import pytest
 from basket.check import PRONOUNS, flatten
 from shopper.columns import COLUMNS
 from shopper.search import normalize, pieces, today_lookup
-from shopper.wordindex import (MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key, order_key, pick, step,
-                               tokens)
+from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key,
+                               order_key, pick, step, tokens)
 from shopper.words import NEVER, not_sold
-from test_wordindex import NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _catalogue, _item, _searches
+from test_wordindex import (NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _catalogue, _item, _milk_and_chocolate, _searches,
+                            _today_entries, pointed, wrong_shapes)
 from words_registry import extras, registry
 
 ROOT = Path(__file__).parent.parent
@@ -43,6 +45,7 @@ NO_PAGE = "This site has no page for that barcode."
 NOTHING = "Nothing found."
 FAILED = "Could not reach the site just now."
 CODE = "7290000000017"
+NO_WORDS = {"status": 200, "body": json.loads(EMPTY_MANIFEST)}   # the word index naming no node: today's list alone
 
 
 def _run(op, payload):
@@ -191,10 +194,11 @@ def test_a_name_is_searched_in_the_piece_its_letters_name():
     oil = _entry("7290000000009", '<b>שמן "x"</b>', '<b>שמנ "x"</b>')
     yeast = _entry("7290000000008", "שמרים")
     responses = {"search/pieces.json": {"status": 200, "body": pieces},
-                 "search/05e9-05de.json": {"status": 200, "body": [oil, yeast]}}
+                 "search/05e9-05de.json": {"status": 200, "body": [oil, yeast]}, MANIFEST: NO_WORDS}
     found = _page([{"value": "ש"}, {"value": "שמ"}, {"value": "שמן"}], responses)
     assert found["requests"] == [{"url": "search/pieces.json", "method": "GET"},
-                                 {"url": "search/05e9-05de.json", "method": "GET"}]   # each once; the list on the first key
+                                 {"url": "search/05e9-05de.json", "method": "GET"},
+                                 {"url": MANIFEST, "method": "GET"}]   # each once; the list on the first key
     assert 'href="p/7290000000009.html"' in found["html"]
     assert "&lt;b&gt;" in found["html"] and "<b>" not in found["html"]   # the title is escaped, in a span of its own
     assert '<span class="as-listed" lang="he" dir="rtl">' in found["html"]
@@ -209,7 +213,7 @@ def test_one_letter_searches_nothing_but_the_list_is_fetched_on_the_first_keystr
 
 def test_a_name_nothing_has_says_so():
     responses = {"search/pieces.json": {"status": 200, "body": ["05e9"]},
-                 "search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]}}
+                 "search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]}, MANIFEST: NO_WORDS}
     assert NOTHING in _page([{"value": "שק"}], responses)["html"]   # the piece is there, no name has it
     assert NOTHING in _page([{"value": "קוטג"}], responses)["html"]   # no piece for the letter
 
@@ -539,8 +543,9 @@ def test_search_from_a_store_page_asks_from_the_root():
     assert f'<a href="../p/{CODE}.html">' in code["html"]
     name = _site(_store_page("osherad"), inputs=[{"value": "שמר"}],
                  responses={"../search/pieces.json": {"status": 200, "body": ["05e9"]},
-                            "../search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]}})
-    assert [r["url"] for r in name["requests"]] == ["../search/pieces.json", "../search/05e9.json"]
+                            "../search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]},
+                            f"../{MANIFEST}": NO_WORDS})
+    assert [r["url"] for r in name["requests"]] == ["../search/pieces.json", "../search/05e9.json", f"../{MANIFEST}"]
     assert '<a href="../p/7290000000008.html">' in name["html"]
 
 
@@ -772,11 +777,9 @@ def test_typed_barcode_search_is_unchanged_beside_the_button(status):
     assert beside["html"] == line
 
 
-# the word index, held to its Python twin (the product-names plan's Task 2)
+# the word index, held to its Python twin (the product-names plan's Tasks 2 and 9), read by every search of a name
 
-ON = "?words=on"
 FLAGGED = "<p>There may be more matches. Type more letters to find them.</p>"
-MEASURE = re.compile(r'<p class="measure">Word index: (\d+) files? read \((\d+) KB\), (\d+) ms\.</p>$')
 
 
 def _parsed(built):
@@ -803,8 +806,9 @@ def _served(*builds, failing=(), rejecting=()):
     return responses
 
 
-def _search(typed, responses, search=ON):
-    """A search box page with `search` as its address's query string, each of `typed` typed in turn."""
+def _search(typed, responses, search=""):
+    """A search box page with `search` as its address's query string (none by default), each of `typed` typed in
+    turn."""
     return _run("page", {"search": search, "inputs": [{"value": value} for value in typed], "responses": responses})
 
 
@@ -943,7 +947,8 @@ def test_an_unknown_manifest_version_reads_no_word_file():
     assert _listed_codes(page["html"]) == today_only["shown"]
 
 
-def test_with_the_switch_a_search_with_no_piece_reads_the_word_index():
+def test_a_search_with_no_piece_reads_the_word_index():
+    # Task 2's test, for every visitor: no address field.
     covered, todays, built = _small_index()
     assert today_lookup(todays.get, "milk") == []                       # no title starts with a Latin letter
     english = [item[0] for item in lookup(built.get, "milk", []).shown]
@@ -959,7 +964,7 @@ def test_with_the_switch_a_search_with_no_piece_reads_the_word_index():
         assert FAILED not in html and NOTHING not in html, typed
 
 
-def test_with_the_switch_offline_shows_the_failure_message():
+def test_offline_shows_the_failure_message():
     covered, todays, built = _small_index()
     everything = [*todays, *built]
     offline = _search(["חלב"], _served(rejecting=everything))
@@ -978,16 +983,68 @@ def test_with_the_switch_offline_shows_the_failure_message():
         assert NOTHING in html and FAILED not in html, typed
 
 
-def test_without_the_switch_no_word_file_is_fetched():
+def test_a_search_with_fewer_than_50_today_reads_the_word_index():
+    """No address field: a search whose list today holds fewer than 50 reads the manifest and the node's file after
+    today's piece, and shows the word index's matches with today's. The address changes nothing: the old switch, on or
+    off, reads the same."""
     covered, todays, built = _small_index()
-    on_main = ('<ul><li><a href="p/7290000000055.html"><span class="as-listed" lang="he" dir="rtl">שוקו בשקית</span></a> '
-               "<small>7290000000055</small></li></ul>")
-    for search in ("", "?words=off", "?words=ON", "?word=on", "?x=words=on"):
-        page = _search(["חלב", "milk", "שוקו"], _served(todays, built), search)
-        assert [r["url"] for r in page["requests"]] == ["search/pieces.json", "search/05d7.json", "search/05e9.json"]
-        assert page["html"] == on_main, search
-        page = _search(["milk"], _served(todays, built), search)
-        assert page["html"] == f"<p>{NOTHING} Try fewer letters, or browse by first letter.</p>", search
+    today = today_lookup(todays.get, "חלב")
+    expected = _python(built, "חלב", today)
+    assert 0 < len(today) < len(expected["shown"]) and len(expected["read"]) == 2
+    for search in ("", "?words=on", "?words=off", "?words=ON"):
+        page = _search(["חלב"], _served(todays, built), search)
+        assert [r["url"] for r in page["requests"]] == ["search/pieces.json", "search/05d7.json", *expected["read"]]
+        assert _listed_codes(page["html"]) == expected["shown"], search
+
+
+def test_a_search_with_50_today_reads_no_word_file():
+    covered, todays, built = _milk_index()
+    today = today_lookup(todays.get, "שוקו")
+    assert len(today) == 50
+    page = _search(["שוקו"], _served(todays, built))
+    assert not [r for r in page["requests"] if r["url"].startswith("search/w/")]
+    ranked = sorted(map(as_word_entry, today), key=lambda item: order_key("שוקו", item))
+    assert _listed_codes(page["html"]) == [item[0] for item in ranked] == _python(built, "שוקו", today)["shown"]
+
+
+def test_a_manifest_or_word_file_of_another_shape_shows_todays_list():
+    """The Phase 1 review's wrong shapes (`test_wordindex.wrong_shapes`): a manifest of version 1 without nodes, a node
+    whose value is null, a null in a part, `"v": true` (which Python's `True == 1` read as version 1) and the rest of
+    their kinds each read as missing, so the search shows today's list ranked, never an error (the harness exits 1 on a
+    throw), in the script as in Python."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today_entries = _today_entries(covered)
+    today = [today_entries["7290000000000"], today_entries["7290000000001"]]
+    for what, query, key, value in wrong_shapes(built):
+        broken = {**built, key: json.dumps(value, ensure_ascii=False).encode()}
+        ranked = [item[0] for item in sorted(map(as_word_entry, today), key=lambda item: order_key(query, item))]
+        read = [MANIFEST] if key == MANIFEST else [MANIFEST, key]
+        expected = {"shown": ranked, "flagged": False, "read": read}
+        assert _python(broken, query, today) == expected, what
+        assert _words(broken, [[query, today]]) == [expected], what
+    # On a page: a node whose value is null, today's list ranked, no failure line.
+    covered, todays, built = _small_index()
+    manifest = json.loads(built[MANIFEST])
+    assert manifest["nodes"]["חל"]
+    broken = {**built, MANIFEST: json.dumps({**manifest, "nodes": {**manifest["nodes"], "חל": None}}).encode()}
+    today = today_lookup(todays.get, "חלב")
+    ranked = [item[0] for item in sorted(map(as_word_entry, today), key=lambda item: order_key("חלב", item))]
+    html = _search(["חלב"], _served(todays, broken))["html"]
+    assert len(ranked) == 2 and _listed_codes(html) == ranked and FAILED not in html
+
+
+def test_whole_numbers_written_with_a_point_read_alike():
+    """A manifest and a leaf whose whole numbers are written with a point (1.0): the script's JSON.parse reads them
+    whole, and Python reads them so too, so both search as with the build's own."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    written = pointed(built)
+    today = [_today_entries(covered)["7290000000000"]]
+    calls = [[query, today] for query in ("חלב", "חלב 17", "10")]
+    expected = [_python(built, query, today) for query, today in calls]
+    assert [_python(written, query, today) for query, today in calls] == expected
+    assert _words(written, calls) == expected
 
 
 def test_a_word_file_that_parses_but_is_not_a_list_shows_todays_list():
@@ -1019,7 +1076,7 @@ def test_a_word_that_names_an_inherited_property_is_no_node():
         None if node is None else asdict(node) for node in expected]   # the harness exits 1 on a throw
 
 
-def test_with_the_switch_a_missing_word_file_shows_todays_list():
+def test_a_missing_word_file_shows_todays_list():
     covered, todays, built = _milk_index()
     nodes = json.loads(built[MANIFEST])["nodes"]
     assert nodes["חלב"][1] > 1                                        # a big node, in parts
@@ -1029,10 +1086,11 @@ def test_with_the_switch_a_missing_word_file_shows_todays_list():
     for part in (0, 1):
         failing = node_key("חלב", part)
         assert [item[0] for item in lookup({**built, failing: None}.get, "חלב", today).shown] == ranked
-        html = _search(["חלב"], _served(todays, built, failing=[failing]))["html"]
-        assert _listed_codes(html) == ranked
-        assert FAILED not in html and NOTHING not in html
-        assert int(MEASURE.search(html)[1]) == 1 + part                # the manifest, and the parts read before it
+        page = _search(["חלב"], _served(todays, built, failing=[failing]))
+        assert _listed_codes(page["html"]) == ranked
+        assert FAILED not in page["html"] and NOTHING not in page["html"]
+        assert [r["url"] for r in page["requests"] if r["url"].startswith("search/w/")] == [
+            MANIFEST, *(node_key("חלב", number) for number in range(part + 1))]   # the parts before it, then it
 
 
 def test_the_flagged_list_says_so():
@@ -1040,25 +1098,18 @@ def test_the_flagged_list_says_so():
     assert lookup(built.get, "שוקו שוק", today_lookup(todays.get, "שוקו שוק")).flagged
     html = _search(["שוקו שוק"], _served(todays, built))["html"]
     assert len(_listed_codes(html)) == 50 and FLAGGED in html
-    assert html.index(FLAGGED) > html.index("</ul>")                   # after the list, before the measure line
-    assert MEASURE.search(html[html.index(FLAGGED) + len(FLAGGED):])
+    assert html.index(FLAGGED) > html.index("</ul>") and html.endswith(FLAGGED)   # after the list, last
     for typed in ("חלב שוק", "שוקו"):
         assert not lookup(built.get, typed, today_lookup(todays.get, typed)).flagged
         assert FLAGGED not in _search([typed], _served(todays, built))["html"], typed
 
 
-def test_the_measure_line_only_with_the_switch():
+def test_the_measure_line_never_shows():
+    """Phase 1's measure line ("Word index: 3 files read (5 KB), 12 ms.") is gone, the old switch in the address or not,
+    on a search that reads word files and on one that reads the manifest alone."""
     covered, todays, built = _milk_index()
-    found = lookup(built.get, "חלב", today_lookup(todays.get, "חלב"))
-    size = sum(len(built[key]) for key in found.read)
-    assert len(found.read) > 2 and size > 2000
-    html = _search(["חלב"], _served(todays, built))["html"]
-    line = MEASURE.search(html)
-    assert line and html.endswith(line[0])
-    assert (int(line[1]), int(line[2])) == (len(found.read), int(size / 1000 + 0.5))
-    assert f"Word index: {len(found.read)} files read (" in line[0]
-    one = _search(["xq"], _served(todays, built))["html"]              # the manifest alone: one file
-    assert MEASURE.search(one)[0].startswith('<p class="measure">Word index: 1 file read (')
-    for search in ("", "?words=off"):
-        html = _search(["חלב", "xq"], _served(todays, built), search)["html"]
-        assert "Word index" not in html and "measure" not in html
+    for search in ("", "?words=on"):
+        for typed in ("חלב", "xq"):
+            page = _search([typed], _served(todays, built), search)
+            assert MANIFEST in [r["url"] for r in page["requests"]], (search, typed)
+            assert "Word index" not in page["html"] and "measure" not in page["html"], (search, typed)

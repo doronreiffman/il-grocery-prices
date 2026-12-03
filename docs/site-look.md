@@ -213,7 +213,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 | A long history | the months along the bottom |
 | The script blocked | every store type's part in turn, each with its own label and chart, in one column |
 
-**Search results.** Under the search box, as rows (above). The script's own sentences ("Nothing found. ...") are plain text.
+**Search results.** Under the search box, as rows (above), in the word index's order ([product-names.md](product-names.md), section 5): a name equal to the search first, then names starting with it, then names holding every word typed, and last the search found only inside a name. When a search of several words reads a common start of which the index keeps only the first 50 products, the rows end with "There may be more matches. Type more letters to find them." The script's own sentences ("Nothing found. ...", and that one) are plain text.
 
 **Browse pages.** The title in the narrow cut with its Hebrew letter; the letters as small square labels with a 2-pixel edge, 44 by 46 pixels, the current one ink-filled; the count; the names in three columns on a desktop, one on a phone, each a bold name over its barcode.
 

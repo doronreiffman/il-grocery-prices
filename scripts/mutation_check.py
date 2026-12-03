@@ -194,8 +194,6 @@ SEARCH_JS_FOR_SCAN_JS = ("src/shopper/static/search.js", ["tests/test_scan_js.py
 LOOK_FOR_PRODUCT = ("src/shopper/static/look.css", ["tests/test_product.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
-# The probe's stand-in names (q50, the product-names plan's Task 3; retired with the probe in its Task 9).
-SHOP_WORDPROBE = ("src/shopper/wordprobe.py", ["tests/test_wordprobe.py"])
 # The site's look (q36): the stylesheet, the site's shared files made from it and the fonts, and the fonts' maker.
 LOOK = ("src/shopper/static/look.css", ["tests/test_look.py"])
 # The stylesheet is the design's appendix byte for byte: a test of its own, which no other stylesheet mutation runs.
@@ -3755,28 +3753,40 @@ MUTATIONS = {
     "a whole-token node flagged (q50 words)": (SHOP_WORDINDEX, '    flagged = node.kind == "start" and len(words) > 1 and node.count > TOP\n', '    flagged = node.kind != "leaf" and len(words) > 1 and node.count > TOP\n'),
     "a missing part raised (q50 words)": (SHOP_WORDINDEX, "        if not isinstance(part, list):\n", "        if isinstance(part, dict):\n"),
     "today's list left out of the 50 (q50 words)": (SHOP_WORDINDEX, "    room = SHOWN - len(today)\n", "    room = SHOWN\n"),
-    "a manifest of another version read (q50 words)": (SHOP_WORDINDEX, '    if not isinstance(manifest, dict) or manifest.get("v") != VERSION:\n', "    if not isinstance(manifest, dict):\n"),
+    "a manifest of another version read (q50 words)": (SHOP_WORDINDEX, '    if not isinstance(manifest, dict) or manifest.get("v") != VERSION or type(manifest["v"]) is not int:   # not true\n', "    if not isinstance(manifest, dict):\n"),
     "a today's entry shown in today's layout (q50 words)": (SHOP_WORDINDEX, "    shown = [held.get(item[0]) or as_word_entry(item) for item in today]\n", "    shown = [held.get(item[0]) or item for item in today]\n"),
     "a product shown twice from parts of two builds (q50 words)": (SHOP_WORDINDEX, "            if item[0] in held:\n                continue\n", "            if False:\n                continue\n"),
     # the Phase 1 review's F3: the word index's rules that had no planted bug
     "step 6 judged by its first word's name (q50 words)": (SHOP_WORDINDEX, "        return 6, int(max(firsts) >= published)\n", "        return 6, int(min(firsts) >= published)\n"),
     "a part one byte over the limit (q50 words)": (SHOP_WORDINDEX, "        if part and size + len(item) + 1 > limit:\n", "        if part and size + len(item) > limit:\n"),
     "a one-character word walking the manifest (q50 words)": (SHOP_WORDINDEX, "        for end in range(2, len(word) + 1):\n", "        for end in range(min(2, len(word)), len(word) + 1):\n"),
-    "a word missing from the manifest skipped (q50 words)": (SHOP_WORDINDEX, "            if known is None:\n                return None\n", "            if known is None:\n                break\n"),
+    "a word missing from the manifest skipped (q50 words)": (SHOP_WORDINDEX, "            if not _is_node(known):     # missing, or of another shape: read as no token starting with the word\n                return None\n", "            if not _is_node(known):     # missing, or of another shape: read as no token starting with the word\n                break\n"),
     "a walk going on past a leaf (q50 words)": (SHOP_WORDINDEX, '                found.append(Node("leaf", word[:end], count, 0))\n                break\n', '                found.append(Node("leaf", word[:end], count, 0))\n'),
     "an unreadable word file raised (q50 words)": (SHOP_WORDINDEX, "    except ValueError:\n        return None\n", "    except TypeError:\n        return None\n"),
     "a one-word search reading every part (q50 words)": (SHOP_WORDINDEX, "        if len(words) == 1 and len(added) >= room:\n            break\n", "        if False:\n            break\n"),
-    # shopper: today's lookup twinned in Python, and the script's word lookup behind ?words=on (q50, the plan's Task 2)
+    # the Phase 1 review's wrong shapes, each read as missing, and JSON's numbers read as the script reads them (q50, the
+    # plan's Task 9)
+    "true read as version 1 (q50 words)": (SHOP_WORDINDEX, ' or type(manifest["v"]) is not int:   # not true\n', ":   # not true\n"),
+    "a whole number written with a point not whole (q50 words)": (SHOP_WORDINDEX, "        return json.loads(body, parse_float=_number)\n", "        return json.loads(body)\n"),
+    "a manifest's nodes of another shape walked (q50 words)": (SHOP_WORDINDEX, "    if not isinstance(nodes, dict):\n        return None\n    found = []\n", "    found = []\n"),
+    "a node of another shape taken (q50 words)": (SHOP_WORDINDEX, "    return isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)\n", "    return value is not None\n"),
+    "a node of four numbers taken (q50 words)": (SHOP_WORDINDEX, "isinstance(value, list) and len(value) == 3 and", "isinstance(value, list) and len(value) >= 3 and"),
+    "a node's numbers not held whole (q50 words)": (SHOP_WORDINDEX, " and all(type(number) is int for number in value)\n", "\n"),
+    "a word file holding an entry of another shape read (q50 words)": (SHOP_WORDINDEX, "        if not all(_is_entry(item) for item in part):   # an entry of another shape: the file reads as missing\n            return _today_only(wanted, words, today, keys)\n", ""),
+    "an entry of four read (q50 words)": (SHOP_WORDINDEX, "isinstance(value, list) and len(value) > 4 and", "isinstance(value, list) and len(value) > 3 and"),
+    "an entry's p not held whole (q50 words)": (SHOP_WORDINDEX, " and type(value[3]) is int\n", "\n"),
+    "an entry's field not held a string (q50 words)": (SHOP_WORDINDEX, "            and all(isinstance(field, str) for place, field in enumerate(value) if place != 3))\n", "            and True)\n"),
+    # shopper: today's lookup twinned in Python, and the script's word lookup (q50, the plan's Task 2; for every visitor
+    # since Task 9, its switch and measure line retired)
     "today's twin reads the second-level piece first (q50 today)": (SHOP_SEARCH, '    if _hex(wanted[0]) in listed:\n        name = _hex(wanted[0])\n    elif len(wanted) > 1 and f"{_hex(wanted[0])}-{_hex(wanted[1])}" in listed:\n        name = f"{_hex(wanted[0])}-{_hex(wanted[1])}"\n', '    if len(wanted) > 1 and f"{_hex(wanted[0])}-{_hex(wanted[1])}" in listed:\n        name = f"{_hex(wanted[0])}-{_hex(wanted[1])}"\n    elif _hex(wanted[0]) in listed:\n        name = _hex(wanted[0])\n'),
     "today's twin matching the title only (q50 today)": (SHOP_SEARCH, "any(wanted in other for other in entry[2:])", "any(wanted in other for other in entry[2:3])"),
     "today's twin ordering by code point (q50 today)": (SHOP_SEARCH, "key=lambda entry: (_units(entry[2]), _units(entry[0])))", "key=lambda entry: (entry[2], entry[0]))"),
     "today's twin showing more than 50 (q50 today)": (SHOP_SEARCH, "_units(entry[0])))[:MAX_SHOWN]\n", "_units(entry[0])))[:MAX_SHOWN + 1]\n"),
     "offline shows nothing found (q50 script)": (SHOP_SEARCH_JS, '    if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message\n', ""),
-    "a failed word file not noted in the script (q50 script)": (SHOP_SEARCH_JS, "    }, (error) => {\n      failed = true;\n      throw error;\n    });\n", "    }, (error) => {\n      throw error;\n    });\n"),
+    "a failed word file not noted in the script (q50 script)": (SHOP_SEARCH_JS, "    const get = (key) => fetched(root + key).catch((error) => {\n      failed = true;\n      throw error;\n    });\n", "    const get = (key) => fetched(root + key).catch((error) => {\n      throw error;\n    });\n"),
     "today's list dropped when words fill (q50 script)": (SHOP_SEARCH_JS, "  const room = MAX_SHOWN - today.length;\n", "  const room = MAX_SHOWN;\n"),
     "a missing word file thrown (q50 script)": (SHOP_SEARCH_JS, "    try {\n      return await get(key);\n    } catch (error) {\n      return null;\n    }\n", "    return await get(key);\n"),
     "the leaf with the most products picked in the script (q50 script)": (SHOP_SEARCH_JS, "node.count - best.count", "best.count - node.count"),
-    "the switch ignored (q50 script)": (SHOP_SEARCH_JS, 'new URLSearchParams(location.search).get("words") === "on"', "true"),
     "word entries not deduplicated (q50 script)": (SHOP_SEARCH_JS, "      if (held.has(entry[0])) continue;   // once, though files from two builds both hold it\n", ""),
     "ties by barcode first in the script (q50 script)": (SHOP_SEARCH_JS, "textOrder(x[4], y[4]) || textOrder(x[0], y[0])", "textOrder(x[0], y[0]) || textOrder(x[4], y[4])"),
     "titles ordered by UTF-16 unit in the script (q50 script)": (SHOP_SEARCH_JS, "    const x = a.codePointAt(i);\n    const y = b.codePointAt(i);\n", "    const x = a.charCodeAt(i);\n    const y = b.charCodeAt(i);\n"),
@@ -3785,7 +3795,6 @@ MUTATIONS = {
     "a model name ranked before a published one in the script (q50 script)": (SHOP_SEARCH_JS, "    if (first !== -1) return [step + 1, first >= published ? 1 : 0];\n", "    if (first !== -1) return [step + 1, first < published ? 1 : 0];\n"),
     "step 4 across two names in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => words.every((word) => tokens[i].includes(word)),\n", "    (name, i) => words.every((word) => tokens.some((held) => held.includes(word))),\n"),
     "the flagged sentence never shown (q50 script)": (SHOP_SEARCH_JS, '(found.flagged ? "<p>" + FLAGGED + "</p>" : "")', '""'),
-    "the measure line never shown (q50 script)": (SHOP_SEARCH_JS, " + measureLine(loaded, took);\n", ";\n"),
     "a manifest of another version read in the script (q50 script)": (SHOP_SEARCH_JS, 'typeof manifest !== "object" || manifest.v !== WORD_VERSION)', 'typeof manifest !== "object")'),
     "a search with no piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      today = key === null ? [] : matches(", '      if (key === null) return "<p>" + NOTHING + "</p>";\n      today = matches('),
     "a failed piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      failed = true;   // today's list not known: the word step runs without it\n", "      throw error;\n"),
@@ -3801,9 +3810,21 @@ MUTATIONS = {
     "a one-word search reading every part in the script (q50 script)": (SHOP_SEARCH_JS, "    if (words.length === 1 && added.length >= room) break;\n", ""),
     "a whole-token node flagged in the script (q50 script)": (SHOP_SEARCH_JS, 'const flagged = node.kind === "start" && words.length > 1', 'const flagged = node.kind !== "leaf" && words.length > 1'),
     "a part that is not a list read in the script (q50 script)": (SHOP_SEARCH_JS, "    if (!Array.isArray(part)) return todays();\n", "    if (part === null) return todays();\n"),
-    "an inherited name taken for a node in the script (q50 script)": (SHOP_SEARCH_JS, "if (!Object.prototype.hasOwnProperty.call(nodes, prefix)) return null;", "if (!(prefix in nodes)) return null;"),
-    # the word index in the site run: its upload, its check, the build, the hand upload, the probe and the site run's
-    # event and alert (q50, the product-names plan's Task 3)
+    # the word index for every visitor, and the Phase 1 review's wrong shapes, each read as missing (q50, the plan's
+    # Task 9); an inherited name is no node by the node's shape check (test_a_word_that_names_an_inherited_property_is_no_node)
+    "the word step only with the switch (q50 script)": (SHOP_SEARCH_JS, "    return withWords(query);\n", '    if (new URLSearchParams(location.search).get("words") === "on") return withWords(query);\n    const key = pieceFor(query, await fetched(root + "search/pieces.json"));\n    if (key === null) return "<p>" + NOTHING + "</p>";\n    const found = matches(await fetched(root + "search/" + key + ".json"), query);\n    return found.length ? listing(root, found) : "<p>" + NOTHING + "</p>";\n'),
+    "a manifest's nodes of another shape walked in the script (q50 script)": (SHOP_SEARCH_JS, '  if (typeof nodes !== "object" || nodes === null || Array.isArray(nodes)) return null;   // no nodes to walk\n', ""),
+    "nodes of null walked in the script (q50 script)": (SHOP_SEARCH_JS, 'typeof nodes !== "object" || nodes === null || Array.isArray(nodes)', 'typeof nodes !== "object" || Array.isArray(nodes)'),
+    "nodes of a list walked in the script (q50 script)": (SHOP_SEARCH_JS, ' || nodes === null || Array.isArray(nodes)) return null;', " || nodes === null) return null;"),
+    "a node of another shape taken in the script (q50 script)": (SHOP_SEARCH_JS, "      if (!isNode(node)) return null;\n", "      if (node === undefined) return null;\n"),
+    "a node of four numbers taken in the script (q50 script)": (SHOP_SEARCH_JS, "Array.isArray(value) && value.length === 3 && value.every(Number.isInteger)", "Array.isArray(value) && value.length >= 3 && value.every(Number.isInteger)"),
+    "a node's numbers not held whole in the script (q50 script)": (SHOP_SEARCH_JS, " && value.every(Number.isInteger);\n", ";\n"),
+    "a word file holding an entry of another shape read in the script (q50 script)": (SHOP_SEARCH_JS, "    if (!part.every(isWordEntry)) return todays();   // an entry of another shape: the file reads as missing\n", ""),
+    "an entry of four read in the script (q50 script)": (SHOP_SEARCH_JS, "Array.isArray(value) && value.length > 4 &&", "Array.isArray(value) && value.length > 3 &&"),
+    "an entry's p not held whole in the script (q50 script)": (SHOP_SEARCH_JS, " && Number.isInteger(value[3]) &&\n", " &&\n"),
+    "an entry's field not held a string in the script (q50 script)": (SHOP_SEARCH_JS, 'place === 3 || typeof field === "string"', "true"),
+    # the word index in the site run: its upload, its check, the build, the hand upload, and the site run's event and
+    # alert (q50, the product-names plan's Task 3; its measuring probe retired in Task 9)
     "the manifest put with the rest (q50 site)": (SITE, "        manifest = [key for key in keys if key == WORD_MANIFEST]\n", "        manifest = []\n"),
     "word files put before the assets (q50 site)": (SITE, '(("assets", assets), ("words", words),', '(("words", words), ("assets", assets),'),
     "a failed word put not stopping the rest (q50 site)": (SITE, _SITE_CALL, _SITE_CALL_LET_THROUGH.format(call="words")),
@@ -3815,27 +3836,14 @@ MUTATIONS = {
     "a manifest over its cap allowed (q50 check)": (SHOP_CHECK, "    if len(body) > MANIFEST_MAX:\n", "    if len(body) > 2 * MANIFEST_MAX:\n"),
     "a node of the wrong shape allowed (q50 check)": (SHOP_CHECK, "        if not (isinstance(node, list) and len(node) == 3 and all(isinstance(value, int) for value in node)):\n", "        if not isinstance(node, list):\n"),
     "a big node's file asked as a leaf's (q50 check)": (SHOP_CHECK, "        named += [node_key(prefix)] if parts == 0 else [node_key(prefix, part) for part in range(parts)]\n", "        named += [node_key(prefix)]\n"),
-    "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now, stand_ins(covered_now, probe) if probe else None):\n", "    for key, body in []:\n"),
+    "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now):\n", "    for key, body in []:\n"),
     "a manifest over its cap published (q50 build)": (SHOP_BUILD, "            if made > MANIFEST_MAX:\n", "            if False:\n"),
     "word files printed among the others (q50 build)": (SHOP_BUILD, "{len(outcome.pages) - products - words:,} others", "{len(outcome.pages) - products:,} others"),
     "the word index's line not printed (q50 build)": (SHOP_BUILD, '    print(f"word index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the manifest "\n          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {outcome.seconds[\'words\']:.1f} s")\n', ""),
     "the manifest uploaded with the JSON (q50 publish)": (PUBLISH_SCRIPT, "upload --include '*.json' --exclude 'search/w/manifest.json' --content-type", "upload --include '*.json' --content-type"),
     "the manifest's own upload dropped (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_MANIFEST, ""),
     "the manifest uploaded before the pages (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_PAGES + _PUBLISH_MANIFEST, _PUBLISH_MANIFEST + _PUBLISH_PAGES),
-    "the ceiling not padded to 60 (q50 probe)": (SHOP_WORDPROBE, "    if size == CEILING:\n", "    if False:\n"),
-    "a stand-in shown (q50 probe)": (SHOP_WORDPROBE, '    return Extra(shown="", names=(en, *hebrew))\n', "    return Extra(shown=en, names=(en, *hebrew))\n"),
-    # the stand-ins remade from other products' words (q50, the Phase 1 review's F1)
-    "each stand-in from its own product's words (q50 probe)": (SHOP_WORDPROBE, '    return {code: readings[int.from_bytes(_hash(code), "big") % READINGS] for code in covered}\n', "    return {code: _reading([covered[code]] * DONORS, size) for code in covered}\n"),
-    "donors in the registry's order (q50 probe)": (SHOP_WORDPROBE, "    order = sorted(covered, key=lambda code: (_hash(code), code))\n", "    order = list(covered)\n"),
-    "every product the same reading (q50 probe)": (SHOP_WORDPROBE, '"big") % READINGS]', '"big") % 1]'),
-    "a name packed past its length (q50 probe)": (SHOP_WORDPROBE, "            if used + 1 + len(word) <= length:\n", "            if used + len(word) <= length:\n"),
-    "the ceiling packed once (q50 probe)": (SHOP_WORDPROBE, "        if not again or len(kept) == before:\n", "        if True:\n"),
-    "a name none of whose words fits left empty (q50 probe)": (SHOP_WORDPROBE, '(words[0][:length] if words else "")', '""'),
-    "the ceiling's Hebrew names gaining words (q50 probe)": (SHOP_WORDPROBE, "        hebrew = [_packed(name, each, again=True) for name in hebrew]\n", "        hebrew = [_packed(normalize(donor.title), each, again=True) for donor in others[:count]]\n"),
-    "a Hebrew letter kept in the English (q50 probe)": (SHOP_WORDPROBE, '    latin = "".join(TABLE.get(char, char) for char in " ".join(names))\n', '    latin = " ".join(names)\n'),
-    "an unknown size taken (q50 probe)": (SHOP_WORDPROBE, "    if size not in SIZES:   # even with nothing to file\n", "    if False:   # even with nothing to file\n"),
-    "an empty registry not handled (q50 probe)": (SHOP_WORDPROBE, "    if not order:\n        return {}\n", ""),
-    "any probe value taken (q50 handler)": (BASKET_HANDLER, "        if PROBE in event and event[PROBE] not in tuple(SIZES):  #", "        if False:  #"),
+    "an unknown event field taken (q50 handler)": (BASKET_HANDLER, '    if unknown:\n        raise ValueError(f"the {mode} event takes no ', '    if False:\n        raise ValueError(f"the {mode} event takes no '),
     "the manifest's alert left out (q50 handler)": (BASKET_HANDLER, "    if not outcome.words.published:\n", "    if False:\n"),
     "word files counted as pages (q50 handler)": (BASKET_HANDLER, '"pages_uploaded": len(uploaded) - len(data) - len(words),', '"pages_uploaded": len(uploaded) - len(data),'),
     # The front page's link preview card (q45: docs/link-preview.md)

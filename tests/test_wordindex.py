@@ -349,6 +349,81 @@ def test_a_missing_part_shows_todays_list():
         assert found == Found(_ranked("חלב", today), False, [MANIFEST])
 
 
+def wrong_shapes(built):
+    """Well-formed JSON of another shape in `_milk_and_chocolate(120)`'s index cut at 2,000 bytes (the Phase 1 review):
+    (what, query, key, the JSON put at the key). Each reads as missing, so the search shows today's list ranked, never an
+    error, in Python and in the script alike (tests/test_search_js.py). "חלב" walks "חל" first; "חלב 17" reads the
+    leaf "17", which holds 7290000000017 alone; "10" is the leaf "10" and, in the script, an index of a list."""
+    manifest = json.loads(built[MANIFEST])
+    nodes = manifest["nodes"]
+    [item] = json.loads(built[node_key("17")])
+
+    def node(value):
+        return {**manifest, "nodes": {**nodes, "חל": value}}
+
+    leaf = node_key("17")
+    return [
+        ("version 1 without nodes", "חלב", MANIFEST, {"v": 1}),
+        ("nodes null", "חלב", MANIFEST, {"v": 1, "nodes": None}),
+        ("nodes a list", "10", MANIFEST, {"v": 1, "nodes": [nodes["10"]] * 11}),
+        ("nodes a string", "חלב", MANIFEST, {"v": 1, "nodes": "חלב"}),
+        ("version true", "חלב", MANIFEST, {**manifest, "v": True}),             # True == 1 in Python
+        ("a node null", "חלב", MANIFEST, node(None)),
+        ("a node of two numbers", "חלב", MANIFEST, node([120, 2])),
+        ("a node of four numbers", "חלב", MANIFEST, node([120, 2, 0, 0])),
+        ("a node's count null", "חלב", MANIFEST, node([None, 0, 1])),
+        ("a node's count true", "חלב", MANIFEST, node([True, 0, 1])),
+        ("a node's parts a string", "חלב", MANIFEST, node([120, "2", 0])),
+        ("a node a string", "חלב", MANIFEST, node("abc")),
+        ("a null in a part", "חלב 17", leaf, [item, None]),
+        ("an entry of four", "חלב 17", leaf, [item, ["7290000000000", "x", "", 1]]),   # a product today's list holds
+        ("an entry's p a string", "חלב 17", leaf, [[*item[:3], "1", *item[4:]]]),
+        ("an entry's p true", "חלב 17", leaf, [[*item[:3], True, *item[4:]]]),
+        ("an entry's p 1.5", "חלב 17", leaf, [[*item[:3], 1.5, *item[4:]]]),
+        ("an entry's name a number", "חלב 17", leaf, [[*item[:4], 17]]),
+        ("an entry's barcode a number", "חלב 17", leaf, [[17, *item[1:]]]),
+        ("an entry's English null", "חלב 17", leaf, [[*item[:2], None, *item[3:]]]),
+    ]
+
+
+def test_a_manifest_or_word_file_of_another_shape_reads_as_missing():
+    """Each of `wrong_shapes`: today's list ranked, not flagged, the keys read up to the odd file; never an error."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today_entries = _today_entries(covered)
+    today = [today_entries["7290000000000"], today_entries["7290000000001"]]
+    for query in ("חלב", "חלב 17", "10"):                    # read whole, each search adds products
+        assert len(lookup(built.get, query, today).shown) > len(today), query
+    cases = wrong_shapes(built)
+    assert len(cases) == 20
+    for what, query, key, value in cases:
+        found = lookup({**built, key: _encode(value)}.get, query, today)
+        read = [MANIFEST] if key == MANIFEST else [MANIFEST, key]
+        assert found == Found(_ranked(query, today), False, read), what
+
+
+def pointed(built):
+    """`built` with the manifest's version and every node's numbers, and the leaf "17"'s p, written with a point (1.0):
+    JSON's one kind of number, which the script reads as the whole number."""
+    manifest = json.loads(built[MANIFEST])
+    nodes = {prefix: [float(number) for number in node] for prefix, node in manifest["nodes"].items()}
+    leaf = [[*item[:3], float(item[3]), *item[4:]] for item in json.loads(built[node_key("17")])]
+    return {**built, MANIFEST: _encode({"v": 1.0, "nodes": nodes}), node_key("17"): _encode(leaf)}
+
+
+def test_whole_numbers_written_with_a_point_read_as_the_script_reads_them():
+    """`JSON.parse` has one kind of number, so 1.0 is the script's 1: Python reads the word index's JSON alike, a whole
+    number written with a point a whole number, and a search reads the same."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today = [_today_entries(covered)["7290000000000"]]
+    written = pointed(built)
+    assert b'"v":1.0' in written[MANIFEST] and b'"17":[1.0,0.0,1.0]' in written[MANIFEST]
+    assert b'"",1.0,"' in written[node_key("17")]
+    for query in ("חלב", "חלב 17", "10"):
+        assert lookup(written.get, query, today) == lookup(built.get, query, today), query
+
+
 def test_parts_from_two_builds_show_each_product_once():
     covered = _milk_and_chocolate(120)
     built = dict(files(covered, None, 2000))

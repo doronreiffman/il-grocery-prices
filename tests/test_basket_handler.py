@@ -250,8 +250,8 @@ def test_event_day_refuses_a_bad_date(day):
     ({"mode": "extract", "chain": "ramilevy", "day": "2026-01-01"}, NAIVE, "time zone"),
     ({"mode": "basket", "collected_by": "11:00", "day": "2026-01-01"}, NAIVE, "time zone"),
     ({"mode": "extract", "chain": "ramilevy", "day": "2026-13-01"}, NOW, "day"),
-    ({"mode": "basket", "collected_by": "11:00", "words_probe": "huge"}, NOW, "words_probe"),
-    ({"mode": "extract", "chain": "ramilevy", "words_probe": "realistic"}, NOW, "words_probe"),
+    ({"mode": "basket", "collected_by": "11:00", "words_probe": "realistic"}, NOW, "words_probe"),
+    ({"mode": "extract", "chain": "ramilevy", "collected_by": "11:00"}, NOW, "collected_by"),
 ])
 def test_run_refuses_unknown_mode_chain_and_naive_now(data, tmp_root, event, now, match):
     """Each before anything is read: no listing, no read, no work folder."""
@@ -699,7 +699,8 @@ def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
                        "record": record_key(DAY, run_id), "forecasts": NO_FORECASTS, "scored": [],
                        "promotions_errors": {}, "alerts": [], "words": asdict(outcome.words),
                        "seconds": summary["seconds"]}
-    assert summary["words"]["probe"] is None and summary["words"]["published"]
+    assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published"]   # no probe
+    assert summary["words"]["published"]
     assert list(summary["seconds"]) == list(STEPS)
     assert all(isinstance(took, float) and took >= 0 for took in summary["seconds"].values())
     assert sorted(deps.site.objects) == sorted(outcome.pages + PUBLISHED)  # every page and the day's data files
@@ -1447,44 +1448,39 @@ def figures_of(held: dict[str, bytes]) -> dict:
             "manifest": len(held[WORD_MANIFEST]), "nodes": len(json.loads(held[WORD_MANIFEST])["nodes"])}
 
 
-@pytest.mark.parametrize("event, said", [
-    ({"mode": "basket", "collected_by": "11:00", "words_probe": "huge"}, "'huge'"),
-    ({"mode": "basket", "collected_by": "11:00", "words_probe": None}, "None"),
-    ({"mode": "basket", "collected_by": "11:00", "words_probe": ["realistic"]}, "['realistic']"),
-    ({"mode": "basket", "collected_by": "11:00", "words_probe": "Realistic"}, "'Realistic'"),
-    ({"mode": "extract", "chain": "ramilevy", "words_probe": "realistic"}, "the site run's alone"),
+@pytest.mark.parametrize("event, unknown", [
+    # the word index's measuring probe, retired with its switch (the product-names plan's Task 9), in either mode
+    (BASKET_EVENT | {"words_probe": "realistic"}, "'words_probe'"),
+    (BASKET_EVENT | {"words_probe": "ceiling"}, "'words_probe'"),
+    (BASKET_EVENT | {"words_probe": None}, "'words_probe'"),
+    ({"mode": "extract", "chain": "ramilevy", "words_probe": "realistic"}, "'words_probe'"),
+    # the other mode's field, a field in another case, the collector's, two at once
+    (BASKET_EVENT | {"chain": "ramilevy"}, "'chain'"),
+    ({"mode": "extract", "chain": "ramilevy", "collected_by": "11:00"}, "'collected_by'"),
+    (BASKET_EVENT | {"Day": "2026-01-01"}, "'Day'"),
+    ({"mode": "extract", "chain": "ramilevy", "kinds": ["PriceFull"]}, "'kinds'"),
+    (BASKET_EVENT | {"revise": "a reason", "rebuild": True}, "'revise', 'rebuild'"),
 ])
-def test_a_bad_probe_value_is_refused_before_anything_is_read(morning, tmp_root, event, said):
-    """`words_probe` is absent or one of `shopper.wordprobe.SIZES`, and only the site run's: anything else is refused
-    with the other fields, before anything is read or pinged."""
+def test_an_unknown_event_field_is_refused_before_anything_is_read(morning, tmp_root, event, unknown):
+    """Each mode takes its own fields and no other (`FIELDS`): "mode" and "chain" for an extraction, "mode" and
+    "collected_by" for the site run, "day" in both. Anything else is refused, named, before anything is read or
+    pinged."""
     deps = deps_of(morning)
     before = dict(morning.objects)
-    with pytest.raises(ValueError, match="words_probe") as raised:
+    with pytest.raises(ValueError, match="takes no") as raised:
         run(CFG, event, deps, RUN_AT, tmp_root)
-    assert said in str(raised.value)
+    assert f"takes no {unknown}:" in str(raised.value)
     assert morning.reads == [] and morning.objects == before
     assert list(tmp_root.iterdir()) == [] and deps.ping.calls == [] and deps.site.objects == {}
 
 
-@pytest.mark.parametrize("size", ["realistic", "ceiling"])
-def test_a_probe_event_builds_the_stand_ins_and_reports_the_figures(morning, tmp_root, outcomes, size):
-    """A hand-sent site run with `"words_probe"` files each product's stand-in names (`shopper.wordprobe`) as its
-    model names, never shown, and the summary's figures are the uploaded word files' own, the probe named."""
-    deps = deps_of(morning)
-    summary = run(CFG, BASKET_EVENT | {"words_probe": size}, deps, RUN_AT, tmp_root)
-    [outcome] = outcomes
-    held = word_files(deps.site)
-    assert summary["words"] == figures_of(held) | {"probe": size, "published": True} == asdict(outcome.words)
-    english = {"realistic": 26, "ceiling": 60}[size]
-    entries = [entry for key, body in held.items() if key != WORD_MANIFEST for entry in json.loads(body)]
-    assert entries and all(entry[2] == "" for entry in entries)                 # shown as nothing
-    lengths = {len(entry[4 + entry[3]]) for entry in entries}                  # the first model name: the stand-in en
-    assert max(lengths) <= english and (min(lengths) > 26 if size == "ceiling" else True)   # packed again to 60
-    assert summary["alerts"] == [] and pinged(deps) == [f"{URL}/start", URL]
+def test_each_modes_fields_are_the_scheduled_and_hand_sent_events():
+    """The fields each mode takes: the schedules' (template.yaml) and "day", which a run by hand adds."""
+    assert handler_module.FIELDS == {"extract": ("mode", "chain", "day"), "basket": ("mode", "collected_by", "day")}
 
 
 def test_the_summary_carries_the_word_figures_and_upload_steps(site_morning, tmp_root, outcomes, caplog):
-    """The summary's `words`: the word files', the manifest's bytes and nodes, no probe, published; and the seconds of
+    """The summary's `words`: the word files', the manifest's bytes and nodes, published; and the seconds of
     the build's word step and of each of the upload's calls, each in the log as it ends."""
     deps = site_deps(site_morning)
     with caplog.at_level(logging.INFO):
@@ -1492,7 +1488,7 @@ def test_the_summary_carries_the_word_figures_and_upload_steps(site_morning, tmp
     [outcome] = outcomes
     held = word_files(deps.site)
     assert held[WORD_MANIFEST] == (deps.site.objects[WORD_MANIFEST][0]) and len(held) > 1
-    assert summary["words"] == figures_of(held) | {"probe": None, "published": True} == asdict(outcome.words)
+    assert summary["words"] == figures_of(held) | {"published": True} == asdict(outcome.words)
     assert list(summary["seconds"]) == list(STEPS)
     assert summary["seconds"]["words"] == round(outcome.seconds["words"], 1)
     assert [name for name, _ in step_lines(caplog)] == STEP_LOG

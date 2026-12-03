@@ -79,13 +79,11 @@ In order:
     product pages drawn again when the time differs from this run's.
 11. The word index (`shopper.wordindex`; the product-names plan's Task 3), beside the search pieces: its files under
     `search/w/`, each written as `wordindex.files` makes it, never gathered first, so a build never holds the whole
-    index, the manifest last. Of the covered products' published names; with `words_probe` (a hand-sent site run's
-    event, for measuring), also each product's stand-in names at that size (`shopper.wordprobe`), as its model names.
-    A manifest over its cap (`MANIFEST_MAX`) is not written: the empty manifest (`EMPTY_MANIFEST`) goes in its place,
-    so the morning publishes today's search as it is and the script reads no word file (the plan's call 28); the
-    node files are written all the same, named by no manifest. Its figures (`WordFigures`): the node files' count,
-    their bytes in all and the largest's, the manifest's bytes as made (over the cap or not) and its nodes, the probe,
-    and whether the manifest went in.
+    index, the manifest last. Of the covered products' published names. A manifest over its cap (`MANIFEST_MAX`) is
+    not written: the empty manifest (`EMPTY_MANIFEST`) goes in its place, so the morning publishes today's search as
+    it is and the script reads no word file (the plan's call 28); the node files are written all the same, named by
+    no manifest. Its figures (`WordFigures`): the node files' count, their bytes in all and the largest's, the
+    manifest's bytes as made (over the cap or not) and its nodes, and whether the manifest went in.
 
 Each store type's front (store first, q33: docs/store-first.md, "The front page's list"). Of the covered products'
 verdicts at a column with its pair, a deal passing the 20-day bar is a row of that store type's list
@@ -153,7 +151,6 @@ from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, w
 from shopper.verdict import DealRow, Verdict, checked, front_list, on_list, verdict
 from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX
 from shopper.wordindex import files as word_files
-from shopper.wordprobe import stand_ins
 
 __all__ = ["LEDGER", "MARKER", "ForecastsDiffer", "NotFrozenYet", "NotSynced", "SiteOutcome", "WordFigures",
            "build_site", "main", "read_ledger"]
@@ -175,14 +172,13 @@ class NotSynced(Exception):
 @dataclass(frozen=True)
 class WordFigures:
     """The word index the build wrote (the module's docstring, 11): its node files' count, their bytes in all and the
-    largest's; the manifest's bytes as made, and its nodes; the probe size its stand-ins were filed at (None for none);
-    and whether the manifest went in, False when it passed MANIFEST_MAX and the empty one went in its place."""
+    largest's; the manifest's bytes as made, and its nodes; and whether the manifest went in, False when it passed
+    MANIFEST_MAX and the empty one went in its place."""
     files: int
     bytes: int
     largest: int
     manifest: int
     nodes: int
-    probe: str | None
     published: bool
 
 
@@ -470,13 +466,13 @@ def _write(site_dir: Path, path: str, body: bytes | str) -> str:
     return path
 
 
-def _words(site_dir: Path, covered_now: Mapping[str, Covered], probe: str | None) -> tuple[list[str], WordFigures]:
-    """The word index's files written into the site folder each as `wordindex.files` makes it, never gathered first,
-    its stand-ins filed at the probe's size when one is given; the manifest over MANIFEST_MAX not written, the empty
-    one in its place (the module's docstring, 11). The keys written, in order, and the figures."""
+def _words(site_dir: Path, covered_now: Mapping[str, Covered]) -> tuple[list[str], WordFigures]:
+    """The word index's files written into the site folder each as `wordindex.files` makes it, never gathered first;
+    the manifest over MANIFEST_MAX not written, the empty one in its place (the module's docstring, 11). The keys
+    written, in order, and the figures."""
     written, sizes = [], []
     made, nodes, published = 0, 0, True
-    for key, body in word_files(covered_now, stand_ins(covered_now, probe) if probe else None):
+    for key, body in word_files(covered_now):
         if key == MANIFEST:
             made, nodes = len(body), len(json.loads(body)["nodes"])
             if made > MANIFEST_MAX:
@@ -485,7 +481,7 @@ def _words(site_dir: Path, covered_now: Mapping[str, Covered], probe: str | None
             sizes.append(len(body))
         written.append(_write(site_dir, key, body))
     return written, WordFigures(files=len(sizes), bytes=sum(sizes), largest=max(sizes, default=0), manifest=made,
-                                nodes=nodes, probe=probe, published=published)
+                                nodes=nodes, published=published)
 
 
 def _drawn(history: History, covered_now, collected_by: str, gates, errors, out: Path) -> _Pages:
@@ -499,9 +495,8 @@ def _drawn(history: History, covered_now, collected_by: str, gates, errors, out:
 
 def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collected_by: str, freezer,
                revise: str | None = None, rebuild: bool = False, extract: bool = True,
-               basket_path: Path = DEFAULT_BASKET, min_items: int = 25, words_probe: str | None = None) -> SiteOutcome:
-    """Build the day's whole site (the module's docstring); `now` must carry a time zone. `words_probe`, one of
-    `shopper.wordprobe.SIZES`, files stand-in names in the word index (11)."""
+               basket_path: Path = DEFAULT_BASKET, min_items: int = 25) -> SiteOutcome:
+    """Build the day's whole site (the module's docstring); `now` must carry a time zone."""
     run_id = new_run_id(now, "site")   # first: it refuses a naive `now`, which would be read as this machine's zone
     raw_dir, tables_dir = data_dir / "raw", data_dir / "tables"
     extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)
@@ -601,7 +596,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     }
     written += [_write(site_dir, path, body) for path, body in fixed.items()]
     started = time.perf_counter()
-    words_written, words = _words(site_dir, covered_now, words_probe)
+    words_written, words = _words(site_dir, covered_now)
     seconds["words"] = time.perf_counter() - started
     log.info(STEP_LINE, "words", seconds["words"])
     written += words_written

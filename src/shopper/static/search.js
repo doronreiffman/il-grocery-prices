@@ -59,17 +59,19 @@
    search, the picked store type's front page or else the picker, and focuses the button; closed() focuses the button.
    Both turn it back on.
 
-   The word index (docs/product-names.md, section 5), read only when the page's address carries ?words=on (the
-   product-names plan's Phase 1); shopper/wordindex.py is its Python twin, and the tests hold the two together. Every
-   name is walked by code point, and strings are ordered by code point, as Python orders them (`<` goes by UTF-16
-   unit). After today's lookup, a search whose list holds fewer than 50 and has a word of two characters reads the
-   manifest (search/w/manifest.json, version 1 only), picks one node, reads its file or its parts, and adds the
-   products every word of which starts a token of some name, each product once, ranked in seven steps, ties by the
-   normalised title and then the barcode. When the query's letters have no piece, or the list of pieces or the piece
-   cannot be read, the word step runs with none of today's. A word file that cannot be read leaves today's list, and
-   when nothing is shown after a request failed, the failure message shows. The list is followed by the flagged
-   sentence when only a node's first 50 were stored, and by a measure line: the word files read, their decoded
-   kilobytes and the milliseconds from the keystroke to the results.
+   The word index (docs/product-names.md, section 5), read by every search of a name; shopper/wordindex.py is its
+   Python twin, and the tests hold the two together. Every name is walked by code point, and strings are ordered by
+   code point, as Python orders them (`<` goes by UTF-16 unit). After today's lookup, a search whose list holds fewer
+   than 50 and has a word of two characters reads the manifest (search/w/manifest.json, version 1 only), picks one
+   node, reads its file or its parts, and adds the products every word of which starts a token of some name, each
+   product once, ranked in seven steps, ties by the normalised title and then the barcode. When the query's letters
+   have no piece, or the list of pieces or the piece cannot be read, the word step runs with none of today's. A word
+   file that cannot be read leaves today's list, and when nothing is shown after a request failed, the failure message
+   shows. The list is followed by the flagged sentence when only a node's first 50 were stored. A manifest is read
+   only when it is an object whose v is 1 (true is not) and whose nodes are an object, a node only when its value is
+   three whole numbers, and a word file only when it is a list of word entries, each a list of strings but for a whole
+   number p in its fourth place, with one name or more: anything else reads as a file that cannot be read, as in
+   Python.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. An answer that arrives after the query changed is not shown. Results are written as text the script has
@@ -149,7 +151,7 @@ function pageFor(root, code) {   // whether the site has the barcode's page: a 2
   return fetch(root + "p/" + code + ".html", { method: "HEAD" }).then((response) => response.status === 200);
 }
 
-// the word index, behind ?words=on
+// the word index
 
 const WORD_MANIFEST = "search/w/manifest.json";
 const WORD_VERSION = 1;                      // the manifest's "v": any other is not read
@@ -223,19 +225,30 @@ function holdsWords(words, entry) {   // every word starts a token of some name
   return words.every((word) => tokens.some((held) => startsOne(word, held)));
 }
 
+function isNode(value) {   // a manifest's node: [count, parts, whole], three whole numbers
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isInteger);
+}
+
+function isWordEntry(value) {   // a list of strings but for a whole number p in its fourth place, with one name or more
+  return Array.isArray(value) && value.length > 4 && Number.isInteger(value[3]) &&
+    value.every((field, place) => place === 3 || typeof field === "string");
+}
+
 function nodeKey(prefix, part) {
   return "search/w/" + Array.from(prefix, hex).join("-") + (part === undefined ? "" : "." + part) + ".json";
 }
 
 function pickNode(manifest, words) {   // the node whose files a search reads, or null
   const nodes = manifest.nodes;
+  if (typeof nodes !== "object" || nodes === null || Array.isArray(nodes)) return null;   // no nodes to walk
   const found = [];
   for (const word of words) {
     const letters = Array.from(word);
     for (let end = 2; end <= letters.length; end++) {
       const prefix = letters.slice(0, end).join("");
-      if (!Object.prototype.hasOwnProperty.call(nodes, prefix)) return null;   // no token starts with the word
-      const [count, parts, whole] = nodes[prefix];
+      const node = nodes[prefix];   // missing, inherited (never a list) or of another shape: read as no token
+      if (!isNode(node)) return null;
+      const [count, parts, whole] = node;
       if (parts === 0) {
         found.push({ kind: "leaf", prefix, count, parts });
         break;
@@ -276,6 +289,7 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
   for (const key of keys) {
     const part = await load(key);
     if (!Array.isArray(part)) return todays();
+    if (!part.every(isWordEntry)) return todays();   // an entry of another shape: the file reads as missing
     for (const entry of part) {
       if (held.has(entry[0])) continue;   // once, though files from two builds both hold it
       held.set(entry[0], entry);
@@ -287,12 +301,6 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
   const shown = today.map((entry) => held.get(entry[0]) || asWordEntry(entry));
   const flagged = node.kind === "start" && words.length > 1 && node.count > WORD_TOP;
   return { shown: ranked(wanted, words, shown.concat(added)).slice(0, MAX_SHOWN), flagged, read };
-}
-
-function measureLine(loaded, took) {   // the word files a search read, their decoded size, the time to its results
-  const bytes = loaded.reduce((sum, data) => sum + new TextEncoder().encode(JSON.stringify(data)).length, 0);
-  return "<p class=\"measure\">Word index: " + loaded.length + (loaded.length === 1 ? " file" : " files") + " read (" +
-    Math.round(bytes / 1000) + " KB), " + Math.round(took) + " ms.</p>";
 }
 
 function escapeHtml(text) {
@@ -445,7 +453,6 @@ function startSearch(box, root) {
   const results = resultsAfter(scan === null ? box : scan);   // the scan button sits right under the box
   const kept = {};
   let latest = 0;
-  const wordsOn = new URLSearchParams(location.search).get("words") === "on";   // the word index's switch
 
   function fetched(url) {
     if (!kept[url]) {
@@ -459,7 +466,6 @@ function startSearch(box, root) {
   }
 
   async function withWords(query) {   // today's lookup, then the word index's
-    const began = performance.now();
     let failed = false;
     let today = [];
     try {
@@ -468,19 +474,14 @@ function startSearch(box, root) {
     } catch (error) {
       failed = true;   // today's list not known: the word step runs without it
     }
-    const loaded = [];
-    const get = (key) => fetched(root + key).then((data) => {
-      loaded.push(data);
-      return data;
-    }, (error) => {
+    const get = (key) => fetched(root + key).catch((error) => {
       failed = true;
       throw error;
     });
     const found = await wordsFor(get, query, today);
-    const took = performance.now() - began;
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     const list = found.shown.length ? listing(root, found.shown) : "<p>" + NOTHING + "</p>";
-    return list + (found.flagged ? "<p>" + FLAGGED + "</p>" : "") + measureLine(loaded, took);
+    return list + (found.flagged ? "<p>" + FLAGGED + "</p>" : "");
   }
 
   async function answer(raw) {
@@ -491,11 +492,7 @@ function startSearch(box, root) {
     }
     const query = normalize(raw);
     if (Array.from(query).length < 2) return "";
-    if (wordsOn) return withWords(query);
-    const key = pieceFor(query, await fetched(root + "search/pieces.json"));
-    if (key === null) return "<p>" + NOTHING + "</p>";
-    const found = matches(await fetched(root + "search/" + key + ".json"), query);
-    return found.length ? listing(root, found) : "<p>" + NOTHING + "</p>";
+    return withWords(query);
   }
 
   async function run(raw) {

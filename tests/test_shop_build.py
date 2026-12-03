@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import shutil
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 from html import unescape
@@ -46,11 +46,10 @@ from shopper.product import page_path
 from shopper.score import DaySummary, read_summary, summary_json, summary_path
 from shopper.search import PIECE_MAX, SCRIPT
 from shopper.siteday import site_day_path
-from shopper.wordindex import EMPTY_MANIFEST, lookup
+from shopper.wordindex import EMPTY_MANIFEST
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as real_word_files
-from shopper.wordprobe import stand_ins
 from shopper import words
 from test_build import BASKET, DAY, EGGS, MILK, PASTA, built, golden_tree, ticking
 import test_product as product
@@ -914,12 +913,12 @@ def _word_files(site: Path) -> dict[str, bytes]:
             if path.is_file()}
 
 
-def _figures(held: dict[str, bytes], probe=None, published=True) -> WordFigures:
+def _figures(held: dict[str, bytes], published=True) -> WordFigures:
     """The figures of the word files `held`, its manifest's bytes and nodes given apart."""
     nodes = {key: body for key, body in held.items() if key != WORD_MANIFEST}
     return WordFigures(files=len(nodes), bytes=sum(map(len, nodes.values())),
                        largest=max(map(len, nodes.values())), manifest=len(held[WORD_MANIFEST]),
-                       nodes=len(json.loads(held[WORD_MANIFEST])["nodes"]), probe=probe, published=published)
+                       nodes=len(json.loads(held[WORD_MANIFEST])["nodes"]), published=published)
 
 
 def test_the_build_writes_the_word_index_beside_the_pieces(tmp_path, monkeypatch):
@@ -948,32 +947,12 @@ def test_the_build_writes_the_word_index_beside_the_pieces(tmp_path, monkeypatch
     assert outcome.words.largest <= PIECE_MAX and outcome.words.files >= outcome.words.nodes
 
 
-def test_a_probe_build_files_the_stand_ins(tmp_path, monkeypatch):
-    """With a probe size the word index files each product's stand-in names (`shopper.wordprobe`) as its model names,
-    shown as "": a stand-in's transliterated word finds its product through the index's lookup."""
-    data, site = tree(tmp_path), tmp_path / "site"
-    calls = []
-
-    def recorded(covered_now, extras=None):
-        calls.append((covered_now, extras))
-        return real_word_files(covered_now, extras)
-
-    monkeypatch.setattr(shop_build, "word_files", recorded)
-    outcome = _build(data, site, words_probe="realistic")
-    [(covered_now, extras)] = calls
-    assert extras == stand_ins(covered_now, "realistic")
-    held = _word_files(site)
-    assert outcome.words == _figures(held, probe="realistic")
-
-    def read(key):
-        return held.get(key)
-
-    for code in (MILK, PASTA, EGGS):
-        english = extras[code].names[0]
-        found = lookup(read, english.split(" ")[0], [])
-        assert code in [item[0] for item in found.shown], english
-        [entry] = [item for item in found.shown if item[0] == code]
-        assert entry[2] == "" and entry[4 + entry[3]] == english          # filed, never shown
+def test_the_build_takes_no_probe():
+    """The measuring probe (stand-in names of a size, `words_probe`) is retired with the word index's switch (the
+    product-names plan's Task 9): the build files the published names alone, and its figures name no probe."""
+    assert "words_probe" not in inspect.signature(build_site).parameters
+    assert [field.name for field in fields(WordFigures)] == ["files", "bytes", "largest", "manifest", "nodes",
+                                                             "published"]
 
 
 def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys, monkeypatch):

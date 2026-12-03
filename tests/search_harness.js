@@ -41,7 +41,7 @@
                element or a text; without it the page is a search box (#q) alone, at the site's root. storage is
                {key: value} (the default, {}), "throws" (getItem and setItem throw) or "blocked" (reading localStorage
                throws, as when the browser blocks site data). hash is location.hash and search location.search (each
-               "" by default; search "?words=on" turns the word index on). The script runs; then
+               "" by default). The script runs; then
                each click taps the badge (a[data-column]) of that key; then the scan button (button[data-scan]) is
                tapped `taps` times (0 by default), a disabled button taking no tap, as in a browser; then each input's
                value is typed into the search box, waiting for its answer unless wait is false, with a fake fetch that

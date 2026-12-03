@@ -7,13 +7,11 @@ Scheduler sends the events each morning; the owner sends the same with a "day" t
                                                    built, checked, guarded and published
 
 "day" (YYYY-MM-DD) is optional in both; without it the day is the Israel calendar date when the invocation starts.
-"words_probe" is the site run's alone, and only sent by hand: one of `shopper.wordprobe.SIZES` ("realistic", "ceiling"),
-it files stand-in names of that size in the word index, for measuring (the product-names plan's Task 3). The next
-morning's run, which sends none, rewrites every key the published names give, and its manifest names none of the
-others: the probe's files at keys the published names never give stay in the site bucket, unnamed, since nothing
-deletes (`shopper.wordprobe`). Every field is checked before anything is read. Then neither mode runs
-until the collector's check has written its record for the day under `checks/date=<day>/` (MorningNotChecked): the check
-is the morning's last run, so its record shows that every chain's runs are over. Each run works in a folder of its own
+Each mode takes those fields and no other (`FIELDS`): any other is refused, the word index's measuring probe
+("words_probe", retired in the product-names plan's Task 9) among them. Every field is checked before anything is
+read. Then neither mode runs until the collector's check has written its record for the day under
+`checks/date=<day>/` (MorningNotChecked): the check is the morning's last run, so its record shows that every chain's
+runs are over. Each run works in a folder of its own
 under `tmp_root` (`/tmp` in Lambda), `basket-` and a random suffix, and removes it when it ends, failed or not: a warm
 Lambda keeps `/tmp` from one invocation to the next. A run Lambda kills at its timeout never gets to remove its folder,
 nor DuckDB its spill files, so each run, before it makes its own, removes every `basket-*` folder under `tmp_root`, and
@@ -81,8 +79,8 @@ unchanged, whether the pages went up, the data files uploaded (by key) and the p
 assets put, the word index's files and manifest left out), the invalidation's id,
 the record's key, the day's forecasts file as the freezer gave it (its status, "frozen", "late", "same" or "none", its
 SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, the word index's figures
-(`words`: `shopper.build.WordFigures`, its node files, their bytes, the largest's, the manifest's bytes and nodes, the
-probe and whether the manifest went in), and the seconds of each step: the fetch, the build and, within it, the
+(`words`: `shopper.build.WordFigures`, its node files, their bytes, the largest's, the manifest's bytes and nodes, and
+whether the manifest went in), and the seconds of each step: the fetch, the build and, within it, the
 scoring, the one pass and the word index (`words`), the check, the guard, the upload and, within it, each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
 tuned: the plan's Task 25a speeds the run up). Each step's seconds also go to the log as the step ends, a line a step
@@ -151,7 +149,6 @@ from shopper.guard import guard_site
 from shopper.score import due
 from shopper.siteday import site_day_path
 from shopper.wordindex import MANIFEST_MAX
-from shopper.wordprobe import SIZES
 
 # INFO on the package's logger itself, so the runs' summaries reach CloudWatch whatever level the runtime gives
 # the root logger, as the collector's handler does for its package; and on the shopper's, for the build's step lines.
@@ -162,6 +159,7 @@ log = logging.getLogger(__name__)
 REQUIRED = ("BUCKET", "SITE_BUCKET", "DISTRIBUTION_ID", "HEALTHCHECK_URL", "USER_AGENT")
 SITE_BUCKET_PREFIX = "il-grocery-prices-site-sitebucket-"
 MODES = ("extract", "basket")
+FIELDS = {"extract": ("mode", "chain", "day"), "basket": ("mode", "collected_by", "day")}  # each mode's, no other
 ISRAEL = ZoneInfo("Asia/Jerusalem")
 CLOCK = re.compile(r"^[0-2][0-9]:[0-5][0-9]$")
 BASKET_FILE = DEFAULT_BASKET  # read at call time, as MIN_ITEMS is: the tests give the golden day's own
@@ -172,7 +170,6 @@ FAIL_BYTES = 100_000  # a /fail ping's body: the error's name and text, cut to t
 PING_PATHS = {"start": "/start", "success": "", "fail": "/fail"}  # each ping's kind and its path after the URL
 S3_CONFIG = ClientConfig(max_pool_connections=UPLOAD_WORKERS)  # a connection for each upload worker
 ALERTED = "SiteAlert: the site went up, and:"  # the head of the /fail body for a run that published with alerts
-PROBE = "words_probe"  # the site run's event field for stand-in names of a size (shopper.wordprobe); never scheduled
 # What to do, said after the message of each refusal the build gives (the module's docstring, 2).
 WHAT_NOW = {
     RevisionNeeded: ("The site run never revises a published day: build the day by hand with a one-line reason to "
@@ -257,17 +254,17 @@ def run(cfg: Config, event: dict, deps: Deps, now: datetime, tmp_root: Path) -> 
     mode = event.get("mode") if isinstance(event, dict) else None
     if mode not in MODES:
         raise ValueError(f"the event's mode must be extract or basket, not {mode!r} (event {event!r})")
+    unknown = [name for name in event if name not in FIELDS[mode]]
+    if unknown:
+        raise ValueError(f"the {mode} event takes no {', '.join(map(repr, unknown))}: its fields are "
+                         f"{', '.join(FIELDS[mode])}")
     if mode == "extract":
         if event.get("chain") not in SLUGS:
             raise ValueError(f"unknown chain {event.get('chain')!r}: one of {', '.join(SLUGS)}")
-        if PROBE in event:
-            raise ValueError(f"the extract event takes no {PROBE}: it is the site run's alone")
     else:
         collected_by = event.get("collected_by")
         if not isinstance(collected_by, str) or not CLOCK.fullmatch(collected_by):
             raise ValueError(f"the basket event's collected_by must be a time as HH:MM, not {collected_by!r}")
-        if PROBE in event and event[PROBE] not in tuple(SIZES):  # a tuple: an unhashable value compared, not hashed
-            raise ValueError(f"the basket event's {PROBE} must be one of {', '.join(SIZES)}, not {event[PROBE]!r}")
     _aware(now)
     day = event_day(event, now)
     pings = mode == "basket"  # the extract mode never pings
@@ -484,7 +481,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
         try:
             outcome = build_site(day, work, site, now, collected_by=event["collected_by"],
                                  freezer=ArchiveFreezer(deps.archive, now), revise=None, extract=False,
-                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS, words_probe=event.get(PROBE))
+                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS)
         except tuple(WHAT_NOW) as error:
             raise _told(error) from error
         _step(seconds, "build", step)
