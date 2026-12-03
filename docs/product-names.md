@@ -2,7 +2,7 @@
 
 **Grade:** production (the owner's, 2026-11-18): it changes the live public site.
 
-**Status:** third version, 2026-11-23, for the owner's approval. Nothing is built. It folds in two outside reviews, each finding checked against its source, a paid trial of 50 products through three models, a throwaway search measurement on the whole registry, and the owner's decisions of 2026-11-23. The last section gives each finding's fate. A decision is marked as the owner's (with its date), the agent's call (the AI assistant the owner designs with), or this draft's ("draft's call"); the owner can overturn any call. No question for the owner is open: the last is answered among the decisions (decision 18). Built, deployed and paid for only on the owner's go. Line numbers are main's at 7ff9faf.
+**Status:** third version, 2026-11-23, with the owner's decisions of that day; its plan is [product-names-plan.md](product-names-plan.md). Live so far: Phase 1, the word index behind `?words=on`, deployed 25 November 2026; nothing else is merged. Gate A confirmed on its figures on 3 December 2026 (section 5). It folds in two outside reviews, each finding checked against its source, a paid trial of 50 products through three models, a throwaway search measurement on the whole registry, and the owner's decisions of 2026-11-23. The last section gives each finding's fate. A decision is marked as the owner's (with its date), the agent's call (the AI assistant the owner designs with), or this draft's ("draft's call"); the owner can overturn any call. No question for the owner is open: the last is answered among the decisions (decision 18). Built, deployed and paid for only on the owner's go. Line numbers are main's at 7ff9faf.
 
 ## Why
 
@@ -192,7 +192,34 @@ Within a step a published name's match comes before the model's. Ties end in tod
 - **On the wire (estimates).** The site compresses JSON (`site-template.yaml:77`); the largest word files gzip 6.3 times, one live piece 4 times. A whole title typed then costs about 37, 120 and 580 KB with ranked realistic names, against about 12, 30 and 33 today.
 - **On the Mac.** The index built in 2 to 17 s in Python, and Node 24 filtered the largest file for a two-word search in 2.3 to 6.6 ms. The manifest was 27 to 104 KB.
 
-**Not measured:** the site run on Lambda with these files (memory; build, check and upload time); a phone; real model names over the whole registry; the owner's order on realistic and ceiling names. The plan's first task measures these on Lambda (section 11). Today's margin: on 15 November 2026 the site run took 199.6 s of its 900 and 1,681 MB of 3,008 at 15 days of history, and an earlier estimate reached 700 to 770 s at 91 days (`docs/operations.md:577`, `:581`; `template.yaml:584-586`).
+**Measured on Lambda** (the plan's Task 5). Each probe was a rerun of that day's site run after its morning run, with the site-day and day files unchanged and the word index made from stand-in names at the realistic or ceiling size (`shopper.wordprobe`). Each stands beside that morning's run, which used the published names:
+
+| | Published, 28 November | Realistic | Published, 30 November | Ceiling |
+|---|---|---|---|---|
+| Run | 103321Z-basket-d3b6 | 200907Z-basket-8844 | 103321Z-basket-cff2 | 104349Z-basket-3348 |
+| Word files | 1,790 | 5,467 | 1,790 | 7,748 |
+| MB | 35.1 | 222.5 | 35.0 | 383.9 |
+| Largest file, bytes | 149,995 | 150,000 | 149,997 | 150,000 |
+| Manifest, bytes (left under 150,000) | 26,739 (123,261) | 79,755 (70,245) | 26,742 (123,258) | 106,003 (43,997) |
+| `words`, s | 2.7 | 13.9 | 2.7 | 23.2 |
+| `check`, s | 63.4 | 63.6 | 69.8 | 68.6 |
+| `upload`, s (its words call, its rest call) | 86.2 (5.5, 78.4) | 96.4 (16.7, 77.1) | 93.0 (6.0, 84.4) | 112.5 (26.8, 82.7) |
+| `step total`, s | 345.2 | 370.3 | 409.6 | 449.2 |
+| `Max Memory Used`, MB | 1,921 | 1,902 | 2,013 | 2,147 |
+
+The upload's other three calls (records, assets, manifest) took 0.0 to 0.1 s in every run. Against its morning, the realistic probe took 25.1 s more and 19 MB less, the ceiling 39.6 s more and 134 MB more; nearly all of the seconds went to the word step and the word files' upload. The realistic probe ran in a fresh execution environment (its `REPORT` line has an `Init Duration`). The ceiling probe ran in a warm one (no `Init Duration`), most likely the morning run's, so its figure is that environment's peak. It is above the morning's 2,013, so it was reached during the probe, though in a warm process: how much of the 134 MB the warm start adds is not known.
+
+On a phone, the owner: on 28 November, realistic, on a store page with `?words=on` (the front page has had no search box since store first), 0 to 3 word files a search and no wait noticed with or without the switch; on 30 November, at the ceiling, search felt the same with and without the switch.
+
+At 91 days of history (about 30 January 2027), at the ceiling, on the code deployed on 2 December 2026 ([past-day-prices.md](past-day-prices.md)):
+
+- **Time.** The past days' design puts the whole run at 91 days, scoring included, at about 540 to 640 s, not counting the chart's cut ([past-day-prices.md](past-day-prices.md), "Figures after"). On its first morning, at 33 days, the pass took 129.2 s with the chart's cut in it as well, against the design's estimate of about 140 s at 30 days without it ([operations.md](operations.md), "Sizing"). With the ceiling's 39.6 s: about 580 to 680 s, under the 750 s bar. The bar holds while the run without the index's extra stays under about 710 s at 91 days: from 3 December's 345.3 s, about 6 s a day on average.
+- **Memory.** On 3 December the site run used 1,816 MB in Lambda, and the Mac's build of the same day and code peaked at 892 MiB resident ([operations.md](operations.md), "Sizing", build 6): a gap of about 924, reading Lambda's MB as MiB, as "Sizing" does. Two ways to 91 days, both estimates. That gap added to the Mac's 920 to 1,178 MiB resident at 91 days (synthetic tables, the Mac busy; "Sizing") gives about 1,840 to 2,100 MB. The design's measurement of the change's prototype, peak memory during the pass, rose from 1,143 MiB at 30 days to 1,525 at 91 ([past-day-prices.md](past-day-prices.md), "Figures after"); that rise added to 1,816 gives about 2,200. With the ceiling's 134: about 1,980 to 2,330 MB, under the 2,700 MB bar. Whether Lambda's figure follows the process's is UNVERIFIED. It stays under the bar, with the ceiling's 134, while it rises by at most about 13 MB a day on average from 3 December's 1,816. It is read each morning; if it climbs toward the bar, the pass's own DuckDB limit of 600 MB ships as a small change read on its own morning ([past-day-prices.md](past-day-prices.md), question 1), and whether that lowers Lambda's figure is read then.
+- **Lambda's own pace, on the code before.** From 15 to 30 November the site run's own figures rose from 199.6 s and 1,681 MB ([operations.md](operations.md), "Sizing") to 409.6 s and 2,013 MB (the table above): about 14 s and 22 MB a day, across six deploys, with 30 November the forecasts' first morning. Kept from 3 December, that pace passes both bars before 91 days, with the index or without it. The past days' change slows the pass's growth (its prototype on the Mac: about 1.6 s a day from 30 to 91 days, against 2.8 for the code before) and is not expected to slow memory's much (86 MiB less at 91 days; [past-day-prices.md](past-day-prices.md), "Figures after"). So the margins above hold only if Lambda's climb slows to about the Mac's; the mornings from 3 December show whether it does.
+
+**Gate A: confirmed on these figures (owner, 3 December 2026).** Lambda's climb from 3 December is read again before the names go live (Phase 8).
+
+**Still not measured:** real model names over the whole registry; the owner's order on realistic and ceiling names.
 
 **Publishing (draft's call).** Today one pool uploads data and pages together (`src/basket/site.py:144-151`). The word index's files go up first, in a call of their own, and the manifest last. The script falls back to today's list when a word file is missing or unreadable. Keys are fixed, as today's pieces', under a lifecycle rule of the same kind (`site-template.yaml:36`) (owner, 2026-11-23). The node files carry no layout version; only the manifest has one (`v`). So a change to the entry's layout needs new keys, not only a new `v`: under the same keys, an upload that stopped part-way leaves the morning before's manifest beside node files of the new layout, and a browser's cache can pair them either way. A folder for each build would keep two days' files from ever mixing, but it needs a rule that removes current files, and the site bucket's rules expire only earlier versions (`site-template.yaml:26-37`).
 
