@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 import duckdb
 import pytest
+from cfnlint.decode import decode
 
 from basket import build as build_module
 from basket import handler as handler_module
@@ -60,6 +61,7 @@ from test_extract import TABLE_COLUMNS
 from test_history import _row, _table
 from test_shop_build import OSHER, _frozen_file, _history, _registry
 from test_shop_extract import COLUMN, GOLDEN_COLUMNS, on, promo_file, promo_file_name, read, with_promotions
+from test_template import OPERATIONS, TEMPLATE, _payloads
 
 ROOT = Path(__file__).parent.parent
 NOW = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)  # 11:00 in Israel, the golden day's morning
@@ -1475,7 +1477,18 @@ def test_an_unknown_event_field_is_refused_before_anything_is_read(morning, tmp_
 
 
 def test_each_modes_fields_are_the_scheduled_and_hand_sent_events():
-    """The fields each mode takes: the schedules' (template.yaml) and "day", which a run by hand adds."""
+    """The fields each mode takes (`FIELDS`) are the fields its senders send, no more and no fewer: the schedules'
+    events (template.yaml's BasketFunction) and the hand runs' payloads (docs/operations.md), which add "day"."""
+    template, matches = decode(str(TEMPLATE))
+    assert not matches, matches
+    events = template["Resources"]["BasketFunction"]["Properties"]["Events"].values()
+    scheduled = [json.loads(event["Properties"]["Input"]) for event in events]
+    by_hand = [event for event in _payloads(OPERATIONS.read_text()) if event["mode"] in handler_module.MODES]
+    assert {event["mode"] for event in scheduled} == {event["mode"] for event in by_hand} == set(handler_module.MODES)
+    sent = {mode: set() for mode in handler_module.MODES}
+    for event in scheduled + by_hand:
+        sent[event["mode"]] |= set(event)
+    assert {mode: set(fields) for mode, fields in handler_module.FIELDS.items()} == sent
     assert handler_module.FIELDS == {"extract": ("mode", "chain", "day"), "basket": ("mode", "collected_by", "day")}
 
 

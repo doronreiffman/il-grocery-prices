@@ -192,7 +192,7 @@ Within a step a published name's match comes before the model's. Ties end in tod
 - **On the wire (estimates).** The site compresses JSON (`site-template.yaml:77`); the largest word files gzip 6.3 times, one live piece 4 times. A whole title typed then costs about 37, 120 and 580 KB with ranked realistic names, against about 12, 30 and 33 today.
 - **On the Mac.** The index built in 2 to 17 s in Python, and Node 24 filtered the largest file for a two-word search in 2.3 to 6.6 ms. The manifest was 27 to 104 KB.
 
-**Measured on Lambda** (the plan's Task 5). Each probe was a rerun of that day's site run after its morning run, with the site-day and day files unchanged and the word index made from stand-in names at the realistic or ceiling size (`shopper.wordprobe`). Each stands beside that morning's run, which used the published names:
+**Measured on Lambda** (the plan's Task 5). Each probe was a rerun of that day's site run after its morning run, with the site-day and day files unchanged and the word index made from stand-in names at the realistic or ceiling size (the probe's code, retired in the plan's Task 9). Each stands beside that morning's run, which used the published names:
 
 | | Published, 28 November | Realistic | Published, 30 November | Ceiling |
 |---|---|---|---|---|

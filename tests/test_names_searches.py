@@ -185,7 +185,8 @@ def test_grok_files_hold_50_each_in_order():
     files = grok_files(covered, s2)
     read = [json.loads(body) for body in files]
     assert [len(products) for products in read] == [50] * 6
-    # every product of source 2 once, in the draw's order, so each file mixes the bands
+    # every product of source 2 once, in the draw's order, whatever its band: a rarer band's first 100 sit deeper in
+    # that order, so they fill the last files (the real draw put 97 of band 5-9's 100 in files 5 and 6)
     assert [entry["barcode"] for products in read for entry in products] == ordered(every(s2), DRAW_SEED)
     assert all(entry == {"barcode": entry["barcode"], "names": sorted(set(covered[entry["barcode"]].names.values()))}
                for products in read for entry in products)

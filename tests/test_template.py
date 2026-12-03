@@ -547,14 +547,13 @@ def _payloads(text: str) -> list[dict]:
 
 
 def _basket_event_is_taken(event: dict) -> None:
-    """The basket handler's checks (basket.handler.run): the chain one of its five, "collected_by" a time as HH:MM,
-    and "day", when given, a date as YYYY-MM-DD. A field it does not read, a misspelled "day" say, would run
-    another day than the doc means, so none is allowed."""
+    """The basket handler's checks (basket.handler.run): the mode's own fields and no other (`FIELDS`), the chain one
+    of its five, "collected_by" a time as HH:MM, and "day", when given, a date as YYYY-MM-DD. A field it does not
+    read, a misspelled "day" say, would run another day than the doc means, and the handler refuses it."""
+    assert set(event) <= set(basket_handler.FIELDS[event["mode"]]), event
     if event["mode"] == "extract":
-        assert set(event) <= {"mode", "chain", "day"}, event
         assert event["chain"] in BASKET_SLUGS, event
     else:
-        assert set(event) <= {"mode", "collected_by", "day"}, event
         assert isinstance(event.get("collected_by"), str), event
         assert basket_handler.CLOCK.fullmatch(event["collected_by"]), event
     if "day" in event:

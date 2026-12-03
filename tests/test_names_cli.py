@@ -18,7 +18,7 @@ from names.__main__ import main
 from names.searches import (DRAW_SEED, GROK_PROMPT, RATE_SEED, draw, freeze_body, grok_files, halves, load, ordered,
                             source1)
 from shopper.history import REGISTRY, REGISTRY_NULLABLE, covered_path, read_covered
-from test_names_searches import every, population, write_answers
+from test_names_searches import population, write_answers
 
 DAY = date(2026, 11, 22)
 NOW = datetime(2026, 11, 24, 21, 30, tzinfo=timezone.utc)

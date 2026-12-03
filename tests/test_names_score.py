@@ -650,6 +650,67 @@ def test_score_takes_rows_a_and_b_and_needs_a_half_and_a_checkout(tmp_path, monk
     assert "--half and --checkout" in capsys.readouterr().err and _scorings(data) == []
 
 
+HELD_OUT_REFUSED = ("the held-out half is scored once, with rows A, B and C together, when everything is frozen "
+                    "(docs/product-names.md, section 8: looking spends it)")
+
+
+def test_score_refuses_the_held_out_half_until_rows_a_b_and_c_are_scored_together(tmp_path, monkeypatch, capsys,
+                                                                                  checkout):
+    """The held-out half is scored once, rows A, B and C together, when everything is frozen (docs/product-names.md,
+    section 8: "Looking spends it"; the plan's call 23). Row C is not built yet, so every held-out scoring is refused
+    today, with that reason, before anything is read: no commit or status asked, no scoring written, and the same
+    refusal with no freeze or registry there at all."""
+    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+    asked = []
+
+    def head(path):
+        asked.append(path)
+        return ROW_A_HEAD if path == checkout else SCORER_HEAD
+
+    for rows in ("A,B", "A", "B"):
+        command = ["--data", str(data), "score", "--rows", rows, "--half", "held_out", "--checkout", str(checkout)]
+        assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
+        err = capsys.readouterr().err
+        assert HELD_OUT_REFUSED in err and "nothing was read" in err, rows
+        assert asked == [] and _scorings(data) == []
+    command = ["--data", str(tmp_path / "empty"), "score", "--half", "held_out", "--checkout", str(checkout)]
+    assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
+    assert HELD_OUT_REFUSED in capsys.readouterr().err and asked == []      # refused before the freeze is read
+    command = ["--data", str(data), "score", "--half", "tuning", "--checkout", str(checkout)]
+    assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 0   # tuning: scored
+    assert len(_scorings(data)) == 1
+
+
+@pytest.mark.parametrize("body", [
+    b"not JSON", b"\xff", b"[]", b'"a scoring"', b"17", b"null", b"{}",
+    b'{"id": "223005Z-score-ab12"}',                                             # no time
+    b'{"made": "2026-11-26T22:30:05+00:00"}',                                    # no id
+    b'{"made": "yesterday", "id": "223005Z-score-ab12"}',                         # a time that is no ISO time
+    b'{"made": "2026-11-26T22:30:05", "id": "223005Z-score-ab12"}',               # a time with no zone
+    b'{"made": 17, "id": "223005Z-score-ab12"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": 17}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": null}',
+])
+def test_put_refuses_a_file_that_is_not_a_scoring(tmp_path, capsys, body):
+    """--put of a file that is not a scoring (not JSON, not an object, its time "made" or its "id" missing or of
+    another kind, a time with no zone) stops with a plain line naming the file, never a traceback; nothing is put, and
+    the archive is not even asked for."""
+    path = tmp_path / "scoring.json"
+    path.write_bytes(body)
+    asked = []
+
+    def archive(environ, local_env):
+        asked.append(local_env)
+        return MemoryStore()
+
+    put = ["--data", str(tmp_path / "data"), "score", "--put", str(path)]
+    assert main(put, environ={}, archive=archive, now=lambda: NOW) == 1
+    err = capsys.readouterr().err
+    assert err == (f'{path}: not a scoring, which is a JSON object whose "made" is an ISO time with its zone and whose '
+                   '"id" is text; nothing was put\n')
+    assert asked == []
+
+
 def test_the_commit_is_git_s(tmp_path):
     done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     assert _git_head(ROOT) == done.stdout.strip() and re.fullmatch("[0-9a-f]{40}", _git_head(ROOT))

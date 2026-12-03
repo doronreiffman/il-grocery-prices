@@ -424,6 +424,26 @@ def test_whole_numbers_written_with_a_point_read_as_the_script_reads_them():
         assert lookup(written.get, query, today) == lookup(built.get, query, today), query
 
 
+def test_nan_and_infinity_read_as_a_missing_manifest():
+    """NaN, Infinity and -Infinity are not JSON: Python's json reads them, but the script's JSON.parse (the browser's
+    `response.json()`) refuses the whole file with a SyntaxError, so Python refuses it too. A manifest holding one, in
+    a field of its own or in a node no search walks, reads as missing: today's list ranked, the manifest the one key
+    read. (A word file needs no case: every value in it is held to a string or a whole number, so a constant there
+    already reads as missing.)"""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today_entries = _today_entries(covered)
+    today = [today_entries["7290000000000"], today_entries["7290000000001"]]
+    assert built[MANIFEST].endswith(b"}}") and b'"zz"' not in built[MANIFEST]
+    for constant in (b"NaN", b"Infinity", b"-Infinity"):
+        for manifest in (built[MANIFEST][:-1] + b',"x":' + constant + b"}",                  # a field of its own
+                         built[MANIFEST][:-2] + b',"zz":[' + constant + b",0,1]}}"):         # a node off the walk
+            json.loads(manifest)                                     # the premise: Python's json reads it
+            for query in ("חלב", "חלב 17", "10"):
+                found = lookup({**built, MANIFEST: manifest}.get, query, today)
+                assert found == Found(_ranked(query, today), False, [MANIFEST]), (constant, query)
+
+
 def test_parts_from_two_builds_show_each_product_once():
     covered = _milk_and_chocolate(120)
     built = dict(files(covered, None, 2000))

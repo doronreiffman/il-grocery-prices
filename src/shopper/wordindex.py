@@ -61,11 +61,12 @@ ranked, at most 50, every one of today's products kept. A product is ranked and 
 file read holds it, else by its today's entry (so its English is "").
 
 Shapes (the Phase 1 review). The word index's JSON is read as the script's `JSON.parse` reads it, with one kind of
-number, so a whole number written with a point (2.0) is a whole number. A manifest is read only when it is an object
-whose "v" is the whole number 1 (`true` is not, though `True == 1` in Python) and whose "nodes" is an object; a node
-only when its value is three whole numbers; a word file only when it is a list of word entries, each a list of strings
-but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file that cannot be
-had: `today` ranked, never an error, in Python and in the script alike.
+number, so a whole number written with a point (2.0) is a whole number, and with no NaN, Infinity or -Infinity, which
+Python's json reads and `JSON.parse` refuses: a file holding one cannot be read. A manifest is read only when it is an
+object whose "v" is the whole number 1 (`true` is not, though `True == 1` in Python) and whose "nodes" is an object; a
+node only when its value is three whole numbers; a word file only when it is a list of word entries, each a list of
+strings but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file that
+cannot be had: `today` ranked, never an error, in Python and in the script alike.
 """
 import json
 import unicodedata
@@ -324,6 +325,11 @@ def _number(text: str) -> int | float:
     return int(value) if value.is_integer() else value
 
 
+def _no_constant(name: str):
+    """NaN, Infinity or -Infinity: not JSON to the script's `JSON.parse`, so not to Python either ("Shapes")."""
+    raise ValueError(f"{name} is not JSON")
+
+
 def _load(read: Callable[[str], bytes | None], key: str, keys: list[str]):
     """The JSON a key holds, its numbers read as the script reads them ("Shapes"), or None when it is missing or
     unreadable; the key is noted as read."""
@@ -332,7 +338,7 @@ def _load(read: Callable[[str], bytes | None], key: str, keys: list[str]):
     if body is None:
         return None
     try:
-        return json.loads(body, parse_float=_number)
+        return json.loads(body, parse_float=_number, parse_constant=_no_constant)
     except ValueError:
         return None
 

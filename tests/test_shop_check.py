@@ -40,9 +40,11 @@ from shopper.siteday import site_day_path
 from shopper.words import ALWAYS, CREDIT_START, NEVER, ODDS_WORDS, date_line, no_odds_yet, unreadable
 from shopper.wordindex import EMPTY_MANIFEST, node_key
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
+from shopper.wordindex import files as word_files
 from test_build import BASKET, DAY, EGGS, MILK, golden_tree
 from test_history import _row, _table
 from test_shop_build import NOW, OSHER, STAMP, _frozen_file, _history, _published_ledger, _sha, _synced
+from test_wordindex import _milk_and_chocolate, wrong_shapes
 
 ERROR = "carrefour: PromoFull7290055700007-001-002-20260101-0800.gz: RewardType 7 not seen in the chain's files"
 EARLIER = DAY - timedelta(days=20)                    # a day frozen before, its file up since that day
@@ -1119,12 +1121,32 @@ def test_word_files_without_a_manifest_are_refused(site):
 
 @pytest.mark.parametrize("body", [b'{"v":2,"nodes":{}}', b'{"nodes":{}}', b"[]", b"not JSON", b"\xff",
                                   b'{"v":1,"nodes":[]}', b'{"v":1,"nodes":{"ab":[1,0]}}',
-                                  b'{"v":1,"nodes":{"ab":"leaf"}}', b'{"v":1,"nodes":{"ab":[1,"0",1]}}'])
+                                  b'{"v":1,"nodes":{"ab":"leaf"}}', b'{"v":1,"nodes":{"ab":[1,"0",1]}}',
+                                  b'{"v":true,"nodes":{}}', b'{"v":1,"nodes":{"ab":[true,0,1]}}',
+                                  b'{"v":1,"nodes":{"ab":[1,false,1]}}', b'{"v":1,"nodes":{"ab":[1,0,true]}}'])
 def test_a_manifest_of_another_version_is_refused(site, body):
-    """The manifest is JSON of version 1, its nodes each [count, parts, whole]; anything else is named, never a
-    crash."""
+    """The manifest is JSON of version 1, its nodes each [count, parts, whole], three whole numbers; anything else is
+    named, never a crash. `true` is no 1 and `false` no 0, though Python's `True == 1`: both twins read them as no
+    index."""
     (site / WORD_MANIFEST).write_bytes(body)
     assert check_site(site) == [f"{WORD_MANIFEST}: not a manifest of version 1"]
+
+
+def test_each_manifest_the_twins_read_as_no_index_is_refused(site):
+    """Each manifest of `test_wordindex.wrong_shapes` reads as no index in both twins, the script and Python (its
+    `"v": true` and a node's count true among them, which the check once passed), so the check, the last guard before
+    the upload, refuses it too. The site's word folder holds that index's own files, which pass as built."""
+    built = dict(word_files(_milk_and_chocolate(120), None, 2000))
+    shutil.rmtree(site / "search" / "w")
+    for key, body in built.items():
+        (site / key).parent.mkdir(parents=True, exist_ok=True)
+        (site / key).write_bytes(body)
+    assert check_site(site) == []                                               # the premise: the twins' index passes
+    cases = [(what, value) for what, _, key, value in wrong_shapes(built) if key == WORD_MANIFEST]
+    assert len(cases) == 12 and {"version true", "a node's count true"} <= {what for what, _ in cases}
+    for what, value in cases:
+        (site / WORD_MANIFEST).write_bytes(json.dumps(value, ensure_ascii=False).encode())
+        assert check_site(site) == [f"{WORD_MANIFEST}: not a manifest of version 1"], what
 
 
 def test_a_word_file_the_manifest_does_not_name_is_allowed(site):

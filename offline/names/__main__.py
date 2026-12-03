@@ -15,6 +15,12 @@ the site run:
                                                             printed, the scoring written under names/scorings/
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
+`--half held_out` is refused, before anything is read, unless rows A, B and C are scored together: the held-out half is
+scored once, when everything is frozen (docs/product-names.md, section 8: looking spends it), and row C is not built
+yet, so today every held-out scoring is refused. `--put` takes only a scoring, a JSON object whose "made" is an ISO
+time with its zone and whose "id" is text: any other file stops with a plain line, nothing put and the archive not
+asked for.
+
 `score` reads the freeze (freeze.json, only at its committed SHA-256) and the registry of its day, refused unless its
 SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit
 (compared in full, `names.score.ROW_A_SHA`) or with anything uncommitted (`git status --porcelain` not empty); and the
@@ -51,6 +57,7 @@ from shopper.history import covered_path, read_covered
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task 14)
+HELD_OUT_ROWS = ("A", "B", "C")   # the held-out half is scored once, these rows together (the module's docstring)
 SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: offline/names/ is two folders down
 SCORER_PATHS = ("offline", "src")                 # where its code is
 
@@ -164,16 +171,33 @@ def _rows(text: str) -> list[str]:
     return rows
 
 
+def _scoring(path: Path, body: bytes) -> dict:
+    """The scoring file's record; Stop, naming the file, when it is not a scoring (the module's docstring)."""
+    try:
+        record = json.loads(body)
+        made = datetime.fromisoformat(record["made"])
+        if made.utcoffset() is None or not isinstance(record["id"], str):
+            raise ValueError
+    except (ValueError, TypeError, KeyError):   # not JSON or UTF-8, not an object, a field missing or of another kind
+        raise Stop(f'{path}: not a scoring, which is a JSON object whose "made" is an ISO time with its zone and whose '
+                   '"id" is text; nothing was put') from None
+    return record
+
+
 def _score(args, environ, archive, now, head, status) -> None:
     if args.put is not None:
         body = args.put.read_bytes()
-        record = json.loads(body)
+        record = _scoring(args.put, body)          # before the archive is asked for
         store = archive(environ, local_env=_local_env(args.data))
         key = put_scoring(store, scoring_key(datetime.fromisoformat(record["made"]), record["id"]), body, now())
         print(f"put {key}, locked")
         return
     if args.half is None or args.checkout is None:
         raise Stop("score: give --half and --checkout, or --put <scoring file>")
+    if args.half == "held_out" and set(args.rows) != set(HELD_OUT_ROWS):
+        raise Stop("score: the held-out half is scored once, with rows A, B and C together, when everything is frozen "
+                   "(docs/product-names.md, section 8: looking spends it), and row C comes with its readings; nothing "
+                   "was read")
     body = (args.data / "names" / "searches" / "freeze.json").read_bytes()
     frozen = read_freeze(body)
     registry = covered_path(args.data / "tables", frozen.registry_day)
@@ -225,7 +249,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     commands.add_parser("rate", help="30 tuning searches into rate.csv, for the owner's yes or no")
     scoring = groups.add_parser("score", help="score a half of the test searches, or put a scoring")
     scoring.add_argument("--rows", type=_rows, default=list(ROWS), help="A,B (the default): the rows scored")
-    scoring.add_argument("--half", choices=("tuning", "held_out"))
+    scoring.add_argument("--half", choices=("tuning", "held_out"),
+                         help="tuning; held_out only with rows A, B and C together, once, when everything is frozen")
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
     scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
     args = parser.parse_args(argv)

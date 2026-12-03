@@ -43,13 +43,15 @@ ROOT = Path(__file__).resolve().parent.parent
 # Seconds a mutation's pytest run may take (q25), and the same tests' run unmutated after a time-out. The slowest target
 # tests are tests/test_golden_90.py: 417 to 552 s run alone on the Mac (docs/shopper-site-plan.md, Task 25 and its
 # speed-ups; 448 s on 2026-11-11) and about 689 s for its two big tests inside a full run beside another copy's (the
-# same doc). The other 119 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
+# same doc). The other 122 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
 # (tests/test_basket_handler.py, 2026-11-11; the five added since, at most 3 s each, 2026-11-16; the appendix's, under
-# 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s, tests/test_wordprobe.py
-# 0.3 s, tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the
+# 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s,
+# tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the
 # longest; on 2026-11-30, the barcode scanner's four (q35): tests/test_scan_js.py 6.5 s, tests/test_scan_library.py
 # 0.7 s, tests/test_scanner_files.py and tests/test_scan_look.py under 0.1 s each; on 2026-12-01, the day price's
-# clause test, tests/test_history.py::test_the_day_price_clause_by_clause, 0.31 s, q59). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
+# clause test, tests/test_history.py::test_the_day_price_clause_by_clause, 0.31 s, q59; on 2026-12-04, the product
+# names' four (q50): tests/test_names_score.py 13.2 s, tests/test_names_cli.py 1.9 s, tests/test_names_searches.py
+# 0.9 s, tests/test_names_archive.py 0.5 s). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
 # 933 s on the Mac (749.7 s in this change's own full run on 2026-11-11; 933 s in the same doc, at Task 25).
 # 1,400 s is twice the loaded run; the clean run has the same limit, so a clean golden run under load reads as passing.
 # A run that hangs costs the check this long, and its tests' clean run after it.
@@ -3767,14 +3769,17 @@ MUTATIONS = {
     # the Phase 1 review's wrong shapes, each read as missing, and JSON's numbers read as the script reads them (q50, the
     # plan's Task 9)
     "true read as version 1 (q50 words)": (SHOP_WORDINDEX, ' or type(manifest["v"]) is not int:   # not true\n', ":   # not true\n"),
-    "a whole number written with a point not whole (q50 words)": (SHOP_WORDINDEX, "        return json.loads(body, parse_float=_number)\n", "        return json.loads(body)\n"),
+    "a whole number written with a point not whole (q50 words)": (SHOP_WORDINDEX, "        return json.loads(body, parse_float=_number, parse_constant=_no_constant)\n", "        return json.loads(body, parse_constant=_no_constant)\n"),
+    "NaN and Infinity read in Python (q50 words)": (SHOP_WORDINDEX, "parse_float=_number, parse_constant=_no_constant)", "parse_float=_number)"),
     "a manifest's nodes of another shape walked (q50 words)": (SHOP_WORDINDEX, "    if not isinstance(nodes, dict):\n        return None\n    found = []\n", "    found = []\n"),
     "a node of another shape taken (q50 words)": (SHOP_WORDINDEX, "    return isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)\n", "    return value is not None\n"),
     "a node of four numbers taken (q50 words)": (SHOP_WORDINDEX, "isinstance(value, list) and len(value) == 3 and", "isinstance(value, list) and len(value) >= 3 and"),
     "a node's numbers not held whole (q50 words)": (SHOP_WORDINDEX, " and all(type(number) is int for number in value)\n", "\n"),
+    "true taken as a node's whole number (q50 words)": (SHOP_WORDINDEX, "all(type(number) is int for number in value)", "all(isinstance(number, int) for number in value)"),
     "a word file holding an entry of another shape read (q50 words)": (SHOP_WORDINDEX, "        if not all(_is_entry(item) for item in part):   # an entry of another shape: the file reads as missing\n            return _today_only(wanted, words, today, keys)\n", ""),
     "an entry of four read (q50 words)": (SHOP_WORDINDEX, "isinstance(value, list) and len(value) > 4 and", "isinstance(value, list) and len(value) > 3 and"),
     "an entry's p not held whole (q50 words)": (SHOP_WORDINDEX, " and type(value[3]) is int\n", "\n"),
+    "true taken as an entry's p (q50 words)": (SHOP_WORDINDEX, "type(value[3]) is int", "isinstance(value[3], int)"),
     "an entry's field not held a string (q50 words)": (SHOP_WORDINDEX, "            and all(isinstance(field, str) for place, field in enumerate(value) if place != 3))\n", "            and True)\n"),
     # shopper: today's lookup twinned in Python, and the script's word lookup (q50, the plan's Task 2; for every visitor
     # since Task 9, its switch and measure line retired)
@@ -3796,6 +3801,7 @@ MUTATIONS = {
     "step 4 across two names in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => words.every((word) => tokens[i].includes(word)),\n", "    (name, i) => words.every((word) => tokens.some((held) => held.includes(word))),\n"),
     "the flagged sentence never shown (q50 script)": (SHOP_SEARCH_JS, '(found.flagged ? "<p>" + FLAGGED + "</p>" : "")', '""'),
     "a manifest of another version read in the script (q50 script)": (SHOP_SEARCH_JS, 'typeof manifest !== "object" || manifest.v !== WORD_VERSION)', 'typeof manifest !== "object")'),
+    "true read as version 1 in the script (q50 script)": (SHOP_SEARCH_JS, "manifest.v !== WORD_VERSION", "manifest.v != WORD_VERSION"),
     "a search with no piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      today = key === null ? [] : matches(", '      if (key === null) return "<p>" + NOTHING + "</p>";\n      today = matches('),
     "a failed piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      failed = true;   // today's list not known: the word step runs without it\n", "      throw error;\n"),
     "a today's entry shown in today's layout in the script (q50 script)": (SHOP_SEARCH_JS, "held.get(entry[0]) || asWordEntry(entry)", "held.get(entry[0]) || entry"),
@@ -3832,9 +3838,11 @@ MUTATIONS = {
     "a word file over the limit allowed (q50 check)": (SHOP_CHECK, "if key != WORD_MANIFEST and (size := (site_dir / key).stat().st_size) > PIECE_MAX]", "if key != WORD_MANIFEST and (size := (site_dir / key).stat().st_size) > 2 * PIECE_MAX]"),
     "a named file missing allowed (q50 check)": (SHOP_CHECK, "    missing = [key for key in named if key not in files]\n", "    missing = []\n"),
     "word files with no manifest allowed (q50 check)": (SHOP_CHECK, '        return problems + [f"{WORD_MANIFEST}: missing, though {WORD_FOLDER}/ holds word files"]\n', "        return problems\n"),
-    "a manifest of another version allowed (q50 check)": (SHOP_CHECK, 'isinstance(manifest, dict) and manifest.get("v") == WORD_VERSION else None', "isinstance(manifest, dict) else None"),
+    "a manifest of another version allowed (q50 check)": (SHOP_CHECK, '    nodes = manifest.get("nodes") if version == WORD_VERSION and version is not True else None\n', '    nodes = manifest.get("nodes") if isinstance(manifest, dict) else None\n'),
     "a manifest over its cap allowed (q50 check)": (SHOP_CHECK, "    if len(body) > MANIFEST_MAX:\n", "    if len(body) > 2 * MANIFEST_MAX:\n"),
-    "a node of the wrong shape allowed (q50 check)": (SHOP_CHECK, "        if not (isinstance(node, list) and len(node) == 3 and all(isinstance(value, int) for value in node)):\n", "        if not isinstance(node, list):\n"),
+    "a node of the wrong shape allowed (q50 check)": (SHOP_CHECK, "        if not (isinstance(node, list) and len(node) == 3 and all(type(value) is int for value in node)):\n", "        if not isinstance(node, list):\n"),
+    "true read as version 1 by the check (q50 check)": (SHOP_CHECK, "version == WORD_VERSION and version is not True else None", "version == WORD_VERSION else None"),
+    "a node holding true or false allowed by the check (q50 check)": (SHOP_CHECK, "all(type(value) is int for value in node)", "all(isinstance(value, int) for value in node)"),
     "a big node's file asked as a leaf's (q50 check)": (SHOP_CHECK, "        named += [node_key(prefix)] if parts == 0 else [node_key(prefix, part) for part in range(parts)]\n", "        named += [node_key(prefix)]\n"),
     "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now):\n", "    for key, body in []:\n"),
     "a manifest over its cap published (q50 build)": (SHOP_BUILD, "            if made > MANIFEST_MAX:\n", "            if False:\n"),
@@ -3844,6 +3852,7 @@ MUTATIONS = {
     "the manifest's own upload dropped (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_MANIFEST, ""),
     "the manifest uploaded before the pages (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_PAGES + _PUBLISH_MANIFEST, _PUBLISH_MANIFEST + _PUBLISH_PAGES),
     "an unknown event field taken (q50 handler)": (BASKET_HANDLER, '    if unknown:\n        raise ValueError(f"the {mode} event takes no ', '    if False:\n        raise ValueError(f"the {mode} event takes no '),
+    "a mode taking the other mode's fields (q50 handler)": (BASKET_HANDLER, "    unknown = [name for name in event if name not in FIELDS[mode]]\n", '    unknown = [name for name in event if name not in {*FIELDS["extract"], *FIELDS["basket"]}]\n'),
     "the manifest's alert left out (q50 handler)": (BASKET_HANDLER, "    if not outcome.words.published:\n", "    if False:\n"),
     "word files counted as pages (q50 handler)": (BASKET_HANDLER, '"pages_uploaded": len(uploaded) - len(data) - len(words),', '"pages_uploaded": len(uploaded) - len(data),'),
     # The front page's link preview card (q45: docs/link-preview.md)
@@ -5620,6 +5629,11 @@ MUTATIONS = {
     "git's status read over the whole tree, not the paths asked (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"status", "--porcelain", "--", *paths]', '"status", "--porcelain"]'),
     "the put keyed by the put's time, not the scoring's (q50 score cli)": (NAMES_MAIN_FOR_SCORE, 'scoring_key(datetime.fromisoformat(record["made"]), record["id"])', 'scoring_key(now(), record["id"])'),
     "the registry's SHA-256 left out of the scoring (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '                  "registry_sha256": frozen.meta["registry_sha256"], "row_a_commit": at,\n', '                  "row_a_commit": at,\n'),
+    'the held-out half scored before rows A, B and C are scored together (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out" and set(args.rows) != set(HELD_OUT_ROWS):\n', '    if False:\n'),
+    'a put of a file that is not JSON raised, not stopped (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    except (ValueError, TypeError, KeyError):   # not JSON or UTF-8', '    except (TypeError, KeyError):   # not JSON or UTF-8'),
+    'a put of a record with a field missing or of another kind raised, not stopped (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    except (ValueError, TypeError, KeyError):   # not JSON or UTF-8', '    except ValueError:   # not JSON or UTF-8'),
+    'a scoring with a time of no zone or an id not text put (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '        if made.utcoffset() is None or not isinstance(record["id"], str):\n            raise ValueError\n', ''),
+    'the archive asked for before a put\'s file is read as a scoring (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '        record = _scoring(args.put, body)          # before the archive is asked for\n        store = archive(environ, local_env=_local_env(args.data))\n', '        store = archive(environ, local_env=_local_env(args.data))\n        record = _scoring(args.put, body)          # before the archive is asked for\n'),
 }
 
 

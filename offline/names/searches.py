@@ -11,9 +11,10 @@ shopper-style: among the rest, the first 100 of each band, by how many of the ni
 to 4; 5 to 9).
 
 Source 2's searches are written in Cursor (the owner's session, a model that is not Claude): `grok_files` makes six
-files of 50 products, each one's barcode and distinct names, in the draw's order, so each file mixes the bands, and the
-owner pastes GROK_PROMPT, then one file. `load` takes an answer file only as the prompt asks for it, or refuses it
-(BadAnswerFile), naming the file and the rule.
+files of 50 products, each one's barcode and distinct names, in the draw's order, and the owner pastes GROK_PROMPT, then
+one file. That order does not mix the bands: a rarer band's first 100 sit deeper in it, so they fill the last files
+(the real draw put 97 of band 5-9's 100 products in files 5 and 6, and 3 in files 1 to 4). `load` takes an answer file
+only as the prompt asks for it, or refuses it (BadAnswerFile), naming the file and the rule.
 
 The halves (call 20): by product, never by search. Within each source the products are taken band by band, each band in
 HALF_SEED's order, and dealt alternately, tuning first, so each source splits exactly (250 and 250; 150 and 150) and

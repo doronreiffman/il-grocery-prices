@@ -101,11 +101,12 @@ marker `.shopper-site` are there.
 
 The word index, `search/w/` (`shopper.wordindex`; the product-names plan's call 9). Each file there but the manifest
 holds at most `PIECE_MAX`. When the folder holds any file, its manifest, `search/w/manifest.json`, is there, holds at
-most its own cap (`MANIFEST_MAX`), and is JSON of version 1 whose nodes are each [count, parts, whole]; every file it
-names (a leaf's file, or each part of a big node) is in the build, the files missing given in one line, their count and
-the first. A file the manifest does not name is allowed: a hand build's leftover, harmless since nothing names it, and
-every node file when the empty manifest stands in for one over its cap (call 28). A folder with no file at all is no
-word index, and no fault.
+most its own cap (`MANIFEST_MAX`), and is JSON of version 1 whose nodes are each [count, parts, whole], three whole
+numbers (`true` is neither 1 nor a whole number here, as in both twins of the lookup); every file it names (a leaf's
+file, or each part of a big node) is in the build, the files missing given in one line, their count and the first. A
+file the manifest does not name is allowed: a hand build's leftover, harmless since nothing names it, and every node
+file when the empty manifest stands in for one over its cap (call 28). A folder with no file at all is no word index,
+and no fault.
 
 A malformed page is a problem line too, never a crash: a page that is not UTF-8, or a link `urlsplit` refuses (a host in
 brackets that is no IPv6 address). Exit 0 clean; 1 with problems, one a line on stderr naming the file and the rule; 2
@@ -514,17 +515,19 @@ def _scanner_problems(site_dir: Path, files: set[str]) -> list[str]:
 
 def _named(body: bytes) -> list[str] | None:
     """The keys of the files a word manifest names, in its order; None when it is not JSON of version 1 whose nodes
-    are each [count, parts, whole]."""
+    are each [count, parts, whole], three whole numbers. `true` is no version 1 and no whole number, though Python's
+    `True == 1`: both twins read such a manifest as no index (`shopper.wordindex`, "Shapes")."""
     try:
         manifest = json.loads(body)
     except ValueError:                       # not JSON, or not UTF-8
         return None
-    nodes = manifest.get("nodes") if isinstance(manifest, dict) and manifest.get("v") == WORD_VERSION else None
+    version = manifest.get("v") if isinstance(manifest, dict) else None
+    nodes = manifest.get("nodes") if version == WORD_VERSION and version is not True else None
     if not isinstance(nodes, dict):
         return None
     named = []
     for prefix, node in nodes.items():
-        if not (isinstance(node, list) and len(node) == 3 and all(isinstance(value, int) for value in node)):
+        if not (isinstance(node, list) and len(node) == 3 and all(type(value) is int for value in node)):
             return None
         parts = node[1]
         named += [node_key(prefix)] if parts == 0 else [node_key(prefix, part) for part in range(parts)]
