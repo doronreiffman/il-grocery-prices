@@ -591,7 +591,7 @@ Step one's measurements, to note here at its manual runs ("Deploying step one", 
 
   On store first's code at 3,008 MB, its first morning with no alert, 15 November 2026 (103321Z-basket-3998, 15 days of history, 25,217 pages uploaded): `fetch` 24.2 s, `pass` 52.6 s, `build` 59.1 s, `check` 44.7 s, `upload` 71.2 s, `step total` 199.6 s; `Max Memory Used` 1,681 MB, in a fresh execution environment. Against 12 November's 75.9, 86.3 and 62.5 s above, the pass, the build and the check each took about 0.7 times as long; the code and the memory both changed between the two mornings, so how much of that the memory gave is not known. The five extractions that morning, `Max Memory Used`: Osher Ad 404 MB, Yochananof 606, Rami Levy 959, Carrefour 1,049, Shufersal 1,589; no out-of-memory error, no timeout.
 
-- **Measured for the past days' change (2026-12-01).** The change ([past-day-prices.md](past-day-prices.md); merged 2 December 2026, not yet deployed) works out each past day's price in the history query and hands Python a row's promotions for the build's own day alone; scoring alone asks for every day's, for its evidence. Measured on the Mac.
+- **Measured for the past days' change (2026-12-01).** The change ([past-day-prices.md](past-day-prices.md); deployed 2 December 2026) works out each past day's price in the history query and hands Python a row's promotions for the build's own day alone; scoring alone asks for every day's, for its evidence. Measured on the Mac.
 
   First, this change's query against the rule as it stood (kept in the tests), at DuckDB's default threads: every row of the items tables of 1 to 30 November 2026 (150 tables, 3,907,595 rows) compared, every day price the same.
 
@@ -625,6 +625,28 @@ Step one's measurements, to note here at its manual runs ("Deploying step one", 
 
   - **The first morning after the change's deploy** (a deploy of its own, on a later day than the chart's speed-up's, whose first morning is read first): the summary: no alert, `promotions_errors` empty, the pages' count a few more than the day before, the forecasts' status `frozen`; `step pass` about 55 to 70 s lower at 30 days of history (the design's estimate, made before the chart's speed-up), more with each day held, read against the chart's first morning; `step build` and `step total` lower by the same; `Max Memory Used`, read, not predicted; each store page's headline (N of M promotions are deals) against the day before's: a day's drift, no jump; one product page with a sale in its chart: the notch, the "usually" line and the reason, as the day before. Then that morning's day is synced to the Mac, built by both codes and compared, as above.
   - **Scoring's first morning,** about 14 December 2026 (the first frozen day, 30 November, and 14 days): the first site run in Lambda to score at all, under either code. Its scores file's `first_day` and `promotion_id` columns are read.
+
+  Measured on the first morning, 3 December 2026 (103321Z-basket-5f48, 33 days of history), against the morning before (2 December, 103321Z-basket-a47e, the chart's speed-up alone, 32 days), each in a fresh execution environment (its `REPORT` line has an `Init Duration`): no alert, `promotions_errors` empty, 25,810 pages uploaded (54 more), the forecasts frozen.
+
+  | Step | 2 December | 3 December | Change |
+  |---|---|---|---|
+  | `step pass` | 196.5 s | 129.2 s | 67.3 s less (34%) |
+  | `step build` | 211.9 s | 144.3 s | 67.6 s less |
+  | `step total` | 419.2 s | 345.3 s | 73.9 s less |
+  | `Max Memory Used` | 2,122 MB | 1,816 MB | 306 MB less |
+
+  The pass's saving against the morning before, 67.3 s, sits inside the design's 55 to 70 s at 30 days. Each of the nine store pages' headlines ("N of M promotions are actually deals") moved by a day's drift, from 12 deals fewer to 95 more, against 4 to 142 more from 1 to 2 December, before this change. A product page with a sale in its chart (7290005020353 at Rami Levy) drew the same step line as the day before, one day longer: the drop to the sale price, the "usually" line and the reason.
+
+  That day, synced to the Mac and built by both codes as above (33 days of tables, DuckDB held to 2 threads and 1,200 MB, the Mac's one-minute load 2.0 to 3.2): `diff -r` found nothing, all 27,675 files the same; the day's forecasts 39,794 rows each, with the same SHA-256.
+
+  | Build | Code | `step pass` | Whole build, wall | CPU, user | Peak resident |
+  |---|---|---|---|---|---|
+  | 5 | main at 3f4b106 | 116.6 s | 128.51 s | 116.12 s | 1,068,105,728 bytes (1,019 MiB) |
+  | 6 | this change | 83.2 s | 95.09 s | 83.76 s | 934,854,656 bytes (892 MiB) |
+
+  `/usr/bin/time -l` also prints each build's peak memory footprint, macOS's other measure: 1,521,717,824 bytes (1,451 MiB) for build 5, 1,324,339,264 (1,263 MiB) for build 6.
+
+  Lambda's pass on this change ran at 1.55 times the Mac's `step pass` on the same day (129.2 s against 83.2). By the same measure the code before ran at 1.69 (196.5 s in Lambda on 2 December against the Mac's 116.6 s at 3f4b106 for 3 December, a day apart).
 
 - **The word index** (the product-names plan's Task 3), to note at each site run that measures it: the summary's `words` block, `files` (the node files under `search/w/`), `bytes` (their bytes in all), `largest` (the largest node file's, held to 150,000 by the site check), `manifest` (the manifest's bytes as made), `nodes` (the manifest's nodes), `probe` (the stand-ins' size, or null) and `published` (false when the manifest passed its cap of 150,000 bytes and the empty manifest went up in its place, with the alert "words: the manifest is <n> bytes, over 150,000: today's search only"); the seconds `words` (the build's word step) and the upload's five calls, `upload_records`, `upload_assets`, `upload_words`, `upload_rest` and `upload_manifest`, beside `upload`; and the `REPORT` line's `Duration` and `Max Memory Used`. Each of those seconds is also a step line in the log as it ends. The design's measurement on the Mac, by the names filed: 1,797 files and 34.5 MB with the published names, 5,721 and 228.4 MB with realistic names, 7,613 and 402.4 MB at the ceiling, the manifest 27 to 104 KB ([product-names.md](product-names.md), section 5).
 

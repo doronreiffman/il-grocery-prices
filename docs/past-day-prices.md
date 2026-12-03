@@ -2,7 +2,7 @@
 
 Grade: production. It changes the code that builds the live site every morning. It changes no page, no published file and nothing in the archive. This is a design, not a build plan.
 
-Status: approved by the owner on 30 November 2026, with the calls below as written; the 600 MB limit later, on its own; to be deployed apart from the chart's cut. Built on the branch `q59-past-prices` on 1 December 2026, merged into main on 2 December 2026, not yet deployed; what changed from this design during the build is in its plan's "Where the code differs from the design" and "Deviations" ([past-day-prices-plan.md](past-day-prices-plan.md)), and the built code's figures on the Mac are in [operations.md](operations.md), "Sizing", "Measured for the past days' change".
+Status: approved by the owner on 30 November 2026, with the calls below as written; the 600 MB limit later, on its own; to be deployed apart from the chart's cut. Built on the branch `q59-past-prices` on 1 December 2026, merged into main and deployed on 2 December 2026; its first morning, 3 December, read clean. What changed from this design during the build is in its plan's "Where the code differs from the design" and "Deviations" ([past-day-prices-plan.md](past-day-prices-plan.md)), and the built code's figures, on the Mac and on its first morning in Lambda, are in [operations.md](operations.md), "Sizing", "Measured for the past days' change".
 
 ## The problem, with its figures
 
