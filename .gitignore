@@ -33,3 +33,6 @@ dbt/logs/
 # Local notes, not part of this repo.
 /.claude/
 /CLAUDE.md
+
+# the embedding experiment's model step's environment (docs/embedding-search.md, section 4), throwaway
+.venv-embed
