@@ -1,0 +1,59 @@
+# Throwaway (docs/embedding-search.md, grade: throwaway). The model step's environment on the owner's Windows laptop
+# (x64, Python 3.13): requirements.txt's five top pins, sentence-transformers 6.2.0, torch 2.15.0, transformers 5.22.1,
+# numpy 2.5.4 and pyarrow 26.0.1, and every package they need on Windows, each pinned exactly.
+#
+# Resolved on 2026-12-04, from the Mac, from the packages uploaded before 2026-11-04 (midnight UTC), a month earlier,
+# wheels for Windows x64 and Python 3.13 only, as a dry run that installs nothing:
+#   pip install --dry-run --ignore-installed --report <file> --platform win_amd64 --python-version 3.13 --implementation cp --only-binary=:all: --uploaded-prior-to=2026-11-04T00:00:00Z sentence-transformers==6.2.0 torch==2.15.0 transformers==5.22.1 numpy==2.5.4 pyarrow==26.0.1 colorama
+# pip reads a requirement's condition (its marker) for the machine it runs on, not for --platform, so from a Mac it
+# skips what only Windows needs. Each resolved package's requirements were then read under a Windows marker
+# environment: only colorama was missing (tqdm and typer require it when platform_system is Windows), so it is named in
+# the command above; the tree that resolved is closed for Windows, 43 packages, each file a win_amd64 or pure-Python
+# wheel. It is requirements.txt's 42 at the same versions, and colorama 0.4.6.
+# Installed on Windows with these commands, in PowerShell, from the folder holding this file:
+#   py -3.13 -m venv .venv-embed
+#   .\.venv-embed\Scripts\python.exe -m pip install --no-deps --only-binary=:all: -r requirements-win.txt
+#   .\.venv-embed\Scripts\python.exe -m pip check
+annotated-doc==0.0.5
+anyio==4.16.0
+click==8.5.0
+cloudpickle==3.1.2
+colorama==0.4.6
+filelock==4.2.7
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.0
+httpcore2==2.16.0
+httpx2==2.16.0
+huggingface_hub==2.4.0
+idna==3.20
+Jinja2==3.1.6
+joblib==1.6.0
+markdown-it-py==4.2.0
+MarkupSafe==3.0.4
+mdurl==0.1.2
+mpmath==1.3.0
+narwhals==2.28.0
+networkx==3.7
+numpy==2.5.4
+packaging==26.3
+pyarrow==26.0.1
+Pygments==2.21.0
+PyYAML==6.0.3
+regex==2026.9.29
+rich==15.0.0
+safetensors==0.8.0
+scikit-learn==1.9.1
+scipy==1.18.1
+sentence-transformers==6.2.0
+setuptools==84.2.1
+shellingham==1.5.4
+sympy==1.14.0
+threadpoolctl==3.7.0
+tokenizers==0.23.3
+torch==2.15.0
+tqdm==4.70.1
+transformers==5.22.1
+truststore==0.10.5
+typer==0.27.3
+typing_extensions==4.16.0
