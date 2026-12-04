@@ -20,6 +20,10 @@ from packaging.requirements import Requirement   # pytest's own requirement, pin
 ROOT = Path(__file__).resolve().parent.parent
 REQUIREMENTS = ROOT / "requirements-dev.txt"
 LAMBDA = "-r src/requirements.txt"   # the Lambda functions' own requirements, read into the project's environment
+# The names batch's: the Anthropic SDK and every package it pulls, pinned and dated in that file and held there by
+# tests/test_dependencies.py, so read in for the install but not counted among this file's own pins.
+OFFLINE = "-r offline/requirements.txt"
+OFFLINE_FILE = ROOT / "offline" / "requirements.txt"
 WORKFLOWS = (ROOT / ".github" / "workflows" / "ci.yml", ROOT / ".github" / "workflows" / "mutations.yml")
 OPERATIONS = ROOT / "docs" / "operations.md"
 # pytest, pytest-cov, cfn-lint, boto3, duckdb and PyYAML, and every package they need, on Python 3.13 (2026-11-29)
@@ -39,16 +43,25 @@ def _name(name: str) -> str:
 
 
 def _lines() -> list[str]:
-    """The file's lines that are neither blank nor a comment, its -r line replaced by the lines of the file it names."""
+    """The file's lines that are neither blank nor a comment, its Lambda -r line replaced by the lines of the file it
+    names and its names-batch -r line left out (the test of that file's pins is below)."""
     found = []
     for line in REQUIREMENTS.read_text().splitlines():
         line = line.strip()
         if line == LAMBDA:
             found += [held.strip() for held in (ROOT / "src" / "requirements.txt").read_text().splitlines()
                       if held.strip() and not held.strip().startswith("#")]
+        elif line == OFFLINE:
+            continue
         elif line and not line.startswith("#"):
             found.append(line)
     return found
+
+
+def _offline_pins() -> dict[str, str]:
+    """The names batch's pins by package name, the upload day written after each pin left out."""
+    lines = (line.partition("#")[0].strip() for line in OFFLINE_FILE.read_text().splitlines())
+    return {_name(found[1]): found[2] for found in map(PIN.fullmatch, lines) if found}
 
 
 def _comments() -> list[str]:
@@ -144,6 +157,16 @@ def test_every_line_is_an_exact_pin_or_lambda_s_file():
     names = [_name(PIN.fullmatch(line)[1]) for line in lines]
     assert sorted({name for name in names if names.count(name) > 1}) == []
     assert len(names) == PACKAGES
+
+
+def test_the_names_batch_s_pins_are_read_in_at_the_versions_this_file_pins():
+    # Read in once, so CI and the runbook install the SDK with the tools; a package both files pin is pinned at one
+    # version, as pip installs one (typing_extensions today, which the last line makes sure is still compared).
+    assert [line.strip() for line in REQUIREMENTS.read_text().splitlines()].count(OFFLINE) == 1
+    own, offline = _pins(), _offline_pins()
+    shared = own.keys() & offline.keys()
+    assert {name: (own[name], offline[name]) for name in shared if own[name] != offline[name]} == {}
+    assert shared
 
 
 def test_the_pins_are_the_resolve_s_tree_as_installed_here():

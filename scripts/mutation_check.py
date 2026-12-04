@@ -592,6 +592,12 @@ NAMES_MAIN_FOR_SCORE = ("offline/names/__main__.py", ["tests/test_names_score.py
 SHOP_SEARCH_FOR_DEPENDENCIES = ("src/shopper/search.py", ["tests/test_dependencies.py"])
 SRC_REQUIREMENTS = ("src/requirements.txt", ["tests/test_dependencies.py"])
 OFFLINE_REQUIREMENTS = ("offline/requirements.txt", ["tests/test_dependencies.py"])
+# The names batch's pins read into the dev environment (the rebase onto main after q55, which pinned the dev tree).
+_OFFLINE_READ_IN = "tests/test_dev_pins.py::test_the_names_batch_s_pins_are_read_in_at_the_versions_this_file_pins"
+DEV_PINS_OFFLINE = ("requirements-dev.txt", [_OFFLINE_READ_IN])
+OFFLINE_FOR_DEV_PINS = ("offline/requirements.txt", [_OFFLINE_READ_IN])
+DBT_PINS_READER = ("tests/test_dbt_project.py",
+                   ["tests/test_dbt_project.py::test_a_pin_s_version_is_read_without_the_comment_after_it"])
 # A model's reading: its checks, the count beside a weight, the page rules and the names file (q50 Task 11).
 SHOP_READINGS = ("src/shopper/readings.py", ["tests/test_readings.py"])
 # The model's inputs: the manufacturer strings of a day's price files, the snapshot that only grows, the owner's
@@ -5818,6 +5824,12 @@ MUTATIONS = {
     # h11 is three steps from the SDK: anthropic, httpx2, httpcore2, h11
     "a package the SDK pulls left unpinned (q50 dependencies)": (OFFLINE_REQUIREMENTS, "h11==0.16.0  # uploaded 2025-04-24\n", ""),
     "a pin at a version other than the one installed (q50 dependencies)": (OFFLINE_REQUIREMENTS, "jiter==0.18.0  #", "jiter==0.17.0  #"),
+    "the names batch's pins not read into the dev environment (q50 dependencies)": (
+        DEV_PINS_OFFLINE, "\n-r offline/requirements.txt\n", "\n"),
+    "a package both dev files pin, at two versions (q50 dependencies)": (
+        OFFLINE_FOR_DEV_PINS, "typing_extensions==4.16.0  # uploaded", "typing_extensions==4.15.0  # uploaded"),
+    "a pin's comment read as part of its version (q50 dependencies)": (
+        DBT_PINS_READER, 'line.partition("#")[0].strip().partition("==")', 'line.partition("==")'),
     # a model's reading: its shape, every bound and rule on it, the count beside a weight, the page rules for the model's
     # span and the names file's contract (q50, the plan's Task 11); the plan's 18, then one for each rule they leave out
     "60 characters refused (q50 readings)": (SHOP_READINGS, "EN_SHORTEST, EN_LONGEST = 3, 60\n", "EN_SHORTEST, EN_LONGEST = 3, 59\n"),
