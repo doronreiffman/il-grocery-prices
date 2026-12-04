@@ -1116,7 +1116,7 @@ def _ends(html, todays, built, typed):
 
 
 def test_the_flagged_list_says_so():
-    """The owner's words (3 December 2026) for a list flagged because the index keeps only the first 50 of a common
+    """The owner's words (4 December 2026) for a list flagged because the index keeps only the first 50 of a common
     start: 50 shown end with one line, "Showing the first 50. There may be more: ...", in place of the cap's line and
     the flagged line; none shown is "Nothing found yet. ...", not "Nothing found." and the flagged line; 1 to 49 shown
     end with the flagged line, as before. Unflagged, 50 end with the cap's line and none is "Nothing found. ..."."""
