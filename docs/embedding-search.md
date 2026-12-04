@@ -2,7 +2,7 @@
 
 **Grade: throwaway** (the owner's, 2026-12-02). One measurement, run by hand on the Mac with local models, for $0. Nothing here reaches the site, the morning build, AWS or the public scorecard. The project's rules on pins, package age, the held-out half and a fresh review hold in full; its rule on tests and planted bugs is met another way (section 8, question 1).
 
-**Status:** 2026-12-04 (q61): both questions answered by the owner that day (at the end); nothing is built, and the build waits on the owner's go. Every figure was read that day from the repository's data, the models' own pages or PyPI ("Sources"); anything not checked is marked UNVERIFIED. No separate plan: section 6 is the build order.
+**Status:** 2026-12-04 (q61): both questions answered by the owner that day (at the end); built and run that day; the results, and the departures from this design, are in [embedding-search-results.md](embedding-search-results.md). Every figure was read that day from the repository's data, the models' own pages or PyPI ("Sources"); anything not checked is marked UNVERIFIED. No separate plan: section 6 is the build order.
 
 ## The goal
 
@@ -121,7 +121,7 @@ Not done: planted bugs, CI, the coverage floor; CI would need torch and a model 
 - *The half:* tuning-half numbers. Nothing was tuned on them, but they are not the held-out score, and an arm picked after reading them is flattered by the pick.
 - *Who wrote the searches:* the 450 shopper-style searches were written by a model (Grok 4.7, in Cursor) told "Never copy a listed name, whole or as it is written", which favours an arm that matches meaning over one that matches letters. They are not shoppers' searches.
 - *The noise:* about 8 points either way a style at 150 searches.
-- *Other chains' wording:* those 495 searches are names copied from the registry, so T, S and L hold the answer's own text in what they search (119 of the texts name more than one product, 5 more than ten). The style checks the code and claims nothing.
+- *Other chains' wording:* those 495 searches are names copied from the registry, so T, S and L hold the answer's own text in what they search (119 of the 495 searches, 116 of their distinct texts, name more than one product; 5 more than ten). The style checks the code and claims nothing.
 
 **Never:** "production", "deployed" or "serves shoppers": nothing ships, and a search must be embedded when it is typed, which a static site cannot do. "Semantic search beats keyword search", unless a model beats T and not only A or B. "RAG": nothing is generated; this is retrieval. A vector database, an index or approximate search, unless question 2's extra runs, and then only its own labelled figure. Anything about the models' Hebrew in general.
 
