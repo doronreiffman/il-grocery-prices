@@ -7,7 +7,7 @@ name: Mutation check
 # 4 h 9 min expected, the 333 added since at 4.5 s each (the average of the scanner's branch runs on a Mac, 2,779 planted-bug
 # runs in 12,484 s). With the past days' change (q59), 3,526: about 4 h 11 min, the 29 more (33 added, 4 retired) at 4.8 s
 # each (the average of its branch run on a Mac, 345 planted-bug runs in 1,664 s, 2026-12-01). With the word index for every
-# search, the test searches and the scorer (q50), 3,631: about 4 h 28 min, the 105 more (121 added, 16 retired) at 9.7 s
+# search, the test searches and the scorer (q50), 3,639: about 4 h 29 min, the 113 more (129 added, 16 retired) at 9.7 s
 # each (the average of its branch's run of the q50 groups on a Mac, 174 planted-bug runs in 1,693 s, 2026-12-04). Still
 # under timeout-minutes. Every push still runs the tests, with tests/test_mutation_targets.py (ci.yml).
 
