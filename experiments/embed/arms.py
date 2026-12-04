@@ -226,6 +226,9 @@ def _same_ten(duck: Sequence, plain: Sequence) -> bool:
 
 
 def models(data: Path) -> None:
+    """S and L by exact cosine, H from T and L, and check 2. H fuses products' places, not names' scores, so it has no
+    best-matching name of its own: an H record's `name` stays null, and its `halves` give each searched product's place
+    and best-matching name in T (normalised) and in L (as published)."""
     half, covered = load(data)
     out = _out(data)
     targets = _targets(half)
@@ -263,11 +266,12 @@ def models(data: Path) -> None:
             check["largest_gap"] = max(check["largest_gap"], *(abs(by_name[name] - score) for name, score in plain))
         trigram_ranked = rank_products(index.scores(text), normalised_codes)
         fused = fuse([row[0] for row in trigram_ranked], [row[0] for row in ranked["L"]])
-        places = {arm: {row[0]: place for place, row in enumerate(rows, 1)}
+        places = {arm: {row[0]: {"place": place, "name": row[2]} for place, row in enumerate(rows, 1)}
                   for arm, rows in (("T", trigram_ranked), ("L", ranked["L"]))}
         record = _record([(code, score, None) for code, score in fused], wanted)
         for code in wanted:
-            record["targets"][code]["halves"] = {arm: places[arm].get(code) for arm in ("T", "L")}
+            record["targets"][code]["halves"] = {arm: places[arm].get(code, {"place": None, "name": None})
+                                                 for arm in ("T", "L")}
         records["H"][text] = record
     for arm in ("S", "L", "H"):
         _write(out / f"arm-{arm}.json", records[arm])
