@@ -60,7 +60,10 @@ def rank_products(scored: Iterable[tuple[str, float]], codes_of: Mapping[str, Se
 
 def fuse(first: Sequence[str], second: Sequence[str]) -> list[tuple[str, float]]:
     """Reciprocal rank fusion: a product scores 1/(K + its place) in each ranking that lists it, an arm that does not
-    list it adding nothing; ties in barcode order."""
+    list it adding nothing; ties in barcode order. The rankings are each arm's full ranking, not its list of 50: T's
+    every product sharing a piece, L's every product, so a product T does not rank at all is the one an arm does not
+    list, and H ranks every product, past the 50 too (the coordinator's reading of section 2, 2026-12-04, matching
+    section 7)."""
     score = defaultdict(float)
     for ranking in (first, second):
         for place, code in enumerate(ranking, 1):
