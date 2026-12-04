@@ -2,151 +2,535 @@
 
 **Grade (the look's, `docs/site-look.md` line 3):** "a portfolio piece for job applications at production quality: professional, elegant and impressive at first glance; accessible (WCAG 2.2 AA in both themes); fast; light and dark; phone and desktop".
 
-**Status:** the owner's picks of 4 December 2026, made on the demos ("The owner's picks", at the end). Nothing is built. The build amends `docs/site-look.md` as "What changes in `docs/site-look.md`" says.
+**Status:** revised on 4 December 2026. It describes what will be built: every pick the owner made on the demos (four rounds, recorded in "The owner's picks", at the end), with the outside review's checked findings folded in. A finding's id stands in parentheses where it is resolved, and "The review's findings, one line each" lists them all. Nothing is built. Three questions wait for the owner before a plan ("Open, for the owner"). The build amends `docs/site-look.md` and three other designs as "What changes in the other designs" says.
+
+**Marks used here.** *Measured*: counted this revision from the demos' rules, from the site's own files, or from real pages. *Estimated*: worked out, not counted. *UNVERIFIED*: not checked at a source this revision.
 
 ### The idea
 
 The look already says what the site is made of: a supermarket's printed things. Motion follows the same idea. Things move the way those paper things do, and in no other way.
 
-- A line is **traced**: drawn once, first tracked day to today, in the order the days happened.
+- A line is **traced**: drawn once, first tracked day to today, in the order the days happened. A **ruler** is then laid on it at today's price.
 - A coloured label is **pressed on**, as a sale sticker is stuck on a shelf edge. A plain white label is not a sticker and does not move.
+- Paper answers a hand: a store label's corner **peels** under a finger, a fold-out's seam **straightens**, a receipt **comes out** of its printer, a label is **stuck** on a scanned product.
 - What a shopper picks up is **carried**: the thing tapped travels to the next page.
-- One thing answers a touch: a finger on the chart **reads** any day's price.
+- One thing is read by touch: a finger on the chart **reads** any day's price.
 
 What makes a site look generic is the same few moves on everything: blocks fading up on scroll, cards lifting under the pointer, numbers counting up, loaders shimmering. None is here. The rules:
 
 - Nothing fades in from nowhere or floats up.
 - Nothing loops, pulses or bounces.
-- Each thing moves once.
+- Each thing moves once each time its page is loaded, or once for each press of a finger (S10: "once" is a page load's, not a visit's).
 - Nothing moves on scroll but a chart's one drawing.
-- Nothing lasts longer than 1.4 seconds.
-- The answer (the label, the price) is readable from the first frame.
+- Nothing lasts longer than 1.4 seconds. One exception, the owner's pick: a chart's ruler is down 1.7 s after its chart starts, and its marks are in by 1.85 s.
+- The answer (the label and its price) is readable from the first frame. One exception, the owner's pick: the front page's guessing card keeps its answer folded until a guess or a tap.
+- Nothing answers hover but a chart's reading (S29).
+
+Every rule that moves anything sits inside one block of the stylesheet, `@media screen and (prefers-reduced-motion:no-preference)`: it applies only on a screen, and only when the visitor has not asked the device for less motion. This design calls it **the motion rule**.
+
+### What is built, at a glance
+
+"Sheet" is the site's one stylesheet (`look.css`), "script" its one script (`search.js`); the scanner has its own two, loaded on a tap (`scan.css`, `scan.js`). "Step" is the build order's.
+
+| Piece | Page | What a shopper sees | Needs | Step |
+|---|---|---|---|---|
+| Press, quiet | a product | a Deal's or No deal's label settles as it appears | sheet | 1 |
+| Press, the slap | the front page | DEAL and NO DEAL are slapped on | sheet | 2 |
+| F3, the back of the ticket | a product, a store | a fold-out's corner straightens into a rule | sheet | 3 |
+| B4, pull a ticket | the front page | a store label's corner peels under a finger | sheet | 4 |
+| The dated list | a product | "What it cost each day", a fold-out under each chart | page | 5 |
+| Trace, noticeable | a product | the line is drawn behind a hairline, then today's dot and price | sheet, script, page | 6, 7 |
+| G1, lay the ruler | a product | a hairline at today's price, a mark under each day this low | sheet, page | 8 |
+| Read any day | a product | a finger on the chart reads that day's price | sheet, script, page | 9 |
+| G7, the label taken apart | the method page | one real label drawn as five layers, each with its rule | sheet, page | 10 |
+| B2, the receipt printer | a store | search results come out on a paper strip | sheet, script | 11 |
+| F8, a blank slip | a store | a short stub of paper while a search waits | sheet, script | 12 |
+| G6, guess first | the front page | one real promotion, a guess, then its history | sheet, script, page | 13 |
+| F6, the quiet lock | the scanner | corner marks that join when the site has the page | the scanner's own | 14 |
+| G5, snap and stick | the scanner | the picture holds and the verdict is stuck on it | the scanner's own, script | 15 |
+| Carry, noticeable | a store to a product | the name and label tapped travel to the page | sheet, script, page | 16 |
 
 ### The four moments
 
-| Moment | Quiet | Noticeable | Picked (the owner, 2026-12-04) |
-|---|---|---|---|
-| 1. Trace (the owner's pick) | the line appears left to right in 0.6 s; today's dot and price then appear | 1.2 s behind a thin upright hairline; when it arrives, today's dot is pressed on and the price written | noticeable |
-| 2. Press | a Deal or No deal label, and the headline's two labels, settle from 3% large in 0.16 s | the label is slapped on: 5% large, 1.5° askew, flat in 0.24 s; on the front page DEAL, then NO DEAL 0.16 s later | quiet on product labels; on the front page's headline a stronger slap than noticeable (below) |
-| 3. Carry | the page changes in place in 0.15 s under a header that holds still | also: the product's name and its small green label travel from the store's list to the product page (0.3 s), and back on Back | noticeable, built last |
-| 4. Read any day | hairline and a spot on the line; the figure at the line's end becomes that day's, at its own height | hairline and spot; a small label rides above the finger: "17 Nov · ₪19.90 on sale" | in, noticeable (the owner lifted the non-goal) |
+**1. Trace (noticeable).**
 
-**1. Trace.**
-- *For a shopper:* the eye is led along the month and lands on today, where the drop is. The label above already gave the answer, so nobody waits for it.
-- *How:* the usual trick (animating a stroke's dashes) was set aside. The line is up to four paths, two already dashed, and `site-look.md:549` lists dashes under `non-scaling-stroke` as still to be checked across browsers.
-- Instead the price paths move into their own stretching SVG (`svg.pen`) inside `div.trace`, which lies over the grid and cuts at its left and right edges. `div.trace` slides in from the left while `svg.pen` slides the other way by the same amount, so the line stands still and only the cut moves.
-- That is two `transform` animations on ordinary boxes; no stroke, dash or `viewBox` is touched. The hairline is `div.trace`'s own right edge.
-- The script hides a chart's line ("arms" it) only when the shopper is not already looking at it. It lets it go when six tenths of the chart are on screen, or after any part has stayed on screen for a second.
-- With the script blocked, in print, or with reduce motion on, the chart is simply there. This keeps `store-first.md:39`: no fact needs the script.
-- *Checked:* the last frame equals the still chart pixel for pixel, on three charts, in both strengths.
-- *Cost:* 115 bytes more a chart in the page; rules 129 + 458 (quiet) or 129 + 872 (noticeable) bytes; script about 1,650 bytes.
+- *For a shopper:* the eye is led along the price history and lands on today, where the drop is. The label above already gave the verdict and today's price, so nobody waits for the answer.
+- *What is seen:* the line appears from the first tracked day to today in 1.2 s, behind a thin upright hairline. As the hairline arrives, today's dot is pressed on and today's figure is written. All of it is over 1.4 s after it starts.
+- *What moves and what stands (S06, S07).* The grid, the ₪ axis, the dates and their marks, the usual-price dashes with their words, and the word "today" stand from the first frame. What the hairline uncovers, in day order: the price line (ink, and green on sale days), its dotted stretches, and the green ticks of sale days whose price was not read.
+
+  | The chart's state | What the trace shows |
+  |---|---|
+  | A price today | the line, then the dot pressed on and the figure written |
+  | No price today (not sold, a sale price not read, too few files) | the line ends at its last day with a price; the hairline still crosses the whole plot at the same pace; nothing is pressed or written; an unread sale's tick under today appears as the hairline reaches it |
+  | Days with no price inside the history | the hairline passes them at the same pace: a dotted stretch appears as drawn, a gap stays empty |
+  | A flat line | drawn like any other |
+  | No chart (no tracked day has a price: `chart.py:188-189`) | nothing |
+
+- *How.* The usual trick, animating a stroke's dashes, was set aside: the line is up to four paths, two already dashed, and `site-look.md:549` lists dashes on strokes that keep their width as still to be checked across browsers. Instead the price paths and the ticks move into a drawing of their own, `svg.pen` (an SVG, the page's line-drawing format, stretched to its box and hidden from screen readers), inside `div.trace`, which lies over the grid and cuts off whatever passes its left and right edges. `div.trace` slides in from the left while `svg.pen` slides the other way by the same amount, so the line stands still and only the cut moves. That is two `transform` animations (a transform moves, turns or scales a box without touching the layout around it) on ordinary boxes; no stroke or dash is touched. The hairline is a 1-pixel box the stylesheet draws on `div.trace`'s right edge (its `::after`), shown only while the cut moves (T01).
+- *The split must not change the still chart (S01).* Today the lines' drawing is 200 pixels high with the 1-pixel date line inside that height (`look.css:11`, `:153`), so its 200 units are drawn in 199 pixels. The demo's new drawing took the full 200: the review measured 512 to 652 changed pixels a chart, on three charts at 390 pixels (its measure, not repeated here). The build gives `svg.pen` and `div.trace` the same 199 pixels, and a test pins the pair: the pen's height is the lines' height less its border (M05). Step 6 ships the split with no motion, and is not deployed until headless Chrome shows no differing pixel between the split chart and the chart of the commit before it, on the test pages at 320, 390 and 1,280 pixels in both themes. The demo's own check compared the split with itself.
+- *Who starts it (S02).* On the demo the script hid every line before the first frame. It could, because the demo's script tags carried `blocking="render"` (an attribute that makes the browser wait for a script before it paints). The site's tag has no such attribute until the last step, and then on product pages only. So on the site the drawing is the stylesheet's own: each chart's trace is an animation that starts when the chart is first laid out. A chart on screen as the page opens is traced from its first frame, whenever the script arrives, and no line is ever shown and then taken away.
+  - The script's part is the charts nobody is looking at yet. When it runs, it puts `arm` (a class that holds a chart's line back) on every chart no part of which is on screen: below the first screen, or in a store type's part that is closed. It takes `arm` off when the chart comes on screen, and taking it off starts the same animation. A chart any part of which is on screen when the script runs is left alone, whatever has been painted.
+  - UNVERIFIED: the demo proved these keyframes (an animation's named stages) with the script arming every chart. The stylesheet-first start uses the same keyframes and has not been run in a browser. Proving it on the demo pages is the plan's first task. If it fails, the fallback is the demo's script-armed form with one change: a chart on screen when the script runs is never armed. The trace is then seen on scroll and when a part opens, and on load only where the last step's tag holds the first frame.
+  - *How it is tested.* In the script's harness: a chart on screen, partly on screen and off screen; only the last is armed; none is armed with reduce motion on or where the browser cannot report what is on screen. In headless Chrome before the deploy: a product page with the script answered at once, 300 ms late and 3 s late; at 390 by 844, 1,280 by 800 and 1,280 by 1,600 pixels; opened at a store type's anchor; and reloaded at a saved scroll position. Frames are recorded, and for every chart on screen the count of line pixels never falls from one frame to the next.
+- *Letting go (S03).* An armed chart is let go at the first of: a third of its height on screen; 0.4 s after any part of it first shows, wherever it is by then. The timer is not stopped by the chart leaving the screen, so a chart that grazes the screen twice does not show a bare grid twice. From the moment any part of a chart shows, its line is whole within 1.6 s and today's figure within 1.8 s (the ruler's marks within 2.25 s). The demo's rule was six tenths of the chart, or a full second: up to 2.4 s. A third and 0.4 s are this revision's numbers, the owner's to tune.
+- *A chart's life (S04).* A chart is traced at most once for each load of its page. A chart in a closed store type's part (the script closes all but one: `search.js:419`) is armed, and is traced when a tap opens the part. When the page is left, the script lets every armed chart go and stops watching, so a page the browser brings back whole on Back (its back-forward cache) has no hidden line. A page the browser builds again on Back is a new load: the charts on screen are traced again.
+- *Still pages (S05).* With reduce motion on, and in print, none of these rules applies: every chart is whole. With the script blocked every chart is traced once as the page opens, by the stylesheet, and is whole from then on; no fact needs the script (`store-first.md:39`). The script asks the browser's own reduce-motion setting before it arms anything, and listens for it changing (S23).
+- *A browser that cannot cut* (`overflow: clip`, the cut used here) shows the whole line while the hairline crosses it: the drawing is lost, nothing is hidden (S07; read from the rules, UNVERIFIED in such a browser).
+- *Cost:* 114 or 115 bytes a chart in the page (measured on 94,256 charts); 1,006 bytes of rules (measured on the rules as written here; 1,001 on the demo's); about 1,650 bytes of script as the demo wrote it.
+- *Tests and planted bugs:* "Tests and planted bugs", below.
 
 **2. Press.**
-- *For a shopper:* the verdict lands like the thing it is; white "No sale today" stays still, so movement itself says "sticker".
-- *How:* stylesheet only, one `transform` animation; no script, no markup. The first frame stays inside the page's gutters (no sideways scroll at 320, 390 or 1,280).
-- A label that Carry brought is not pressed again.
-- *Cost:* 162 to 433 bytes of rules.
-- *The headline's stronger slap* (the owner's pick, over noticeable): on the front page, DEAL lands from 5° anticlockwise and 16% large, NO DEAL from 4° clockwise and 16% large 0.22 s later, each flat in 0.3 s, with noticeable's easing. At that size a first frame can reach past the page's gutters: the demo clips the page's sideways overflow (`overflow-x: clip` on the body). The build measures sideways scroll at 320, 390 and 1,280 pixels and keeps it at zero (UNVERIFIED whether the clip is needed, and whether it is enough).
 
-**3. Carry.**
+- *For a shopper:* the verdict lands like the thing it is. A plain white "No sale today" stays still, so movement itself says "sticker".
+- *Product labels, quiet.* A Deal's or No deal's whole label, its price part and barcode included as on the demo, settles from 3% large in 0.16 s when it is first shown: as its page opens, or as its store type's part is opened. Plain labels, the badges under "Elsewhere today", a store page's rows and the scanner's view do not move (S10). A label that Carry brought is not pressed again.
+- *The front page's headline, the stronger slap.* DEAL starts 5° anticlockwise and 16% large and is flat in 0.3 s. NO DEAL starts 4° clockwise and 16% large, holds so for 0.22 s, and is flat 0.3 s after that: 0.52 s in all. Both labels are on the page at full colour from the first frame. NO DEAL is tilted and large from that first frame; it does not arrive later, as the first design's text said (S08: the rule holds an animation's first stage through its delay, the `backwards` setting).
+- *Only the front page's headline.* The rule names the headline inside the front page's top block (`pages.py:354`), not every page title: a store page's title also carries the green word's class (`pages.py:382`), and stays still (S10).
+- *The first frame stays on the screen (S08, S09).* The demo cut the page's sideways overflow at the body, and the review measured the two labels' left edges 5.1 and 7.4 pixels past the screen's edge at 320 and 390 pixels (its measure, not repeated here). The build cuts nothing at the body: a body-wide cut can hide a focus ring or a wide table. Each label turns and grows from its left edge, into the page. The test measures each label's own box in its first frame at 320, 390 and 1,280 pixels, in the site's font and in the fallback font (the page's scroll width cannot see an edge cut off on the left). Where 16% does not fit at 320 pixels, the scale is cut at that width until it does. UNVERIFIED until measured in a browser.
+- *How:* the stylesheet alone; no script, no markup. So a press plays once for each load of its page, a reload and a page built again on Back included. On a product page the script may run after the first frame until the last step's tag: the labels are then pressed as the page is first painted, and the picked part's press can be over before the script brings that part up the page. Nothing is hidden or repeated either way.
+- *Cost:* 450 bytes of rules (431 on the demo's, with its body cut).
+
+**3. Read any day.**
+
+- *For a shopper:* "what did it cost on the 12th?" is the question the chart raises and cannot answer today. Chart heights are whole pixels (`chart.py:210-214`) and the table gives only Lowest, Highest and Today (`chart.py:289-293`), so an exact past price is nowhere on the page.
+- **The dated list, for everyone (C1; the owner, 2026-12-04).** Under each chart's table a fold-out (the browser's own, closed until tapped, no script) says "What it cost each day". One row for each stretch of days at one price, newest first:
+
+  > 20 Nov to today: ₪22.90, on sale
+  > 10 Nov to 19 Nov: ₪28.90
+  > 9 Nov: no price recorded
+  > 8 Nov: on sale, price not read
+
+  It lists changes only, a row a stretch and not a row a day, yet every day from the first tracked day to today falls in exactly one row. So every day's price is in the page's own words with the script blocked, and `store-first.md:39` holds. A day the dotted line carries across is a day with no price, and its row says so. The list ships first, as its own step, before the reading.
+- **The reading, with the script.** A finger, the pointer or the arrow keys on the chart put a hairline on a day and a spot on the line, and a small label rides above: "17 Nov · ₪19.90 on sale".
+- *One source (S16).* `chart.py` writes the list and the script's data from the same list it draws the line from: each tracked day's price and whether a promotion counted that day, then today's price (`chart.py:198-200`), and the sale days with no price read (`:234-236`). Nothing is worked back from the drawing, as the demo did from pixel heights. A day is one of four things: a price; a price on sale; no price; on sale with the price not read.
+- *The data.* Each plot carries its days as short runs, `data-days="2026-11-01 9:28.90 24:22.90s"`: the first tracked day, then "days:price", with "s" for on sale, "-" for no price and "u" for a sale price not read.
+- *A chart that cannot be read is left alone (S17).* The script checks the runs before it adds anything: their days add up to the chart's own span, every run is one of the four forms, every price has two decimals. If not, that chart gets no reading; its drawing, its list and the page's other charts are untouched. The spot's height is read from the line's own path at that day, never worked out again from the axis words, and the hairline's place from the plot's measured width.
+- *Built on first use (S21).* Nothing is added to a chart until a finger, pointer or key first touches it, and never to a chart in a closed part. Its pieces are made once and reused; a move within the same day changes nothing. The crosshair pointer is a class the script sets after it has checked the data, so a chart that cannot be read never looks as if it could.
+- *Touch (S18).* Up-and-down scrolling and pinching stay the browser's. A tap reads on release, so a finger that began a scroll reads nothing. A sideways drag reads as it goes. If the browser takes the gesture back, a half-made reading is cleared. With a full 90 days of history a day is about 2 pixels wide at 320 pixels (the plot is 178 pixels there: `chart.py:49-50`), so the arrow keys and the list give the exact day a finger cannot.
+- *Keys and screen readers (S19).* Each chart has the browser's own slider, not drawn but reachable by Tab, named with its store type ("Price by day at Rami Levy"). Arrow keys move a day, Home and End go to the ends, and its spoken value is the reading ("29 Nov: ₪19.90, on sale"). On focus the plot wears the look's 3-pixel ring, by a class the script sets, so no browser needs a newer selector for it. A screen reader on a touch screen has the list.
+- *The reading stays (S20).* It stays until Escape, a tap or click elsewhere, or focus moving away. The demo cleared it 2.5 s after a tap and when the mouse left; this revision drops both, because WCAG's rule for content that appears on hover or focus (1.4.13) asks that it stay, can be dismissed and can be reached by the pointer. Today's figure at the line's end is never changed by a reading. The label stays inside the chart's width.
+- *Reduce motion and print.* Nothing in Read is animated, so reduce motion leaves it on (S23). A reading's marks are left out of print (S05).
+- *Cost:* the list 116 to 600 bytes a chart and the data 30 to 175 (measured on 94,256 charts; "Bytes"); 1,053 bytes of rules; about 6,100 bytes of script as the demo wrote it, before these findings' additions.
+
+**4. Carry (noticeable; the last step; can be dropped whole).**
+
 - *For a shopper:* the thing tapped is visibly the thing that opens.
-- *How:* the browser's own page-to-page transition (`@view-transition{navigation:auto}`). Browsers without it change pages as today.
-- Noticeable needs about 1,600 bytes of script: on a tap, the row's name and badge are named so the browser pairs them with the product page's name and label.
-- *The real cost:* the product page must be arranged by the script before its first frame. The one script tag would gain `blocking="render"`: 17 bytes on every page, a change to `shell.py`'s `SCRIPT_TAG` and to the site check's exact-form rule (`check.py:26`).
-- The owner did not pick page-to-page when first offered; on the demo the owner picked it, noticeable (2026-12-04). It is still the last step, and can be dropped whole.
+- *What is seen:* from a store's list, the row's product name and its small green label travel to the product page's name and label in 0.3 s, and back on Back. From a search result the name travels alone: a result has no label (`search.js:317-320`). The page under them changes in place, the old one out in 0.12 s and the new one in over 0.22 s. The header's band stays where it is; its store line changes with the page.
+- *How:* the browser's own page-to-page transition (`@view-transition{navigation:auto}`), inside the motion rule. A browser without it changes pages as today.
+- *Only this route (S11).* That one line opts every same-site page change in. So the script, on the page being left, skips the transition unless the page change is the tap it named, or a Back to a store page whose row is still named. Every other route changes as today: the method, basket and record pages, browse, a new tab, a reload, the scanner. With the script blocked nothing is skipped, and every page change is the short cross-fade (S05).
+- *One right pair (S12).* Only a plain tap counts: the main button, no modifier key, a link that opens in the same tab, not cancelled by anything else. The script names the tapped link and its row's badge. The product page names its shown part's label only when that part is the tapped row's store type and has a Deal or No deal label; otherwise the name travels alone. Names come off once the page is left or the tap comes to nothing. Press is cancelled for the carried label alone, so a part opened later is still pressed.
+- *Back (S13).* The pair travels back only when the browser brings the store page back whole, with its row still named. A store page built again has no named row and changes as today. Nothing is stored for it.
+- *The real cost (S14, C4).* The product page must be arranged, its store type's part chosen and its label named, before its first frame. So the script tag on product pages, and only there, gains `blocking="render"`: 18 bytes with its space (M02). Every other page keeps today's tag. In a browser that honours it, a product page's first paint waits for the script, so the step measures first paint on a cold and a warm load against the commit before it, and is dropped if the cost is more than the owner allows ("Before and after each deploy"). It also buys something: a product page no longer paints all nine parts before the script closes eight.
+- *The tag's form is pinned in more places than the shell and the check (C4):* "Tests and planted bugs" names them.
+- *Browsers (S15).* UNVERIFIED this revision: which browsers have page-to-page transitions, the events the script uses and the tag's attribute. The review's S15 gives the sources to read; the step reads them again and names the versions. Whatever they say, a transition that is unsupported, skipped or failed never delays a link or changes where it goes: the test taps a link in each case.
+- *Cost:* 479 bytes of rules; about 1,600 bytes of script as the demo wrote it; 18 bytes a product page.
 
-**4. Read any day.**
-- *For a shopper:* "what did it cost on the 12th?" is the question the chart raises and cannot answer today.
-- *How:* each plot carries its days' exact prices as short runs (`data-days="2026-11-01 22:129.90 11:109.90s"`, 36 to 59 bytes a chart in the demo).
-- The script adds a hairline, a spot and an invisible range control. Arrow keys work and a screen reader hears "29 Nov: ₪19.90, on sale".
-- A tap works as well as a drag; the reading stays 2.5 s after the finger lifts. Up-and-down scrolling stays the page's.
-- Nothing in it is animated, so reduce motion leaves it on.
-- *Cost:* 635 or 991 bytes of rules, about 6,100 bytes of script, and new shopper words (below).
+### The five touches (rounds 2 and 3)
 
-**Why these recommendations.** Trace is the owner's pick and the one place a hiring reader sees the idea; the hairline and pressed dot make it a signature, not a fade. If 1.2 s feels slow in the hand, it is one number. A product label is seen many times a visit, so its press stays quiet; the headline is seen once and is the first glance, so it gets the slap. Read's riding label sits above the finger, where a finger does not cover it.
+**F3, bold. The back of the ticket** (a product page's and a store page's fold-outs).
 
-**New words a shopper would see (drafts for the owner), all in Read:**
-- "17 Nov · ₪19.90 on sale"
-- "today · ₪13.90"
-- "no price that day"
-- "on sale, price not read" (the chart key's own words)
-- the spoken name "Price on a day"
+- *For a shopper:* the fine print opens like the back of the same ticket. Closed, a fold-out ends in a dashed seam with a small corner turned in at the page's edge. Open, the seam is a solid rule and the corner has straightened into a rule down the edge, beside the words. The words appear at once; the heading does not move.
+- *How:* the stylesheet alone, on the browser's own fold-out. The corner is a small box the stylesheet draws, turned a quarter turn in 0.12 s inside the motion rule; no height is animated. The fold-out's own marker and focus ring stay. It dresses every fold-out on those pages: "How this is worked out", "How a deal passes", and the new dated list.
+- *Cost:* 659 bytes of rules (637 on the demo's). No script, no markup.
+- *Tests and planted bugs:* closed and open differ with nothing moving (dashed, solid); the move is the corner's `transform` alone and sits in the motion rule. Planted: the move outside the motion rule; the open seam left dashed.
 
-No headline or label elsewhere changes.
+**B4, bold. Pull a ticket off the rack** (the front page's nine store labels; in place of F1).
+
+- *For a shopper:* each store label has a small corner cut on the slant. Under a finger the corner peels back further and shows the paper's unprinted side; the name stays put. Lifting the finger opens the store exactly as today: nothing is held open to show the peel, and a quick tap may show one frame of it.
+- *How:* the stylesheet alone: one drawn box on each label and the browser's pressed state; the 0.12 s easing sits in the motion rule, and without it the corner simply has two sizes. "Your store" is unchanged.
+- *Cost:* 483 bytes of rules (632 on the demo's, which wrote the corner twice). No script, no markup.
+- *Tests and planted bugs:* the corner takes no taps and covers neither the words nor the focus ring; the label's link and size are today's. Planted: the corner taking the tap; the easing outside the motion rule.
+
+**B2, bold. The receipt printer** (a store page's search; in place of F2).
+
+- *For a shopper:* the search box sits over a dark slot, a printer's mouth, there before a letter is typed. Matching names come out under it on one pale strip with a toothed lower edge, a dashed rule between names, the barcode's digits spaced out. Type on and the same strip is set again in place. The first names after an empty box come out of the mouth by 10 pixels, once, in 0.2 s; later keystrokes move nothing.
+- *How:* the stylesheet, on the results box the script already makes. Two things change in the script. It puts the results box right under the search box, before the scan button; today it goes after the button (`search.js:456`). And it marks the first names that follow an empty box. The script makes a results box on the front page and on product pages too, for the scanner's failure lines (`search.js:519`): the strip's rules name the search box's neighbour, so no printer is drawn there.
+- *Beside Carry, not in its place (the owner, 2026-12-04).* B2 acts as results appear, Carry on the tap. A search runs only on a keystroke (`search.js:514`), so a store page built again on Back prints nothing by itself, and one brought back whole keeps its strip without playing again. The step checks both in a browser.
+- *Cost:* 1,002 bytes of rules (963 on the demo's, unscoped); about 600 bytes of script as the demo wrote it.
+- *Tests and planted bugs:* the results box follows the search box and the scan button follows it; the mark is set once for an empty box's first names and not again until the box is emptied; no strip on a page with no search box; long Hebrew and Latin names wrap inside the strip. Planted: the mark set on every keystroke; the strip's rules reaching the front page; the nudge outside the motion rule.
+
+**F8, quiet. A blank slip** (the same strip, waiting).
+
+- *For a shopper:* while a search is really waiting, a short blank stub of paper hangs from the mouth with a broken lower edge. When the answer comes the strip is set: names, or the search's own words ("Nothing found…", "Could not reach the site just now…") on a short slip with the strip's toothed cut. A search answered at once shows no stub.
+- *How:* the script marks the results box as busy when a lookup has been out for 0.2 s, and takes the mark off when that lookup's answer is written (`search.js:502-512` writes only the latest lookup's answer, so an older answer cannot end the wait). The stub shows only while the box is empty, so names already printed stay while a longer query is looked up. The existing announcement is unchanged.
+- *Not yet seen together.* The owner picked F8 on round 2's strip, and round 3's B2 replaced that strip; the demos never showed the two at once. The stub above is this revision's reading of F8 on the printer. The owner reads it on the built page.
+- *Cost:* 166 bytes of rules (written for this revision; 492 on round 2's strip); script 250 to 350 bytes (estimated).
+- *Tests and planted bugs:* no mark for an answer inside 0.2 s; the mark off when the latest answer lands, never by an older one; a failure reads as a failure. Planted: the mark set at once; the mark cleared by an older answer; the stub shown over printed names.
+
+**F6, bold. The scanner's quiet lock** (the scanner's view).
+
+- *For a shopper:* four ink corner marks frame the aiming area, in place of the dashed rectangle. When the site answers that it has the product's page, and only then, the corners join into a whole frame in 0.1 s. A code the site has no page for locks nothing.
+- *How:* in the scanner's own stylesheet, which loads on the first tap. The corners are the aiming box's edge cut down to its corners, an ink stroke between two paper ones so they show on any picture. The whole frame is a second drawn box that the script shows at the site's answer (`scan.js:404-406`). Until G5 ships, the lock is seen only in the moment before the page opens, and never delays it. With G5 it stays while the picture is held.
+- *The scanner's rule changes.* `barcode-scanner.md:30` says "no motion", and three of the view's tests change: `tests/test_scan_look.py:82` (no motion), `:57` (every rule starts with the view's own class, which a motion rule and its keyframes do not) and `:139` (the stylesheet's size). The first two become this design's motion tests; "Bytes" has the third.
+- *Cost:* 885 bytes in the scanner's stylesheet (859 on the demo's); script 70 to 160 bytes (the idea's estimate).
+- *Tests and planted bugs:* in the scanner's harness, a lock after a page answer and none after "no page", an unreached site or a closed view. Planted: the lock at the first read; the lock on "no page"; the easing outside the motion rule.
+
+### The four from the last round
+
+**G1, bold. Lay the ruler** (a product page's chart).
+
+- *For a shopper:* after the line is drawn, a hairline is laid across the chart at today's price, from today's dot back to the axis. A short mark stands on the date line under each earlier day the product cost that much or less, and the key counts them: "23 days this low". A new low has a clean ruler and no marks. The chart then shows what a shopper asks of a sale: has it been this cheap before, and how often?
+- *What it is, and is not.* The idea's first pitch, "if the ruler touches the old line it isn't a deal", was wrong, and was corrected before the demos. A Deal is the usual price less today's price at ₪1.00 or more (`verdict.py:96`), so a Deal's chart can carry marks. The marks are the days the page's "Last this low" line looks over: the tracked days with a price at or below today's (`verdict.py:194-195`). Where the label's reason prints a count ("It's been ₪22.90 or less on 23 of the 32 days tracked.": a No deal with nothing saved, `words.py:439-441`), the key's count is the same number. A Deal's reason is "Usually ₪129.90, sales included" (`words.py:437-438`) and prints no count; the key's is then the page's only one.
+- *Where:* every chart with a price today. With none (not sold, a sale price not read, too few files) there is no ruler.
+- *It changes the still chart.* With reduce motion, in print, and on every page once it has played, the ruler and its marks are simply there. Neither is a second price series: the ruler is one level, like the usual-price dashes, and the marks stand on the date line, like the ticks of unread sale days. Where the ruler lies within 6 pixels of the usual price's level, the dashes are left out and their words stay, the chart's own rule for a line that runs that close (`chart.py:244`). That last rule is this revision's; the demo drew both.
+- *How:* `chart.py` writes two paths into the lines' drawing and one entry in the key (a key is written where the chart had none: `chart.py:284-287`). The marks are one dashed stroke in the drawing's own units, half a day on and half a day off, so each keeps its day at any width; they are short ticks, not dots, because a day on a phone can be under 3 pixels wide. No script: the ruler waits on Trace's `arm` like the line.
+- *Timing:* the ruler is laid in 0.4 s from 1.3 s after its chart starts, so it is down at 1.7 s; the marks then appear in 0.15 s, in by 1.85 s. That is past the 1.4 s rule, and the owner picked it so. (The demos' report gave 1.7 s for all of it; the marks' 0.15 s comes after.)
+- *Cost:* 438 bytes of rules (524 on the demo's); 0 to 200 bytes a chart (measured on 94,256 charts; "Bytes"); no script.
+- *Tests and planted bugs:* the marked days are exactly the tracked days with a price at or below today's; the key's count is their number; it equals the reason's count wherever the reason prints one; there are no marks exactly when the page says "Lowest in the … days", and otherwise the last mark is the day "Last this low" names (`words.py:463-470`); no ruler without a price today; no mark under today or under a day with no price; the ruler's height is today's dot's. Planted: an equal price not marked; today counted; a day with no price marked; the count taken over every tracked day; a ruler with no price today; the ruler at the usual price's height. In the stylesheet's tests the ruler's two animations are the only ones allowed past 1.4 s, pinned at 1.7 and 1.85.
+
+**G5. Snap and stick** (the scanner).
+
+- *For a shopper:* scan a product and the answer is stuck on it. On a read the picture holds still and a white label over the barcode says "Looking up 729…". When the site answers, the label takes the picked store's verdict in its colours ("DEAL · ₪20.00 off", "NO DEAL", "No sale today"), the store type above it and the product's name and today's price below, pressed on in 0.3 s. The label is a link: a tap opens the product's page. "Scan next" lets the picture go, and the label joins a pile of up to five small labels at the foot of the picture, each still a link. Five products in an aisle can be compared without leaving the scanner.
+- *The pile holds labels, not pictures (the owner).* Each is a small label in its verdict's colours and words, named for a screen reader by product and verdict. So the scanner's own "no picture, frame or code is stored or sent" and the method page's "no picture is sent or kept" stay true (`scan.js:55`, `pages.py:669`). The pile is emptied when the view closes. The demo piled pictures and let its drawn picture drift; neither is built. The owner leans to this pile and reads it again on the built page.
+- *What changes for a shopper.* Today a read whose page the site has opens that page at once (`scan.js:404-408`): "the page opening is the answer" (`barcode-scanner.md:28`). After G5 a read never opens a page by itself. The label is the answer and a tap opens the page: one tap more for a shopper who wanted the page, none for one who wanted the verdict.
+- *Green in the scanner.* A read still gives no sound, no vibration and no flash. Green appears only as a Deal's label once the verdict is known, so green stays a deal's colour (`barcode-scanner.md:28`).
+- *How.*
+  - *The verdict needs the page.* Today the scanner asks only whether the page is there (`search.js:150-152`). G5 fetches the page itself, 5 to 32 KB a read before compression on the demo's twelve pages (a product page may hold 45,000 bytes), and reads the picked store type's part from it: its label's kind, its verdict's words, its price. The hand-off between the two scripts gains the page's text.
+  - *No answer to stick.* No store picked: a white label, "Pick your store to get an answer". Not sold at the picked store: the site's own "Not sold at … today". A part with no verdict: its own line. A code with no page: nothing is stuck, and the search's own line shows as today.
+  - *Where the label goes.* The reader returns a box for each code; the scanner reads only the digits today (`scan.js:367-369`). The box is in the camera picture's own pixels and the view shows the picture cropped to its frame, so the box is carried through that crop and the label kept inside the frame. With no box the label sits at the frame's middle. The site's own reader library returns a box; the browser's built-in reader should by the same interface (UNVERIFIED).
+  - *Holding the picture.* The video is paused; no frame is copied anywhere. The camera's minute still runs, and when it ends the camera goes off. The label and the pile stay until Close, and the "nothing was read in a minute" line is not said after a read. UNVERIFIED: what a paused picture shows once the camera stops; if a browser blanks it, the frame shows paper.
+  - *Said aloud.* The view's state line, already read out as it changes, says the verdict ("At Rami Levy: DEAL · ₪20.00 off").
+  - *Reduce motion:* the label appears without its press, and joins the pile without its 0.4 s move.
+- *Cost:* 1,417 bytes in the scanner's stylesheet (measured on the demo's rules, which pile pictures; the labels' rules are not written yet); about 3,570 bytes of script as the demo wrote it, without the box's mapping; no page markup. A read fetches a page in place of asking for its headers.
+- *Tests and planted bugs:* in the scanner's harness, with a made-up page for each kind of answer: a read holds the picture, asks once, and sticks the right words and colours for each of the three deal shades, a No deal, no sale, not sold and no store picked; no page ever opens without a tap; the label links to the page; "Scan next" piles at most five, newest last, and reading starts again; a code with no page sticks nothing and locks nothing; an answer that comes after the view closed is dropped; the pile is empty after Close; nothing is written to storage; the script names no canvas and copies no frame; the box's mapping at three crops, and the label inside the frame. Planted: the verdict read from the page's first part and not the pick's; a green label on a No deal; the page opened without a tap; six in the pile; the pile kept after Close; the label outside the frame.
+
+**G6. Guess first** (the front page).
+
+- *For a shopper, and for a hiring reader:* the site's name taken literally. Below the store labels a card shows one of the day's real promotions: the store type, the product's name, "On sale today: ₪22.90", and the site's own question, "Is it actually a deal?", over two buttons dressed as the headline's two labels. A tap presses the answer on, says "You said Deal. The history says No deal.", gives the reason and draws the chart. "Just show me" opens the same answer with no guess. Most promotions are not deals, so most "Deal" guesses lose: the site's point is made by doing.
+- *Its place (the owner):* below the store picker and the front page's other main parts, so the headline, the owner's line, the scan button, "Your store" and the nine labels all come first. This revision puts it before the four links, which stay the page's last line ("Open, for the owner").
+- *The answer's fold (this revision's change from the demo).* In the page's own markup the answer sits in a browser's fold-out, closed, whose heading is "Just show me". With the script blocked the card shows the promotion and the question, and one tap on the fold-out shows the whole answer, so every fact is in the page (`store-first.md:39`). With the script the two guess buttons appear, and a guess opens the same fold-out and writes the "You said" line. The demo wrote the answer open and had its script hide it. That works only when the script runs before the first frame; the demo's did, the site's does not, and a first frame could show the answer and then take it away. A closed fold-out cannot.
+- *The moves are the stylesheet's.* Opening the fold-out lays out the label and the chart for the first time, which starts the label's slap and the chart's trace.
+- *Which promotion each day* (needs the owner's yes: "Open, for the owner"):
+  - *The store type of the day.* The five chains take a day each in the picker's order (`pages.py:140-142`), and a chain with several store types shows them in turn. No chain is shown more than another.
+  - *Which promotions can be shown.* One the store type checked today (`verdict.py:271`) that got a Deal or a No deal, with no condition (no club, card, quantity or minimum spend: `words.py:451`), sold by the unit, with a chart. So the card's price is one anyone gets for one item.
+  - *The draw.* Of those, the product with the lowest SHA-256 of the day's date and its barcode. The day and the files fix it; every build of that day gives the same card; no clock is read. It is a plain draw: Deal and No deal come up as often as they do in that store, and nothing is hand-picked.
+  - *None to show.* The next store type in turn; if none anywhere, no card that day.
+  - The method page states the rule.
+- *The front page's price rule changes.* Today the front page shows no price, so it carries none of the four phrases every page with a price must, and the site check asks none of it (`pages.py:26-27`; `check.py:86-87`, `:341-343`; `tests/test_shop_check.py:326`). The card shows prices. So the front page carries the full sentence (`words.py:151-153`, 280 bytes) under the card whenever it shows a card, the site check holds `index.html` to the four phrases whenever it shows a price, and that test turns round. The card names no chain as dear or cheap (`shopper-site.md:48`): it shows one promotion's own history.
+- *Words.* Checked against the banned list (`words.py:156-158`, `shopper-site.md:136`): no "real deal", no "fake", no "you save". No score, no streak, nothing stored.
+- *The card's chart* is the product page's own chart for that store type, from the same function, without its table, its dated list and Read's data. "Open its page" leads to all three.
+- *Keys and screen readers.* The buttons are real buttons. After a guess, focus moves to the answer and the "You said" line is read out.
+- *Cost:* 2,450 bytes on the front page for the demo's card and 280 for the sentence (3,985 today, so about 6,700); 1,171 bytes of rules (1,204 on the demo's); about 1,300 bytes of script as the demo wrote it, less in the fold-out form (estimated). The build keeps the lowest draw for each store type as it passes; no second pass.
+- *Tests and planted bugs:* the draw is a function of the day and the promotions alone; five days show five chains, and a chain's store types come in turn; a conditional promotion, a part with no verdict or no chart is never drawn; an empty store type falls to the next; no card, no sentence and no phrase asked when none can be shown; the answer is inside a closed fold-out and the buttons are hidden in the markup; the card's verdict, reason and price are the product page's for that store type; the link leads to a page of the build. In the script's harness: the buttons appear; each of the four pairs of guess and answer writes its sentence; "Just show me" writes none; nothing is stored. Planted: the answer written open; the buttons shown without the script; the sentence's answer taken from the guess; the draw by first barcode; a conditional promotion drawn; the turn stuck on one chain; the sentence left off; a banned phrase in the card.
+
+**G7. The label, taken apart** (the method page).
+
+- *For a shopper, and for a hiring reader:* the method page opens on a picture of the method. One real label of the day is drawn as five layers seen from above at a slant and taken apart, each level with a line that says its rule in the page's own words:
+
+  > **DEAL · ₪20.00 off** The sticker. Today's price is ₪1.00 or more below the usual price: here ₪20.00.
+  > **₪109.90 today** The lowest sale price among today's promotions that count.
+  > **₪129.90 usually** The middle of the tracked days' prices, sales included.
+  > **32 days tracked** Each day, the lower of the listed price and the sale price: ₪129.90 on 22 days, ₪109.90 on 10.
+  > **The price files** Rami Levy's price and promotion files of 3 December 2026, collected by 12:03 Israel time.
+
+- *The right rules.* The layers are the product page's rules (S0 to S4 of `docs/store-first.md`, in the words of `words.py:208` on), not the front list's, which the idea's first sketch named.
+- *Real, and dated.* The product's name links to its page, beside the store type and the day. The label is a Deal drawn by the card's rule from the same store type's listed deals (`verdict.py:266`), among those whose tracked days hold at most three different prices, so the fourth line stays short. When that store type lists none, the next in turn; when none does, the section is left out that day.
+- *How:* the stylesheet alone draws it. The sticker stays under the heading, in sight from the first frame; the other four layers come away downward in 1.2 s as the page opens, each landing level with its line. The words are an ordered list in reading order, real text; the drawing is hidden from screen readers. With reduce motion and in print the layers are already apart. It has its own layout under 360 pixels and from 768.
+- *Cost:* 2,046 bytes of rules (2,029 on the demo's): the largest piece, used on one page. 1,165 bytes on the method page (56,912 today). No script.
+- *Tests and planted bugs:* the five lines' figures are the product page's for that store type and day; the two day counts add up to the days with a price; the list runs from the sticker to the files; the drawing is hidden from screen readers; no section when no deal is listed; the layers' resting place is apart, so reduce motion shows them apart; its one animation is 1.2 s. Planted: the usual line showing the listed price; counts that do not add up; the drawing read aloud; the layers at rest in a stack.
+
+### New words a shopper would see (drafts for the owner)
+
+- **The dated list:** "What it cost each day"; rows "20 Nov to today: ₪22.90, on sale", "9 Nov: no price recorded", "8 Nov: on sale, price not read".
+- **Read:** "17 Nov · ₪19.90 on sale"; "today · ₪13.90"; "no price that day"; "on sale, price not read" (the chart key's own words, `words.py:181`); the spoken name "Price by day at Rami Levy". The review offers "No price recorded for 17 November", "On sale; the price wasn't available" and "Check a past price at Rami Levy" (S22).
+- **G1:** "23 days this low", "1 day this low".
+- **G5:** "Looking up 729…", "Pick your store to get an answer", "Scan next", and the pile's spoken name, "Scanned just now".
+- **G6:** "One of today's promotions, at Carrefour City"; "On sale today: ₪22.90"; "Is it actually a deal?" (the site's own); "Deal", "No Deal", "Just show me"; "You said Deal. The history says No deal."; "You said No deal. The history says No deal too."; "Open its page"; "Carrefour City's promotion, as listed in the morning's files."
+- **G7:** "One label, taken apart", and its five lines above.
+
+"No deal" is the verdict; "No Deal" is the site's name and the headline's label (T04). No headline or label elsewhere changes.
 
 ### Constraints, and how each is held
 
-- **The chart rule:** nothing new is drawn at rest. One step line, a sale a drop in it, the ₪ axis, the dates, today's price at the end; no second series.
-- **Reduce motion:** every rule that moves anything sits in one `@media screen and (prefers-reduced-motion:no-preference)`, and the script asks the same setting before arming a chart.
-- **Cheap properties:** every keyframe changes `transform` or `opacity` only. One caveat: in noticeable Trace, the dot's press and the price's fade are on elements inside the 64 by 224 pixel today column's SVG. A browser may repaint that column for 0.2 s instead of moving a layer (UNVERIFIED either way). Quiet fades the whole column as one box.
-- **Hebrew and width:** the pages stay English with right-to-left names. The trace follows the days, left to right as built; a carried name is left-aligned on both pages. No sideways scroll at 320, 390 or 1,280.
-- **Contrast:** no new colour pair. Hairline, spot and riding label are ink on paper; "on sale" is the sale green on paper (5.44 and 10.95, already in the table).
-- **Storage:** none added. Nothing is sent anywhere.
-- **Dependencies:** none.
+- **The chart rule.** One step line, a sale a drop in it, the ₪ axis, the dates, today's price at the end; no second price series. G1 adds one level and marks on the date line to the still chart, the owner's pick; nothing else new is drawn at rest.
+- **Reduce motion.** Every animation and every eased change sits in the motion rule, in the site's stylesheet and in the scanner's. The script asks the same setting before it arms a chart or moves a label to the pile.
+- **What may change.** The site's own keyframes and eased changes touch `transform` and `opacity` only. Two limits to that claim. The browser's page-to-page transition makes moves of its own (it resizes and cross-fades its pictures of the two pages), which this rule does not cover (S11). And the rule says what may change, not that it is smooth: the ruler, the dot and the method page's layers move parts of a drawing, which a browser may repaint each frame (M08; UNVERIFIED either way, so "Before and after each deploy" has a performance trace).
+- **Hebrew and width.** The pages stay English with right-to-left names. The trace follows the days, left to right as built; a carried name is left-aligned on both pages. No sideways scroll at 320, 390 or 1,280 pixels.
+- **Contrast.** No new colour pair. Hairlines, spots, the ruler, its marks and the scanner's corners are ink on paper; "on sale" is the sale green on paper (5.44 and 10.95: `site-look.md:139`); the results strip is ink and second ink on the soft ground, two pairs the look's table already holds; the scanner's and the card's labels wear the verdicts' own pairs.
+- **Storage.** None added; nothing is sent anywhere. G5 asks the site for a product's page, as opening it would.
+- **No sound, no vibration** on a scan (`barcode-scanner.md:28`).
+- **Dependencies.** None.
 
-### What changes in `docs/site-look.md`
+### What changes in the other designs
 
-- **Line 188** becomes: "**Motion.** A chart's line is traced once, first day to today, when the chart comes on screen. A Deal's or No deal's label and the headline's two labels are pressed on when their page opens. What a shopper taps is carried to the next page. Only `transform` and `opacity` change, inside `@media screen and (prefers-reduced-motion:no-preference)`. Nothing loops, nothing answers hover, nothing lasts longer than 1.4 seconds. With the setting on, in print, or with the script blocked, every page is the still page, whole."
-- **Line 71** loses "animation", and "Tap or hover on the chart" with it, Read being picked (with `store-first.md:26`).
-- **Line 244, its markup sample and test 4 (line 447):** five SVGs, two with a `viewBox` (the lines' and the pen's), neither holding text.
-- **Line 453:** the stylesheet's cap rises from 22,000 to 25,500 (the owner, 2026-12-04).
-- **The appendix and its byte line (567).**
-- **The project's look rule** gains one clause: motion only as that section allows.
-- The scanner's view stays still (`barcode-scanner.md:30`).
+Each change lands with the step that needs it (S29).
+
+**`docs/site-look.md`**
+
+- **Line 188** becomes: "**Motion.** Things move as a supermarket's paper things do, each once. A chart's line is traced when it comes on screen and a ruler is laid at today's price. A Deal's or No deal's label and the front page's two are pressed on when first shown. A fold-out's corner, a store label's corner and the search's strip answer a press or the first names. What a shopper taps in a store's list is carried to the product's page. The method page's label comes apart. In the scanner the corners lock and a label is stuck on. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds but the chart's ruler (1.85); nothing answers hover but a chart's reading. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play."
+- **Line 65** loses "unchanged": the one script grows, and the scanner's loads on a tap as today.
+- **Line 70**, "Any change to `search.js`", is struck for the pieces this design names.
+- **Line 71** loses "Tap or hover on the chart" and "animation".
+- **Line 190, print:** a chart's reading is left out of print.
+- **Line 194, the front page:** the card after the picker, and the front page's price rule (G6).
+- **Line 196, a store page:** the results strip directly under the search box, the scan button after it.
+- **"What is drawn" (lines 228 to 241):** the ruler and its marks, the key's count, and the dated list under the table.
+- **Line 244, its markup sample and test 4 (line 447):** five drawings, two of them stretched (the lines' and the pen's), neither holding text.
+- **Line 453:** the stylesheet's cap ("Open, for the owner").
+- **The appendix and its byte line (565 to 567):** rewritten with every step that touches the stylesheet; `tests/test_look_appendix.py:28` holds the two equal.
+
+**`docs/store-first.md`:** line 26's non-goal is struck, with a pointer here. Line 39 stands, and now also holds Read (by the dated list) and the guessing card (by its fold-out).
+
+**`docs/shopper-site.md`:** line 54's "the one script, search, only finds pages" gains the moves this design names and the scanner's verdict label, each a fact its page already states without the script.
+
+**`docs/barcode-scanner.md`:** line 28 ("the page opening is the answer" becomes the label; no sound, vibration or flash stands); line 30 (two moves are allowed, the lock and the label's press; the label wears a verdict's colours); line 55's size line for the view's stylesheet; "Where the button sits" (on a store page, after the results strip); and the method page's entry, which gains the label and keeps "no picture is sent or kept".
+
+**The method page** (`pages.py`) gains the card's rule and G7's section. **The project's look rule** gains one clause: motion only as line 188 allows.
 
 ### Bytes
 
-| | Today | Trace noticeable + Press as recommended | All four as recommended |
-|---|---|---|---|
-| `look.css` | 21,936 (5,524 gzipped) | 23,411 | 24,882 (6,238 gzipped) |
-| `search.js` | 28,111 (9,495 gzipped) | about 29,800 | about 37,500 (about 2,840 more gzipped) |
-| A product page | | +115 a chart | +115 and 36 to 59 a chart; +17 a page |
+Three kinds of figure. Stylesheet rules are *measured*: once on the demos' rules with their switching classes taken off, and once on the rules as this revision writes them (S01's 199 pixels, the scoped selectors, no body cut, the fold-out card, and so on), which have not been run in a browser. Script bytes are the demos' source as written, comments in, since the site serves its scripts as written: *estimates* of what the build will write. Page bytes are *measured* on real pages.
 
-- The stylesheet has about 20 bytes of room under its 22,000 cap (`tests/test_assets.py:162`). Any choice raises the cap: 24,000 for the first step, 25,500 for all.
-- The largest fetched page, nine charts and 31,781 bytes, would be about 33,300 against the 45,000 line. The golden build's own test settles the real largest.
-- No new file, no new request.
+**The stylesheet** (`look.css`: 21,936 bytes as written today, 5,524 compressed at gzip level 6; 21,980 as published, with the fonts' hashed names written in, which is what the cap's test reads: `tests/test_assets.py:159-163`).
+
+| Piece | Demo's rules | As written here |
+|---|---|---|
+| The motion rule's own line | 60 | 60 |
+| Trace (the split chart 129; the drawing) | 1,001 | 1,006 |
+| Press (labels quiet, the slap) | 431 | 450 |
+| Read (and the list's rule, print) | 991 | 1,053 |
+| Carry | 480 | 479 |
+| F3 bold | 637 | 659 |
+| B2 bold | 963 | 1,002 |
+| F8 quiet | 492, alone on round 2's strip | 166, on B2's strip |
+| B4 bold | 632 | 483 |
+| G1 bold | 524 | 438 |
+| G6 | 1,204 | 1,171 |
+| G7 | 2,029 | 2,046 |
+| **Added** | **9,444** | **9,013** |
+| **`look.css` as written** | **31,380** | **30,949** (7,504 compressed) |
+| **As published** | **31,424** | **30,993** |
+
+- Today's test holds the published file under 22,000 (`tests/test_assets.py:162`). The owner's cap is 25,500.
+- **Every pick in passes 25,500 by about 5,500 bytes** (5,493 as written here, 5,924 on the demos' rules). The cap was set when the four moments were the whole design; they alone measure about 3,050 of the 9,013.
+- **Recommended: one cap of 31,500 on the published file, raised once, at step 1.** On the wire the stylesheet goes from 5,524 to about 7,500 compressed bytes, in the one request it is today. The other way to hold a lower line is to move one page's rules into a stylesheet of its own: G7's 2,046 bytes serve the method page alone, G6's 1,171 the front page alone. Each move saves under 500 compressed bytes, adds a request on its page and a new kind of file to the site check, and breaks "one shared stylesheet". If a lower cap matters more, the trim order is G7, then G6, then B2 with F8 (1,168, the store page alone); without all three the published file is still 26,608.
+
+**The scanner's stylesheet** (`scan.css`: 941 bytes today, 441 compressed at gzip -9; it loads on a tap and the cap above does not count it).
+
+| | Bytes | Compressed |
+|---|---|---|
+| Today | 941 | 441 |
+| With F6 bold (885; 859 on the demo's) | 1,837 | 638 |
+| With F6 bold and G5 (1,417) | 3,254 | 1,073 |
+
+It has a line of its own, under 1,000 compressed bytes (`tests/test_scan_look.py:139`, `barcode-scanner.md:55`). F6 alone keeps it; G5 passes it by 73. Recommended: 1,300.
+
+**The scripts** (estimates; no test caps either file).
+
+| Piece | Demo's source, comments in | Code alone |
+|---|---|---|
+| Trace | 1,650 | 1,031 |
+| Read | 6,102 | 4,947 |
+| Carry | 1,600 | 1,115 |
+| B2 | 609 | 412 |
+| F8 (the demo's stand-in) | 336 | 284 |
+| G6 | 1,316 | 963 |
+| G5 (in the scanner's script) | 3,569 | 2,410 |
+
+- `search.js`: 28,111 bytes today (9,495 compressed at gzip level 6); with the six pieces above about 39,700 (about 13,000).
+- `scan.js`: 24,336 today (8,023 compressed); with G5 about 27,900 (about 9,300). F6's line or two are not counted.
+- The review's fixes add to Read; the fold-out form takes from G6; G5's count has no mapping of the box. Each step measures its one whole file as built (M03).
+
+**Product pages, against the 45,000-byte line** (`site-look.md:66`). Measured on every product page of a build of the 26 November day made on the Mac with today's chart markup: 25,335 pages, 94,256 charts, histories of up to 25 days. Each chart's days were read back from its drawn paths, so two prices a pixel apart can count as one stretch and the list's figures can be a little low.
+
+| Piece | A chart | The largest page today (33,120; nine charts) | The page that ends largest (32,317 today) | The whole build |
+|---|---|---|---|---|
+| Trace's split | 114 or 115 | 1,035 | 1,035 | 10.84 MB |
+| The dated list | 116 to 600 | 1,882 | 2,727 | 16.24 MB |
+| Read's data | 30 to 175 | 443 | 650 | 3.99 MB |
+| G1's ruler, marks and key entry | 0 to 200 | 1,061 | 1,093 | 11.70 MB |
+| Carry's tag | 18 a page | 18 | 18 | 0.46 MB |
+| **With every piece** | | **37,559** | **37,840** | **43.23 MB more** (305.9 MB today) |
+
+- **No page of that build passes 40,000 with every piece in; the largest is 7,160 under the line.**
+- On the twelve live pages of 3 December that the demos used (histories of up to 32 days), the largest goes from 31,781 to 36,648. The same product's page a week earlier goes from 30,082 to 34,342: a week of history added 1,699 bytes to the page as it is and 607 to these pieces.
+- **The line is not safe as the history fills.** The oldest tracked day on these pages is 1 November 2026 and a page reads up to 90 days (`history.py:74`), so the histories are about a third full. The list grows by a row for each change of price. No build with 90 real days exists, so the largest page then is UNVERIFIED; an estimate from the growth above puts the worst pages near or past 45,000. The site check stops a page at 60,000, not 45,000 (`product.py:111`), and only the golden build's test holds 45,000 (`tests/test_golden_90.py:637-645`), on made-up days. Step 5 measures the golden build's largest page with the list before anything ships. What gives when a real page nears the line is the owner's ("Open, for the owner").
+- An older build on the Mac, of the 10 November day, is in the markup the site had before the look's redesign (`docs/site-look.md`). Its largest page, 39,264 bytes, is `store-first.md:87`'s figure and says nothing about today's charts.
+
+**Other pages.** The front page: 3,985 bytes on 3 December, about 6,700 with the card and its sentence. The method page: 56,912, and 58,077 with G7's section. A store page: nothing new in its markup.
 
 ### Monthly cost
 
-Storage only. At most 9 charts on 25,810 pages is 26.7 MB more a morning for Trace, 0.8 GB over the 30 days of old versions: under $0.02 a month. Read's day prices add under $0.01. Rates are `site-look.md:481`'s, unverified there. Nothing changes in CloudFront or Lambda that was measured.
+- **Storage.** On the 26 November build every piece together adds 43.23 MB a morning. Over the 30 days of old versions the site's bucket keeps, that is 1.30 GB held: about $0.03 a month at $0.025 a GB-month, the rate `site-look.md:481` uses and marks unverified. By piece: the list $0.012, the ruler $0.009, Trace's split $0.008, Read's data $0.003, the tag under $0.001. It grows with the page count (25,870 pages of every kind on 4 December) and with the history. The shared files grow by about 26 KB in all, stored once for each change to them.
+- **The morning's run.** The build renders, checks and uploads about 14% more page bytes (43.2 MB on 305.9). Its effect on the run's time and memory is UNVERIFIED. Step 5, the first to add page bytes, measures a run on the Mac before its deploy (`docs/operations.md`, "Sizing", says what a Mac's measure proves), and the first morning's figures after it are read against the run's allowance.
+- **Requests.** No new file and no new request on any page. A scan's read fetches the product's page in place of asking for its headers; a shopper who then opens the page has it already.
 
-### Tests and planted bugs (the build's)
+### Tests and planted bugs
 
-- **Stylesheet.** `tests/test_look.py:329` (no motion) is replaced by tests that:
-  - put every `animation` and `@keyframes` inside the one media rule;
-  - allow only `transform` and `opacity` in a keyframe;
-  - allow no `transition` and no `infinite`;
-  - cap delay plus duration at 1.4 s;
-  - require the cut's two halves to share duration, delay and easing;
-  - require every rule that hides anything to start at `.arm`.
-- **Chart (`chart.py`).** Which paths go in which SVG; one `aria-label`; equal `viewBox`es.
-- **Script (the Node harness).** Not armed with reduce motion on, with no observer, or when already painted and on screen; goes at six tenths, or after a second partly on screen; goes once.
-- **Planted bugs,** one per rule: the media rule removed; a keyframe moving `width`; a duration mismatch; `.now{opacity:0}` without `.arm`.
-- **Build mechanics.** The golden pages are repinned. `search.js` is edited around NORMALIZE by script. `search.js` and `scan.js` share one global scope, so new names must not collide.
+Each piece's own tests are in its section. These are shared, or are what breaks first.
+
+**What breaks, wider than the review said.**
+
+- **The chart's tests (C2).** `_read` (`tests/test_chart.py:132-146`) unpacks the plot as exactly two drawings (`:143`) and checks the five parts' order. All 39 of its callers go through it, so the split fails every one of them, not only the shape test (`:351-363`: "four SVGs" and one of them stretched). `_read` learns the new shape and hands back the pen; the tests that read the price paths read them from the pen, and the grid and the usual dashes from the lines; every geometry, order and price case stays as it is. The planted bug that drops the chart's spoken summary quotes the line that changes (`scripts/mutation_check.py:3669`) and is rewritten with it. A new one gives the pen a spoken summary of its own: a chart read aloud twice.
+- **The script tag (C4).** Its form is written in `shell.py:52` and `:80` and in the check's own words (`check.py:26-27`), and is pinned word for word in `tests/test_shop_pages.py:58` and `:627-628`, `tests/test_product.py:985`, `tests/test_golden_90.py:267-268`, `tests/test_search.py:216-217` and `tests/test_page.py:247`. `tests/test_shop_check.py:54` and the tests that use it (`:171`, `:355-366`, `:381`) follow the shell's constant and assume one form for every kind of page. Two planted bugs quote it (`scripts/mutation_check.py:2453`, `:3679`). The check today only takes the right tag out and refuses any other script (`check.py:331-333`): it never asks that the tag be there, or be there once. Step 16 adds both, by kind of page, and plants a missing tag, a doubled tag and the product's form on another page.
+- **The others.** `tests/test_look.py:329-335` (no motion) is replaced by the tests below and keeps its two other checks, no `@import` and no outside file. `tests/test_assets.py:162` (the cap). `tests/test_look_appendix.py:28` (the appendix, with every stylesheet step). `tests/test_scan_look.py:57`, `:82`, `:139` (the scanner's view). `tests/test_shop_check.py:326` (the front page needs no phrase). The golden pages' pin, with every step.
+
+**The stylesheets' rules, each a test and a planted bug** (S27), in the site's stylesheet and the scanner's alike:
+
+- every animation, eased change, set of keyframes and page-to-page rule sits inside the one motion rule (planted: one outside; the existing planted eased change, `scripts/mutation_check.py:3516`, stays);
+- a keyframe or an eased change touches `transform` or `opacity` only (planted: one moving `width`; one easing "all");
+- nothing repeats: no count, no `infinite`, no alternating;
+- delay and duration together stay within 1.4 s, but for the ruler's two;
+- the cut's two halves and its hairline share one duration, delay and easing (planted: each of the three out of step, one at a time);
+- **what may hide (C3).** The first design's "every rule that hides anything starts at `.arm`" could not pass its own stylesheet. The rule is: no rule or animation hides a chart's data, a label or a price at rest, or after its one move. Hiding lives in three places only, and the test pins the list: inside a keyframe's first stage, which always ends at the whole page; under `.arm`, which only the script sets and always takes off; and on things that are not data: the trace's hairline, Read's undrawn slider, the scanner's frame before it joins, and the look's own rules for the `hidden` attribute, phone-width dates and print (`look.css:14`, `:245`, `:312`). Before a deploy the same is read in a browser: with the script blocked, every chart, label and price is visible once the page has played (planted: a line hidden without `.arm`; `.arm` on the stylesheet's own rule for every chart);
+- the caps, on the published file and on the scanner's compressed one.
+
+**Trace.** The chart: which paths are in which drawing and in what order; the two drawings' units equal; the pen hidden from screen readers; one spoken summary; no text in either. The script, in its harness: armed only when wholly off screen; let go at a third; let go 0.4 s after first showing, also when it has left; once; all let go when the page is left; none armed with reduce motion on or with no report of what is on screen. Planted, one each: armed while on screen; the timer stopped on leaving; never let go on leaving the page; armed under reduce motion; a different share.
+
+**Press.** The rules reach the front page's headline, a product's Deal and No deal labels, and nothing else: not a plain label, a badge, a store page's title or the scanner. The slap's angles, scale and times are pinned. Planted: the store page's title moving; a plain label pressed; the slap growing from its middle.
+
+**Read.** In Python: for every day, the list's row, the data's run and the line's height say the same thing; today's is the verdict's price today; a carried day is "no price"; the rows cover every day once, newest first; the words are pinned. The site check holds C1 on the built site: a chart with `data-days` has its list. In the script's harness: each kind of bad data is refused and the chart left alone; a tap reads on release and a scroll reads nothing; the keys, Home, End and Escape; today's figure untouched; the slider named with its store type; nothing built for a closed part. Planted, one each: a day off by one; the sale mark dropped; a carried day shown at its carried price; today's price taken from the last tracked day; the list left off; a reading that clears on a timer.
+
+**Carry.** A plain tap names one pair; a modified or cancelled tap names none; a search result names the name alone; a part of another store type gets no label; names come off; Back from a rebuilt store page changes as today; every other route is skipped; the tag's form by kind of page; nothing stored. Planted, one each: two labels named; a stale name left on; Press cancelled for every label; a route not skipped; the tag on a store page.
+
+**Build mechanics (M09).** `search.js` is edited around its table of letter escapes by script, never retyped; after each edit the file is still plain ASCII and no planted bug is stale. The site's script and the scanner's share one set of names (`scan.js:132-133`), so no new name may meet one of the other's. The demos' class names are stand-ins: one, `low`, already names a cell of the basket's table (`look.css:233`).
 
 ### Build order
 
-1. Trace and Press: the stylesheet, the chart's markup, about 1,650 bytes of script.
-2. Read (the owner lifted the non-goal, 2026-12-04).
-3. Carry, with the script tag change.
+Each step is its own deploy, on the owner's go, smallest risk first: the stylesheet alone, then plain markup, then the script, then pages whose rules change, then the scanner, then Carry.
 
-Each step is its own deploy.
+Every step changes a file the golden pages pin: the stylesheet's and the scanner's files are named in every page by a hash of their bytes, and the golden pin catches a change to them and to the script (`assets.py:15-26`). So **every step runs the full suite and repins the golden pages**. The last column says which of the three shared kinds a step also edits by hand.
 
-### Rules argued against, and the owner's decisions (2026-12-04)
+| Step | What ships | Shared file edited |
+|---|---|---|
+| 0 | No deploy. Three proofs for the plan: the stylesheet-first trace on the demo pages; the slap's first frame at 320 pixels; the golden build's largest page with the dated list | none |
+| 1 | The motion rule's tests, the cap, and Press on product labels | none (the stylesheet) |
+| 2 | The front page's slap | none (the stylesheet) |
+| 3 | F3, the fold-out's corner | none (the stylesheet) |
+| 4 | B4, the store label's corner | none (the stylesheet) |
+| 5 | The dated list, measured first | a page template; the site check |
+| 6 | The split chart, standing still (S01's comparison first) | a page template |
+| 7 | Trace's drawing | `search.js` |
+| 8 | G1, the ruler | a page template |
+| 9 | Read | `search.js`; a page template; the site check |
+| 10 | G7, the label taken apart | a page template |
+| 11 | B2, the receipt printer | `search.js` |
+| 12 | F8, the blank slip | `search.js` |
+| 13 | G6, guess first | `search.js`; a page template; the site check |
+| 14 | F6, the scanner's lock | none (the scanner's two files) |
+| 15 | G5, snap and stick | `search.js` (the hand-off's lookup) |
+| 16 | Carry, with the tag on product pages | `search.js`; a page template; the site check |
 
-- **`store-first.md:26`, "Tap or hover on the chart" a non-goal** (owner, 2026-11-11, "fine for version one"). It is the most useful of the four to a shopper and the only one a hiring reader can play with. Proposed: lift it for Read. The demo shows it; nothing is built. **Decided: lifted.**
-- **The stylesheet under 22,000 bytes** (`site-look.md:453`). Motion rules must be there at first paint, so a second stylesheet on a tap (the scanner's way) cannot carry them. Proposed: raise the cap. **Decided: 25,500 bytes.**
-- **The one script tag's exact form** (`check.py:26`). Carry needs `blocking="render"`. Proposed: change it only if Carry is picked. **Decided: changed, Carry being picked.**
-- **"Transform and opacity only"** (a constraint the design was given). Followed. A cheaper markup for Trace (a `<g>` and an animated `clip-path`, about 18 bytes a chart in place of 115) was set aside because it moves a property that constraint rules out. Worth the owner's or builder's second look if page bytes matter more.
+Trace and Press are apart, so each can be judged alone (D9). Read comes after its list (D5). Carry is last and can be dropped whole.
 
-### Not proposed
+### Before and after each deploy
 
-- Search results settling and fold-outs opening (offered, not picked; a fold-out's height is not a cheap property).
-- Hover lifts, counting numbers.
-- Sound or vibration on a scan (`barcode-scanner.md:28` rules them out).
-- Any tilt at rest.
+Three deploys of headless frames are not evidence for this grade (S28). For each step:
+
+- **Before, on the Mac.** Frames in headless Chrome at 320, 390 and 1,280 pixels in both themes: the first frame, a middle one, the last. The same with reduce motion on, in print, and with the script blocked. Chrome's device mode for phone widths. For a step with script: the script answered at once, late and never. For Trace, Read and Carry: a performance trace of the move, and first paint and largest paint on a cold and a warm load against the commit before it, the baseline written down first. A look in Safari and in Firefox on the Mac. A fresh review by a reader who has not seen the work.
+- **The owner's bar for step 16.** A product page's first paint, cold, on Chrome's slow-phone setting, no more than 100 ms later than the commit before it (proposed; the owner's number).
+- **After.** The owner's read on a phone, on the live site, the day the step reaches it: the home network keeps the phone from a server on the Mac. The first morning's run figures against its allowance. A step judged wrong is one revert, live with the next morning's run.
+- **Not built: a private preview on a phone before each deploy,** as the review asked. It needs a host the project does not have. The site is still unlisted and reached by link, so a wrong step is seen by few for a day.
+
+### The review's findings, one line each
+
+"Taken" means resolved in the section named; "partly" and "not" give the reason.
+
+| Finding | Taken up | Where, or why not |
+|---|---|---|
+| C1 | taken | "3. Read any day": the dated list |
+| C2 | taken | "Tests and planted bugs": the chart's tests |
+| C3 | taken | "Tests and planted bugs": what may hide |
+| C4 | taken | "4. Carry"; "Tests and planted bugs": the script tag |
+| S01 | taken | Trace: the split must not change the still chart |
+| S02 | taken | Trace: who starts it |
+| S03 | taken | Trace: letting go |
+| S04 | taken | Trace: a chart's life |
+| S05 | taken | Trace: still pages; Read's print; Carry with the script blocked; the new line 188 |
+| S06 | taken | Trace: what moves and what stands |
+| S07 | partly | the pen's contents and the no-cut fallback are stated; dashes across browsers stay the look's own open check |
+| S08 | taken | Press: the slap's first frame, and its text |
+| S09 | taken | Press: nothing is cut at the body |
+| S10 | taken | Press: which labels, which rule, once a load |
+| S11 | taken | Carry: only this route; "Constraints": the browser's own moves |
+| S12 | taken | Carry: one right pair |
+| S13 | taken | Carry: Back |
+| S14 | taken | Carry: the tag on product pages only, measured first |
+| S15 | partly | support is marked unverified and read again in step 16; the fallback is stated |
+| S16 | taken | Read: one source |
+| S17 | taken | Read: a chart that cannot be read is left alone |
+| S18 | taken | Read: touch; real phones are the owner's read after the deploy |
+| S19 | taken | Read: keys and screen readers |
+| S20 | taken | Read: the reading stays |
+| S21 | taken | Read: built on first use |
+| S22 | partly | its wordings join the drafts; the owner's read is still open |
+| S23 | partly | the browser's own setting is asked and listened to; Read stays on, since a mark under a finger is the finger's move |
+| S24 | taken | "Bytes": the picked rules, measured |
+| S25 | taken | "Bytes": every chart of a real build; the 90-day case flagged |
+| S26 | taken | "Monthly cost" |
+| S27 | taken | each piece's tests; "Tests and planted bugs" |
+| S28 | partly | "Before and after each deploy"; no private phone preview |
+| S29 | taken | "What changes in the other designs" |
+| M01 | taken | the unpicked strengths are gone from the body; the picked values are stated |
+| M02 | taken | 18 bytes, on product pages only |
+| M03 | partly | script bytes are the demos' source, marked estimates; each step measures its whole file |
+| M04 | taken | 114 or 115 bytes, measured on every chart of a build; the other form is not built |
+| M05 | taken | a test pins the pen's height to the lines' |
+| M06 | taken | the cap is raised once, on published bytes; the appendix's byte line with each step |
+| M07 | not | it is about the demos' own switches, which do not ship; the picks are recorded in words |
+| M08 | partly | "Constraints" says what the rule does not promise; a performance trace is in the deploy checks |
+| M09 | taken | "Tests and planted bugs": build mechanics |
+| T01 | taken | the hairline is named as the box it is |
+| T02 | taken | "the price history" |
+| T03 | taken | the tag changes only if Carry ships |
+| T04 | partly | "No deal" and "No Deal" are kept apart; sections are named by heading, with today's line numbers |
+| D1 | not | the owner judged the motion on demos and picked it; the still page stays every fallback |
+| D2 | not | the picks stand; G1 and G6 put the data's own argument beside the motion |
+| D3 | not | Trace stays noticeable, the owner's pick; its wait is bounded and each number is one edit |
+| D4 | partly | the slap stays; the body's cut goes and the first frame must fit |
+| D5 | partly | Read stays; its list ships first, as its own step |
+| D6 | partly | the tag changes on product pages only, measured first; Carry is last and can be dropped |
+| D7 | not | one script and one stylesheet stay: about 3,500 more compressed bytes of script (estimated) cost less than a second file's request and its checks |
+| D8 | not | the two-box cut stays, with its box fixed (S01); the other form was never measured |
+| D9 | partly | Trace and Press ship apart and every piece is its own deploy; no private preview |
+| N1 | not | the owner's decision; G6 puts one real promotion on the front page |
+| N2 | taken | as C1's dated list |
+| N3 | queued | its own work (the owner) |
+| N4 | not | the owner's decision |
+| N5 | queued | its own work (the owner) |
+| N6 | not | the owner's decision |
+
+### Open, for the owner
+
+Three answers a plan needs, each with a recommendation.
+
+1. **The caps.** With every pick in, the stylesheet is about 31,000 bytes published against the cap of 25,500, and the scanner's is 1,073 compressed against its 1,000. *Recommended:* 31,500 and 1,300, each raised once. "Bytes" has the reason and the trim order for a lower line.
+2. **The guessing card's promotion, and its place.** *Recommended:* the rule in "G6": the chains a day each, a plain draw by the day's date among promotions with no condition, stated on the method page; and the card between the store labels and the four links. A hand-picked or half-and-half draw would look better some days and would not be honest about how often a promotion is a deal.
+3. **What gives when a product page nears 45,000 bytes as the history fills.** *Recommended:* the dated list and Read's data are written whole while a page fits. A page that would pass the line keeps the latest days that fit, the same days in both, so the script never reads out a day the list does not state, and the list's last row says so ("Earlier days: on the chart"). The morning's figures count the pages shortened. The other choices are to raise the line, or to drop the list's oldest rows on every page.
+
+Not blocking a plan, for the owner's eye on the built pages: the new words; F8 on the printer's strip, never shown together; G5's pile as labels, never shown; the guessing card's answer in a fold-out; the reading that stays until dismissed, where the demo cleared it after 2.5 s; a third and 0.4 s for letting a chart go; and, before step 16, the bar for a product page's first paint.
+
+### Rules argued against, and the owner's decisions
+
+- **`store-first.md:26`, "Tap or hover on the chart" a non-goal** (owner, 2026-11-11, "fine for version one"). Proposed: lift it for Read. **Decided (2026-12-04): lifted.**
+- **The stylesheet under 22,000 bytes** (`site-look.md:453`). Motion rules must be there at first paint, so a second stylesheet on a tap, the scanner's way, cannot carry them. **Decided (2026-12-04): 25,500 bytes.** This revision argues it again: the picks made after that decision need about 31,000 (question 1). The 25,500 stands until the owner answers.
+- **The one script tag's exact form** (`check.py:26`). Carry needs `blocking="render"`. **Decided (2026-12-04): approved if Carry ships.** This revision narrows it to product pages, the one kind that needs it.
+- **"Transform and opacity only"** (a constraint the design was given). Followed. A cheaper markup for Trace, a clip animated inside the one drawing, was set aside because it moves a property that constraint rules out; its saving was never measured.
+- **The scanner's stylesheet under 1,000 compressed bytes** and **its "no motion"** (`barcode-scanner.md:55`, `:30`). F6 bold and G5, both picked, need the second lifted and G5 the first raised (question 1).
+- **Nothing lasts longer than 1.4 seconds** (this design's own). **Decided (2026-12-04): G1 bold runs past it.**
+
+### Not built
+
+One line each; the owner's reason where one was given.
+
+- **F1, the shelf rail:** B4 answers the same press on a store label.
+- **F2, search that sets type:** B2 sets the same strip.
+- **F4, a hand-set front page, and F5, the chart as a price card:** the owner's slap and Trace stay.
+- **F7, a finger index for browse; F9, the night edition; F10, the method page as a proof sheet:** dropped.
+- **B1, B3, B5, B6, B7, B10:** the earlier pick won over each: product Press, the slap, Trace, F6, F8 and F3.
+- **B8, a Hebrew letter becomes the page, and B9, dark mode after closing:** dropped; the page as today.
+- **G2, sticker over label:** "there's nothing under the sticker".
+- **G3, the name answers:** dropped.
+- **G4, one dot each:** "unnecessary".
+- **G8, overnight rewrite; G9, tear-off morning; G10, next store peeking; G11, sale scars; G12, this morning replayed:** dropped without a demo.
+- **G5's pile of pictures and its drifting picture:** the pile holds labels; the drift was the demo's stand-in for a hand-held camera.
+- **N1, N4, N6:** not taken up. **N3 and N5:** queued as their own work, outside this design.
+- **Also not built:** search results settling one by one; a fold-out's height easing; hover lifts; counting numbers; sound or vibration on a scan (`barcode-scanner.md:28`); a private phone preview; a clip-path trace.
 
 ### The owner's picks (2026-12-04, on the demos)
+
+The record of the owner's decisions, as made.
+
+**Round 1, the four moments.**
 
 1. Trace: noticeable.
 2. Press: quiet on product labels; on the front page's headline the stronger slap (section "2. Press"), over noticeable.
@@ -154,9 +538,29 @@ Each step is its own deploy.
 4. Carry: in, noticeable, built last.
 5. The stylesheet's cap: 25,500 bytes.
 
-Round 2, the small touches (the reviewer's F1 to F10 below, picked on demos, 2026-12-04): kept F1 the shelf rail, bold; F2 search that sets type, quiet; F3 the back of the ticket, bold; F6 the scanner's quiet lock, bold; F8 a blank slip, quiet. Dropped: F4 and F5 (the owner's slap and Trace stay), F7, F9 and F10. Round 3, bolder ideas (B1 to B10 below), is being demoed.
+**Round 2, the small touches** (the reviewer's F1 to F10, below; picked on demos, 2026-12-04).
 
-Still open: Read's new shopper words (drafts above), for the owner's read; every duration and easing is one number, tuned by the owner's eye on the built pages.
+- Kept: F1 the shelf rail, bold; F2 search that sets type, quiet; F3 the back of the ticket, bold; F6 the scanner's quiet lock, bold; F8 a blank slip, quiet.
+- Dropped: F4 and F5 (the owner's slap and Trace stay), F7, F9 and F10.
+
+**Round 3, bolder ideas** (B1 to B10, below; picked on demos, 2026-12-04).
+
+- Kept: B2 the receipt printer, bold, in place of F2 (both set the same results strip); B4 pull a ticket off the rack, bold, in place of F1 (both answer the same press on a store ticket).
+- The earlier pick won over B1 (product Press, quiet), B3 (the headline's slap), B5 (Trace), B6 (F6), B7 (F8) and B10 (F3).
+- Dropped, the page as today: B8 and B9.
+- B2 sits beside Carry, not in its place (the owner, 2026-12-04): they act at different moments, B2 as results appear and Carry on the tap. From a search result Carry moves the name only, since a result has no label (`search.js:317-320`); the build checks that B2's nudge does not replay when Back returns to the store page.
+
+**Round 4, a fresh-eyes ideas round** (G1 to G12, below; picked on demos, 2026-12-04).
+
+- Kept: G1 lay the ruler, bold (it ends 1.7 s after the page opens, past this design's 1.4 s; the owner picked it so; as measured for this revision, the ruler is down 1.7 s after its chart starts and its marks are in by 1.85 s); G5 snap and stick, without the demo's drifting picture; G6 guess first, placed below the store picker and the front page's other main parts; G7 label taken apart.
+- Dropped: G2 sticker over label ("there's nothing under the sticker"), G4 one dot each ("unnecessary"), G3 the name answers, and, unseen, G8 overnight rewrite, G9 tear-off morning, G10 next store peeking, G11 sale scars, G12 this morning replayed.
+- G5's pile holds the scanned products' labels, not photos, so the scanner's and the method page's "no picture is kept" stands (`scan.js:55`, `pages.py:669`); the owner's lean, not certain, to read again on the built page.
+
+**Read without the script** (the review's C1; the owner, 2026-12-04, on the recommendation). Each product page carries a dated list of the price's changes under its chart, in a fold-out (the review's N2, its changes only, not every day), so `store-first.md:39` holds; its bytes measured on the largest real page first, against the 45,000-byte line.
+
+**The review's new ideas.** N3 and N5 queued as their own work; N1, N4 and N6 not taken up.
+
+**Still open.** Read's new shopper words (drafts above), for the owner's read; every duration and easing is one number, tuned by the owner's eye on the built pages.
 
 ## Review findings
 
@@ -479,3 +883,70 @@ Open the fine print on a product or follow the method link and the existing word
 - **Place:** Sits beside the four. The change is what the open state feels like; the disclosure need not flip or animate.
 
 **The three to build first: B1, B2 and B3 — “From aisle sign to printed ticket.”** Start at the sign, type into the receipt printer, land on a product that *is* a shelf label. Use the bold still composition for the sign and product, and prove the search strip works even with no nudge. If there is time for just one prototype, make B1: a phone deep link from a scan or CV is enough to see the idea, without the visitor having to take the intended tour.
+
+### New ideas for the feel (round 4): fresh eyes
+
+A last round, from a reader who had seen none of the demos: only the look's design, the shopper site's design, this design's "The idea", and one line for each idea already shown. The test this round: freeze the page on a 390px phone; is the idea obvious with the page's own words and no extra caption? Twelve ideas came back, G1 to G12. The owner saw seven as demos (G1 to G7), each on top of the standing picks, and kept four; the design's body describes those four as they will be built ("The four from the last round"). Bytes are the demos' rules with their switching classes taken off, measured, unless marked; a demo's script figure is its code without comments.
+
+Three claims were corrected before the demos. G1's pitch said a ruler that touches the old line means no deal; a Deal is the usual price less today's at ₪1.00 or more (`verdict.py:96`), so a Deal's chart can carry marks. G7's sketch named the front list's rules; a product's label rests on the product page's (S0 to S4 of `docs/store-first.md`). And the bytes left under the stylesheet's cap were fewer than the ideas assumed ("Bytes").
+
+#### G1. Lay the ruler (kept, bold)
+
+On a product page, as the chart's line finishes drawing, a hairline is laid across the plot at today's price, from today's dot back to the axis, and stays. A short mark stands on the date line under each earlier tracked day the product cost that much or less. A new low leaves a clean ruler; a price it has often been leaves a row of marks.
+
+**Why it isn't generic:** A ready-made chart animation shows the data. This one draws the question a shopper asks of it: has it been this cheap before, and how often?
+
+- **Quiet:** the ruler is laid in 0.2 s as Trace's hairline arrives, inside the design's 1.4 s; small marks; the key says "a day this low".
+- **Bold (picked):** the ruler is laid in 0.4 s after today's dot is pressed on; taller marks; the key counts them ("23 days this low"). It is down 1.7 s after its chart starts and its marks are in by 1.85 s, past the 1.4 s rule; the owner picked it so.
+- **On the demos:** on all six parts whose label prints a count ("It's been ₪22.90 or less on 23 of the 32 days tracked."), the marks equal it: 23, 23, 29, 27, 31, 29. A Deal's label prints no such count (`words.py:437-441`), so there the key's is the only one. The marks are ticks half a day wide, not dots: at 90 days on a phone a day is under 3 pixels. On a No deal whose price today is its usual price, the ruler lies along the usual price's level.
+- **Build and cost:** `chart.py` writes two paths into the chart's first drawing and one entry in its key; the stylesheet lays the ruler with Trace's own class. 463 bytes of rules quiet, 524 bold; no script; 108 to 156 bytes a chart on the demos' pages (the demos' own measure), 1,009 on the largest.
+- **Place:** after Trace, on every chart with a price today; it shows the days the page's "Last this low" line looks over.
+
+#### G5. Snap and stick (kept, with a pile of labels)
+
+Scan a product and the answer is stuck on it. On a read the camera's picture holds still; a white label over the barcode says "Looking up 729…"; when the site answers, the label takes the picked store's verdict in its colours and is pressed on in 0.3 s. A tap on it opens the product's page. "Scan next" lets the picture go and sends what was held to a small pile of up to five at the foot of the picture.
+
+**Why it isn't generic:** A scanner is usually a button that leads somewhere else. Here the scanner gives the verdict itself, on the thing in the shopper's hand.
+
+- **As shown:** a drawn picture stood in for the camera and drifted a little while live, so that holding still could be seen; "Looking up" was held 0.7 s by hand; the label sat over the barcode because the drawing's place was known; the pile held small pictures.
+- **As kept (the owner):** without the drifting picture, and the pile holds the scanned products' labels, not pictures, so the scanner's and the method page's "no picture is kept" stand (`scan.js:55`, `pages.py:669`). The owner leans to this and reads it again on the built page.
+- **What the demo could not show:** the verdict needs the product's page fetched, 5 to 32 KB a read, where today the scanner asks only whether the page is there (`search.js:150-152`); the label's place needs the reader's box for the code, carried through the picture's crop; with no store picked the label is white and says "Pick your store to get an answer".
+- **Build and cost:** in the scanner's own stylesheet and script, which load on a tap: 1,417 bytes of rules and 2,410 of script as the demo wrote them; no page markup. Green shows only as a Deal's label once the verdict is known, so a read itself still flashes nothing (`barcode-scanner.md:28`). It needs a real phone to judge.
+- **Place:** in the scanner, after F6's lock: the corners join when the site has the page, and the label says what the page says.
+
+#### G6. Guess first (kept, below the store picker)
+
+The front page shows one of the day's real promotions on a card: the store type, the product's Hebrew name, "On sale today: ₪22.90", and two buttons dressed as the headline's two labels under the site's own question, "Is it actually a deal?". A tap presses the answer on, puts the guess and the answer in words ("You said Deal. The history says No deal."), gives the reason and draws the chart. "Just show me" skips the guess.
+
+**Why it isn't generic:** It takes the site's name literally, and a visitor acts out the site's point in five seconds. Most promotions are not deals, so most "Deal" guesses lose.
+
+- **The rule it breaks, by its own account:** "the answer is readable from the first frame", on this card only. The card asks a question; product pages keep the rule.
+- **As shown:** under the owner's line at the top of the page: one real No deal (₪22.90 at Carrefour City, "It's been ₪22.90 or less on 23 of the 32 days tracked."). With the script blocked the demo's card showed its answer outright.
+- **As kept (the owner):** placed below the store picker and the front page's other main parts.
+- **What the demo could not show:** the card was one fixed promotion; the build needs a rule for which promotion and which store type each day. It puts a price on the front page, which shows none today and is asked for none of the phrases a page with a price must carry (`pages.py:26-27`, `check.py:86-87`). Its words keep clear of the banned list (`shopper-site.md:136`).
+- **Build and cost:** 1,204 bytes of rules, 963 of script, 2,450 on the front page (3,985 today), 1,550 of that the chart.
+- **Place:** the front page, where a first-time reader lands; a returning shopper's "Your store" stays above the headline.
+
+#### G7. Label, taken apart (kept)
+
+The method page opens on one real label of the day, drawn as five layers seen from above at a slant and taken apart: the sticker ("DEAL · ₪20.00 off"), today's price, the usual price, the tracked days, the price files. Each layer sits level with one line that states its rule. The sticker stays under the heading; the other layers come away downward in 1.2 s as the page opens.
+
+**Why it isn't generic:** An exploded drawing usually sells a gadget. This one explains a calculation, and every figure in it is a real product's on a named day.
+
+- **As shown:** a Rami Levy label of 3 December 2026, drawn without perspective so each layer lands exactly one line lower; the lines are real text in an ordered list and the drawing is hidden from screen readers; with reduce motion the layers are already apart.
+- **Corrected before the demo:** the layers follow the product page's rules, not the front list's.
+- **Build and cost:** the build writes the section; the stylesheet draws and moves it; no script. 2,029 bytes of rules, the round's largest, for one page; 1,165 bytes on the method page.
+- **Place:** the top of the method page, right after its title.
+
+#### Dropped
+
+- **G2. Sticker over label** (shown): the verdict as an askew sticker on a white label that says what "usually" means; a tap lifts it. The owner: "there's nothing under the sticker".
+- **G3. The name answers** (shown): on a product page the half of the header's name that is not the verdict loses its label, and the phone's browser bar takes the verdict's colour. Dropped, with no reason recorded; on the demo a drawn strip stood in for the browser's bar.
+- **G4. One dot each** (shown): under a store page's headline, a ring for every promotion checked and a green square for each deal. The owner: "unnecessary".
+- **G8. Overnight rewrite** (not shown): a price that changed overnight blinks once, like an electronic shelf label. Dropped unseen.
+- **G9. Tear-off morning** (not shown): the front page's date as a tear-off pad that keeps yesterday's sheet when today's prices are not in. Dropped unseen.
+- **G10. Next store peeking** (not shown): swipe a product's label sideways through the stores, the next one's colour showing at the edge. Dropped unseen.
+- **G11. Sale scars** (not shown): a label resting on a stack of edges, one for each past sale. Dropped unseen.
+- **G12. This morning, replayed** (not shown): the morning's collection as five lanes of ticks landing in time order. Dropped unseen.
+
+**Built from this round: G1, G5, G6 and G7,** as the design's body describes them: G1 with its timing stated, G5 with a pile of labels, G6 with its answer in a fold-out and a rule for the day's promotion, G7 with the product page's own rules.
