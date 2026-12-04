@@ -7,6 +7,7 @@ by the bands' share of the registry; every miss with its cause; a scoring put on
 Row A's checkout here is a temporary copy of the current `src/`, since the repository's tests cannot count on commit
 7ff9faf being there. Every product is synthetic: barcodes 2 and twelve digits, or the word index's seeded registry."""
 import hashlib
+import itertools
 import json
 import random
 import re
@@ -21,7 +22,7 @@ from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
 from names import score as names_score
 from names import searches as names_searches
-from names.__main__ import SCORER, Stop, _git_head, _git_status, main
+from names.__main__ import ROWS, SCORER, Stop, _git_head, _git_status, _rows, main
 from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
                          AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
                          first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, score, scoring_key,
@@ -650,16 +651,17 @@ def test_score_takes_rows_a_and_b_and_needs_a_half_and_a_checkout(tmp_path, monk
     assert "--half and --checkout" in capsys.readouterr().err and _scorings(data) == []
 
 
-HELD_OUT_REFUSED = ("the held-out half is scored once, with rows A, B and C together, when everything is frozen "
-                    "(docs/product-names.md, section 8: looking spends it)")
+HELD_OUT_REFUSED = ("the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when everything is "
+                    "frozen (docs/product-names.md, section 8: looking spends it); until then it is refused, whatever "
+                    "the rows; nothing was read")
 
 
-def test_score_refuses_the_held_out_half_until_rows_a_b_and_c_are_scored_together(tmp_path, monkeypatch, capsys,
-                                                                                  checkout):
-    """The held-out half is scored once, rows A, B and C together, when everything is frozen (docs/product-names.md,
-    section 8: "Looking spends it"; the plan's call 23). Row C is not built yet, so every held-out scoring is refused
-    today, with that reason, before anything is read: no commit or status asked, no scoring written, and the same
-    refusal with no freeze or registry there at all."""
+def test_score_refuses_the_held_out_half_until_task_22(tmp_path, monkeypatch, capsys, checkout):
+    """The held-out half is scored once, at the plan's Task 22, rows A, B and C together, when everything is frozen
+    (docs/product-names.md, section 8: "Looking spends it"; the plan's call 23). Until then every held-out scoring is
+    refused, whatever the rows (Task 14's row C must not open it), with that reason, before anything is read: no commit
+    or status asked, no scoring written, and the same refusal with no freeze or registry there at all. Every spelling
+    of --rows that the command takes is tried, and none."""
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
     asked = []
 
@@ -667,15 +669,17 @@ def test_score_refuses_the_held_out_half_until_rows_a_b_and_c_are_scored_togethe
         asked.append(path)
         return ROW_A_HEAD if path == checkout else SCORER_HEAD
 
-    for rows in ("A,B", "A", "B"):
-        command = ["--data", str(data), "score", "--rows", rows, "--half", "held_out", "--checkout", str(checkout)]
+    spellings = [",".join(rows) for size in (1, 2, 3) for rows in itertools.product(ROWS, repeat=size)]
+    assert len(spellings) == 14 and all(_rows(rows) for rows in spellings)        # each one the command takes
+    for rows in [None, *spellings]:
+        command = ["--data", str(data), "score", *(["--rows", rows] if rows else []), "--half", "held_out",
+                   "--checkout", str(checkout)]
         assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
-        err = capsys.readouterr().err
-        assert HELD_OUT_REFUSED in err and "nothing was read" in err, rows
+        assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n", rows
         assert asked == [] and _scorings(data) == []
     command = ["--data", str(tmp_path / "empty"), "score", "--half", "held_out", "--checkout", str(checkout)]
     assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
-    assert HELD_OUT_REFUSED in capsys.readouterr().err and asked == []      # refused before the freeze is read
+    assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n" and asked == []   # before the freeze is read
     command = ["--data", str(data), "score", "--half", "tuning", "--checkout", str(checkout)]
     assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 0   # tuning: scored
     assert len(_scorings(data)) == 1
@@ -690,11 +694,18 @@ def test_score_refuses_the_held_out_half_until_rows_a_b_and_c_are_scored_togethe
     b'{"made": 17, "id": "223005Z-score-ab12"}',
     b'{"made": "2026-11-26T22:30:05+00:00", "id": 17}',
     b'{"made": "2026-11-26T22:30:05+00:00", "id": null}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "../x"}',                       # ids not of new_run_id's form
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "104349Z-score-ZZZZ"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "104349Z-score-AB12"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "104349Z-basket-ab12"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "223005Z-score-ab12/../x"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "223005Z-score-ab12\\n"}',
+    b'{"made": "2026-11-26T22:30:05+00:00", "id": "23005Z-score-ab12"}',
 ])
 def test_put_refuses_a_file_that_is_not_a_scoring(tmp_path, capsys, body):
     """--put of a file that is not a scoring (not JSON, not an object, its time "made" or its "id" missing or of
-    another kind, a time with no zone) stops with a plain line naming the file, never a traceback; nothing is put, and
-    the archive is not even asked for."""
+    another kind, a time with no zone, an id not of `collector.run.new_run_id`'s form for a scoring) stops with a plain
+    line naming the file, never a traceback; nothing is put, and the archive is not even asked for."""
     path = tmp_path / "scoring.json"
     path.write_bytes(body)
     asked = []
@@ -707,7 +718,7 @@ def test_put_refuses_a_file_that_is_not_a_scoring(tmp_path, capsys, body):
     assert main(put, environ={}, archive=archive, now=lambda: NOW) == 1
     err = capsys.readouterr().err
     assert err == (f'{path}: not a scoring, which is a JSON object whose "made" is an ISO time with its zone and whose '
-                   '"id" is text; nothing was put\n')
+                   '"id" is a scoring\'s id (HHMMSSZ-score- and four lower-case hex digits); nothing was put\n')
     assert asked == []
 
 

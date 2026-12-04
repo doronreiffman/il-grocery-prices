@@ -157,7 +157,9 @@ const WORD_MANIFEST = "search/w/manifest.json";
 const WORD_VERSION = 1;                      // the manifest's "v": any other is not read
 const WORD_TOP = 50;                         // what a part-typed start stores
 const KINDS = ["leaf", "whole", "start"];    // pickNode's preference, first to last
-const FLAGGED = "There may be more matches. Type more letters to find them.";
+const FLAGGED = "There may be more matches. Type more letters to find them.";   // a flagged list of 1 to 49
+const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
+const FLAGGED_NONE = "Nothing found yet. Type more of the name to find matches.";
 
 function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by code point
   let i = 0;
@@ -312,11 +314,12 @@ function link(root, code, label) {   // root: "" or "../"s, from the page's own 
   return "<a href=\"" + root + "p/" + escapeHtml(code) + ".html\">" + label + "</a>";
 }
 
-function listing(root, found) {
+function listing(root, found, flagged = false) {   // flagged: the 50 end with FLAGGED_FULL, not the cap's line
   const rows = found.map(([code, title]) =>
     "<li>" + link(root, code, "<span class=\"as-listed\" lang=\"he\" dir=\"rtl\">" + escapeHtml(title) + "</span>") +
     " <small>" + escapeHtml(code) + "</small></li>");
-  const more = found.length === MAX_SHOWN ? "<p>Showing up to " + MAX_SHOWN + " names. Type more of the name to narrow them.</p>" : "";
+  const more = found.length !== MAX_SHOWN ? "" : flagged ? "<p>" + FLAGGED_FULL + "</p>"
+    : "<p>Showing up to " + MAX_SHOWN + " names. Type more of the name to narrow them.</p>";
   return "<ul>" + rows.join("") + "</ul>" + more;
 }
 
@@ -480,8 +483,9 @@ function startSearch(box, root) {
     });
     const found = await wordsFor(get, query, today);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
-    const list = found.shown.length ? listing(root, found.shown) : "<p>" + NOTHING + "</p>";
-    return list + (found.flagged ? "<p>" + FLAGGED + "</p>" : "");
+    if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
+    const list = listing(root, found.shown, found.flagged);   // a flagged 50 ends with a line of its own
+    return list + (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "");
   }
 
   async function answer(raw) {

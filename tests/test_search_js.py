@@ -1093,15 +1093,52 @@ def test_a_missing_word_file_shows_todays_list():
             MANIFEST, *(node_key("חלב", number) for number in range(part + 1))]   # the parts before it, then it
 
 
+CAPPED = "<p>Showing up to 50 names. Type more of the name to narrow them.</p>"
+FLAGGED_50 = "<p>Showing the first 50. There may be more: type more of the name to narrow them.</p>"
+FLAGGED_NONE = "<p>Nothing found yet. Type more of the name to find matches.</p>"
+NOTHING_LINE = "<p>Nothing found. Try fewer letters, or browse by first letter.</p>"
+
+
+def _flag_index():
+    """60 "שוקולד מריר <n>", 70 "חלבון מי <n>" and 5 "שוקולד חלבון <n>": "שוקו", "חלבו" and "מרי" are only starts,
+    each of more than 50 products, and "מריר" a whole token. Today's pieces and the word index cut at 2,000 bytes."""
+    covered = _catalogue(*(_item(f"72900001{number:05d}", {"ramilevy": f"שוקולד מריר {number}"}) for number in range(60)),
+                         *(_item(f"72900002{number:05d}", {"osherad": f"חלבון מי {number}"}) for number in range(70)),
+                         *(_item(f"72900003{number:05d}", {"ramilevy": f"שוקולד חלבון {number}"}) for number in range(5)))
+    return covered, pieces(covered), dict(files(covered, None, 2000))
+
+
+def _ends(html, todays, built, typed):
+    """The search's list as the Python twin gives it, and whether it is flagged; the page's rows must be that list."""
+    found = lookup(built.get, typed, today_lookup(todays.get, typed))
+    assert _listed_codes(html) == [item[0] for item in found.shown], typed
+    return len(found.shown), found.flagged
+
+
 def test_the_flagged_list_says_so():
+    """The owner's words (3 December 2026) for a list flagged because the index keeps only the first 50 of a common
+    start: 50 shown end with one line, "Showing the first 50. There may be more: ...", in place of the cap's line and
+    the flagged line; none shown is "Nothing found yet. ...", not "Nothing found." and the flagged line; 1 to 49 shown
+    end with the flagged line, as before. Unflagged, 50 end with the cap's line and none is "Nothing found. ..."."""
     covered, todays, built = _milk_index()
-    assert lookup(built.get, "שוקו שוק", today_lookup(todays.get, "שוקו שוק")).flagged
-    html = _search(["שוקו שוק"], _served(todays, built))["html"]
-    assert len(_listed_codes(html)) == 50 and FLAGGED in html
-    assert html.index(FLAGGED) > html.index("</ul>") and html.endswith(FLAGGED)   # after the list, last
+    html = _search(["שוקו שוק"], _served(todays, built))["html"]                   # flagged, 50
+    assert _ends(html, todays, built, "שוקו שוק") == (50, True)
+    assert html.endswith("</ul>" + FLAGGED_50) and html.count("<p>") == 1
+    html = _search(["שוקו"], _served(todays, built))["html"]                       # one word: never flagged
+    assert _ends(html, todays, built, "שוקו") == (50, False)
+    assert html.endswith("</ul>" + CAPPED) and html.count("<p>") == 1
+    covered, todays, built = _flag_index()
+    html = _search(["שוקו חלבו"], _served(todays, built))["html"]                  # flagged, 5
+    assert _ends(html, todays, built, "שוקו חלבו") == (5, True)
+    assert html.endswith("</ul>" + FLAGGED) and html.count("<p>") == 1
+    html = _search(["מרי חלבו"], _served(todays, built))["html"]                   # flagged, none
+    assert _ends(html, todays, built, "מרי חלבו") == (0, True)
+    assert html == FLAGGED_NONE
+    html = _search(["מריר חלבו"], _served(todays, built))["html"]                  # a whole token: not flagged, none
+    assert _ends(html, todays, built, "מריר חלבו") == (0, False)
+    assert html == NOTHING_LINE
     for typed in ("חלב שוק", "שוקו"):
-        assert not lookup(built.get, typed, today_lookup(todays.get, typed)).flagged
-        assert FLAGGED not in _search([typed], _served(todays, built))["html"], typed
+        assert FLAGGED not in _search([typed], _served(*_milk_index()[1:]))["html"], typed
 
 
 def test_the_measure_line_never_shows():
