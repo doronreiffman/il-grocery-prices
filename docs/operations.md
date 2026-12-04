@@ -737,6 +737,8 @@ The commands below name 2026-11-02, the first day published by hand; put the sit
    aws lambda invoke --function-name "$BASKET_FN" --payload '{"mode": "basket", "day": "2026-11-02", "collected_by": "12:03"}' --cli-read-timeout 900 --cli-binary-format raw-in-base64-out /tmp/il-grocery-basket.json --profile flights-sam --region il-central-1
    ```
 
+   After a deploy that changed `src/`, a site run of a day frozen before it stops with `ForecastsDiffer` and puts nothing up: the expected answer below holds only at the code that froze the day ("What a /fail email means", `ForecastsDiffer`, gives the ways on). So it went on 4 December 2026, for a hand run of 3 December minutes after a deploy.
+
    On a day already published that is the site's latest, the expected answer in `/tmp/il-grocery-basket.json` is `"unchanged": true`, `"site_day_unchanged": true` and `"pages": true`: the numbers equal the published ones (B12 leaves the run id, the code fingerprint, the build time and the "collected by" time out of the comparison), so the day files stay as published and the pages go up, drawn from them, their "collected by" time included; `uploaded` lists the data files put, by key (none when the day's are all published already), `pages_uploaded` counts the pages and any shared files under `assets/` the run put (none when the bucket holds them all), and `invalidation` gives an id. Then open the site's address and see the day's pages, and read the record and its lock:
 
    ```bash
