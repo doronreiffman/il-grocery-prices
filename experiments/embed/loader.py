@@ -37,11 +37,13 @@ class NotTheTuningHalf(Exception):
 
 @dataclass(frozen=True)
 class Tuning:
-    """The tuning half's searches, each product's half (all tuning), and the registry the freeze names."""
+    """The tuning half's searches, each product's half (all tuning), the registry the freeze names, and the freeze's
+    own SHA-256 (so no other code opens the freeze to hash it)."""
     searches: tuple[Search, ...]
     halves: dict[str, str]
     registry_day: date
     registry_sha256: str
+    freeze_sha256: str
 
 
 def tuning(body: bytes, expected: str | None = FROZEN_SHA256, count: int = TUNING_SEARCHES) -> Tuning:
@@ -57,7 +59,7 @@ def tuning(body: bytes, expected: str | None = FROZEN_SHA256, count: int = TUNIN
         raise NotTheTuningHalf(f"{len(kept)} tuning searches, not {count}")
     return Tuning(searches=kept, halves={search.barcode: TUNING for search in kept},
                   registry_day=date.fromisoformat(data["registry_day"]),
-                  registry_sha256=data["meta"]["registry_sha256"])
+                  registry_sha256=data["meta"]["registry_sha256"], freeze_sha256=digest)
 
 
 def registry(data: Path, half: Tuning) -> dict[str, Covered]:

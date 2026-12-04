@@ -18,7 +18,6 @@ ten. `report` (step 6): the table, the pairs, the misses; results.json, and the 
 Every arm's file is arm-<arm>.json under <data>/embed/: for each text, its list (at most 50 products, best first), and
 for T, S, L and H each searched product's place among all products, its best-matching name and the first product shown.
 """
-import hashlib
 import json
 import math
 import sys
@@ -358,7 +357,7 @@ def report(data: Path) -> None:
                                 "first": None if first is None else {**first, "title": title[first["code"]]}})
     result = {
         "half": "tuning", "searches": len(half.searches), "products": len(covered),
-        "freeze_sha256": hashlib.sha256((data / "names" / "searches" / "freeze.json").read_bytes()).hexdigest(),
+        "freeze_sha256": half.freeze_sha256,
         "registry_day": half.registry_day.isoformat(), "registry_sha256": half.registry_sha256,
         "weights": shares,
         "cells": {arm: {key: asdict(cell) for key, cell in found.items()} for arm, found in table_cells.items()},
