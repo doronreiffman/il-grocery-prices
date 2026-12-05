@@ -2,7 +2,7 @@
 
 **Grade (the look's, `docs/site-look.md` line 3):** "a portfolio piece for job applications at production quality: professional, elegant and impressive at first glance; accessible (WCAG 2.2 AA in both themes); fast; light and dark; phone and desktop".
 
-**Status:** revised on 4 December 2026. It describes what will be built: every pick the owner made on the demos (four rounds, recorded in "The owner's picks", at the end), with the outside review's checked findings folded in. A finding's id stands in parentheses where it is resolved, and "The review's findings, one line each" lists them all. Nothing is built. Three questions wait for the owner before a plan ("Open, for the owner"). The build amends `docs/site-look.md` and three other designs as "What changes in the other designs" says.
+**Status:** revised on 4 December 2026. It describes what will be built: every pick the owner made on the demos (four rounds, recorded in "The owner's picks", at the end), with the outside review's checked findings folded in. A finding's id stands in parentheses where it is resolved, and "The review's findings, one line each" lists them all. Nothing is built. The owner answered its three questions on 5 December 2026, each as recommended, and accepted the revision's own changes from the demos ("Answered by the owner"); the plan is next. The build amends `docs/site-look.md` and three other designs as "What changes in the other designs" says.
 
 **Marks used here.** *Measured*: counted this revision from the demos' rules, from the site's own files, or from real pages. *Estimated*: worked out, not counted. *UNVERIFIED*: not checked at a source this revision.
 
@@ -99,7 +99,7 @@ Every rule that moves anything sits inside one block of the stylesheet, `@media 
   > 9 Nov: no price recorded
   > 8 Nov: on sale, price not read
 
-  It lists changes only, a row a stretch and not a row a day, yet every day from the first tracked day to today falls in exactly one row. So every day's price is in the page's own words with the script blocked, and `store-first.md:39` holds. A day the dotted line carries across is a day with no price, and its row says so. The list ships first, as its own step, before the reading.
+  It lists changes only, a row a stretch and not a row a day, yet every day from the first tracked day to today falls in exactly one row. So every day's price is in the page's own words with the script blocked, and `store-first.md:39` holds. A day the dotted line carries across is a day with no price, and its row says so. A page that would pass 45,000 bytes keeps the latest days that fit, the same days in the list and in Read's data, and the list's last row says "Earlier days: on the chart"; the chart itself still draws every day (the owner, 2026-12-05). The list ships first, as its own step, before the reading.
 - **The reading, with the script.** A finger, the pointer or the arrow keys on the chart put a hairline on a day and a spot on the line, and a small label rides above: "17 Nov · ₪19.90 on sale".
 - *One source (S16).* `chart.py` writes the list and the script's data from the same list it draws the line from: each tracked day's price and whether a promotion counted that day, then today's price (`chart.py:198-200`), and the sale days with no price read (`:234-236`). Nothing is worked back from the drawing, as the demo did from pixel heights. A day is one of four things: a price; a price on sale; no price; on sale with the price not read.
 - *The data.* Each plot carries its days as short runs, `data-days="2026-11-01 9:28.90 24:22.90s"`: the first tracked day, then "days:price", with "s" for on sale, "-" for no price and "u" for a sale price not read.
@@ -196,10 +196,10 @@ Every rule that moves anything sits inside one block of the stylesheet, `@media 
 **G6. Guess first** (the front page).
 
 - *For a shopper, and for a hiring reader:* the site's name taken literally. Below the store labels a card shows one of the day's real promotions: the store type, the product's name, "On sale today: ₪22.90", and the site's own question, "Is it actually a deal?", over two buttons dressed as the headline's two labels. A tap presses the answer on, says "You said Deal. The history says No deal.", gives the reason and draws the chart. "Just show me" opens the same answer with no guess. Most promotions are not deals, so most "Deal" guesses lose: the site's point is made by doing.
-- *Its place (the owner):* below the store picker and the front page's other main parts, so the headline, the owner's line, the scan button, "Your store" and the nine labels all come first. This revision puts it before the four links, which stay the page's last line ("Open, for the owner").
+- *Its place (the owner):* below the store picker and the front page's other main parts, so the headline, the owner's line, the scan button, "Your store" and the nine labels all come first. It sits before the four links, which stay the page's last line (the owner, 2026-12-05).
 - *The answer's fold (this revision's change from the demo).* In the page's own markup the answer sits in a browser's fold-out, closed, whose heading is "Just show me". With the script blocked the card shows the promotion and the question, and one tap on the fold-out shows the whole answer, so every fact is in the page (`store-first.md:39`). With the script the two guess buttons appear, and a guess opens the same fold-out and writes the "You said" line. The demo wrote the answer open and had its script hide it. That works only when the script runs before the first frame; the demo's did, the site's does not, and a first frame could show the answer and then take it away. A closed fold-out cannot.
 - *The moves are the stylesheet's.* Opening the fold-out lays out the label and the chart for the first time, which starts the label's slap and the chart's trace.
-- *Which promotion each day* (needs the owner's yes: "Open, for the owner"):
+- *Which promotion each day* (the owner, 2026-12-05: this plain draw):
   - *The store type of the day.* The five chains take a day each in the picker's order (`pages.py:140-142`), and a chain with several store types shows them in turn. No chain is shown more than another.
   - *Which promotions can be shown.* One the store type checked today (`verdict.py:271`) that got a Deal or a No deal, with no condition (no club, card, quantity or minimum spend: `words.py:451`), sold by the unit, with a chart. So the card's price is one anyone gets for one item.
   - *The draw.* Of those, the product with the lowest SHA-256 of the day's date and its barcode. The day and the files fix it; every build of that day gives the same card; no clock is read. It is a plain draw: Deal and No deal come up as often as they do in that store, and nothing is hand-picked.
@@ -265,7 +265,7 @@ Each change lands with the step that needs it (S29).
 - **Line 196, a store page:** the results strip directly under the search box, the scan button after it.
 - **"What is drawn" (lines 228 to 241):** the ruler and its marks, the key's count, and the dated list under the table.
 - **Line 244, its markup sample and test 4 (line 447):** five drawings, two of them stretched (the lines' and the pen's), neither holding text.
-- **Line 453:** the stylesheet's cap ("Open, for the owner").
+- **Line 453:** the stylesheet's cap becomes 31,500 bytes published (the owner, 2026-12-05).
 - **The appendix and its byte line (565 to 567):** rewritten with every step that touches the stylesheet; `tests/test_look_appendix.py:28` holds the two equal.
 
 **`docs/store-first.md`:** line 26's non-goal is struck, with a pointer here. Line 39 stands, and now also holds Read (by the dated list) and the guessing card (by its fold-out).
@@ -302,7 +302,7 @@ Three kinds of figure. Stylesheet rules are *measured*: once on the demos' rules
 
 - Today's test holds the published file under 22,000 (`tests/test_assets.py:162`). The owner's cap is 25,500.
 - **Every pick in passes 25,500 by about 5,500 bytes** (5,493 as written here, 5,924 on the demos' rules). The cap was set when the four moments were the whole design; they alone measure about 3,050 of the 9,013.
-- **Recommended: one cap of 31,500 on the published file, raised once, at step 1.** On the wire the stylesheet goes from 5,524 to about 7,500 compressed bytes, in the one request it is today. The other way to hold a lower line is to move one page's rules into a stylesheet of its own: G7's 2,046 bytes serve the method page alone, G6's 1,171 the front page alone. Each move saves under 500 compressed bytes, adds a request on its page and a new kind of file to the site check, and breaks "one shared stylesheet". If a lower cap matters more, the trim order is G7, then G6, then B2 with F8 (1,168, the store page alone); without all three the published file is still 26,608.
+- **Decided (the owner, 2026-12-05): one cap of 31,500 on the published file, raised once, at step 1, every pick kept.** On the wire the stylesheet goes from 5,524 to about 7,500 compressed bytes, in the one request it is today. The other way to hold a lower line is to move one page's rules into a stylesheet of its own: G7's 2,046 bytes serve the method page alone, G6's 1,171 the front page alone. Each move saves under 500 compressed bytes, adds a request on its page and a new kind of file to the site check, and breaks "one shared stylesheet". If a lower cap matters more, the trim order is G7, then G6, then B2 with F8 (1,168, the store page alone); without all three the published file is still 26,608.
 
 **The scanner's stylesheet** (`scan.css`: 941 bytes today, 441 compressed at gzip -9; it loads on a tap and the cap above does not count it).
 
@@ -312,7 +312,7 @@ Three kinds of figure. Stylesheet rules are *measured*: once on the demos' rules
 | With F6 bold (885; 859 on the demo's) | 1,837 | 638 |
 | With F6 bold and G5 (1,417) | 3,254 | 1,073 |
 
-It has a line of its own, under 1,000 compressed bytes (`tests/test_scan_look.py:139`, `barcode-scanner.md:55`). F6 alone keeps it; G5 passes it by 73. Recommended: 1,300.
+It has a line of its own, under 1,000 compressed bytes (`tests/test_scan_look.py:139`, `barcode-scanner.md:55`). F6 alone keeps it; G5 passes it by 73. Decided (the owner, 2026-12-05): 1,300, raised once, at G5's step (15), the first that needs it.
 
 **The scripts** (estimates; no test caps either file).
 
@@ -343,7 +343,7 @@ It has a line of its own, under 1,000 compressed bytes (`tests/test_scan_look.py
 
 - **No page of that build passes 40,000 with every piece in; the largest is 7,160 under the line.**
 - On the twelve live pages of 3 December that the demos used (histories of up to 32 days), the largest goes from 31,781 to 36,648. The same product's page a week earlier goes from 30,082 to 34,342: a week of history added 1,699 bytes to the page as it is and 607 to these pieces.
-- **The line is not safe as the history fills.** The oldest tracked day on these pages is 1 November 2026 and a page reads up to 90 days (`history.py:74`), so the histories are about a third full. The list grows by a row for each change of price. No build with 90 real days exists, so the largest page then is UNVERIFIED; an estimate from the growth above puts the worst pages near or past 45,000. The site check stops a page at 60,000, not 45,000 (`product.py:111`), and only the golden build's test holds 45,000 (`tests/test_golden_90.py:637-645`), on made-up days. Step 5 measures the golden build's largest page with the list before anything ships. What gives when a real page nears the line is the owner's ("Open, for the owner").
+- **The line is not safe as the history fills.** The oldest tracked day on these pages is 1 November 2026 and a page reads up to 90 days (`history.py:74`), so the histories are about a third full. The list grows by a row for each change of price. No build with 90 real days exists, so the largest page then is UNVERIFIED; an estimate from the growth above puts the worst pages near or past 45,000. The site check stops a page at 60,000, not 45,000 (`product.py:111`), and only the golden build's test holds 45,000 (`tests/test_golden_90.py:637-645`), on made-up days. Step 5 measures the golden build's largest page with the list before anything ships. A page that would pass the line keeps the latest days that fit (the owner, 2026-12-05: "Answered by the owner", 3).
 - An older build on the Mac, of the 10 November day, is in the markup the site had before the look's redesign (`docs/site-look.md`). Its largest page, 39,264 bytes, is `store-first.md:87`'s figure and says nothing about today's charts.
 
 **Other pages.** The front page: 3,985 bytes on 3 December, about 6,700 with the card and its sentence. The method page: 56,912, and 58,077 with G7's section. A store page: nothing new in its markup.
@@ -378,7 +378,7 @@ Each piece's own tests are in its section. These are shared, or are what breaks 
 
 **Press.** The rules reach the front page's headline, a product's Deal and No deal labels, and nothing else: not a plain label, a badge, a store page's title or the scanner. The slap's angles, scale and times are pinned. Planted: the store page's title moving; a plain label pressed; the slap growing from its middle.
 
-**Read.** In Python: for every day, the list's row, the data's run and the line's height say the same thing; today's is the verdict's price today; a carried day is "no price"; the rows cover every day once, newest first; the words are pinned. The site check holds C1 on the built site: a chart with `data-days` has its list. In the script's harness: each kind of bad data is refused and the chart left alone; a tap reads on release and a scroll reads nothing; the keys, Home, End and Escape; today's figure untouched; the slider named with its store type; nothing built for a closed part. Planted, one each: a day off by one; the sale mark dropped; a carried day shown at its carried price; today's price taken from the last tracked day; the list left off; a reading that clears on a timer.
+**Read.** In Python: for every day, the list's row, the data's run and the line's height say the same thing; today's is the verdict's price today; a carried day is "no price"; the rows cover every day once, newest first; the words are pinned. The site check holds C1 on the built site: a chart with `data-days` has its list. A page that would pass 45,000 bytes keeps the latest days that fit, the same days in the list and the data, with the last row "Earlier days: on the chart"; a page that fits is never shortened; the morning's figures count the pages shortened (planted: the list and the data cut at different days; a page that fits shortened; the last row left off). In the script's harness: each kind of bad data is refused and the chart left alone; a tap reads on release and a scroll reads nothing; the keys, Home, End and Escape; today's figure untouched; the slider named with its store type; nothing built for a closed part. Planted, one each: a day off by one; the sale mark dropped; a carried day shown at its carried price; today's price taken from the last tracked day; the list left off; a reading that clears on a timer.
 
 **Carry.** A plain tap names one pair; a modified or cancelled tap names none; a search result names the name alone; a part of another store type gets no label; names come off; Back from a rebuilt store page changes as today; every other route is skipped; the tag's form by kind of page; nothing stored. Planted, one each: two labels named; a stale name left on; Press cancelled for every label; a route not skipped; the tag on a store page.
 
@@ -489,23 +489,25 @@ Three deploys of headless frames are not evidence for this grade (S28). For each
 | N5 | queued | its own work (the owner) |
 | N6 | not | the owner's decision |
 
-### Open, for the owner
+### Answered by the owner
 
-Three answers a plan needs, each with a recommendation.
+Three answers a plan needed. The owner took each recommendation on 5 December 2026.
 
-1. **The caps.** With every pick in, the stylesheet is about 31,000 bytes published against the cap of 25,500, and the scanner's is 1,073 compressed against its 1,000. *Recommended:* 31,500 and 1,300, each raised once. "Bytes" has the reason and the trim order for a lower line.
-2. **The guessing card's promotion, and its place.** *Recommended:* the rule in "G6": the chains a day each, a plain draw by the day's date among promotions with no condition, stated on the method page; and the card between the store labels and the four links. A hand-picked or half-and-half draw would look better some days and would not be honest about how often a promotion is a deal.
-3. **What gives when a product page nears 45,000 bytes as the history fills.** *Recommended:* the dated list and Read's data are written whole while a page fits. A page that would pass the line keeps the latest days that fit, the same days in both, so the script never reads out a day the list does not state, and the list's last row says so ("Earlier days: on the chart"). The morning's figures count the pages shortened. The other choices are to raise the line, or to drop the list's oldest rows on every page.
+1. **The caps.** With every pick in, the stylesheet is about 31,000 bytes published against the cap of 25,500, and the scanner's is 1,073 compressed against its 1,000. *Decided, as recommended:* 31,500 and 1,300, each raised once. "Bytes" has the reason and the trim order for a lower line.
+2. **The guessing card's promotion, and its place.** *Decided, as recommended:* the rule in "G6": the chains a day each, a plain draw by the day's date among promotions with no condition, stated on the method page; and the card between the store labels and the four links. A hand-picked or half-and-half draw would look better some days and would not be honest about how often a promotion is a deal.
+3. **What gives when a product page nears 45,000 bytes as the history fills.** *Decided, as recommended:* the dated list and Read's data are written whole while a page fits. A page that would pass the line keeps the latest days that fit, the same days in both, so the script never reads out a day the list does not state, and the list's last row says so ("Earlier days: on the chart"). The morning's figures count the pages shortened. The other choices are to raise the line, or to drop the list's oldest rows on every page.
 
-Not blocking a plan, for the owner's eye on the built pages: the new words; F8 on the printer's strip, never shown together; G5's pile as labels, never shown; the guessing card's answer in a fold-out; the reading that stays until dismissed, where the demo cleared it after 2.5 s; a third and 0.4 s for letting a chart go; and, before step 16, the bar for a product page's first paint.
+The revision's own changes from the demos, accepted by the owner on the same day: the trace started by the stylesheet (proved in a browser at step 0, with its fallback); the guessing card's answer in a closed fold-out; the reading that stays until dismissed, where the demo cleared it after 2.5 s; a third and 0.4 s for letting a chart go; Carry's render blocking on product pages only; B2's rules on the store page only.
+
+Not blocking a plan, for the owner's eye on the built pages: the new words; F8 on the printer's strip, never shown together; G5's pile as labels, never shown; each accepted change above; and, before step 16, the bar for a product page's first paint.
 
 ### Rules argued against, and the owner's decisions
 
 - **`store-first.md:26`, "Tap or hover on the chart" a non-goal** (owner, 2026-11-11, "fine for version one"). Proposed: lift it for Read. **Decided (2026-12-04): lifted.**
-- **The stylesheet under 22,000 bytes** (`site-look.md:453`). Motion rules must be there at first paint, so a second stylesheet on a tap, the scanner's way, cannot carry them. **Decided (2026-12-04): 25,500 bytes.** This revision argues it again: the picks made after that decision need about 31,000 (question 1). The 25,500 stands until the owner answers.
-- **The one script tag's exact form** (`check.py:26`). Carry needs `blocking="render"`. **Decided (2026-12-04): approved if Carry ships.** This revision narrows it to product pages, the one kind that needs it.
+- **The stylesheet under 22,000 bytes** (`site-look.md:453`). Motion rules must be there at first paint, so a second stylesheet on a tap, the scanner's way, cannot carry them. **Decided (2026-12-04): 25,500 bytes.** This revision argued it again: the picks made after that decision need about 31,000 (question 1). **Decided (2026-12-05): 31,500 bytes, every pick kept.**
+- **The one script tag's exact form** (`check.py:26`). Carry needs `blocking="render"`. **Decided (2026-12-04): approved if Carry ships.** This revision narrows it to product pages, the one kind that needs it. **Accepted (2026-12-05).**
 - **"Transform and opacity only"** (a constraint the design was given). Followed. A cheaper markup for Trace, a clip animated inside the one drawing, was set aside because it moves a property that constraint rules out; its saving was never measured.
-- **The scanner's stylesheet under 1,000 compressed bytes** and **its "no motion"** (`barcode-scanner.md:55`, `:30`). F6 bold and G5, both picked, need the second lifted and G5 the first raised (question 1).
+- **The scanner's stylesheet under 1,000 compressed bytes** and **its "no motion"** (`barcode-scanner.md:55`, `:30`). F6 bold and G5, both picked, need the second lifted and G5 the first raised (question 1). **Decided (2026-12-05): 1,300 compressed bytes; "no motion" gives way to F6 and G5, picked 2026-12-04.**
 - **Nothing lasts longer than 1.4 seconds** (this design's own). **Decided (2026-12-04): G1 bold runs past it.**
 
 ### Not built
@@ -559,6 +561,13 @@ The record of the owner's decisions, as made.
 **Read without the script** (the review's C1; the owner, 2026-12-04, on the recommendation). Each product page carries a dated list of the price's changes under its chart, in a fold-out (the review's N2, its changes only, not every day), so `store-first.md:39` holds; its bytes measured on the largest real page first, against the 45,000-byte line.
 
 **The review's new ideas.** N3 and N5 queued as their own work; N1, N4 and N6 not taken up.
+
+**The answers (2026-12-05), each as recommended** ("Answered by the owner").
+
+- The caps: `look.css` 31,500 bytes published, every pick kept; `scan.css` 1,300 compressed.
+- G6's promotion: the plain draw in "G6", the chains a day each, the rule on the method page; the card between the store labels and the four links.
+- A product page that would pass 45,000 bytes keeps the latest days that fit, in its dated list and Read's data alike, with a last row saying so; the morning's figures count the pages shortened.
+- The revision's own changes from the demos, accepted: the trace started by the stylesheet, G6's answer in a closed fold-out, Read's reading kept until dismissed, a chart let go at a third or 0.4 s, Carry's render blocking on product pages only, B2's rules on the store page only.
 
 **Still open.** Read's new shopper words (drafts above), for the owner's read; every duration and easing is one number, tuned by the owner's eye on the built pages.
 
