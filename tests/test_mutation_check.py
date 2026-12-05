@@ -1,5 +1,5 @@
-"""The mutation check's runner (`scripts/mutation_check.py`): what counts as caught, its time limit, and its guard on
-duplicate names.
+"""The mutation check's runner (`scripts/mutation_check.py`): what counts as caught, its time limit, its guard on
+duplicate names, and the share each of the weekly run's jobs runs (`--share k/N`, q73).
 
 A mutation is caught only when pytest says a test failed (exit 1). Any other non-zero exit means pytest could not run
 the tests as asked: a test id that no longer exists (4), a module that no longer imports (2), no tests collected (5).
@@ -241,6 +241,91 @@ def test_an_interrupt_stops_the_check_with_the_file_restored(check, rule, monkey
     with pytest.raises(KeyboardInterrupt):
         check.main([])
     assert rule.read_text() == "LIMIT = 0\n"
+
+
+# ---- a share of the mutations, one for each of the weekly run's jobs (q73) ----
+
+def test_a_share_is_every_nth_name_from_the_kth(check):
+    names = ["a", "b", "c", "d", "e", "f", "g"]
+    assert check.share_of(names, 1, 3) == ["a", "d", "g"]
+    assert check.share_of(names, 2, 3) == ["b", "e"]
+    assert check.share_of(names, 3, 3) == ["c", "f"]
+    assert check.share_of(names, 1, 1) == names
+
+
+def test_the_shares_together_hold_every_name_exactly_once(check):
+    """Each name has one position, and a position one remainder when divided by N: whatever the list's length and N,
+    the N shares together are the list, no name left out and none twice."""
+    for size in range(13):
+        names = [f"name {at}" for at in range(size)]
+        for n in range(1, 7):
+            dealt = [name for k in range(1, n + 1) for name in check.share_of(names, k, n)]
+            assert sorted(dealt) == sorted(names), (size, n)
+
+
+NUMBERED = {name: 1 for name in ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                                 "eleven")}
+
+
+def test_main_runs_only_its_share_in_order_and_says_so_first(check, rule, monkeypatch, capsys):
+    """Share 2 of 4 over eleven: the second, the sixth and the tenth, each caught; the opening line gives the share's
+    count of the mutations chosen."""
+    seen = []
+    monkeypatch.setattr(check, "MUTATIONS", mutations(**NUMBERED))
+    monkeypatch.setattr(check, "run_limited", fake_run(rule, seen))
+    assert check.main(["--share", "2/4"]) == 0
+    assert len(seen) == 3
+    assert rule.read_text() == "LIMIT = 0\n"
+    assert capsys.readouterr().out.splitlines() == [
+        "Share 2 of 4: 3 of 11 planted bugs.", "CAUGHT two", "CAUGHT six", "CAUGHT ten",
+        "Files restored. Every mutation was caught."]
+
+
+@pytest.mark.parametrize("arguments", [["a", "--share", "1/2"], ["--share", "1/2", "a"]])
+def test_a_share_is_dealt_over_the_names_chosen(check, rule, monkeypatch, capsys, arguments):
+    """With a name too, before --share or after it, the share is of the mutations that name chose: every second of
+    a1 to a4 is a1 and a3 (dealt over every mutation first, it would be all four)."""
+    monkeypatch.setattr(check, "MUTATIONS", mutations(a1=1, b1=1, a2=1, b2=1, a3=1, b3=1, a4=1))
+    monkeypatch.setattr(check, "run_limited", fake_run(rule, []))
+    assert check.main(arguments) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Share 1 of 2: 2 of 4 planted bugs.", "CAUGHT a1", "CAUGHT a3", "Files restored. Every mutation was caught."]
+
+
+TAKES = "--share takes k/N, two whole numbers with 1 <= k <= N, not "
+
+
+@pytest.mark.parametrize("arguments, why", [
+    (["--share", "0/4"], TAKES + "'0/4'."),          # names[-1::4] would run the last alone
+    (["--share", "5/4"], TAKES + "'5/4'."),          # a wrong share
+    (["--share", "2"], TAKES + "'2'."),
+    (["--share", "/4"], TAKES + "'/4'."),
+    (["--share", "2/"], TAKES + "'2/'."),
+    (["--share", "a/4"], TAKES + "'a/4'."),
+    (["--share", "2/4x"], TAKES + "'2/4x'."),
+    (["--share", "2/0"], TAKES + "'2/0'."),
+    (["--share", "1/2/3"], TAKES + "'1/2/3'."),
+    (["--share"], "--share needs k/N after it."),
+    (["first", "--share"], "--share needs k/N after it."),
+    (["--share", "1/2", "--share", "2/2"], "--share is given more than once."),
+])
+def test_a_bad_share_stops_the_check_before_anything_runs(check, rule, monkeypatch, capsys, arguments, why):
+    calls = []
+    monkeypatch.setattr(check, "MUTATIONS", mutations(first=1, second=1, third=1, fourth=1, fifth=1))
+    monkeypatch.setattr(check, "run_limited", fake_run(rule, calls))
+    assert check.main(arguments) == 2
+    assert calls == []
+    assert capsys.readouterr().out.splitlines() == [why]
+
+
+def test_a_share_that_holds_nothing_stops_the_check(check, rule, monkeypatch, capsys):
+    """A job that ran nothing must not pass: share 3 of 3 over two mutations holds none."""
+    calls = []
+    monkeypatch.setattr(check, "MUTATIONS", mutations(first=1, second=1))
+    monkeypatch.setattr(check, "run_limited", fake_run(rule, calls))
+    assert check.main(["--share", "3/3"]) == 2
+    assert calls == []
+    assert capsys.readouterr().out.splitlines() == ["Share 3 of 3 holds none of the 2 planted bugs chosen."]
 
 
 # ---- real processes from here on ----

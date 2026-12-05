@@ -5642,6 +5642,32 @@ MUTATIONS = {
     'a scoring\'s id of another form put (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '        if not SCORING_ID.fullmatch(record["id"]):   # a key of the scoring\'s own: no "/" and no other form\n            raise ValueError\n', ''),
     'a scoring\'s id held to its form at its start only (q50 score cli)': (NAMES_MAIN_FOR_SCORE, 'SCORING_ID.fullmatch(record["id"])', 'SCORING_ID.match(record["id"])'),
     'the archive asked for before a put\'s file is read as a scoring (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '        record = _scoring(args.put, body)          # before the archive is asked for\n        store = archive(environ, local_env=_local_env(args.data))\n', '        store = archive(environ, local_env=_local_env(args.data))\n        record = _scoring(args.put, body)          # before the archive is asked for\n'),
+    # The weekly run split into jobs side by side, each running one share (q73): --share, caught by the check's own
+    # tests; the weekly workflow, each break aimed at the one test that holds its rule. The targets are written out: a
+    # name for them above MUTATIONS would move lines that other docs cite by number.
+    'every job dealt the first share (q73 split)': (MUTATION_CHECK, '    return names[k - 1::n]\n', '    return names[::n]\n'),
+    'the share dealt one place late (q73 split)': (MUTATION_CHECK, '    return names[k - 1::n]\n', '    return names[k::n]\n'),
+    'the share not applied, every mutation chosen run (q73 split)': (MUTATION_CHECK, '        chosen = {name: chosen[name] for name in dealt}\n', ''),
+    'the share dealt before the names are chosen (q73 split)': (MUTATION_CHECK, '        dealt = share_of(list(chosen), k, n)\n', '        dealt = [name for name in share_of(list(MUTATIONS), k, n) if name in chosen]\n'),
+    'share 0 taken (q73 split)': (MUTATION_CHECK, '    if not 1 <= k <= n:\n', '    if not k <= n:\n'),
+    'a share past the last taken (q73 split)': (MUTATION_CHECK, '    if not 1 <= k <= n:\n', '    if not 1 <= k:\n'),
+    'a share with text after it taken (q73 split)': (MUTATION_CHECK, '    found = re.fullmatch(r"([0-9]+)/([0-9]+)", given)\n', '    found = re.match(r"([0-9]+)/([0-9]+)", given)\n'),
+    'a second --share taken (q73 split)': (MUTATION_CHECK, '    if arguments.count("--share") > 1:\n', '    if False:\n'),
+    'a --share with nothing after it crashing the check (q73 split)': (MUTATION_CHECK, '    if at + 1 == len(arguments):\n', '    if False:\n'),
+    'the names before --share dropped (q73 split)': (MUTATION_CHECK, '    return arguments[:at] + arguments[at + 2:], (k, n)\n', '    return arguments[at + 2:], (k, n)\n'),
+    'the names after --share dropped (q73 split)': (MUTATION_CHECK, '    return arguments[:at] + arguments[at + 2:], (k, n)\n', '    return arguments[:at], (k, n)\n'),
+    'a bad --share refused without saying why (q73 split)': (MUTATION_CHECK, '        print(why)\n        return 2\n', '        return 2\n'),
+    'an empty share passing (q73 split)': (MUTATION_CHECK, '        if not dealt:\n', '        if False:\n'),
+    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', ''),
+    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', '        print(f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs.")\n'),
+    'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4"]\n'),
+    'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "2/4", "4/4"]\n'),
+    'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4", "4/4"]\n        again: ["first", "second"]\n'),
+    'the weekly planted-bug step without --share (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py\n'),
+    'a second weekly step running every planted bug (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: python scripts/mutation_check.py\n'),
+    'one weekly share failing cancelling the others (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_one_weekly_job_failing_leaves_the_others_running"]), '      fail-fast: false\n', '      fail-fast: true\n'),
+    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n'),
+    'the weekly tests narrowed to one file (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector', '      - run: pytest tests/test_mutation_targets.py --cov=collector'),
 }
 
 
@@ -5746,9 +5772,59 @@ def _doubt(clean: subprocess.CompletedProcess | None, clean_limit: float) -> str
     return None
 
 
+def share_of(names: list[str], k: int, n: int) -> list[str]:
+    """Share k of n (1 <= k <= n): every n-th of `names` from the k-th, in their order. Each name has one position in
+    the list, and a position one remainder when divided by n, so the n shares together hold each name exactly once,
+    whatever is added or retired."""
+    return names[k - 1::n]
+
+
+class BadShare(Exception):
+    """A --share that main refuses before anything runs; the message says why."""
+
+
+def take_share(arguments: list[str]) -> tuple[list[str], tuple[int, int] | None]:
+    """`arguments` with `--share k/N` taken out, and (k, N), or None when it is not there. BadShare for a --share given
+    twice, with nothing after it, or not two whole numbers k/N with 1 <= k <= N (0/4 would run the last name alone,
+    5/4 a wrong share)."""
+    import re  # here, not with the imports at the top: other docs cite the top's line numbers (q73)
+    if arguments.count("--share") > 1:
+        raise BadShare("--share is given more than once.")
+    if "--share" not in arguments:
+        return arguments, None
+    at = arguments.index("--share")
+    if at + 1 == len(arguments):
+        raise BadShare("--share needs k/N after it.")
+    given = arguments[at + 1]
+    refused = BadShare(f"--share takes k/N, two whole numbers with 1 <= k <= N, not {given!r}.")
+    found = re.fullmatch(r"([0-9]+)/([0-9]+)", given)
+    if not found:
+        raise refused
+    k, n = int(found[1]), int(found[2])
+    if not 1 <= k <= n:
+        raise refused
+    return arguments[:at] + arguments[at + 2:], (k, n)
+
+
 def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEAN_LIMIT) -> int:
     """Run every mutation, or with `wanted` only those whose name contains one of its strings. Each pytest run is
-    stopped after `limit` seconds; after a time-out, the same tests run once unmutated, stopped after `clean_limit`."""
+    stopped after `limit` seconds; after a time-out, the same tests run once unmutated, stopped after `clean_limit`.
+
+    With `--share k/N` among `wanted` (q73), only share k of N of the mutations chosen runs: every N-th from the k-th,
+    in the order MUTATIONS lists them (share_of), so the N shares together run each exactly once. Each job of the
+    weekly run runs one (.github/workflows/mutations.yml):
+
+        .venv/bin/python scripts/mutation_check.py --share 2/4          # the second of four shares of every mutation
+        .venv/bin/python scripts/mutation_check.py "q62" --share 1/2    # half of those whose name contains "q62"
+
+    The run then opens with one line, the share's count of the mutations chosen. Exit code 2, with one line saying why
+    and before anything runs, for a --share given twice, with nothing after it, or not two whole numbers k/N with
+    1 <= k <= N, and for a share that holds none (a job that ran nothing must not pass)."""
+    try:
+        wanted, share = take_share(wanted)
+    except BadShare as why:
+        print(why)
+        return 2
     duplicates = duplicate_names(Path(__file__).read_text())
     if duplicates:
         print(f"DUPLICATE mutation names, each given to more than one entry (only the last would run): {duplicates}")
@@ -5757,6 +5833,14 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
     if not chosen:
         print(f"No mutation name contains any of {wanted}.")
         return 2
+    if share:
+        k, n = share
+        dealt = share_of(list(chosen), k, n)
+        if not dealt:
+            print(f"Share {k} of {n} holds none of the {len(chosen):,} planted bugs chosen.")
+            return 2
+        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")
+        chosen = {name: chosen[name] for name in dealt}
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
     originals = {}
     missed = []
