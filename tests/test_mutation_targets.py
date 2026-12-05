@@ -100,7 +100,9 @@ def test_one_weekly_job_failing_leaves_the_others_running():
 def test_each_weekly_job_runs_every_push_s_tests_before_its_share():
     """The check counts any failing test as a caught planted bug, so a suite that fails by itself (a new Python patch
     release, an unpinned dependency) would pass every planted bug aimed at it. Each job has a machine of its own, so
-    each runs the tests every push runs (ci.yml), word for word, before its share."""
+    each runs the tests every push runs (ci.yml), word for word, before its share, and a failing suite stops the job:
+    both steps are their bare commands, with no `if` (the tests skipped in a job, or its share run after they fail)
+    and no `continue-on-error`."""
     (tests,) = [run for job in _jobs("ci.yml") for run in _runs(job) if run.startswith("pytest")]
-    runs = _runs(_weekly())
-    assert runs.index(tests) < runs.index(CHECK)
+    steps = _weekly()["steps"]
+    assert steps.index({"run": tests}) < steps.index({"run": CHECK})
