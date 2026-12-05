@@ -7,8 +7,10 @@
      chrome   the browser's path: CHROME in the environment, else Google Chrome's place on a Mac
      profile  a new folder for Chrome's profile (--user-data-dir)
    Chrome is started with --headless --remote-debugging-port=0 --user-data-dir=<profile> --no-first-run
-   --no-default-browser-check --hide-scrollbars --mute-audio, and its DevTools address is read from the "DevTools
-   listening on" line of its stderr.
+   --no-default-browser-check --hide-scrollbars --mute-audio --disable-gpu-rasterization, and its DevTools address is
+   read from the "DevTools listening on" line of its stderr. Without the GPU drawing the page's tiles, two shots of one
+   page are the same (Chrome 158, 2026-12-06: with it, a rounded corner's edge pixels now and then came out otherwise,
+   and two runs of 72 shots of one build differed in 2; without it, none).
 
      send(method, params, sessionId) -> Promise<result>   one DevTools command; a page's when sessionId names one, the
                                                          browser's without; an error answer rejects, as does no answer
@@ -29,7 +31,7 @@ function launch({ chrome, profile } = {}) {
   if (!profile) return Promise.reject(new Error("cdp.js: launch needs a new profile folder"));
   const path = chrome || process.env.CHROME || MAC_CHROME;
   const args = ["--headless", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
-    "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "about:blank"];
+    "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-gpu-rasterization", "about:blank"];
   const child = spawn(path, args, { stdio: ["ignore", "ignore", "pipe"] });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const killAtExit = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };

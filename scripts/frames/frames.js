@@ -69,12 +69,10 @@ const TOLERANCE = 8;            // a line pixel's distance from the theme's ink 
 const SHARE = 0.01;             // the last frame's line pixels within this share of the still page's
 const AFTER = 3000;             // ms of frames after the later of the page's load and the script's arrangement
 const SETTLE = 300;             // ms let pass after a page is ready, before a shot
-// Every shot is taken again STEADY_WAIT ms later until two in a row agree, at most STEADY_TRIES times: with the GPU
-// drawing the page's tiles, Chrome now and then draws a rounded corner's edge pixels otherwise for one capture
-// (measured on Chrome 158, 2026-12-06: of 12 captures of one product page 250 ms apart, the third unlike the rest by
-// 49 pixels; 48 pixels of the method page at 320 between shots taken 100 ms after the page was ready; none with
-// --disable-gpu-rasterization). Two runs of 72 shots each still differed in 2 shots, the odd drawing lasting two
-// captures: shots.json counts each shot's tries.
+// Every shot is taken again STEADY_WAIT ms later until two in a row agree, at most STEADY_TRIES times, a guard: with
+// the GPU drawing the page's tiles, Chrome now and then drew a rounded corner's edge pixels otherwise (measured on
+// Chrome 158, 2026-12-06: of 12 captures of one product page 250 ms apart, the third unlike the rest by 49 pixels),
+// which cdp.js now turns off (--disable-gpu-rasterization). shots.json counts each shot's tries.
 const STEADY_WAIT = 250;
 const STEADY_TRIES = 5;
 const WAIT = 30000;             // ms a page has to be ready, beyond its script's hold
@@ -641,11 +639,12 @@ const inFrame = (box, scroll) => [box[0] - scroll[0], box[1] - scroll[1], box[2]
 //   first paint);
 // - "before": a frame begun before the first animation frame that saw the arrangement: its picture can only be older;
 // - "unsure": a frame begun within UNSURE frame intervals after it. A frame's picture can lag its timestamp: with an
-//   animation running on the compositor, frames are drawn from the last main-thread frame committed, measured two
-//   intervals behind on Chrome 158 (2026-12-06; one with no animation running). Such frames are judged by neither box;
+//   animation running on the compositor, frames are drawn from the last main-thread frame committed, measured up to
+//   three intervals behind on Chrome 158 with the GPU not drawing tiles (2026-12-06; two with it, one with no
+//   animation running), so the window keeps two intervals to spare. Such frames are judged by neither box;
 // - "after": every later frame, its picture surely the arranged page's.
 // The selfcheck holds this on a page whose script turns a square from grey to black while an animation runs.
-const UNSURE = 3;
+const UNSURE = 5;
 
 function framesOf(moving, script) {
   const { rafs } = moving.seen;
