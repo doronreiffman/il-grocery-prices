@@ -369,8 +369,27 @@ MOVES = [PRESSED]
 # first width without the cut, a label that wide passes it only when over 360 pixels high (worked out from the tilt).
 SLAP_WIDTH = "75.99rem"
 SLAP_CUT = f"{MOTION} @media (max-width:{SLAP_WIDTH})"
+# What SLAP_WIDTH was measured against: main at most MAIN_WIDTH wide (`.wrap,main`, at every width) with MAIN_SIDES of
+# padding a side from 48rem up (WIDER). Changing either moves where a label's first frame meets the screen's edge:
+# measure SLAP_WIDTH again (the review of fix round 3, M3: with main 76rem wide every other test passed). MAIN_BOX holds
+# every width and side padding main is given, in the stylesheet's order, so a new one, which could outrank these, is
+# seen too; the top level's 1rem a side is in it for that alone: under 48rem main spans the screen, so the cut is at
+# the screen's edge whatever its padding.
+MAIN_WIDTH = "72rem"
+MAIN_SIDES = "2rem"
+WIDER = "@media (min-width:48rem)"
+MAIN_BOX = [
+    ("", ".wrap,main", f"max-width:{MAIN_WIDTH}"),
+    ("", ".wrap,main", "padding:0 1rem"),
+    (WIDER, ".wrap,main", f"padding-left:{MAIN_SIDES}"),
+    (WIDER, ".wrap,main", f"padding-right:{MAIN_SIDES}"),
+]
+# A box's width and its side padding, by property: what MAIN_BOX reads.
+SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-right|-inline(?:-start|-end)?)?")
 # Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
-# (`clip` or `hidden`). A cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
+# (`clip` or `hidden`), and each `contain` that holds paint (`paint`, or `content` or `strict`, which include it: paint
+# containment clips a box's contents at its edge, CSS Containment 2, sections 2 and 3.4; the W3C's published draft,
+# read 2026-12-06). A cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
 # the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slap's cut. A later
 # step adds to it by name.
 CUTS = [
@@ -382,6 +401,9 @@ CUTS = [
 ]
 OVERFLOW = re.compile(r"overflow(?:-x|-y|-inline|-block)?")
 CLIPS = re.compile(r"(?<![\w-])(?:clip|hidden)(?![\w-])")
+PAINTS = re.compile(r"(?<![\w-])(?:paint|content|strict)(?![\w-])")
+# A clip margin, with or without a side: it moves a cut outward from the box's edge.
+CLIP_MARGIN = re.compile(r"overflow-clip-margin(?:-[a-z-]+)?")
 MOVABLE = {"transform", "opacity"}
 # The words of a `transition` value that are not the property it eases: easings and behaviours.
 EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
@@ -549,8 +571,10 @@ def _still(part: str) -> bool:
 
 
 def _cuts(name: str, value: str) -> bool:
-    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips."""
-    return OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips, or a
+    `contain` that holds paint."""
+    return (OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+            or name == "contain" and PAINTS.search(_bare(value)) is not None)
 
 
 def _cut() -> list[tuple[str, str, str]]:
@@ -657,29 +681,45 @@ def test_press_lands_tilted_3_degrees_and_10_percent_large_in_0_28_s():
 
 def test_what_may_cut_is_a_named_list():
     """A box that cuts what passes its edge can cut off a focus ring, a label's first frame or a wide table's columns:
-    every `overflow`, or a direction of it, that clips (`clip` or `hidden`) is CUTS, by name."""
+    every `overflow`, or a direction of it, that clips (`clip` or `hidden`), and every `contain` that holds paint
+    (`paint`, `content` or `strict`), is CUTS, by name."""
     assert sorted(_cut()) == sorted(CUTS)
 
 
 def test_a_slapped_label_never_widens_the_page():
     """A slapped label's first frame is larger than the label and tilted, so where a product page's main meets the
-    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (390 pixels wide
-    became 400). Main cuts it at its own edge, and nothing else in the motion rule cuts: sideways alone,
-    `overflow-x:clip`, never `hidden`, and no other `overflow` on main (`hidden`, or `auto` or `scroll` up and down,
-    makes main a box that scrolls: measured in headless Chrome 158); never at the page's root or body (a body-wide cut
-    can hide a focus ring or a wide table: the design's "2. Press"); inside the motion rule, so with reduce motion and
-    in print nothing moves and nothing is cut; and only up to SLAP_WIDTH: wider, main's edge is inside the screen, the
-    label's first frame fits on it, and a cut at main's edge would nick the label."""
+    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (its first frames
+    passed the screen by 10 to 12 pixels a side, and 390 pixels wide became 400 or 402). Main cuts it at its own edge,
+    and nothing else in the motion rule cuts: sideways alone, `overflow-x:clip`, never `hidden`, no other `overflow` on
+    main (`hidden`, or `auto` or `scroll` up and down, makes main a box that scrolls: measured in headless Chrome 158),
+    and no clip margin on main (`overflow-clip-margin` moves the cut outward, and at 390 the page widens again: the
+    review of fix round 3, M4); never at the page's root or body, the body named by its tag or by its page's class
+    (`.t-product`, or any `.t-` class: a body-wide cut can hide a focus ring or a wide table, the design's "2. Press");
+    inside the motion rule, so with reduce motion and in print nothing moves and nothing is cut; and only up to
+    SLAP_WIDTH: wider, main's edge is inside the screen, the label's first frame fits on it, and a cut at main's edge
+    would nick the label."""
     cuts = _cut()
     slap = (SLAP_CUT, ".t-product main", "overflow-x:clip")
     assert [cut for cut in cuts if _motion(cut[0])] == [slap]
     on_main = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
-               for name, value in rule.declarations if OVERFLOW.fullmatch(name)
+               for name, value in rule.declarations if OVERFLOW.fullmatch(name) or CLIP_MARGIN.fullmatch(name)
                for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
     assert on_main == [slap]
     rooted = [cut for cut in cuts for part in split(cut[1], ",")
-              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)]
+              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)
+              or re.search(r"\.t-[\w-]", _subject(part))]
     assert rooted == []
+
+
+def test_main_is_the_box_the_slaps_cut_was_measured_on():
+    """SLAP_WIDTH holds only while main is as it was measured: at most 72rem wide, with 2rem of padding a side from
+    48rem up. Wider, or with less padding, a label's first frame passes the screen past SLAP_WIDTH, where nothing cuts
+    it, and the page widens again (with main 76rem wide and the script blocked, from 1,216 pixels: the review of fix
+    round 3, M3). Read from the stylesheet: every width and side padding main is given, in order, is MAIN_BOX."""
+    box = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+           for name, value in rule.declarations if SIZES.fullmatch(name)
+           for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
+    assert box == MAIN_BOX
 
 
 def test_only_the_named_rules_move():

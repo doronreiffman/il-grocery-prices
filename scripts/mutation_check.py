@@ -5717,7 +5717,7 @@ MUTATIONS = {
     "the slap's cut on the body (q62 press)": (LOOK, "{.t-product main{overflow-x:clip}}", "{body{overflow-x:clip}}"),
     "the slap's cut hidden, so main scrolls (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:hidden}"),
     "the slap's cut out to 1,280 pixels (q62 press)": (LOOK, "(max-width:75.99rem)", "(max-width:80rem)"),
-    "main made a box that scrolls up and down (q62 press)":(LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-y:auto}"),
+    "main made a box that scrolls up and down (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-y:auto}"),
     "a cut CUTS does not name (q62 motion)": (LOOK, "@media print{", ".chart{overflow:clip}\n@media print{"),
     # search's files asked for at once (q70): the word index's first file beside today's lookup, through the keep and
     # never awaited, its failure swallowed; firstWordKey's own rules; the two index lists on the box's first focus
@@ -5751,6 +5751,12 @@ MUTATIONS = {
     "the early word file asked for from the page's folder (q70)": (SHOP_SEARCH_JS, "if (first !== null) fetched(root + first);", "if (first !== null) fetched(first);"),
     "the early manifest asked for from the page's folder (q70)": (SHOP_SEARCH_JS, "      fetched(root + WORD_MANIFEST).then((manifest) => {", "      fetched(WORD_MANIFEST).then((manifest) => {"),
     "the focus's list of pieces asked for outside the keep (q70)": (SHOP_SEARCH_JS, "    fetched(root + \"search/pieces.json\");\n    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n", "    fetch(root + \"search/pieces.json\");\n    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n"),
+    "main 76rem wide, past the box the slap's cut was measured on (q62 press)": (LOOK, ".wrap,main{max-width:72rem;", ".wrap,main{max-width:76rem;"),
+    "main's side padding from 48rem up made 1.5rem (q62 press)": (LOOK, ".wrap,main{padding-left:2rem;padding-right:2rem}", ".wrap,main{padding-left:1.5rem;padding-right:1.5rem}"),
+    "paint containment on a product page's main, at every width (q62 press)": (LOOK, "@media print{", ".t-product main{contain:paint}\n@media print{"),
+    "the slap's cut moved 2rem outward by a clip margin (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-clip-margin:2rem}"),
+    "the slap's cut on every page's main (q62 press)": (LOOK, "{.t-product main{", "{main{"),
+    "a cut on a product page's body, by its page's class (q62 press)": (LOOK, "@media print{", ".t-product{overflow-x:clip}\n@media print{"),
 }
 
 
