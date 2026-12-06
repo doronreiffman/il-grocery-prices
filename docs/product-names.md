@@ -171,7 +171,7 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 6. the words are spread over several names;
 7. today's match only: the search sits inside a name.
 
-Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:100-103`). When today's search alone fills the 50 the word index is not read, so a better match outside them does not show. The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
+Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:100-103`). When today's search alone fills the 50 the word index is not used, so a better match outside them does not show (its first file is still fetched, beside today's piece, before the 50 are known). The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
 
 **What the measurement found,** on three sets of names: the published names and size words; "realistic", with one of the trial's 50 Opus readings on each product (real bytes and words, but repeated, so common words pile up more than real names would); and "ceiling", each reading padded to section 1's longest.
 
