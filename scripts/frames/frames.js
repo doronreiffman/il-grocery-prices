@@ -13,14 +13,17 @@
                CSS animation of 1 s, a script held 300 ms, two small charts) read in both themes, with reduce motion
                and print as set, the animation paused at its start and seeked to its end, the held script run after
                the first paint, the trace's frames split where it runs, a chart's line the script takes away named a
-               fall and one it leaves passed; the trace's judging on three runs made by hand (a hairline's column, a
-               chart that moves, a first paint after the arrangement); diff on two folders of tiny shots; the
-               server's holds and refusals; a paint and a perf load. Prints Chrome's version.
+               fall and one it leaves passed; a 26,000-pixel page shot whole, in slices; the trace's judging on four
+               runs made by hand (a hairline's column flickering out, a chart that moves as the fonts come in, a
+               first paint after the arrangement: none a fall; a chart hidden right after the arrangement: a fall);
+               diff on two folders of tiny shots; the server's holds and refusals; a paint and a perf load. Prints
+               Chrome's version.
    shots --site <folder> --pages <p,...> --out <folder> [--widths 320,390,1280] [--themes light,dark]
          [--modes motion,reduce,print,noscript] [--at 0,mid,end] [--fonts off] [--script 0|<ms>|never]
          [--boxes <css,...>]
                a full-page PNG a shot, <page>-<width>-<theme>-<mode>-<at>.png (the page's "/" as "_", no ".html"), at a
-               device scale factor of 1, so a shot's pixel is a CSS pixel; motion shots at each --at (every animation
+               device scale factor of 1, so a shot's pixel is a CSS pixel (a page taller than SLICE pixels shot in
+               slices and joined); motion shots at each --at (every animation
                paused at its start, then seeked to 0, half the longest and its end), the other modes one shot each,
                every animation held at its start; each shot taken again until two captures in a row agree (at most
                five); shots.json names each, its tries, Chrome's version and each shot's box (in the page, [x, y,
@@ -62,7 +65,8 @@
 
    A viewport under 768 pixels is a phone's: mobile, touch. Chrome's path: CHROME, else Google Chrome's on a Mac. The
    scratch folder (Chrome's profile for each run, a new folder removed after it, and the selfcheck's page):
-   FRAMES_SCRATCH, else the system's temporary folder. Nothing is sent anywhere but 127.0.0.1. */
+   FRAMES_SCRATCH, else the system's temporary folder. The pages are served from 127.0.0.1 alone, and Chrome resolves
+   no host name but 127.0.0.1, so its own background requests fail before they leave the Mac (cdp.js's QUIET). */
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -308,13 +312,28 @@ async function seek(tab, time) {
   }
 }
 
+// The whole page, a page taller than SLICE pixels in slices of SLICE joined: one capture of a page past 16,384 pixels
+// repeats the page's top below 16,384 (Chrome 158, 2026-12-06: in the method page's shot at 320, 26,794 high, each
+// of the 10,410 rows below 16,384 was the row 16,384 above it). The selfcheck holds a 26,000-pixel page.
+const SLICE = 8192;
+
 async function fullPage(tab) {
   const { cssContentSize } = await tab.send("Page.getLayoutMetrics");
   const width = Math.max(tab.width, Math.ceil(cssContentSize.width));
   const height = Math.max(1, Math.ceil(cssContentSize.height));
-  const { data } = await tab.send("Page.captureScreenshot",
-    { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
-  return Buffer.from(data, "base64");
+  const capture = async (y, h) => Buffer.from((await tab.send("Page.captureScreenshot",
+    { format: "png", captureBeyondViewport: true, clip: { x: 0, y, width, height: h, scale: 1 } })).data, "base64");
+  if (height <= SLICE) return capture(0, height);
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y += SLICE) {
+    const h = Math.min(SLICE, height - y);
+    const slice = decode(await capture(y, h));
+    if (slice.width !== width || slice.height !== h) {
+      throw new Error(`a slice of ${slice.width} x ${slice.height} pixels, not ${width} x ${h}`);
+    }
+    slice.rgba.copy(rgba, y * width * 4);
+  }
+  return encode({ width, height, rgba });
 }
 
 async function steadyShot(tab) {
@@ -1194,6 +1213,7 @@ async function selfcheck(words, options) {
   fs.writeFileSync(path.join(folder, "index.html"), SELF_PAGE);
   fs.writeFileSync(path.join(folder, "held.js"), SELF_SCRIPT);
   fs.writeFileSync(path.join(folder, "font.woff2"), "not a font");
+  fs.writeFileSync(path.join(folder, "tall.html"), TALL_PAGE);
   fs.writeFileSync(beside, "outside the served folder");
   const checks = [];
   const check = (name, ok, got, wanted) => checks.push({ name, ok: Boolean(ok), got, wanted });
@@ -1220,6 +1240,7 @@ async function selfcheck(words, options) {
         check("Chrome's version", /^\d+\.\d+\.\d+\.\d+$/.test(browser.version), browser.version, "a version");
         await selfLooks(browser, origin, check);
         await selfAnimation(browser, origin, check);
+        await selfTall(browser, origin, check);
         await selfNoScript(browser, origin, check);
         await selfTrace(browser, origin, check);
         await selfPaintAndPerf(browser, origin, check);
@@ -1274,6 +1295,37 @@ async function selfLooks(browser, origin, check) {
       await tab.done();
     }
   }
+}
+
+// A page 26,000 pixels tall: a blue band at its top, a red one at 17,000 and a green one at 25,000, white between.
+// Shot whole, in slices from 0, 8,192, 16,384 and 24,576 (the last two from 16,384 on), each band reads at its place,
+// and the row 16,434 is white, where a shot repeating the page's top below 16,384 would show the blue band again.
+const TALL_PAGE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>frames selfcheck, a tall page</title>
+<style>
+html,body{margin:0;background:#ffffff}
+div{position:absolute;left:0;width:100%;height:100px}
+#top{top:0;background:#0000ff}
+#mid{top:17000px;background:#ff0000}
+#end{top:25000px;background:#00ff00}
+#tall{top:0;width:1px;height:26000px;background:transparent}
+</style></head><body><div id="top"></div><div id="mid"></div><div id="end"></div><div id="tall"></div></body></html>
+`;
+
+async function selfTall(browser, origin, check) {
+  const tab = await tabFor(browser, { width: 390, height: HEIGHTS.phone, freeze: true });
+  tab.url = `${origin}/tall.html`;
+  await navigate(tab, tab.url);
+  await ready(tab, { script: "never", noscript: false });
+  const image = decode(await fullPage(tab));
+  const got = { size: `${image.width} x ${image.height}`, row50: nameOf(pixel(image, [195, 50])),
+    row16434: nameOf(pixel(image, [195, 16434])), row17050: nameOf(pixel(image, [195, 17050])),
+    row25050: image.height > 25050 ? nameOf(pixel(image, [195, 25050])) : "none" };
+  const wanted = { size: "390 x 26000", row50: "blue", row16434: "white", row17050: "red", row25050: "green" };
+  check("a page taller than 16,384 pixels is shot whole, in slices, no row repeated",
+    Object.keys(wanted).every((key) => got[key] === wanted[key]), got, wanted);
+  await tab.done();
 }
 
 async function selfAnimation(browser, origin, check) {

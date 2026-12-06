@@ -7,10 +7,16 @@
      chrome   the browser's path: CHROME in the environment, else Google Chrome's place on a Mac
      profile  a new folder for Chrome's profile (--user-data-dir)
    Chrome is started with --headless --remote-debugging-port=0 --user-data-dir=<profile> --no-first-run
-   --no-default-browser-check --hide-scrollbars --mute-audio --disable-gpu-rasterization, and its DevTools address is
-   read from the "DevTools listening on" line of its stderr. Without the GPU drawing the page's tiles, two shots of one
-   page are the same (Chrome 158, 2026-12-06: with it, a rounded corner's edge pixels now and then came out otherwise,
-   and two runs of 72 shots of one build differed in 2; without it, none).
+   --no-default-browser-check --hide-scrollbars --mute-audio --disable-gpu-rasterization and QUIET (with
+   --use-mock-keychain on a Mac), and its DevTools address is read from the "DevTools listening on" line of its stderr.
+   Without the GPU drawing the page's tiles, two shots of one page are the same (Chrome 158, 2026-12-06: with it, a
+   rounded corner's edge pixels now and then came out otherwise, and two runs of 72 shots of one build differed in 2;
+   without it, none). QUIET turns down Chrome's own background traffic (component updates, sync, pings, metrics and
+   domain reliability reports) and makes every host name but 127.0.0.1 unresolvable, so what is left fails before it
+   leaves the Mac (Chrome 158, 2026-12-06: with the first six alone it still reached accounts.google.com,
+   clients2.google.com, optimizationguide-pa.googleapis.com, www.google.com and www.gstatic.com; with the resolver
+   rule each of those failed on its name, and the only sockets open were 127.0.0.1's). --use-mock-keychain asks
+   Chrome for a mock keychain in place of the Mac's login keychain: the switch's purpose, not measured here.
 
      send(method, params, sessionId) -> Promise<result>   one DevTools command; a page's when sessionId names one, the
                                                          browser's without; an error answer rejects, as does no answer
@@ -27,12 +33,16 @@ const { spawn } = require("child_process");
 const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const WAIT = 60000;        // ms: Chrome's DevTools line, and the answer to any one command
 const LISTENING = /DevTools listening on (ws:\/\/\S+)/;
+const QUIET = ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-pings",
+  "--metrics-recording-only", "--disable-domain-reliability",
+  "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"];
 
 function launch({ chrome, profile } = {}) {
   if (!profile) return Promise.reject(new Error("cdp.js: launch needs a new profile folder"));
   const path = chrome || process.env.CHROME || MAC_CHROME;
   const args = ["--headless", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
-    "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-gpu-rasterization", "about:blank"];
+    "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-gpu-rasterization", ...QUIET,
+    ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"];
   const child = spawn(path, args, { stdio: ["ignore", "ignore", "pipe"] });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const killAtExit = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };
