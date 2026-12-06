@@ -5787,6 +5787,7 @@ MUTATIONS = {
     "the headline's margin cut back to a quarter pixel (q62 slap)": (LOOK, "(100vw - 2rem - 8px)", "(100vw - 2rem - 6.25px)"),
     "NO DEAL's label padded wider by a logical property (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;padding-inline:.2em;"),
     "the headline's words broken anywhere (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;word-break:break-all}"),
+    "the headline smaller than its margin needs below 326 pixels, full size kept (q62 slap)": (LOOK, "(100vw - 2rem - 8px)*.2464)", "(100vw - 2rem - 10px)*.248)"),
 }
 
 

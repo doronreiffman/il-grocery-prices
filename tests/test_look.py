@@ -480,8 +480,9 @@ HEADLINE = [
 # move where its lines break: the type and the glyphs' widths (each font longhand, a variant, a feature, kerning, a
 # variation axis, a size adjustment), spacing and case, the line-breaking rules (white space, word and line breaks,
 # wrapping, hyphens, an indent), the box's kind, sizing and direction, and every width, padding, margin and edge,
-# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which widens NO DEAL's
-# label about 28 pixels at 4.4rem and puts the "?" off its line from about 320 to 352 pixels, passed every test).
+# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which replaces the
+# label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?" off its line at every width up
+# to about 332 pixels (worked out), passed every test).
 HEADLINE_PARTS = {"h1", ".hero", ".hero h1", "h1 .yes", "h1 .no", ".hero .yes", ".hero .no"}
 SIZING = re.compile(r"font(?:-size(?:-adjust)?|-family|-weight|-stretch|-style|-kerning|-feature-settings"
                     r"|-variation-settings|-optical-sizing|-synthesis(?:-[a-z]+)*|-variant(?:-[a-z]+)*)?"
