@@ -71,14 +71,19 @@
    only when it is an object whose v is 1 (true is not) and whose nodes are an object, a node only when its value is
    three whole numbers, and a word file only when it is a list of word entries, each a list of strings but for a whole
    number p in its fourth place, with one name or more: anything else reads as a file that cannot be read, as in
-   Python.
+   Python. The word step's first file is asked for at once, not after today's lookup (q70): as soon as the manifest is
+   in, a search asks for the file the word step reads first (firstWordKey: a leaf's file, or part 0), while today's
+   piece may still be on its way, and the word step then reads that request; later parts wait for the word step. A
+   search whose list today holds 50 asks for that file and reads none, and one that fails is asked for once more by the
+   word step, which judges it as before.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
-   again. An answer that arrives after the query changed is not shown. Results are written as text the script has
-   escaped; they go in a box it adds after the search box, or after the scan button where the page has one. It exports
-   normalize, pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and
-   FAILED, the word index's tokensOf, asWordEntry, stepOf, pickNode and wordsFor, and the picker's NAMES, PICK_KEY and
-   functions, when `module` exists, for tests/search_harness.js. */
+   again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
+   answer that arrives after the query changed is not shown. Results are written as text the script has escaped; they
+   go in a box it adds after the search box, or after the scan button where the page has one. It exports normalize,
+   pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and FAILED, the
+   word index's tokensOf, asWordEntry, stepOf, pickNode, wordsFor and firstWordKey, and the picker's NAMES, PICK_KEY
+   and functions, when `module` exists, for tests/search_harness.js. */
 "use strict";
 
 const NORMALIZE = /*NORMALIZE*/{
@@ -264,6 +269,21 @@ function pickNode(manifest, words) {   // the node whose files a search reads, o
     length(node) - length(best) || textOrder(node.prefix, best.prefix)) < 0 ? node : best);
 }
 
+function nodeFor(manifest, words) {   // the node a search of the words reads, or null: a manifest not read, or no node
+  if (manifest === null || typeof manifest !== "object" || manifest.v !== WORD_VERSION) return null;
+  return pickNode(manifest, words);
+}
+
+function nodeKeys(node) {   // the files a node's search reads, in order: a leaf's one, or its parts
+  return node.kind === "leaf" ? [nodeKey(node.prefix)]
+    : Array.from({ length: node.parts }, (_, part) => nodeKey(node.prefix, part));
+}
+
+function firstWordKey(manifest, query) {   // the word file wordsFor reads first, known before today's list, or null
+  const node = nodeFor(manifest, normalize(query).split(" "));   // a word of one character walks nothing (pickNode)
+  return node === null ? null : (nodeKeys(node)[0] ?? null);   // null for a node of no parts
+}
+
 async function wordsFor(get, query, today) {   // today's list and the word index's best matches, ranked
   const wanted = normalize(query);
   const words = wanted.split(" ");
@@ -278,17 +298,13 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
   }
   const todays = () => ({ shown: ranked(wanted, words, today.map(asWordEntry)), flagged: false, read });
   if (today.length >= MAX_SHOWN || !words.some((word) => Array.from(word).length >= 2)) return todays();
-  const manifest = await load(WORD_MANIFEST);
-  if (manifest === null || typeof manifest !== "object" || manifest.v !== WORD_VERSION) return todays();
-  const node = pickNode(manifest, words);
+  const node = nodeFor(await load(WORD_MANIFEST), words);
   if (node === null) return todays();
   const room = MAX_SHOWN - today.length;
   const known = new Set(today.map((entry) => entry[0]));
   const held = new Map();
   let added = [];
-  const keys = node.kind === "leaf" ? [nodeKey(node.prefix)]
-    : Array.from({ length: node.parts }, (_, part) => nodeKey(node.prefix, part));
-  for (const key of keys) {
+  for (const key of nodeKeys(node)) {
     const part = await load(key);
     if (!Array.isArray(part)) return todays();
     if (!part.every(isWordEntry)) return todays();   // an entry of another shape: the file reads as missing
@@ -469,6 +485,10 @@ function startSearch(box, root) {
   }
 
   async function withWords(query) {   // today's lookup, then the word index's
+    fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
+      const first = firstWordKey(manifest, query);
+      if (first !== null) fetched(root + first);   // kept, so the word step below reads this request
+    }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges
     let failed = false;
     let today = [];
     try {
@@ -511,6 +531,10 @@ function startSearch(box, root) {
     if (mine === latest) results.innerHTML = html;
   }
 
+  box.addEventListener("focus", () => {   // the two small index files, asked for before the first key
+    fetched(root + "search/pieces.json");
+    fetched(root + WORD_MANIFEST);
+  }, { once: true });
   box.addEventListener("input", () => run(box.value));
 }
 
@@ -595,7 +619,7 @@ function start() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
-    tokensOf, asWordEntry, stepOf, pickNode, wordsFor,
+    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }

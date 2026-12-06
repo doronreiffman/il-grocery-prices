@@ -20,6 +20,8 @@
    words       {files: {key: json}, queries: [[query, today], ...]}
                                                             -> [{shown: [barcode, ...], flagged, read}, ...]: wordsFor
                with a get that resolves to the file's JSON and rejects for a key that is not there
+   firstWordKey [[manifest, query], ...]                    -> [key or null, ...]: the word file a search asks for at
+               once, beside today's lookup (q70); an answer neither a string nor null as {neither: its text}
 
    The picker, one op per function, each over a list of calls. A storage is described as null (none: reading
    localStorage threw), {value} (getItem gives the value; null is a missing key) or {throws: true} (getItem and setItem
@@ -36,19 +38,25 @@
    scanwords   any JSON (null)                              -> {SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED}
 
    A page:
-   page        {dom?, storage?, hash?, search?, clicks?, taps?, scanner?, inputs?, responses?}
+   page        {dom?, storage?, hash?, search?, clicks?, taps?, scanner?, focus?, inputs?, responses?}
                dom is the page's elements inside <html>, each [tag, {attribute: value}, [child, ...]], a child an
                element or a text; without it the page is a search box (#q) alone, at the site's root. storage is
                {key: value} (the default, {}), "throws" (getItem and setItem throw) or "blocked" (reading localStorage
                throws, as when the browser blocks site data). hash is location.hash and search location.search (each
                "" by default). The script runs; then
                each click taps the badge (a[data-column]) of that key; then the scan button (button[data-scan]) is
-               tapped `taps` times (0 by default), a disabled button taking no tap, as in a browser; then each input's
+               tapped `taps` times (0 by default), a disabled button taking no tap, as in a browser; then the search box
+               takes the focus `focus` times (0 by default; q70), each time waiting until every request is answered and
+               what its answer starts has run; then each input's
                value is typed into the search box, waiting for its answer unless wait is false, with a fake fetch that
-               answers {status, body, delay?, reject?} and records every request. The answer: {requests: [{url,
-               method}, ...], html: the results box's content, page: the page as HTML, stored: the storage's
+               answers {status, body, delay?, reject?} and records every request. A listener added with {once: true}
+               runs once, as in a browser. The answer: {requests: [{url,
+               method}, ...], waiting: [[url, ...], ...] (for each request, in order, the urls of the earlier requests
+               not yet answered when it was made; q70), html: the results box's content, page: the page as HTML,
+               stored: the storage's
                {key: value} after (null unless an object), replaced: the urls given to location.replace, and the
-               scanner's below}. A throw anywhere in the script fails the op (exit 1).
+               scanner's below}. A throw anywhere in the script, or a promise it leaves rejected with no handler, fails
+               the op (exit 1).
                scanner is {loads?, does?, defines?, rapid?}. An element appended to document.head is recorded, and a
                script element is answered after the tap's own code has run: loads holds each script element's answer
                in order, true (load) or false (error), true for any past its end. One that loads first defines
@@ -133,8 +141,14 @@ class Element {
     this.children = [String(text)];
   }
 
-  addEventListener(type, listener) { (this.listeners[type] = this.listeners[type] || []).push(listener); }
-  fire(type, event) { return Promise.all((this.listeners[type] || []).map((listener) => listener(event))); }
+  addEventListener(type, listener, options) {   // {once: true} runs it once, as in a browser
+    (this.listeners[type] = this.listeners[type] || []).push({ listener, once: Boolean(options && options.once) });
+  }
+  fire(type, event) {
+    const called = this.listeners[type] || [];
+    this.listeners[type] = called.filter((added) => !added.once);
+    return Promise.all(called.map((added) => added.listener(event)));
+  }
 
   descendants() { return this.children.filter((c) => c instanceof Element).flatMap((c) => [c, ...c.descendants()]); }
   querySelectorAll(selector) { return this.descendants().filter(matcher(selector)); }
@@ -204,9 +218,12 @@ function scannerSide({ loads = [], does = [], defines = true }) {
   return side;
 }
 
-async function page({ dom, storage = {}, hash = "", search = "", clicks = [], taps = 0, scanner = {}, inputs = [],
-  responses = {} }) {
+async function page({ dom, storage = {}, hash = "", search = "", clicks = [], taps = 0, scanner = {}, focus = 0,
+  inputs = [], responses = {} }) {
   const requests = [];
+  const waiting = [];      // for each request, the urls of the earlier ones not yet answered
+  const unanswered = new Set();
+  const answering = [];    // every request's answer, settled either way
   const replaced = [];
   const root = new Element("html", {}, dom || [["input", { id: "q" }, []]]);
   const side = scannerSide(scanner);
@@ -228,15 +245,34 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
   });
   globalThis.location = { hash, search, replace: (url) => { replaced.push(url); } };
   globalThis.window = globalThis;
-  globalThis.fetch = async (url, options = {}) => {
+  async function answerFor(url, number) {
+    try {
+      let answer = responses[url];
+      if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
+      if (!answer) throw new Error("no answer set for " + url);
+      if (answer.delay) await new Promise((resolve) => setTimeout(resolve, answer.delay));
+      if (answer.reject) throw new Error("the network is down");
+      return { status: answer.status, json: async () => answer.body };
+    } finally {
+      unanswered.delete(number);
+    }
+  }
+  globalThis.fetch = (url, options = {}) => {
+    waiting.push(Array.from(unanswered, (number) => requests[number].url));
+    unanswered.add(requests.length);
     requests.push({ url, method: options.method || "GET" });
-    let answer = responses[url];
-    if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
-    if (!answer) throw new Error("no answer set for " + url);
-    if (answer.delay) await new Promise((resolve) => setTimeout(resolve, answer.delay));
-    if (answer.reject) throw new Error("the network is down");
-    return { status: answer.status, json: async () => answer.body };
+    const answer = answerFor(url, requests.length - 1);
+    answering.push(answer.then(() => {}, () => {}));
+    return answer;
   };
+  async function quiet() {   // every request answered, and what its answer starts run, however many follow
+    let seen = -1;
+    while (seen !== answering.length) {
+      seen = answering.length;
+      await Promise.all(answering);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
   require(SCRIPT);
   for (const key of clicks) {
     const badge = root.querySelectorAll("a[data-column]").find((a) => a.getAttribute("data-column") === key);
@@ -252,6 +288,11 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
   }
   await Promise.all(tapped).then(side.settled);
   const box = document.getElementById("q");
+  if (focus > 0 && box === null) throw new Error("no search box to focus");
+  for (let turn = 0; turn < focus; turn++) {
+    await box.fire("focus", { type: "focus", target: box });
+    await quiet();
+  }
   const pending = [];
   for (const input of inputs) {
     box.value = input.value;
@@ -262,7 +303,7 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
   await Promise.all(pending);
   const results = document.getElementById("results");
   return {
-    requests, html: results ? results.innerHTML : "", page: root.html(), stored: held, replaced,
+    requests, waiting, html: results ? results.innerHTML : "", page: root.html(), stored: held, replaced,
     appended: side.appended, handoffs: side.handoffs, looked: side.looked, coded: side.coded, focused,
     disabled: button === null ? null : button.disabled,
   };
@@ -317,6 +358,12 @@ async function wordIndex(op, payload, script) {
   if (op === "stepOf") return payload.map(([query, entry]) => script.stepOf(query, entry));
   if (op === "pickNode") return payload.map(([manifest, terms]) => script.pickNode(manifest, terms));
   if (op === "words") return words(payload, script);
+  if (op === "firstWordKey") {
+    return payload.map(([manifest, query]) => {
+      const key = script.firstWordKey(manifest, query);
+      return key === null || typeof key === "string" ? key : { neither: String(key) };   // undefined is no null
+    });
+  }
   return picker(op, payload, script);
 }
 

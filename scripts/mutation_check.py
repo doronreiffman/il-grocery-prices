@@ -5719,6 +5719,24 @@ MUTATIONS = {
     "the slap's cut out to 1,280 pixels (q62 press)": (LOOK, "(max-width:75.99rem)", "(max-width:80rem)"),
     "main made a box that scrolls up and down (q62 press)":(LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-y:auto}"),
     "a cut CUTS does not name (q62 motion)": (LOOK, "@media print{", ".chart{overflow:clip}\n@media print{"),
+    # search's files asked for at once (q70): the word index's first file beside today's lookup, through the keep and
+    # never awaited, its failure swallowed; firstWordKey's own rules; the two index lists on the box's first focus
+    "the word file asked for only after today's lookup (q70)": (SHOP_SEARCH_JS, "    fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's\n      const first = firstWordKey(manifest, query);\n      if (first !== null) fetched(root + first);   // kept, so the word step below reads this request\n    }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges\n", ""),
+    "the manifest alone asked for early (q70)": (SHOP_SEARCH_JS, "      if (first !== null) fetched(root + first);   // kept, so the word step below reads this request\n", ""),
+    "the early start awaited before today's lookup (q70)": (SHOP_SEARCH_JS, "    fetched(root + WORD_MANIFEST).then((manifest) => {", "    await fetched(root + WORD_MANIFEST).then((manifest) => {"),
+    "the early word file asked for outside the keep (q70)": (SHOP_SEARCH_JS, "if (first !== null) fetched(root + first);", "if (first !== null) fetch(root + first);"),
+    "the early manifest asked for outside the keep (q70)": (SHOP_SEARCH_JS, "    fetched(root + WORD_MANIFEST).then((manifest) => {", "    fetch(root + WORD_MANIFEST).then((answer) => answer.json()).then((manifest) => {"),
+    "an early failure left unhandled (q70)": (SHOP_SEARCH_JS, "    }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges\n", "    });\n"),
+    "the early word file the node's last part (q70)": (SHOP_SEARCH_JS, "(nodeKeys(node)[0] ?? null)", "(nodeKeys(node).at(-1) ?? null)"),
+    "a node of no parts given an early word file (q70)": (SHOP_SEARCH_JS, "(nodeKeys(node)[0] ?? null)", "(nodeKeys(node)[0] ?? nodeKey(node.prefix, 0))"),
+    "the early word file found from the query as typed (q70)": (SHOP_SEARCH_JS, 'nodeFor(manifest, normalize(query).split(" "))', 'nodeFor(manifest, query.split(" "))'),
+    "the early word file read from a manifest of another version (q70)": (SHOP_SEARCH_JS, '  const node = nodeFor(manifest, normalize(query).split(" "));', '  const node = pickNode(manifest, normalize(query).split(" "));'),
+    "nothing asked for on the box's focus (q70)": (SHOP_SEARCH_JS, '  box.addEventListener("focus", () => {   // the two small index files, asked for before the first key\n    fetched(root + "search/pieces.json");\n    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n', ""),
+    "the index lists asked for on every focus (q70)": (SHOP_SEARCH_JS, "  }, { once: true });\n", "  });\n"),
+    "the list of pieces not asked for on focus (q70)": (SHOP_SEARCH_JS, 'before the first key\n    fetched(root + "search/pieces.json");\n', "before the first key\n"),
+    "the manifest not asked for on focus (q70)": (SHOP_SEARCH_JS, "    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n", "  }, { once: true });\n"),
+    "the focus's manifest asked for outside the keep (q70)": (SHOP_SEARCH_JS, "    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n", "    fetch(root + WORD_MANIFEST);\n  }, { once: true });\n"),
+    "the focus's files asked for from the page's folder (q70)": (SHOP_SEARCH_JS, '    fetched(root + "search/pieces.json");\n    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n', '    fetched("search/pieces.json");\n    fetched(WORD_MANIFEST);\n  }, { once: true });\n'),
 }
 
 

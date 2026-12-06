@@ -196,9 +196,9 @@ def test_a_name_is_searched_in_the_piece_its_letters_name():
     responses = {"search/pieces.json": {"status": 200, "body": pieces},
                  "search/05e9-05de.json": {"status": 200, "body": [oil, yeast]}, MANIFEST: NO_WORDS}
     found = _page([{"value": "ש"}, {"value": "שמ"}, {"value": "שמן"}], responses)
-    assert found["requests"] == [{"url": "search/pieces.json", "method": "GET"},
-                                 {"url": "search/05e9-05de.json", "method": "GET"},
-                                 {"url": MANIFEST, "method": "GET"}]   # each once; the list on the first key
+    assert found["requests"] == [{"url": "search/pieces.json", "method": "GET"},   # each once; the list first
+                                 {"url": MANIFEST, "method": "GET"},   # asked for beside the piece (q70)
+                                 {"url": "search/05e9-05de.json", "method": "GET"}]
     assert 'href="p/7290000000009.html"' in found["html"]
     assert "&lt;b&gt;" in found["html"] and "<b>" not in found["html"]   # the title is escaped, in a span of its own
     assert '<span class="as-listed" lang="he" dir="rtl">' in found["html"]
@@ -545,7 +545,7 @@ def test_search_from_a_store_page_asks_from_the_root():
                  responses={"../search/pieces.json": {"status": 200, "body": ["05e9"]},
                             "../search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]},
                             f"../{MANIFEST}": NO_WORDS})
-    assert [r["url"] for r in name["requests"]] == ["../search/pieces.json", "../search/05e9.json", f"../{MANIFEST}"]
+    assert [r["url"] for r in name["requests"]] == ["../search/pieces.json", f"../{MANIFEST}", "../search/05e9.json"]
     assert '<a href="../p/7290000000008.html">' in name["html"]
 
 
@@ -984,16 +984,17 @@ def test_offline_shows_the_failure_message():
 
 
 def test_a_search_with_fewer_than_50_today_reads_the_word_index():
-    """No address field: a search whose list today holds fewer than 50 reads the manifest and the node's file after
-    today's piece, and shows the word index's matches with today's. The address changes nothing: the old switch, on or
-    off, reads the same."""
+    """No address field: a search whose list today holds fewer than 50 reads the manifest and the node's file, asked
+    for beside today's piece (q70), and shows the word index's matches with today's. The address changes nothing: the
+    old switch, on or off, reads the same."""
     covered, todays, built = _small_index()
     today = today_lookup(todays.get, "חלב")
     expected = _python(built, "חלב", today)
     assert 0 < len(today) < len(expected["shown"]) and len(expected["read"]) == 2
     for search in ("", "?words=on", "?words=off", "?words=ON"):
         page = _search(["חלב"], _served(todays, built), search)
-        assert [r["url"] for r in page["requests"]] == ["search/pieces.json", "search/05d7.json", *expected["read"]]
+        assert [r["url"] for r in page["requests"]] == ["search/pieces.json", MANIFEST, "search/05d7.json",
+                                                        *expected["read"][1:]]
         assert _listed_codes(page["html"]) == expected["shown"], search
 
 
@@ -1002,9 +1003,11 @@ def test_a_search_with_50_today_reads_no_word_file():
     today = today_lookup(todays.get, "שוקו")
     assert len(today) == 50
     page = _search(["שוקו"], _served(todays, built))
-    assert not [r for r in page["requests"] if r["url"].startswith("search/w/")]
+    [first] = _first_keys([[json.loads(built[MANIFEST]), "שוקו"]])   # asked for early and never read (q70)
+    assert [r["url"] for r in page["requests"] if r["url"].startswith("search/w/")] == [MANIFEST, first]
     ranked = sorted(map(as_word_entry, today), key=lambda item: order_key("שוקו", item))
     assert _listed_codes(page["html"]) == [item[0] for item in ranked] == _python(built, "שוקו", today)["shown"]
+    assert page["html"] == _search(["שוקו"], _served(todays, built, failing=[MANIFEST, first]))["html"]
 
 
 def test_a_manifest_or_word_file_of_another_shape_shows_todays_list():
@@ -1089,8 +1092,10 @@ def test_a_missing_word_file_shows_todays_list():
         page = _search(["חלב"], _served(todays, built, failing=[failing]))
         assert _listed_codes(page["html"]) == ranked
         assert FAILED not in page["html"] and NOTHING not in page["html"]
-        assert [r["url"] for r in page["requests"] if r["url"].startswith("search/w/")] == [
-            MANIFEST, *(node_key("חלב", number) for number in range(part + 1))]   # the parts before it, then it
+        asked = [MANIFEST, *(node_key("חלב", number) for number in range(part + 1))]   # the parts before it, then it;
+        if part == 0:
+            asked.append(failing)   # part 0 failed early, so the word step asks once more (q70)
+        assert [r["url"] for r in page["requests"] if r["url"].startswith("search/w/")] == asked
 
 
 CAPPED = "<p>Showing up to 50 names. Type more of the name to narrow them.</p>"
@@ -1150,3 +1155,128 @@ def test_the_measure_line_never_shows():
             page = _search([typed], _served(todays, built), search)
             assert MANIFEST in [r["url"] for r in page["requests"]], (search, typed)
             assert "Word index" not in page["html"] and "measure" not in page["html"], (search, typed)
+
+
+# the files a search asks for at once (q70): the word index's first file beside today's lookup, and the list of pieces
+# and the word index's manifest on the search box's first focus. Measured on the live site (2026-12-06): a file not yet
+# at the CDN's edge took 180 to 413 ms, and a new word's second letter waited for two such files in a row (742 and
+# 775 ms); what is on screen stays as it was, only when each file is asked for changes.
+
+def _first_keys(calls):
+    """The script's `firstWordKey` for each [manifest, query]."""
+    return _run("firstWordKey", calls)
+
+
+def _late(responses, key, delay=30):
+    """`responses` with the answer at `key` held back `delay` ms: a file not yet at the CDN's edge."""
+    return {**responses, key: {**responses[key], "delay": delay}}
+
+
+def test_the_early_word_file_is_the_one_the_search_reads_first():
+    """`firstWordKey` names the word file `wordsFor` reads first (the second key it reads, after the manifest), or null
+    where it reads none, for every search of the built indexes with no list today: a leaf, a node's part 0, and none
+    (a word of one character, a word the index has no node for), the query as typed (capitals, final letters)."""
+    covered = registry(400, "q50-a")
+    extra = extras(covered, "q50-a")
+    entries = [entry(item, extra.get(code)) for code, item in covered.items()]
+    _, _, milk = _milk_index()
+    builds = [(dict(files(covered, extra, 600)), _searches(covered, extra, entries)),
+              (milk, ["חלב", "חלב שוק", "שוקו", "שוקו שוק", "חל", "ח ל", "xq", '"חלב', "שוקולד חלבם"])]
+    kinds = set()
+    for built, queries in builds:
+        read = _words(built, [[query, []] for query in queries])
+        expected = [found["read"][1] if len(found["read"]) > 1 else None for found in read]
+        assert _first_keys([[json.loads(built[MANIFEST]), query] for query in queries]) == expected
+        kinds.update("none" if key is None else "part 0" if key.endswith(".0.json") else "leaf" for key in expected)
+    assert kinds == {"none", "leaf", "part 0"}
+
+
+def test_no_early_word_file_where_the_search_reads_none():
+    """Null wherever `wordsFor` reads no word file for a reason known before today's list: a manifest of another
+    version or shape (each of `wrong_shapes`' manifests, and JSON that is no object), no word of two characters, no
+    node, a node of no parts. A list of 50 today is not known then: the file is named, and asked for unread
+    (`test_a_search_with_50_today_reads_no_word_file`)."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    manifest = json.loads(built[MANIFEST])
+    cases = [(value, query) for what, query, key, value in wrong_shapes(built) if key == MANIFEST]
+    cases += [(other, "חלב") for other in (None, [], [manifest], 1, "חלב", True, {**manifest, "v": 2},
+                                           {**manifest, "v": "1"}, {"nodes": manifest["nodes"]})]
+    cases += [(manifest, query) for query in ("ח", "ח ל", "2 מ", "", "  ", "xq", "חלב xq")]
+    cases += [({"v": 1, "nodes": {"חל": [5, -1, 1]}}, "חל")]   # a node of no parts: no file to read
+    assert len(cases) == 29
+    for value, query in cases:
+        broken = {**built, MANIFEST: json.dumps(value, ensure_ascii=False).encode()}
+        assert _python(broken, query, [])["read"] in ([], [MANIFEST]), (value, query)
+        assert _words(broken, [[query, []]])[0]["read"] in ([], [MANIFEST]), (value, query)
+    assert _first_keys([[value, query] for value, query in cases]) == [None] * len(cases)
+    [held] = _words(built, [["חלב", []]])                       # the same manifest, a word it holds
+    assert len(held["read"]) > 1 and _first_keys([[manifest, "חלב"]]) == [held["read"][1]]
+
+
+def test_the_search_box_asks_for_the_index_lists_on_its_first_focus():
+    """On its first focus, before a key is typed, the box asks for the list of pieces and the word index's manifest,
+    from the site's root; never again on a later focus, though the first answers failed; and a search then finds both
+    kept, asking for neither again."""
+    lists = {"search/pieces.json": {"status": 200, "body": []}, MANIFEST: NO_WORDS}
+    found = _run("page", {"focus": 1, "responses": lists})
+    assert found["requests"] == [{"url": "search/pieces.json", "method": "GET"}, {"url": MANIFEST, "method": "GET"}]
+    assert found["html"] == ""
+    store = _site(_store_page("osherad"), focus=1,
+                  responses={"../search/pieces.json": {"status": 200, "body": []}, f"../{MANIFEST}": NO_WORDS})
+    assert [r["url"] for r in store["requests"]] == ["../search/pieces.json", f"../{MANIFEST}"]
+    failed = {"search/pieces.json": {"status": 500}, MANIFEST: {"status": 500}}
+    failing = _run("page", {"focus": 3, "responses": failed})
+    assert [r["url"] for r in failing["requests"]] == ["search/pieces.json", MANIFEST]
+    covered, todays, built = _small_index()
+    typed = _run("page", {"focus": 1, "inputs": [{"value": "חלב"}], "responses": _served(todays, built)})
+    urls = [r["url"] for r in typed["requests"]]
+    assert urls[:2] == ["search/pieces.json", MANIFEST] and len(urls) == len(set(urls))   # each file once
+    assert typed["html"] == _search(["חלב"], _served(todays, built))["html"]
+
+
+def test_the_word_file_is_asked_for_while_todays_piece_is_on_its_way():
+    """A search asks for the word index's first file as soon as the manifest is in, while today's piece is still on
+    its way, so the two misses at the CDN overlap; each file once, the parts after the first only once today's list is
+    in, and the list on screen the same as with no wait."""
+    covered, todays, built = _small_index()
+    expected = _python(built, "חלב", today_lookup(todays.get, "חלב"))
+    first = expected["read"][1]
+    page = _search(["חלב"], _late(_served(todays, built), "search/05d7.json"))
+    urls = [r["url"] for r in page["requests"]]
+    assert sorted(urls) == sorted(["search/pieces.json", "search/05d7.json", *expected["read"]])   # each once
+    assert "search/05d7.json" in page["waiting"][urls.index(first)]
+    assert _listed_codes(page["html"]) == expected["shown"]
+    covered, todays, built = _milk_index()                            # a node in parts: part 0 alone early
+    expected = _python(built, "חלב", today_lookup(todays.get, "חלב"))
+    later = expected["read"][2:]
+    assert expected["read"][1] == node_key("חלב", 0) and later
+    page = _search(["חלב"], _late(_served(todays, built), "search/05d7.json"))
+    urls = [r["url"] for r in page["requests"]]
+    assert sorted(urls) == sorted(["search/pieces.json", "search/05d7.json", *expected["read"]])
+    assert "search/05d7.json" in page["waiting"][urls.index(node_key("חלב", 0))]
+    assert all("search/05d7.json" not in page["waiting"][urls.index(key)] for key in later)
+    assert _listed_codes(page["html"]) == expected["shown"]
+
+
+def test_an_early_word_file_that_fails_changes_nothing_on_screen():
+    """The early file failing (an error answer, or none) is dropped from the keep and asked for once more by the word
+    step, which then fails as before: today's list, or the failure line when today's is empty. A manifest that fails
+    early is asked for again by the word step in the same way, and no failure stops the script (the harness exits 1 on a
+    rejection left unhandled)."""
+    covered, todays, built = _small_index()
+    today = today_lookup(todays.get, "חלב")
+    first = _python(built, "חלב", today)["read"][1]
+    ranked = [item[0] for item in sorted(map(as_word_entry, today), key=lambda item: order_key("חלב", item))]
+    assert _python({**built, first: None}, "חלב", today)["shown"] == ranked
+    milk = _python(built, "milk", [])["read"][1]
+    for broken in ("failing", "rejecting"):
+        page = _search(["חלב"], _late(_served(todays, built, **{broken: [first]}), "search/05d7.json"))
+        urls = [r["url"] for r in page["requests"]]
+        assert _listed_codes(page["html"]) == ranked and FAILED not in page["html"], broken
+        assert urls.count(first) == 2 and urls.count(MANIFEST) == 1, broken   # early, then the word step's own
+        html = _search(["milk"], _served(todays, built, **{broken: [milk]}))["html"]
+        assert FAILED in html and NOTHING not in html, broken
+        page = _search(["חלב"], _late(_served(todays, built, **{broken: [MANIFEST]}), "search/05d7.json"))
+        assert [r["url"] for r in page["requests"]].count(MANIFEST) == 2, broken
+        assert _listed_codes(page["html"]) == ranked and FAILED not in page["html"], broken
