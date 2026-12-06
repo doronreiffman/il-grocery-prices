@@ -386,6 +386,19 @@ VALUE_WORDS = re.compile(r"[\w-]+\([^()]*\)|[^\s()]+")
 # first width without the cut, a label that wide passes it only when over 360 pixels high (worked out from the tilt).
 SLAP_WIDTH = "75.99rem"
 SLAP_CUT = f"{MOTION} @media (max-width:{SLAP_WIDTH})"
+# The headline's cut (step 2's fix wave, after the whole-step review's I1). Every animation held at its start, NO
+# DEAL's first frame passed the screen's right edge, measured with `boxes` in headless Chrome 158 on the step's build of
+# 3 December at every width from 320 to 1,400 pixels: in the site's fonts at 556 to 583 and 1,037 to 1,085 (up to 48.2
+# pixels past), in the fallback font at 610 to 640 and 1,137 to FRONT_WIDEST (up to 55.1); each band opens where the
+# whole headline first fits on one line, NO DEAL at its end. No first frame passed the left edge (8.1 pixels inside at
+# the least). So the front page's main cuts it sideways up to FRONT_WIDTH, 1,239.84 pixels, about 8 past FRONT_WIDEST,
+# as SLAP_WIDTH is about 6 past its own widest. Up to 72rem main spans the screen and the cut is at the screen's edge;
+# from 1,153 pixels main's edge is inside the screen, and there NO DEAL's first frame passes it in the fallback font
+# alone, by 40.1 pixels at every width, so the cut trims that corner for part of the slap's 0.52 s (in the site's
+# fonts it stays 66.8 pixels inside main). A wider FRONT_WIDTH would trim it at more widths for nothing.
+FRONT_WIDTH = "77.49rem"
+FRONT_WIDEST = 1232
+FRONT_CUT = f"{MOTION} @media (max-width:{FRONT_WIDTH})"
 # What SLAP_WIDTH was measured against: main at most MAIN_WIDTH wide (`.wrap,main`, at every width) with MAIN_SIDES of
 # padding a side from 48rem up (TABLET), its width including its padding (every box is `border-box`, the stylesheet's
 # first rule after the tokens) and centred by its auto side margins (`margin:0 auto`), so past 72rem its edges are
@@ -438,15 +451,18 @@ SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-rig
 # containment clips a box's contents at its edge, CSS Containment 2, sections 2 and 3.4; the W3C's published draft,
 # read 2026-12-06), and each `content-visibility` that turns it on (`auto` or `hidden`, the same draft's section 4). A
 # cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
-# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slap's cut. A later
-# step adds to it by name.
+# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slaps' two cuts, on the
+# front page and on a product page. A later step adds to it by name.
 CUTS = [
     ("", "#pick h3", "overflow:hidden"),
     ("", ".t-product section[data-column]:has(.verdict b)>h2", "overflow:hidden"),
     ("", ".tag", "overflow:hidden"),
     (PHONE, "table.front thead", "overflow:hidden"),
+    (FRONT_CUT, ".t-front main", "overflow-x:clip"),
     (SLAP_CUT, ".t-product main", "overflow-x:clip"),
 ]
+# The two cuts at main's edge, in the stylesheet's order: the only cuts inside the motion rule.
+MAIN_CUTS = [(FRONT_CUT, ".t-front main", "overflow-x:clip"), (SLAP_CUT, ".t-product main", "overflow-x:clip")]
 OVERFLOW = re.compile(r"overflow(?:-x|-y|-inline|-block)?")
 CLIPS = re.compile(r"(?<![\w-])(?:clip|hidden)(?![\w-])")
 PAINTS = re.compile(r"(?<![\w-])(?:paint|content|strict)(?![\w-])")
@@ -457,24 +473,18 @@ MOVABLE = {"transform", "opacity"}
 EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
 # An animation's easings by keyword: the transitions' without their two behaviours.
 ANIMATION_EASINGS = EASINGS - {"normal", "allow-discrete"}
-# Every set of keyframes in the stylesheet, as (the media around it, its own prelude): the press's, and the
-# headline's slap, wide and on the narrowest screens. So an animation naming a set of its own (a fade beside the slap,
-# which would undo "both labels are on the page at full colour from the first frame") adds a set the list does not
-# hold. A later step adds to it by name.
-KEYFRAME_SETS = [
-    (MOTION, "@keyframes press"),
-    (MOTION, "@keyframes slap-yes"),
-    (MOTION, "@keyframes slap-no"),
-    (f"{MOTION} {NARROW}", "@keyframes slap-yes"),
-    (f"{MOTION} {NARROW}", "@keyframes slap-no"),
-]
-# Every declaration inside the motion rule that sets nothing moving (outside a set of keyframes), as (media, selector,
-# declaration): the headline's two origins and a product page's cut. A later step adds to it by name.
-STILL = [
-    (MOTION, ".hero .yes", "transform-origin:0"),
-    (MOTION, ".hero .no", "transform-origin:0"),
-    (SLAP_CUT, ".t-product main", "overflow-x:clip"),
-]
+# The keyframes the stylesheet's animations name: the press's and the headline's slap. So an animation naming
+# keyframes of its own (a fade beside the slap, which would undo "both labels are on the page at full colour from the
+# first frame") names one the list does not hold. A later step adds to it by name.
+ANIMATED = {"press", "slap-yes", "slap-no"}
+# The words of an `animation` item that are not its keyframes' name: its count of plays, direction, fill mode and play
+# state by keyword, `none`, and the keywords every property takes.
+NOT_A_NAME = (ANIMATION_EASINGS | FILL_MODES | {"infinite", "normal", "reverse", "alternate", "alternate-reverse",
+              "running", "paused", "initial", "inherit", "unset", "revert", "revert-layer"})
+# The rules inside the motion rule that set nothing moving (outside a set of keyframes), as (media, selector, their
+# declarations): main's two cuts. A moving rule's still declarations are its own test's (the press's rule whole, the
+# slap's origin). A later step adds to it by name.
+STILL_RULES = [(media, selector, [declaration]) for media, selector, declaration in MAIN_CUTS]
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 FUNCTION = re.compile(r"[\w-]+\([^()]*\)")
 KEYFRAMES = re.compile(r"@(?:-[a-z]+-)?keyframes(?![\w-])")
@@ -516,16 +526,11 @@ def _bare(value: str) -> str:
     return re.sub(r"\s*!\s*important$", "", value).strip()
 
 
-def _sets_moving(name: str, value: str) -> bool:
-    """Whether a declaration sets something moving: an animation, an eased change, or smooth scrolling (a
-    `scroll-behavior` other than `auto`, which eases every jump to an anchor on the page)."""
-    return (_plain(name).startswith(("animation", "transition"))
-            or _plain(name) == "scroll-behavior" and _bare(value) != "auto")
-
-
 def _moves(rule: Rule) -> bool:
-    """Whether a rule sets something moving (`_sets_moving`)."""
-    return any(_sets_moving(name, value) for name, value in rule.declarations)
+    """Whether a rule sets something moving: an animation, an eased change, or smooth scrolling (a `scroll-behavior`
+    other than `auto`, which eases every jump to an anchor on the page)."""
+    return any(_plain(name).startswith(("animation", "transition"))
+               or _plain(name) == "scroll-behavior" and _bare(value) != "auto" for name, value in rule.declarations)
 
 
 def _moving(rule: Rule) -> bool:
@@ -828,8 +833,9 @@ def test_a_slapped_label_never_widens_the_page():
     """A slapped label's first frame is larger than the label and tilted, so where a product page's main meets the
     screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (its first frames
     passed the screen by 10 to 12 pixels a side, and 390 pixels wide became 400 or 402). Main cuts it at its own edge,
-    and nothing else in the motion rule cuts: sideways alone, `overflow-x:clip`, never `hidden`, no other `overflow` on
-    main (`hidden`, or `auto` or `scroll` up and down, makes main a box that scrolls: measured in headless Chrome 158),
+    and nothing else in the motion rule cuts but the front page's main, for its headline's slap (the next test):
+    sideways alone, `overflow-x:clip`, never `hidden`, no other `overflow` on main (`hidden`, or `auto` or `scroll` up
+    and down, makes main a box that scrolls: measured in headless Chrome 158),
     and no clip margin on main (`overflow-clip-margin` moves the cut outward, and at 390 the page widens again: the
     review of fix round 3, M4); never at the page's root or body (a body-wide cut can hide a focus ring or a wide
     table, the design's "2. Press"), the body named by its tag or by its page's class (`.t-product`, or any `.t-`
@@ -837,16 +843,29 @@ def test_a_slapped_label_never_widens_the_page():
     SLAP_WIDTH: wider, main's edge is inside the screen, the label's first frame fits on it, and a cut at main's edge
     would nick the label."""
     cuts = _cut()
-    slap = (SLAP_CUT, ".t-product main", "overflow-x:clip")
-    assert [cut for cut in cuts if _motion(cut[0])] == [slap]
+    assert [cut for cut in cuts if _motion(cut[0])] == MAIN_CUTS
     on_main = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
                for name, value in rule.declarations if OVERFLOW.fullmatch(name) or CLIP_MARGIN.fullmatch(name)
                for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
-    assert on_main == [slap]
+    assert on_main == MAIN_CUTS
     rooted = [cut for cut in cuts for part in split(cut[1], ",")
               if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)
               or re.search(r"\.t-[\w-]", _subject(part))]
     assert rooted == []
+
+
+def test_the_slapped_headline_never_widens_the_front_page():
+    """The front page's DEAL and NO DEAL are slapped on 16% large and tilted, and NO DEAL's first frame passed the
+    screen's right edge at widths where the whole headline first fits on one line (FRONT_WIDTH's note), where a phone
+    would draw the whole page smaller to hold it, as on a product page (the test above). The front page's main
+    (`<body class="t-front">`) cuts it at its own edge as a product page's main does: sideways alone, `overflow-x:clip`
+    on `.t-front main` and nothing else naming the front page, never its root, body or class alone and with no clip
+    margin (the test above), inside the motion rule, and only up to FRONT_WIDTH, past the widest width measured
+    passing (FRONT_WIDEST): wider, every first frame fits on the screen, and a cut at main's edge would only trim the
+    slap."""
+    front = [cut for cut in _cut() if re.search(r"\.t-front(?![\w-])", cut[1])]
+    assert front == [(FRONT_CUT, ".t-front main", "overflow-x:clip")]
+    assert float(FRONT_WIDTH.removesuffix("rem")) * 16 > FRONT_WIDEST
 
 
 def test_main_is_the_box_the_slaps_cut_was_measured_on():
@@ -873,30 +892,38 @@ def test_the_headline_is_the_size_its_slap_was_measured_at():
     assert sizes == HEADLINE
 
 
-def test_every_set_of_keyframes_is_named():
-    """Every set of keyframes is KEYFRAME_SETS, by the media around it and its prelude: an animation added beside a
-    pinned one (a second item in the slap's `animation`) can move a label only through keyframes of its own, which the
-    list does not hold (the step 2 review's probe: a fade beside DEAL's slap passed every other test)."""
-    found = []
-    for rule in _rules():
-        if _stage(rule):
-            prelude = list(KEYFRAMES.finditer(rule.media))[-1]
-            entry = (rule.media[:prelude.start()].strip(), rule.media[prelude.start():])
-            if entry not in found:
-                found.append(entry)
-    assert sorted(found) == sorted(KEYFRAME_SETS)     # their order is the phone test's (the narrow sets come last)
+def _named(name: str, value: str) -> list[str]:
+    """The keyframes an `animation` or `animation-name` declaration names: in each item of the shorthand the word that
+    is not a time, a number, an easing or another keyword (NOT_A_NAME); each item of the longhand but `none`."""
+    if name == "animation-name":
+        return [item for item in split(value, ",") if item not in NOT_A_NAME | {"none"}]
+    if name != "animation":
+        return []
+    return [word for item in split(value, ",") for word in VALUE_WORDS.findall(item)
+            if "(" not in word and not TIME.fullmatch(word) and not BARE.fullmatch(word)
+            and word not in NOT_A_NAME | {"none"}]
 
 
-def test_the_motion_rule_holds_nothing_still_but_the_named():
-    """The motion rule changes the page only while something moves: outside its sets of keyframes, every declaration
-    in it that sets nothing moving is STILL, by name. A still rule there, under any selector, would change the page at
-    rest for visitors who allow motion alone (the step 2 review's probe: `.hero h1{opacity:.5}` there, half the
-    headline's contrast for them alone, below WCAG 2.2 AA, passed every other test). So the page at rest is the page
-    without the motion rule (test_every_move_ends_at_the_page)."""
-    still = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
-             if _motion(rule.media) and not _stage(rule) for name, value in rule.declarations
-             if not _sets_moving(name, value)]
-    assert still == STILL
+def test_every_animation_names_pinned_keyframes():
+    """Every animation names keyframes ANIMATED holds: one added beside a pinned one (a second item in the slap's
+    `animation`) can move a label only through keyframes of its own, which the list does not hold (the step 2 review's
+    probes: a fade beside DEAL's slap, and `hold .1s 1.2s backwards` beside NO DEAL's, passed every other test). The
+    stages of each are their own tests' (the press's, the slap's, the slap on the narrowest screens)."""
+    named = {keyframes for rule in _unprefixed() for name, value in rule.declarations
+             for keyframes in _named(name, value)}
+    assert named and named <= ANIMATED       # which rule names which is the press's test's and the slap's
+
+
+def test_the_motion_rule_holds_no_still_rule_but_the_named():
+    """The motion rule changes the page only while something moves: outside its sets of keyframes, every rule in it
+    that sets nothing moving is STILL_RULES, by name, with its declarations (main's two cuts). A still rule there, under
+    any selector, would change the page at rest for visitors who allow motion alone (the step 2 review's probe:
+    `.hero h1{opacity:.5}` there, half the headline's contrast for them alone, below WCAG 2.2 AA, passed every other
+    test). A moving rule's still declarations are held by its own test. So the page at rest is the page without the
+    motion rule (test_every_move_ends_at_the_page)."""
+    still = [(rule.media, rule.selector, [_declaration(name, value) for name, value in rule.declarations])
+             for rule in _unprefixed() if _motion(rule.media) and not _stage(rule) and not _moves(rule)]
+    assert still == STILL_RULES
 
 
 def test_only_the_named_rules_move():

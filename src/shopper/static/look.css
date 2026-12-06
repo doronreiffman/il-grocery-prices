@@ -317,6 +317,7 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 @keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}
 @keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}
 @media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}
+@media (max-width:77.49rem){.t-front main{overflow-x:clip}}
 @media (max-width:75.99rem){.t-product main{overflow-x:clip}}
 }
 @media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}

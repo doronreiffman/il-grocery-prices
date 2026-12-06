@@ -5694,7 +5694,7 @@ MUTATIONS = {
     "a keyframe moving width (q62 motion)": (LOOK, "@keyframes press{from{transform:rotate(-3deg) scale(1.1)}}\n", "@keyframes press{from{transform:rotate(-3deg) scale(1.1)}}\n@keyframes lay{from{width:0}}\n"),
     "a keyframe with an end stage (q62 motion)": (LOOK, "@keyframes press{from{transform:rotate(-3deg) scale(1.1)}}\n", "@keyframes press{from{transform:rotate(-3deg) scale(1.1)}}\n@keyframes lay{to{transform:scale(1)}}\n"),
     "an animation that repeats (q62 motion)": (LOOK, "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}", "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards infinite}"),
-    "a move past 1.4 s (q62 motion)": (LOOK, "slap-no .3s .22s cubic-bezier(.55,0,.85,.45) backwards}", "slap-no .3s .22s cubic-bezier(.55,0,.85,.45) backwards,x .2s 1.3s}"),
+    "a move past 1.4 s (q62 motion)": (LOOK, ".hero .no{transform-origin:0;", ".hero .no{transform-origin:0;transition:transform .2s 1.3s;"),
     "a label hidden at rest (q62 motion)": (LOOK, ".tag.no-deal{border-color:var(--nd-edge)}", ".tag.no-deal{border-color:var(--nd-edge);opacity:0}"),
     "the stylesheet past its cap (q62 motion)": (LOOK_FOR_ASSETS, "*,*::before,*::after{box-sizing:border-box}", "/*" + "a long comment " * 700 + "*/*,*::before,*::after{box-sizing:border-box}"),
     "a plain label pressed (q62 press)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.tag{animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}\n"),
@@ -5715,7 +5715,7 @@ MUTATIONS = {
     "the slap's cut for reduce motion too (q62 press)": (LOOK, "@media (max-width:75.99rem){.t-product main{overflow-x:clip}}\n}\n", "}\n@media (max-width:75.99rem){.t-product main{overflow-x:clip}}\n"),
     "the slap's cut at every width (q62 press)": (LOOK, "@media (max-width:75.99rem){.t-product main{overflow-x:clip}}", ".t-product main{overflow-x:clip}"),
     "the slap's cut on the body (q62 press)": (LOOK, "{.t-product main{overflow-x:clip}}", "{body{overflow-x:clip}}"),
-    "the slap's cut hidden, so main scrolls (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:hidden}"),
+    "the slap's cut hidden, so main scrolls (q62 press)": (LOOK, ".t-product main{overflow-x:clip}", ".t-product main{overflow-x:hidden}"),
     "the slap's cut out to 1,280 pixels (q62 press)": (LOOK, "(max-width:75.99rem)", "(max-width:80rem)"),
     "main made a box that scrolls up and down (q62 press)": (LOOK, "@media print{", ".t-product main{overflow-y:auto}\n@media print{"),
     "a cut CUTS does not name (q62 motion)": (LOOK, "@media print{", ".chart{overflow:clip}\n@media print{"),
@@ -5773,6 +5773,10 @@ MUTATIONS = {
     "a still rule in the motion rule (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.hero h1{opacity:.5}\n"),
     "a page-to-page transition outside the motion rule (q62 motion)": (LOOK, "@media print{", "@view-transition{navigation:auto}\n@media print{"),
     "the headline's NO DEAL spaced wider (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;letter-spacing:.2em;"),
+    "the front page's cut dropped (q62 slap)": (LOOK, "@media (max-width:77.49rem){.t-front main{overflow-x:clip}}\n", ""),
+    "the front page's cut on its body, by its page's class (q62 slap)": (LOOK, "{.t-front main{overflow-x:clip}}", "{.t-front{overflow-x:clip}}"),
+    "the front page's cut ending at 76.99rem, below the widest width measured passing (q62 slap)": (LOOK, "(max-width:77.49rem)", "(max-width:76.99rem)"),
+    "the front page's cut hidden, so main scrolls (q62 slap)": (LOOK, "{.t-front main{overflow-x:clip}}", "{.t-front main{overflow-x:hidden}}"),
 }
 
 
