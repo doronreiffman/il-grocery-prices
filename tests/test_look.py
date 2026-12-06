@@ -355,12 +355,33 @@ HIDES = [
     ("", ".t-product section[data-column]:has(.verdict b)>h2", "clip-path:inset(50%)"),
     (PHONE, "table.front thead", "clip-path:inset(50%)"),
 ]
-# The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "Product labels,
-# quiet"; S10).
+# The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "2. Press", product
+# labels; S10).
 PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
 # The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
 # prefix or not), one entry a rule, held equal: at this step the press alone. A later step adds to it by name.
 MOVES = [PRESSED]
+# The slap's cut (fix round 3, after the owner's pick of 2026-12-06): a pressed label's first frame is 10% larger than
+# the label and tilted, its edges up to 61 pixels past the label's own a side, and a product page's main cuts it at
+# its own edge, sideways, at widths up to SLAP_WIDTH. Measured in headless Chrome 158 on 3 December's build, every
+# animation held at its start: a label as wide as main (with the script blocked, or before it runs) passed the screen
+# up to 1,210 pixels wide (one with the longest words of the day's 31,217 such labels, 267 pixels high); at 1,216, the
+# first width without the cut, a label that wide passes it only when over 360 pixels high (worked out from the tilt).
+SLAP_WIDTH = "75.99rem"
+SLAP_CUT = f"{MOTION} @media (max-width:{SLAP_WIDTH})"
+# Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
+# (`clip` or `hidden`). A cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
+# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slap's cut. A later
+# step adds to it by name.
+CUTS = [
+    ("", "#pick h3", "overflow:hidden"),
+    ("", ".t-product section[data-column]:has(.verdict b)>h2", "overflow:hidden"),
+    ("", ".tag", "overflow:hidden"),
+    (PHONE, "table.front thead", "overflow:hidden"),
+    (SLAP_CUT, ".t-product main", "overflow-x:clip"),
+]
+OVERFLOW = re.compile(r"overflow(?:-x|-y|-inline|-block)?")
+CLIPS = re.compile(r"(?<![\w-])(?:clip|hidden)(?![\w-])")
 MOVABLE = {"transform", "opacity"}
 # The words of a `transition` value that are not the property it eases: easings and behaviours.
 EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
@@ -373,7 +394,8 @@ REPEATS = re.compile(r"(?<![\w-])(?:infinite|alternate|reverse|alternate-reverse
 
 
 def _motion(media: str) -> bool:
-    """Inside the motion rule: its prelude alone, or with a group inside it (a set of keyframes)."""
+    """Inside the motion rule: its prelude alone, or with a group inside it (a set of keyframes, a width's
+    condition)."""
     return media == MOTION or media.startswith(MOTION + " @")
 
 
@@ -526,6 +548,22 @@ def _still(part: str) -> bool:
                            or not re.search(r"\.hero(?![\w-])", part[:h1.start()])))
 
 
+def _cuts(name: str, value: str) -> bool:
+    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips."""
+    return OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+
+
+def _cut() -> list[tuple[str, str, str]]:
+    """Every cut in the stylesheet, as CUTS writes it."""
+    return [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+            for name, value in rule.declarations if _cuts(name, value)]
+
+
+def _subject(part: str) -> str:
+    """A selector part's last compound: what its rule is set on (`main` in `.t-product main`)."""
+    return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
+
+
 def test_one_motion_rule_screen_only():
     """Every move sits in one block, the motion rule, at the stylesheet's top level: on a screen only, and only when
     the visitor has not asked the device for less motion. Counted in the text, its comments taken out, a space before
@@ -606,14 +644,42 @@ def test_press_reaches_a_deals_and_a_no_deals_label_alone():
     assert still == []
 
 
-def test_press_settles_from_3_percent_large_in_0_16_s():
-    """The quiet press: a label settles from 3% large to its own size in 0.16 s, easing out, held at its first stage
-    from the first frame (`backwards`)."""
+def test_press_lands_tilted_3_degrees_and_10_percent_large_in_0_28_s():
+    """The owner's pick of 2026-12-06, "Bigger", over the quiet press (3% large in 0.16 s), which could not be seen in
+    use: a label lands from 3 degrees anticlockwise and 10% large in 0.28 s, easing in, so it holds its tilt and lands
+    at the end; held at its first stage from the first frame (`backwards`)."""
     stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
               if re.search(r"(?:^| )@(?:-[a-z]+-)?keyframes press$", rule.media)]
-    assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "scale(1.03)")])]
+    assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "rotate(-3deg) scale(1.1)")])]
     pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
-    assert pressed == [(MOTION, [("animation", "press .16s cubic-bezier(.2,.7,.3,1) backwards")])]
+    assert pressed == [(MOTION, [("animation", "press .28s cubic-bezier(.55,0,.85,.45) backwards")])]
+
+
+def test_what_may_cut_is_a_named_list():
+    """A box that cuts what passes its edge can cut off a focus ring, a label's first frame or a wide table's columns:
+    every `overflow`, or a direction of it, that clips (`clip` or `hidden`) is CUTS, by name."""
+    assert sorted(_cut()) == sorted(CUTS)
+
+
+def test_a_slapped_label_never_widens_the_page():
+    """A slapped label's first frame is larger than the label and tilted, so where a product page's main meets the
+    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (390 pixels wide
+    became 400). Main cuts it at its own edge, and nothing else in the motion rule cuts: sideways alone,
+    `overflow-x:clip`, never `hidden`, and no other `overflow` on main (`hidden`, or `auto` or `scroll` up and down,
+    makes main a box that scrolls: measured in headless Chrome 158); never at the page's root or body (a body-wide cut
+    can hide a focus ring or a wide table: the design's "2. Press"); inside the motion rule, so with reduce motion and
+    in print nothing moves and nothing is cut; and only up to SLAP_WIDTH: wider, main's edge is inside the screen, the
+    label's first frame fits on it, and a cut at main's edge would nick the label."""
+    cuts = _cut()
+    slap = (SLAP_CUT, ".t-product main", "overflow-x:clip")
+    assert [cut for cut in cuts if _motion(cut[0])] == [slap]
+    on_main = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+               for name, value in rule.declarations if OVERFLOW.fullmatch(name)
+               for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
+    assert on_main == [slap]
+    rooted = [cut for cut in cuts for part in split(cut[1], ",")
+              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)]
+    assert rooted == []
 
 
 def test_only_the_named_rules_move():
