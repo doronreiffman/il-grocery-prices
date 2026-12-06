@@ -1,7 +1,7 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Task 1.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -326,13 +326,368 @@ def test_the_phones_label_for_the_usual_price_is_the_tables_head():
     assert contents == [f'"{FRONT_HEADS[3]} "', f'"{FRONT_HEADS[3]} "/""']
 
 
-def test_no_motion_and_nothing_from_outside():
+def test_nothing_from_outside():
     css = SHEET.read_text(encoding="utf-8")
-    moving = [(rule.selector, name) for rule in _rules() for name, _ in rule.declarations
-              if name.split("-")[0] in ("transition", "animation")]
-    assert moving == [] and "@keyframes" not in css and "@import" not in css
+    assert "@import" not in css
     named = re.findall(r"url\(([^)]*)\)", css)
     assert named and [name for name in named if name not in FONT_FILES] == []
+
+
+# ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
+# held" and "Tests and planted bugs"; the motion plan's Task 1.1) ----
+
+MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
+# The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
+# the design's one exception, the chart's ruler and its marks (step 8). A later step adds to it by name.
+LONGER: dict[str, float] = {}
+# Every declaration that hides, outside a keyframe's first stage, as (media, selector, declaration): the look's own
+# (`[hidden]`, the filters' rows, the badge's separator, a phone's dates near an end, print's controls), the filters'
+# boxes, and three headings hidden from the eye but read aloud (the motion plan's "Where the code differs from the
+# design", 1). A later step adds to it by name.
+HIDES = [
+    ("", "[hidden]", "display:none!important"),
+    ("", "#f-club:checked~.table tbody tr[data-club],#f-spend:checked~.table tbody tr[data-spend]", "display:none"),
+    ("", "nav .badge i", "display:none"),
+    (PHONE, ".chart .near", "display:none"),
+    (PRINT, ".store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours", "display:none"),
+    ("", ".deals>input", "opacity:0"),
+    ("", "#pick h3", "clip-path:inset(50%)"),
+    ("", ".t-product section[data-column]:has(.verdict b)>h2", "clip-path:inset(50%)"),
+    (PHONE, "table.front thead", "clip-path:inset(50%)"),
+]
+# The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "2. Press", product
+# labels; S10).
+PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
+# The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
+# prefix or not), one entry a rule, held equal: at this step the press alone. A later step adds to it by name.
+MOVES = [PRESSED]
+# The slap's cut (fix round 3, after the owner's pick of 2026-12-06): a pressed label's first frame is 10% larger than
+# the label and tilted, its edges up to 61 pixels past the label's own a side, and a product page's main cuts it at
+# its own edge, sideways, at widths up to SLAP_WIDTH. Measured in headless Chrome 158 on 3 December's build, every
+# animation held at its start: a label as wide as main (with the script blocked, or before it runs) passed the screen
+# up to 1,210 pixels wide (one with the longest words of the day's 31,217 such labels, 267 pixels high); at 1,216, the
+# first width without the cut, a label that wide passes it only when over 360 pixels high (worked out from the tilt).
+SLAP_WIDTH = "75.99rem"
+SLAP_CUT = f"{MOTION} @media (max-width:{SLAP_WIDTH})"
+# Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
+# (`clip` or `hidden`). A cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
+# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slap's cut. A later
+# step adds to it by name.
+CUTS = [
+    ("", "#pick h3", "overflow:hidden"),
+    ("", ".t-product section[data-column]:has(.verdict b)>h2", "overflow:hidden"),
+    ("", ".tag", "overflow:hidden"),
+    (PHONE, "table.front thead", "overflow:hidden"),
+    (SLAP_CUT, ".t-product main", "overflow-x:clip"),
+]
+OVERFLOW = re.compile(r"overflow(?:-x|-y|-inline|-block)?")
+CLIPS = re.compile(r"(?<![\w-])(?:clip|hidden)(?![\w-])")
+MOVABLE = {"transform", "opacity"}
+# The words of a `transition` value that are not the property it eases: easings and behaviours.
+EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
+COMMENT = re.compile(r"/\*.*?\*/", re.S)
+FUNCTION = re.compile(r"[\w-]+\([^()]*\)")
+KEYFRAMES = re.compile(r"@(?:-[a-z]+-)?keyframes(?![\w-])")
+TIME = re.compile(r"(?<![\w.])(-?\d*\.?\d+)(ms|s)(?![\w-])")
+BARE = re.compile(r"(?<![\w.%-])\d*\.?\d+(?![\w.%])")
+REPEATS = re.compile(r"(?<![\w-])(?:infinite|alternate|reverse|alternate-reverse)(?![\w-])")
+
+
+def _motion(media: str) -> bool:
+    """Inside the motion rule: its prelude alone, or with a group inside it (a set of keyframes, a width's
+    condition)."""
+    return media == MOTION or media.startswith(MOTION + " @")
+
+
+def _stage(rule: Rule) -> bool:
+    """A keyframe's stage: a rule inside a set of keyframes."""
+    return KEYFRAMES.search(rule.media) is not None
+
+
+def _first_stage(rule: Rule) -> bool:
+    return _stage(rule) and all(stage in ("from", "0%") for stage in split(rule.selector, ","))
+
+
+def _plain(name: str) -> str:
+    """A property's name without a browser's prefix (`-webkit-transition` read as `transition`); a custom property
+    (`--fill`) as written."""
+    return re.sub(r"^-[a-z]+-(?=[a-z])", "", name)
+
+
+def _unprefixed() -> list[Rule]:
+    """The stylesheet's rules with every property's name read without a browser's prefix, so a prefixed move is held
+    by the same tests as the plain one."""
+    return [rule._replace(declarations=[(_plain(name), value) for name, value in rule.declarations])
+            for rule in _rules()]
+
+
+def _bare(value: str) -> str:
+    """A value without its `!important`."""
+    return re.sub(r"\s*!\s*important$", "", value).strip()
+
+
+def _moves(rule: Rule) -> bool:
+    """Whether a rule sets something moving: an animation, an eased change, or smooth scrolling (a `scroll-behavior`
+    other than `auto`, which eases every jump to an anchor on the page)."""
+    return any(_plain(name).startswith(("animation", "transition"))
+               or _plain(name) == "scroll-behavior" and _bare(value) != "auto" for name, value in rule.declarations)
+
+
+def _moving(rule: Rule) -> bool:
+    """A rule of motion: one that sets something moving, a set of keyframes or a stage of one, the page-to-page
+    transition's own rule or one of its pictures."""
+    return (_moves(rule) or _stage(rule) or KEYFRAMES.match(rule.selector) is not None
+            or rule.selector.startswith("@view-transition") or "::view-transition-" in rule.selector)
+
+
+def _unwrapped(value: str) -> str:
+    """`value` with its functions taken out (an easing's numbers, a `var()`), the innermost first."""
+    while FUNCTION.search(value):
+        value = FUNCTION.sub(" ", value)
+    return value
+
+
+def _times(value: str) -> list[float]:
+    """The times written in `value`, in seconds, in order."""
+    return [float(found[1]) / (1000 if found[2] == "ms" else 1) for found in TIME.finditer(_unwrapped(value))]
+
+
+def _ends(declarations: list[tuple[str, str]], kind: str) -> list[float]:
+    """When each of a rule's animations or eased changes (`kind`) is over, in seconds from its start: its delay and
+    duration together, read from the shorthand and the longhands in order, each list repeated as a browser repeats it
+    (the shorthand's first time is the duration, its second the delay)."""
+    durations, delays = [0.0], [0.0]
+    for name, value in declarations:
+        if name == kind:
+            items = [_times(item) for item in split(value, ",")]
+            durations = [times[0] if times else 0.0 for times in items]
+            delays = [times[1] if len(times) > 1 else 0.0 for times in items]
+        elif name == f"{kind}-duration":
+            durations = _times(value) or [0.0]
+        elif name == f"{kind}-delay":
+            delays = _times(value) or [0.0]
+    count = max(len(durations), len(delays))
+    return [round(durations[at % len(durations)] + delays[at % len(delays)], 3) for at in range(count)]
+
+
+def _eased(value: str) -> list[str]:
+    """The properties a `transition` value eases: in each of its transitions the words that are not a time, an easing
+    or a behaviour; `all` for one that names none (the shorthand's default)."""
+    eased = []
+    for item in split(value, ","):
+        words = [word for word in _unwrapped(item).split() if not TIME.fullmatch(word) and word not in EASINGS]
+        eased.extend(words or ["all"])
+    return eased
+
+
+def _eased_by(rule: Rule) -> list[str]:
+    """The properties a rule eases: those its `transition` and `transition-property` name; `all` for a rule that sets
+    only a transition's longhands (its duration, delay or easing), since `transition-property` starts as `all` (CSS
+    Transitions 1, section 2.1, its Initial line; the W3C's published draft, read 2026-12-06)."""
+    eased, named = [], False
+    for name, value in rule.declarations:
+        if name == "transition":
+            eased, named = eased + _eased(value), True
+        elif name == "transition-property":
+            eased, named = eased + split(value, ","), True
+    if not named and any(name.startswith("transition-") for name, _ in rule.declarations):
+        eased.append("all")
+    return eased
+
+
+def _declaration(name: str, value: str) -> str:
+    """A declaration as HIDES writes it: `name:value`, with no space around `!important`'s mark."""
+    return name + ":" + re.sub(r"\s*!\s*", "!", value)
+
+
+def _small(part: str) -> bool:
+    """Whether a scale's factor is under a hundredth: nothing left to see (a percentage read as its share)."""
+    found = re.fullmatch(r"(-?\d*\.?\d+)(%?)", part)
+    return found is not None and abs(float(found[1])) / (100 if found[2] else 1) < .01
+
+
+def _far(part: str) -> bool:
+    """Whether a translate's length takes a box out of sight: its whole size (100% or more), any length in a screen's
+    units (vw, vh and their kin), or 100 pixels or more (a rem or an em read as 16 pixels)."""
+    found = re.fullmatch(r"(-?\d*\.?\d+)(%|px|r?em|[sld]?v(?:w|h|i|b|min|max))", part)
+    if found is None:
+        return False
+    size, unit = abs(float(found[1])), found[2]
+    return size >= 100 if unit in ("%", "px") else size * 16 >= 100 if unit in ("em", "rem") else size > 0
+
+
+def _hides(name: str, value: str) -> bool:
+    """Whether a declaration hides what it is set on: no display, no opacity, hidden, clipped (`clip-path`, or the
+    older `clip`), scaled under a hundredth, or moved out of sight (`_far`)."""
+    bare = _bare(value)
+    if name == "display":
+        return bare == "none"
+    if name == "opacity":
+        return re.fullmatch(r"(?:0+\.?0*|0*\.0+)%?", bare) is not None
+    if name == "visibility":
+        return bare in ("hidden", "collapse")
+    if name == "clip-path":
+        return bare != "none"
+    if name == "clip":
+        return bare != "auto"
+    if name == "transform":
+        scales = [part for found in re.finditer(r"\bscale(?:[XYZ]|3d)?\(([^)]*)\)", bare)
+                  for part in split(found[1], ",")]
+        moves = [part for found in re.finditer(r"\btranslate(?:[XYZ]|3d)?\(([^)]*)\)", bare)
+                 for part in split(found[1], ",")]
+        return any(_small(part) for part in scales) or any(_far(part) for part in moves)
+    return False
+
+
+def _still(part: str) -> bool:
+    """A selector part naming what never moves (the design's S10): a badge, a plain label, the scanner's view, a store
+    page's title, or any title but the front page's headline."""
+    h1 = re.search(r"(?<![\w.#-])h1(?![\w-])", part)
+    return bool(re.search(r"\.(?:badges?|none|scan-view)(?![\w-])", part)
+                or h1 and (re.search(r"\.t-store(?![\w-])", part)
+                           or not re.search(r"\.hero(?![\w-])", part[:h1.start()])))
+
+
+def _cuts(name: str, value: str) -> bool:
+    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips."""
+    return OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+
+
+def _cut() -> list[tuple[str, str, str]]:
+    """Every cut in the stylesheet, as CUTS writes it."""
+    return [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+            for name, value in rule.declarations if _cuts(name, value)]
+
+
+def _subject(part: str) -> str:
+    """A selector part's last compound: what its rule is set on (`main` in `.t-product main`)."""
+    return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
+
+
+def test_one_motion_rule_screen_only():
+    """Every move sits in one block, the motion rule, at the stylesheet's top level: on a screen only, and only when
+    the visitor has not asked the device for less motion. Counted in the text, its comments taken out, a space before
+    the brace counted too: the parser gives the rules of two blocks with one prelude alike."""
+    css = COMMENT.sub("", SHEET.read_text(encoding="utf-8"))
+    found = [match.start() for match in re.finditer(re.escape(MOTION) + r"\s*\{", css)]
+    assert len(found) == 1
+    before = STRING.sub("", css[:found[0]])
+    assert before.count("{") == before.count("}")
+
+
+def test_every_move_sits_in_the_motion_rule():
+    """Every animation and eased change, every set of keyframes and the page-to-page transition's rules are the motion
+    rule's, so in print and with reduce motion nothing moves."""
+    outside = [(rule.media, rule.selector) for rule in _unprefixed() if _moving(rule) and not _motion(rule.media)]
+    assert outside == []
+
+
+def test_a_move_changes_transform_or_opacity_only():
+    """A keyframe's stage declares `transform` or `opacity` and nothing else; an eased change names only those two,
+    never `all`, and a rule that sets only a transition's longhands eases `all` (`_eased_by`)."""
+    stages = [(rule.media, rule.selector) for rule in _unprefixed() if _stage(rule)
+              and (not rule.declarations or {name for name, _ in rule.declarations} - MOVABLE)]
+    eased = [(rule.selector, kind) for rule in _unprefixed() for kind in _eased_by(rule)
+             if kind not in MOVABLE | {"none"}]
+    assert stages == [] and eased == []
+
+
+def test_every_move_ends_at_the_page():
+    """Every move ends, at the element's own look: no set of keyframes has an end stage (`to`, `100%`), and no move is
+    paused or given a timeline of its own (`animation-play-state`, `paused` in the shorthand, `animation-timeline`),
+    which would hold a first stage for good or move with the scroll. So the page at rest is the page without the
+    motion rule."""
+    ends = [(rule.media, rule.selector) for rule in _rules() if _stage(rule)
+            if any(re.fullmatch(r"to|100(?:\.0*)?%", stage) for stage in split(rule.selector, ","))]
+    held = [(rule.selector, name) for rule in _unprefixed() for name, value in rule.declarations
+            if name in ("animation-play-state", "animation-timeline")
+            or name == "animation" and re.search(r"(?<![\w-])paused(?![\w-])", _unwrapped(value))]
+    assert ends == [] and held == []
+
+
+def test_nothing_repeats():
+    """Each move plays once: nothing infinite, alternating or reversed, and no count of plays, written as its own
+    declaration or as a bare number in an `animation` value (its functions, an easing's numbers, taken out)."""
+    declared = [(rule.selector, name, value) for rule in _unprefixed() for name, value in rule.declarations]
+    repeats = [entry for entry in declared if REPEATS.search(STRING.sub("", entry[2]))]
+    counted = [entry for entry in declared if entry[1] == "animation-iteration-count"
+               or entry[1] == "animation" and BARE.search(_unwrapped(entry[2]))]
+    assert repeats == [] and counted == []
+
+
+def test_each_move_is_over_within_1_4_s():
+    """Each animation and eased change is over within 1.4 s of its start, its delay and duration together; a move
+    LONGER names is over exactly at its pinned end."""
+    late = [(rule.media, rule.selector, end) for rule in _unprefixed() for kind in ("animation", "transition")
+            for end in _ends(rule.declarations, kind) if end > 1.4 and end != LONGER.get(rule.selector)]
+    assert late == []
+
+
+def test_what_may_hide_is_a_named_list():
+    """The design's C3: nothing hides a chart's data, a label or a price at rest, or after its one move. Outside a
+    keyframe's first stage, which always ends at the whole page, what hides is HIDES, by name: no display, no opacity,
+    hidden, a clip, a scale under a hundredth, or a move out of sight (`_far`)."""
+    hiding = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed() if not _first_stage(rule)
+              for name, value in rule.declarations if _hides(name, value)]
+    assert sorted(hiding) == sorted(HIDES)
+
+
+def test_press_reaches_a_deals_and_a_no_deals_label_alone():
+    """Press reaches a product's Deal and No deal labels, the whole label: the one rule naming it has their selector.
+    No rule that moves anything names a badge, a plain label, the scanner's view, a store page's title or any title but
+    the front page's headline (the design's S10)."""
+    pressing = [rule.selector for rule in _unprefixed() for name, value in rule.declarations
+                if name in ("animation", "animation-name")
+                and re.search(r"(?<![\w-])press(?![\w-])", _unwrapped(value))]
+    assert pressing == [PRESSED]
+    still = [part for rule in _rules() if _moves(rule) for part in split(rule.selector, ",") if _still(part)]
+    assert still == []
+
+
+def test_press_lands_tilted_3_degrees_and_10_percent_large_in_0_28_s():
+    """The owner's pick of 2026-12-06, "Bigger", over the quiet press (3% large in 0.16 s), which could not be seen in
+    use: a label lands from 3 degrees anticlockwise and 10% large in 0.28 s, easing in, so it holds its tilt and lands
+    at the end; held at its first stage from the first frame (`backwards`)."""
+    stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
+              if re.search(r"(?:^| )@(?:-[a-z]+-)?keyframes press$", rule.media)]
+    assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "rotate(-3deg) scale(1.1)")])]
+    pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
+    assert pressed == [(MOTION, [("animation", "press .28s cubic-bezier(.55,0,.85,.45) backwards")])]
+
+
+def test_what_may_cut_is_a_named_list():
+    """A box that cuts what passes its edge can cut off a focus ring, a label's first frame or a wide table's columns:
+    every `overflow`, or a direction of it, that clips (`clip` or `hidden`) is CUTS, by name."""
+    assert sorted(_cut()) == sorted(CUTS)
+
+
+def test_a_slapped_label_never_widens_the_page():
+    """A slapped label's first frame is larger than the label and tilted, so where a product page's main meets the
+    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (390 pixels wide
+    became 400). Main cuts it at its own edge, and nothing else in the motion rule cuts: sideways alone,
+    `overflow-x:clip`, never `hidden`, and no other `overflow` on main (`hidden`, or `auto` or `scroll` up and down,
+    makes main a box that scrolls: measured in headless Chrome 158); never at the page's root or body (a body-wide cut
+    can hide a focus ring or a wide table: the design's "2. Press"); inside the motion rule, so with reduce motion and
+    in print nothing moves and nothing is cut; and only up to SLAP_WIDTH: wider, main's edge is inside the screen, the
+    label's first frame fits on it, and a cut at main's edge would nick the label."""
+    cuts = _cut()
+    slap = (SLAP_CUT, ".t-product main", "overflow-x:clip")
+    assert [cut for cut in cuts if _motion(cut[0])] == [slap]
+    on_main = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+               for name, value in rule.declarations if OVERFLOW.fullmatch(name)
+               for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
+    assert on_main == [slap]
+    rooted = [cut for cut in cuts for part in split(cut[1], ",")
+              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)]
+    assert rooted == []
+
+
+def test_only_the_named_rules_move():
+    """Only the rules MOVES names set anything moving, one rule each: a second rule for a moving label (the press
+    slowed, held back or paused for one kind), a move on anything else (every element, a store page's title) or an
+    eased change that answers hover adds a rule the list does not hold."""
+    moving = [rule.selector for rule in _unprefixed() if _moves(rule)]
+    assert sorted(moving) == sorted(MOVES)
 
 
 def test_print_leaves_out_the_controls():

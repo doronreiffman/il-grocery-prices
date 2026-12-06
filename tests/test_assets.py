@@ -157,9 +157,10 @@ def test_a_stylesheet_naming_another_file_is_refused(tmp_path, monkeypatch, chan
 
 
 def test_the_shared_files_stay_small():
-    """Design test 10: the stylesheet under 22,000 bytes, the three fonts under 45,000 together."""
+    """Design test 10: the stylesheet under 31,500 bytes as published (the owner, 2026-12-05: the cap raised once, for
+    the site's motion, q62), the three fonts under 45,000 together."""
     files = asset_files()
-    assert len(files[STYLESHEET]) < 22_000
+    assert len(files[STYLESHEET]) < 31_500
     assert sum(len(files[f"{FOLDER}/{name}"]) for name in HASHED) < 45_000
 
 
