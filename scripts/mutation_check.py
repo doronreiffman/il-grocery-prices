@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Seconds a mutation's pytest run may take (q25), and the same tests' run unmutated after a time-out. The slowest target
 # tests are tests/test_golden_90.py: 417 to 552 s run alone on the Mac (docs/shopper-site-plan.md, Task 25 and its
 # speed-ups; 448 s on 2026-11-11) and about 689 s for its two big tests inside a full run beside another copy's (the
-# same doc). The other 122 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
+# same doc). The other 127 target sets (each distinct list of target tests in MUTATIONS) took at most 57 s each unmutated
 # (tests/test_basket_handler.py, 2026-11-11; the five added since, at most 3 s each, 2026-11-16; the appendix's, under
 # 1 s, 2026-11-17; on 2026-11-26, by pytest's summary line: tests/test_wordindex.py 9.8 s,
 # tests/test_suite_time_limit.py 5.3 s, and the dbt layer's four 0.6 to 24.4 s, tests/test_dbt_golden.py's the
@@ -51,8 +51,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # 0.7 s, tests/test_scanner_files.py and tests/test_scan_look.py under 0.1 s each; on 2026-12-01, the day price's
 # clause test, tests/test_history.py::test_the_day_price_clause_by_clause, 0.31 s, q59; on 2026-12-04, the product
 # names' four (q50): tests/test_names_score.py 13.2 s, tests/test_names_cli.py 1.9 s, tests/test_names_searches.py
-# 0.9 s, tests/test_names_archive.py 0.5 s). CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to
-# 933 s on the Mac (749.7 s in this change's own full run on 2026-11-11; 933 s in the same doc, at Task 25).
+# 0.9 s, tests/test_names_archive.py 0.5 s; on 2026-12-05, the frames tool's (q62): tests/test_frames.py 0.8 s).
+# CI's runner is about as fast: the whole suite in 914 s (CI run 42925889780's pytest step) against 750 to 933 s on
+# the Mac (749.7 s in this change's own full run on 2026-11-11; 933 s in the same doc, at Task 25).
 # 1,400 s is twice the loaded run; the clean run has the same limit, so a clean golden run under load reads as passing.
 # A run that hangs costs the check this long, and its tests' clean run after it.
 TIME_LIMIT = 1400
@@ -194,6 +195,10 @@ SEARCH_JS_FOR_SCAN_JS = ("src/shopper/static/search.js", ["tests/test_scan_js.py
 # The stylesheet's product grid with the product tests, which hold the badge row's grid row to the page's children above
 # it, the scanner's block among them (Task 10).
 LOOK_FOR_PRODUCT = ("src/shopper/static/look.css", ["tests/test_product.py"])
+# The site's motion (q62): the frames tool's pure half, PNG reading and the checks, with its Node tests (Node as for
+# SHOP_SEARCH_JS).
+FRAMES_PNG = ("scripts/frames/png.js", ["tests/test_frames.py"])
+FRAMES_CHECKS = ("scripts/frames/checks.js", ["tests/test_frames.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The site's look (q36): the stylesheet, the site's shared files made from it and the fonts, and the fonts' maker.
@@ -5671,6 +5676,16 @@ MUTATIONS = {
     'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n        continue-on-error: true\n'),
     'the weekly planted bugs run after the tests fail (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n        if: always()\n'),
     'a run with no --share run as share 1 of 1 (q73 split)': (MUTATION_CHECK, '        return arguments, None\n', '        return arguments, (1, 1)\n'),
+    "a PNG row's Paeth filter read as Up (q62 frames)": (FRAMES_PNG, 'value = paeth(left, up, upLeft);', 'value = up;'),
+    "a PNG row's Sub filter adding the pixel above (q62 frames)": (FRAMES_PNG, 'case 1: value = left;', 'case 1: value = up;'),
+    'the last pixel never compared (q62 frames)': (FRAMES_CHECKS, 'for (let i = 0; i < a.rgba.length; i += 4) {', 'for (let i = 0; i < a.rgba.length - 4; i += 4) {'),
+    'a fall over the allowance passed (q62 frames)': (FRAMES_CHECKS, 'counts[index - 1] - counts[index] > allowance', 'counts[index] - counts[index - 1] > allowance'),
+    'the last frame never held to the still page (q62 frames)': (FRAMES_CHECKS, '  return Math.abs(last - still) <= share * still;', '  return true;'),
+    "a fall at the script's arrangement counted (q62 frames)": (FRAMES_CHECKS, '    if (breaks.includes(index)) continue;\n', ''),
+    "a rect past the image's right edge read into the next row (q62 frames)": (FRAMES_CHECKS, 'Math.min(image.width, Math.ceil(x + w))', 'Math.ceil(x + w)'),
+    'a colour at the tolerance not counted (q62 frames)': (FRAMES_CHECKS, 'Math.abs(r - cr) <= tolerance', 'Math.abs(r - cr) < tolerance'),
+    'an interlaced PNG read as plain (q62 frames)': (FRAMES_PNG, ': interlace !== 0 ?', ': false ?'),
+    "a difference image's header saying RGB (q62 frames)": (FRAMES_PNG, 'head.set([8, 6, 0, 0, 0], 8)', 'head.set([8, 2, 0, 0, 0], 8)'),
 }
 
 

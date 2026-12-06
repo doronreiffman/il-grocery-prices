@@ -514,6 +514,79 @@ The outputs name the bucket (`SiteBucketName`), the distribution (`SiteDistribut
 
 The bucket keeps an earlier version of each file an upload replaces. Its lifecycle rules (`LifecycleConfiguration` in `site-template.yaml`, nine of them, one per prefix) expire an earlier version of a rebuilt page 30 days after it was replaced: the files under `p/`, `browse/`, `search/` and `store/`, and `index.html`, `method.html`, `record.html`, `basket.html` and `search.js`, which every morning rewrites. It never expires a current file, nor any version under `days/`, `site-days/`, `forecasts/` or `scores/`, the record. Those rules are the one thing that removes anything from the site bucket; nothing in the code deletes.
 
+## The frames check, before a site deploy
+
+The site's motion ([site-motion.md](site-motion.md), "Before and after each deploy"; its plan, [site-motion-plan.md](site-motion-plan.md)) is checked on the Mac before each step's deploy, on a build of one real day against the build of the commit before it. The frames tool, `scripts/frames/`, gives that evidence: full-page shots of the test pages at three widths, in both themes and four modes; the pixels that differ from the build before; the frames of a page's first seconds, with each chart's line counted in each frame; the boxes of named elements in their first frame; paint times; and performance traces. `frames.js` holds the commands. It drives a headless Chrome over its DevTools protocol (`cdp.js`) and serves the build on 127.0.0.1 alone (`serve.js`), so nothing is asked of another host.
+
+It needs Google Chrome (at its place on a Mac, or the path in `CHROME`) and Node 22.2 or newer, for Node's own `WebSocket` and `zlib.crc32`; no package. Every run starts Chrome headless, without the GPU drawing the page's tiles (so two shot runs of one build are the same), resolving no host name but 127.0.0.1 (so Chrome's own background requests fail before they leave the Mac), with a mock keychain on a Mac in place of the login keychain (the switch's purpose; UNVERIFIED that Chrome then never reads the login keychain), with a new, empty profile folder of its own in the scratch folder (`FRAMES_SCRATCH`, else the system's temporary folder) and removes the folder after: it never opens a person's own Chrome profile or session. A run is a heavy run on this Mac: one at a time, with no test run or build beside it.
+
+A command that runs its check prints JSON and exits 0 when the check passes, 1 when it fails (the JSON says what failed). It exits 2, with a message on standard error and no JSON, when it could not run (a wrong argument, Chrome not started, a page not reached or not ready in time, or the tool's own crash). Stopped by Ctrl-C (exit 130) or by a TERM signal (exit 143), it prints nothing, ends its Chrome and removes the scratch folders it made first.
+
+1. **The tool's own test,** before each use:
+
+   ```bash
+   node scripts/frames/frames.js selfcheck
+   ```
+
+   It writes a page of its own in the scratch folder (four coloured squares, a CSS animation of one second, a script the server holds 300 ms) and checks, at a phone's width and a desktop's: each square's colour at its place in both themes and with reduce motion and print set; a shot's pixel a CSS pixel; a page 26,000 pixels tall shot whole, each band past 16,384 at its own place; touch on the phone alone; the animation read, paused at its start and seeked to its end; the held script run after the first paint; the script never run when scripts are disabled; the frames of the page's first seconds split where the held script runs. On the same page it runs the frames check on two small charts: the held script hides the first one's line when it runs and shows it again 200 ms later, which must be named a fall, while the second keeps its line and must pass. It judges four runs made by hand, with no Chrome: a hairline's column flickering out beside a line lost (only the lost line a fall), a chart that moves as the fonts come in and a first paint that comes after the script (neither a fall), and a chart hidden right after the arrangement beside one that narrows there (the hidden one's loss a fall, the narrower one's smaller count no fall). It checks the difference on two folders of tiny shots written for it: a change inside an ignored box, a box that moved, two sizes, one changed pixel, and a name in one folder alone. It checks the server's holds and refusals, and that nothing outside the served folder is served; and that a slow paint load and a performance trace read their figures. It prints Chrome's version and exits 1 naming each failed check. It is the only test of the tool's Chrome half: no CI job, no planted bugs. The other half, `png.js` and `checks.js`, is tested in CI (`tests/test_frames.py`).
+
+2. **A build of one day at each commit,** before and after, each in a folder of its own: 3 December 2026 for every step, from the main checkout's synced data. A new folder first takes the published copies the build compares with, from the synced `site/`: `days/`, `site-days/` and `forecasts/ledger.csv` (without them the build stops, as the synced forecasts file is in no ledger). A build runs from the checkout being built; a worktree beside the main checkout reads the main checkout's data and Python (`--data ../il-grocery-prices/data`, `../il-grocery-prices/.venv/bin/python`). A build is a heavy run too: one at a time. Then:
+
+   ```bash
+   PYTHONPATH=src .venv/bin/python -m shopper.build --day 2026-12-03 --collected-by 12:03 --data data --site <folder>
+   PYTHONPATH=src .venv/bin/python -m shopper.check <folder>
+   ```
+
+3. **Shots** of the test pages, from each build:
+
+   ```bash
+   node scripts/frames/frames.js shots --site <folder> --pages index.html,method.html,store/ramilevy.html,p/7290013268990.html,p/7290008775816.html,p/7290000077017.html,p/7296073756507.html --out <folder>-shots
+   ```
+
+   By default at 320, 390 and 1,280 pixels (under 768, a phone: mobile and touch), light and dark, in four modes: `motion`, three shots with every animation paused at its start and then seeked to 0, half the longest and its end; `reduce`, reduce motion on; `print`, print media; `noscript`, the script disabled. The three still modes are one shot each, any animation held at its start. A shot is the whole page at a device scale factor of 1, so its pixel is a CSS pixel, named `<page>-<width>-<theme>-<mode>-<at>.png` (the page's `/` as `_`, without `.html`). A page taller than 8,192 pixels is shot in slices of 8,192 and joined, as one capture repeats the page's top below 16,384 (the method page at 320 is 26,794 high). Each load is in a browser context of its own, so nothing one page stores (a store page remembers its store) reaches another page's shots. Each shot is taken again until two captures in a row agree, at most five times (the command exits 1 when one never does). `shots.json` names each shot, its tries, Chrome's version, and each shot's box of every element `--boxes` names (`#reproduce` by default, the method page's "To reproduce a page" section). `--widths`, `--themes`, `--modes` and `--at` take fewer; `--fonts off` refuses the font files; `--script <ms>` or `--script never` holds `search.js` that long or for good, for a step that changes a script.
+
+   The test pages: the root page, the method page, Rami Levy's store page, and four product pages of 3 December's build. 7290013268990 is the largest page (nine charts; each part a No deal with nothing saved, "It's been ₪… or less on …"). 7290008775816 opens on a Deal on sale today with earlier days as low ("Last this low"), Yochananof's. 7290000077017 opens on a chart with unread sale ticks and a dotted stretch, Shufersal Universe's (it is also the largest page once the site's motion's pieces are in). 7296073756507 opens on a chart with no price today, its sale price not read, Shufersal Deal's. Each kind is in the part the script opens when no store is picked, the first store in the page's badge row.
+
+4. **The difference:**
+
+   ```bash
+   node scripts/frames/frames.js diff <before>-shots <after>-shots
+   ```
+
+   For each shot of one name in both folders, the number of pixels that differ, the first one's place, and a difference image (the after shot faded, each differing pixel magenta) in `<after>-shots-diff` (or `--out`); shots of two sizes differ. It lists the names in one folder alone, and notes when the two folders' shots are of two Chrome versions. Exit 1 when any shot differs or is in one folder alone; the step's frame says which differences it expects. A step that changes Python under `src/` changes the method page's code fingerprint, so its difference runs with `--ignore method.html#reproduce`: that section's box is left out of both shots, and must be the same box in both, else that shot differs.
+
+5. **The frames of a page's first seconds:**
+
+   ```bash
+   node scripts/frames/frames.js trace --site <folder> --page p/<barcode>.html --script 300 --viewport 390x844
+   ```
+
+   `--script 0`, `300`, `3000` or `never` holds `search.js` that long. The tool keeps the page's frames from the navigation to 3 s after the later of its load and the script's arrangement (the moment `<html>` gains `js`, when the script shows one store's part and hides the rest), and a shot of the viewport then as the last frame, since Chrome sends a frame only when the picture changes. An observing script the tool adds to the page, in a world of its own that the page's scripts never see, records each chart's plot box in every frame and just after the arrangement. Frames drawn before the page's first paint are left out. Before the arrangement, each chart any part of which is in the first frame is judged; a little after it, each chart shown and on screen just after the arrangement is judged. Each frame is judged by the chart's box in that frame, so a chart the fonts move when they come in is followed. The frames of the five frame intervals right after the arrangement are judged by neither, as Chrome can show the page as it was for up to three intervals more; when the script runs before the first paint, the five intervals run from the first paint instead, as the first frames shown can be of the page from before the script. The JSON gives the left-out frames' counts under each box, to show whether the five covered it. In each judged chart, the tool counts the pixels of its line (the theme's ink and sale green) in each frame. A chart judged on both sides, of one size and wholly on screen in the last frame before the arrangement and the first judged after it, is compared across the arrangement, so a line the script takes away there is a fall. A chart whose box changes size there (the two columns from 64rem) or that is not wholly on screen is not compared across it; the JSON gives each chart's break and why. Exit 1 when a chart's count falls from one compared frame to the next by more than the plot's height in pixels and 10 more (a trace's one-pixel hairline flickers by about the plot's height as it ends), when the last frame's count is more than 1% from the same page's with reduce motion on, or when no chart is on screen to judge. `--anchor <id>` opens the page at that anchor; `--scroll <px>` loads the page, scrolls that far and reloads; `--pick <store type>` puts that store in the browser's storage first, so the part left open is known; `--theme dark` uses the dark theme; `--out <folder>` keeps every frame, the still page and the figures.
+
+6. **First-frame boxes:**
+
+   ```bash
+   node scripts/frames/frames.js boxes --site <folder> --page index.html --selector ".hero .yes,.hero .no"
+   ```
+
+   Each matched element's box at 320, 390 and 1,280 pixels (or `--widths`), every animation held at its start. Exit 1 when a box crosses the viewport's left or right edge, or nothing matches. `--fonts off` refuses the font files.
+
+7. **Paint times:**
+
+   ```bash
+   node scripts/frames/frames.js paint --site <folder> --page p/7290013268990.html --runs 10 --slow
+   ```
+
+   The medians, in ms, of 10 cold loads (each in a fresh browser context, with an empty cache) and 10 warm loads (after one load that fills the cache) of first paint, first contentful paint and largest contentful paint, read from the page's own performance entries, at 390 x 844 (or `--viewport`). `--slow` sets 150 ms of latency, 1.6 Mb/s down, 750 kb/s up and the processor four times slower: this tool's settings, not checked against Chrome's own presets. Exit 1 when a load gives no figure. The server sends every file in two ways close to the live site's that move these figures: cached for 300 s, and the text files compressed (gzip here; the live site's own compression is not copied). A held file is never cached, so every load waits for it.
+
+8. **A performance trace:**
+
+   ```bash
+   node scripts/frames/frames.js perf --site <folder> --page p/<barcode>.html --out <file>.json
+   ```
+
+   Chrome's trace from the navigation to 3 s, saved as a JSON file that DevTools' Performance panel opens (Load profile), with a summary of its Layout and Paint events (count and ms) and the page's main-thread busy time in the first 2 s. `--drag <selector>` moves a touch sideways across that element after the load. Exit 0 once the trace is saved.
+
 ## The shopper site, every morning
 
 Step one of the shopper site, scheduled: the basket's function, `BasketFunction` in the collector's stack, in its two modes. Its five extractions write each chain's prices, promotions and items tables, and its 12:33 run, the site run (its event keeps `"mode": "basket"`), builds, checks, guards and publishes the whole site, the basket's day among it, with the hand build's code. Its six schedules have a switch of their own, `BasketScheduleState`, apart from the collector's `ScheduleState`. Until step one's deploy ("Deploying step one", below), the function in AWS runs the headline basket's code: five extractions of the prices tables and a 12:33 run that builds the basket's two pages ([headline-basket.md](headline-basket.md), "The pipeline"). What it costs: "Cost", above.
