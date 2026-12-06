@@ -87,7 +87,7 @@ The stylesheet declares two families, "Shelf" (the text cut with Heebo) and "She
 
 | Use | Cut | Size |
 |---|---|---|
-| The front page's headline | narrow, capitals | 4.4, then 8.25 |
+| The front page's headline | narrow, capitals, its lines balanced | 4.4 (less below 20.25rem, as "No Deal?" needs to hold one line), then 8.25 |
 | A store page's title question | narrow, capitals | 2.75, then 4.5 |
 | Other pages' titles (method, record, basket, browse) | narrow, capitals | 2.5, then 3.75 |
 | A product's name | text 700 (Heebo for Hebrew) | 1.875, then 2.75 |
@@ -564,7 +564,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first two steps (2026-12-06: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; `docs/site-motion.md`): 22,742 bytes as written here, 22,786 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first two steps (2026-12-06: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 20.25rem its type shrinks as far as "No Deal?" needs to hold one line, and its lines are balanced, so the "?" never sits alone): 22,795 bytes as written here, 22,839 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
@@ -625,7 +625,7 @@ span.badge:is(.deal-1,.deal-2,.deal-3),nav :is(.deal-1,.deal-2,.deal-3) b{border
 span.badge.no-deal,nav .no-deal b{border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
 .warn,p.few{margin-top:1.25rem;padding:.35rem 0 .35rem .875rem;border-left:.375rem solid var(--ink);font-weight:600}
 .hero{padding:2.25rem 0}
-.hero h1{font-size:4.4rem;line-height:.88}
+.hero h1{font-size:min(4.4rem,(100vw - 2rem - 6.25px)*.2464);line-height:.88;text-wrap:balance}
 h1 .yes,h1 .no{display:inline-block;margin:.04em 0 0 -.06em;padding:.07em .14em 0;border:3px solid var(--ink);border-radius:6px}
 h1 .yes{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
 h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
