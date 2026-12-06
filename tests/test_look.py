@@ -725,8 +725,9 @@ def test_the_slap_turns_and_grows_from_the_left_edge():
     (`transform-origin:0`), into the page, so its first frame stays off the screen's left edge (S08). Both are held at
     their first stage from the first frame (`backwards`): NO DEAL is tilted and large through its delay, never flat and
     then slapped. Each label's rule is the motion rule's alone and sets the slap in one `animation`, which no longhand
-    changes or holds. Which rule names which keyframes is the test above's; a count of plays, a direction and a play
-    state are the tests' that hold every move (`_timing`)."""
+    changes or holds; it sets nothing else on the label but its origin (no size, place, scale or opacity), so the page
+    at rest is the page without the motion rule. Which rule names which keyframes is the test above's; a count of plays,
+    a direction and a play state are the tests' that hold every move (`_timing`), as an eased change is."""
     stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
               if rule.media in (f"{MOTION} @keyframes slap-yes", f"{MOTION} @keyframes slap-no")]
     assert stages == [(f"{MOTION} @keyframes slap-yes", "from", [("transform", "rotate(-5deg) scale(1.16)")]),
@@ -735,13 +736,13 @@ def test_the_slap_turns_and_grows_from_the_left_edge():
     assert [(rule.media, rule.selector) for rule in slapped] == [(MOTION, ".hero .yes"), (MOTION, ".hero .no")]
     found = {}
     for rule in slapped:
-        origins = [value for name, value in rule.declarations if name == "transform-origin"]
+        rest = [(name, value) for name, value in rule.declarations if not name.startswith(("animation", "transition"))]
         animations = [(name, value) for name, value in rule.declarations if name.startswith("animation")]
         items = [item for _, value in animations for item in split(value, ",") if SLAPS.search(item)]
-        found[rule.selector] = (origins, [name for name, _ in animations], [_timing(item) for item in items])
-    ease = "cubic-bezier(.55,0,.85,.45)"
-    assert found == {".hero .yes": (["0"], ["animation"], [([.3], [ease], ["backwards"])]),
-                     ".hero .no": (["0"], ["animation"], [([.3, .22], [ease], ["backwards"])])}
+        found[rule.selector] = (rest, [name for name, _ in animations], [_timing(item) for item in items])
+    ease, origin = "cubic-bezier(.55,0,.85,.45)", [("transform-origin", "0")]
+    assert found == {".hero .yes": (origin, ["animation"], [([.3], [ease], ["backwards"])]),
+                     ".hero .no": (origin, ["animation"], [([.3, .22], [ease], ["backwards"])])}
 
 
 def test_the_slap_fits_a_320_pixel_screen():

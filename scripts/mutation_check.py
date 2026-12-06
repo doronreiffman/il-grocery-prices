@@ -5766,6 +5766,7 @@ MUTATIONS = {
     "DEAL slapped on as NO DEAL is (q62 slap)": (LOOK, "animation:slap-yes .3s", "animation:slap-no .3s"),
     "the phone's slap written before the wide one, which then wins (q62 slap)": (LOOK, "@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}\n@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}\n@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}\n", "@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}\n@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}\n@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}\n"),
     "DEAL held back by a longhand (q62 slap)": (LOOK, "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}\n.hero .no{", "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards;animation-delay:.5s}\n.hero .no{"),
+    "NO DEAL left large at rest (q62 slap)": (LOOK, ".hero .no{transform-origin:0;", ".hero .no{transform-origin:0;transform:scale(1.16);"),
 }
 
 
