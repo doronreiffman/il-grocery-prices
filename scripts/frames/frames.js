@@ -1,7 +1,7 @@
 "use strict";
 /* The frames tool (the site's motion, q62; docs/site-motion-plan.md, Task 0.2; the runbook: docs/operations.md, "The
    frames check, before a site deploy"): the evidence before a site deploy, from a headless Chrome over its DevTools
-   protocol (cdp.js) reading a build served on 127.0.0.1 (serve.js). Plain Node 22 or newer, no package.
+   protocol (cdp.js) reading a build served on 127.0.0.1 (serve.js). Plain Node 22.2 or newer, no package.
 
    node scripts/frames/frames.js <command> ...   prints JSON and exits 0 when its check passes, 1 when it fails; exits
                                                  2, with a message on standard error and no JSON, when it could not run
