@@ -3,16 +3,19 @@
    frames check, before a site deploy"): the evidence before a site deploy, from a headless Chrome over its DevTools
    protocol (cdp.js) reading a build served on 127.0.0.1 (serve.js). Plain Node 22 or newer, no package.
 
-   node scripts/frames/frames.js <command> ...   prints JSON; exits 0 when its check passes, 1 when it fails, 2 when it
-                                                 could not run (a wrong argument, Chrome or the page not reached, the
-                                                 tool's own crash); stopped (SIGINT 130, SIGTERM 143), it ends Chrome
-                                                 and removes the folders it made first
+   node scripts/frames/frames.js <command> ...   prints JSON and exits 0 when its check passes, 1 when it fails; exits
+                                                 2, with one line on standard error and no JSON, when it could not run
+                                                 (a wrong argument, Chrome or the page not reached, the tool's own
+                                                 crash); stopped (SIGINT 130, SIGTERM 143), it ends Chrome and removes
+                                                 the folders it made first
 
    selfcheck   the tool's own test, before each use: a page it writes in the scratch folder (four coloured squares, a
-               CSS animation of 1 s, a script held 300 ms) read in both themes, with reduce motion and print as set,
-               the animation paused at its start and seeked to its end, the held script run after the first paint
-               and the trace's frames split where it runs; the server's holds and refusals; a paint and a perf load.
-               Prints Chrome's version.
+               CSS animation of 1 s, a script held 300 ms, two small charts) read in both themes, with reduce motion
+               and print as set, the animation paused at its start and seeked to its end, the held script run after
+               the first paint, the trace's frames split where it runs, a chart's line the script takes away named a
+               fall and one it leaves passed; the trace's judging on three runs made by hand (a hairline's column, a
+               chart that moves, a first paint after the arrangement); diff on two folders of tiny shots; the
+               server's holds and refusals; a paint and a perf load. Prints Chrome's version.
    shots --site <folder> --pages <p,...> --out <folder> [--widths 320,390,1280] [--themes light,dark]
          [--modes motion,reduce,print,noscript] [--at 0,mid,end] [--fonts off] [--script 0|<ms>|never]
          [--boxes <css,...>]
@@ -33,11 +36,13 @@
                the screencast from the navigation to 3 s after the later of the page's load and the script's
                arrangement (the time <html> gains "js"), and a viewport shot then as the last frame (Chrome sends a
                frame only when the picture changes); each frame tied to the page's own animation frame by its
-               timestamp: before the arrangement each chart in the first frame is judged by its box there, from
-               UNSURE frame intervals after it each chart shown and on screen just after it by its new box, the frames
-               between judged by neither (their counts under each box are reported); each judged chart's line pixels
-               per frame. Fails on a fall (checks.js falls, the plot's height as allowance), a last frame unlike the
-               still page's (settled, share 0.01, the page with reduce motion on), or no chart judged. A chart judged
+               timestamp; frames before the first paint left out. Before the arrangement each chart in the first
+               frame is judged, from UNSURE frame intervals after it (after the first paint, when that comes later)
+               each chart shown and on screen just after it, the frames between judged by neither (their counts
+               under each box are reported); each frame by the chart's box in that frame's own record. Each judged
+               chart's line pixels per frame. Fails on a fall (checks.js falls, the plot's height and HAIRLINE pixels
+               as allowance), a last frame unlike the still page's (settled, share 0.01, the page with reduce motion
+               on), or no chart judged. A chart judged
                on both sides with one size and wholly on screen in the last frame before and the first after is
                compared across the arrangement, so a line lost there is a fall; one whose box changes size (the two
                columns from 64rem) or that is not wholly on screen has the first frame after as a break (each chart's
@@ -72,6 +77,12 @@ const HEIGHTS = { phone: 844, desk: 800 };   // the viewport's height for shots 
 const SCRIPT = "search.js";     // the site's one script, held as --script asks
 const TOLERANCE = 8;            // a line pixel's distance from the theme's ink or sale green, on each channel
 const SHARE = 0.01;             // the last frame's line pixels within this share of the still page's
+// A fall's allowance is the plot's height and HAIRLINE pixels more: a trace's 1-pixel ink hairline, the plot's height
+// less one, flickers between one whole column of pixels and a blend counted as none, and blends 2 or 3 of the line's
+// own pixels as it does (measured on Task 0.3's stylesheet-first proof, 2026-12-06: falls of 201 and 202 pixels in a
+// 200-pixel plot as a correct trace ended, in 17 runs at 1,280 pixels; none with the hairline drawn magenta). A line
+// lost is hundreds to thousands of pixels.
+const HAIRLINE = 10;
 const AFTER = 3000;             // ms of frames after the later of the page's load and the script's arrangement
 const SETTLE = 300;             // ms let pass after a page is ready, before a shot
 // Every shot is taken again STEADY_WAIT ms later until two in a row agree, at most STEADY_TRIES times, a guard: with
@@ -664,8 +675,12 @@ const inFrame = (box, scroll) => [box[0] - scroll[0], box[1] - scroll[1], box[2]
 //   animation running on the compositor, frames are drawn from the last main-thread frame committed, measured up to
 //   three intervals behind on Chrome 158 with the GPU not drawing tiles (2026-12-06; two with it, one with no
 //   animation running), so the window keeps two intervals to spare. Such frames are judged by neither box;
+//   when the first paint comes after the arrangement (the script before the first frame), the window runs from the
+//   first paint instead: the first frames presented can show a picture committed before the script ran, though they
+//   begin more than UNSURE intervals after it (measured on Task 0.3's proof with --script 0, 7 runs);
 // - "after": every later frame, its picture surely the arranged page's.
-// The selfcheck holds this on a page whose script turns a square from grey to black while an animation runs.
+// The selfcheck holds this on a page whose script turns a square from grey to black while an animation runs, and on
+// a run made by hand whose first paint comes after the arrangement.
 const UNSURE = 5;
 
 function framesOf(moving, script) {
@@ -680,16 +695,24 @@ function framesOf(moving, script) {
   const gaps = rafs.slice(1).map((raf, n) => raf.time - rafs[n].time).sort((x, y) => x - y);
   const interval = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 1000 / 60;
   const seenArranged = script === "never" ? undefined : rafs.find((raf) => raf.arranged);
-  const painted = moving.seen.paint === null ? -Infinity : moving.seen.paint - 2 * interval;
+  const paint = moving.seen.paint === null ? -Infinity : moving.seen.paint;
+  const unsureFrom = seenArranged === undefined ? Infinity : Math.max(seenArranged.time, paint);
+  const coloured = (frame) => {
+    const { rgba } = decode(Buffer.from(frame.data, "base64"));
+    return rgba.some((value, n) => value !== rgba[n % 4]);
+  };
   let drawn = false;
   for (const frame of tied) {
-    if (!drawn && frame.time >= painted) {
-      const { rgba } = decode(Buffer.from(frame.data, "base64"));
-      drawn = rgba.some((value, n) => value !== rgba[n % 4]);
+    if (!drawn && frame.time < paint - 2 * interval) {
+      frame.phase = "blank";
+      frame.beforePaint = true;
+      frame.coloured = coloured(frame);
+      continue;
     }
+    if (!drawn) drawn = coloured(frame);
     if (!drawn) frame.phase = "blank";
     else if (seenArranged === undefined || frame.time < seenArranged.time) frame.phase = "before";
-    else frame.phase = frame.time < seenArranged.time + UNSURE * interval ? "unsure" : "after";
+    else frame.phase = frame.time < unsureFrom + UNSURE * interval ? "unsure" : "after";
   }
   return { tied, interval };
 }
@@ -745,11 +768,15 @@ function judge(moving, still, run) {
     // Across the arrangement: a chart of one size, wholly on screen in the last frame before it and the first judged
     // after it, is compared across it, so a line the arrangement takes away is a fall. A box that changes size (the
     // two columns from 64rem) or a chart not wholly on screen there counts other pixels on each side: a break.
+    // Each frame is judged by the chart's box in that frame's own record: the box moves when the fonts come in after
+    // the arrangement (measured on Task 0.3's proof: 13.8 to 46.8 pixels), where a box read once would stay behind.
+    const boxIn = (frame, phase) => (frame.raf.charts[index] ? frame.raf.charts[index].box : boxes[phase]);
     let across = { break: false, why: boxes.before ? "judged before the arrangement alone" : "judged after it alone" };
     if (boxes.before && boxes.after) {
-      const whole = wholly(inFrame(boxes.before, lastBefore.scroll), viewport)
-        && wholly(inFrame(boxes.after, firstAfter.scroll), viewport);
-      if (!sameSize(boxes.before, boxes.after)) {
+      const [last, next] = [boxIn(lastBefore, "before"), boxIn(firstAfter, "after")];
+      const whole = wholly(inFrame(last, lastBefore.scroll), viewport)
+        && wholly(inFrame(next, firstAfter.scroll), viewport);
+      if (!sameSize(last, next)) {
         across = { break: true, why: "its box changes size at the arrangement" };
       } else if (!whole) {
         across = { break: true, why: "not wholly on screen on both sides of the arrangement" };
@@ -762,15 +789,14 @@ function judge(moving, still, run) {
     const moved = {};
     frames.forEach((frame, at) => {
       const phase = phaseOf(at);
-      const box = boxes[phase];
-      if (box === undefined) return;
+      if (boxes[phase] === undefined) return;
       if (at === split && across.break) breaks.push(counts.length);
+      const box = boxIn(frame, phase);
       counts.push({ at, box: inFrame(box, frame.scroll) });
-      const drawn = frame.raf.charts[index];   // where the chart was in that frame, for the record
-      if (drawn) moved[phase] = Math.max(moved[phase] || 0, farthest(drawn.box, box));
+      moved[phase] = Math.max(moved[phase] || 0, farthest(box, boxes[phase]));   // how far from where it was chosen
     });
     charts.push({ index, column: (after || before).column, boxes, counts, breaks, moved, across,
-      allowance: Math.round(Math.max(...Object.values(boxes).map((box) => box[3]))) });
+      allowance: Math.round(Math.max(...Object.values(boxes).map((box) => box[3]))) + HAIRLINE });
   }
   // The frames left out right after the arrangement, counted under each box a chart has, so a run shows whether the
   // window covered Chrome's delay: under the old box until the picture changes, then under the new.
@@ -780,8 +806,9 @@ function judge(moving, still, run) {
     const image = decode(Buffer.from(frame.data, "base64"));
     for (const chart of charts) {
       const under = (box) => (box ? linePixels(image, inFrame(box, frame.scroll), colours, TOLERANCE) : null);
+      const own = frame.raf.charts[chart.index] ? frame.raf.charts[chart.index].box : null;
       unsureCounts.get(chart.index).push([round(frame.time - moving.start), under(chart.boxes.before),
-        under(chart.boxes.after)]);
+        under(chart.boxes.after), under(own)]);
     }
   }
   // line pixels, one frame decoded at a time
@@ -807,7 +834,9 @@ function judge(moving, still, run) {
     frames: frames.length, split: split === -1 ? null : split,
     lastFrame: "a viewport shot at the end, since Chrome sends a frame only when the picture changes",
     leftOut: { earlier: moving.frames.length - tied.length,
-      blank: tied.filter((frame) => frame.phase === "blank").length,
+      beforeFirstPaint: tied.filter((frame) => frame.beforePaint).length,
+      beforeFirstPaintNotOneColour: tied.filter((frame) => frame.beforePaint && frame.coloured).length,
+      oneColour: tied.filter((frame) => frame.phase === "blank" && !frame.beforePaint).length,
       unsure: tied.filter((frame) => frame.phase === "unsure").length },
     frameIntervalMs: round(interval), colours: seen.colours, charts: [] };
   if (frames.length === 0) fails.push("no frame of the page came");
@@ -817,7 +846,7 @@ function judge(moving, still, run) {
     const entry = { index: chart.index, column: chart.column, judged: Object.keys(chart.boxes),
       boxes: chart.boxes, allowance: chart.allowance, break: chart.across.break, breakWhy: chart.across.why,
       falls: fell, pixels: series.join(" ") };
-    if (unsure.length) entry.unsurePixels = { order: "ms, under the box before, under the box after",
+    if (unsure.length) entry.unsurePixels = { order: "ms, under the box before, the box after, the frame's own box",
       frames: unsureCounts.get(chart.index) };
     const moved = Object.entries(chart.moved).filter(([, px]) => px > 0.5);
     if (moved.length) entry.movedPx = Object.fromEntries(moved.map(([phase, px]) => [phase, round(px)]));
@@ -1169,6 +1198,7 @@ async function selfcheck(words, options) {
   let version = null;
   try {
     await selfDiff(path.join(folder, "diff"), check);
+    selfJudge(check);
     await withServer(folder, { hold: { "held.js": 300, "never.txt": "never" }, refuse: [".woff2"] }, async (origin) => {
       const file = await request(origin, "/index.html");
       check("the server answers a file", file === 200, file, 200);
@@ -1315,6 +1345,62 @@ async function selfTrace(browser, origin, check) {
   check("trace passes a chart that keeps its line across the arrangement",
     kept !== undefined && kept.break === false && kept.falls.length === 0 && kept.settled === true, said(kept),
     "compared across the arrangement, no fall, settled");
+}
+
+// The trace's judging on runs made by hand, with no Chrome: a 60 x 60 viewport, animation frames every 16 ms, each
+// chart's plot box 40 x 20 in it, and frames given as their begin times and the ink they show (the theme's #111111).
+// Each run's charts are judged after the arrangement alone, and its still page is its last frame.
+function madeRun({ times, pictures, arranged, paint, charts }) {
+  const ink = (rects) => {
+    const rgba = Buffer.alloc(60 * 60 * 4, 255);
+    for (const [x, y, w, h] of rects) {
+      for (let row = y; row < y + h; row += 1) for (let column = x; column < x + w; column += 1) {
+        rgba.set([17, 17, 17, 255], (row * 60 + column) * 4);
+      }
+    }
+    return { width: 60, height: 60, rgba };
+  };
+  const boxesAt = (time) => charts.map((boxAt) => ({ box: boxAt(time), shown: true, column: "made" }));
+  const rafs = [];
+  for (let time = 0; time <= times[times.length - 1] + 64; time += 16) {
+    rafs.push({ time, arranged: time >= arranged, scroll: [0, 0], charts: boxesAt(time) });
+  }
+  const frames = times.map((time, at) => ({ data: encode(ink(pictures[at])).toString("base64"), time,
+    scroll: [0, 0] }));
+  const seen = { rafs, arranged, paint, loaded: arranged, after: { scroll: [0, 0], charts: boxesAt(arranged) },
+    colours: ["#111111", "#0b7a3b"] };
+  const last = times[times.length - 1];
+  return judge({ seen, frames, start: 0, base: 0 },
+    { seen: { now: boxesAt(last), scroll: [0, 0] }, still: ink(pictures[pictures.length - 1]) },
+    { page: "made", script: 0, width: 60, height: 60, theme: "light" });
+}
+
+function selfJudge(check) {
+  const told = ({ report, fails }) => ({ fails, charts: report.charts.map((chart) => ({ falls: chart.falls,
+    settled: chart.settled, pixels: chart.pixels })) });
+  // A: a 1 x 20 ink column (a trace's hairline, the plot's height) and 2 line pixels it blends go: 22 pixels, past
+  // the plot's 20 by the hairline's own flicker; beside it a chart loses its 200-pixel line, a fall.
+  const bar = (x, y) => [x, y, 38, 5];   // a chart's line, 190 pixels, short of the plot's last two columns
+  const hairline = madeRun({ times: [120, 136, 152, 168], arranged: 20, paint: 0,
+    charts: [() => [5, 5, 40, 20], () => [5, 35, 40, 20]],
+    pictures: [[bar(5, 5), [44, 5, 1, 20], [5, 12, 2, 1], bar(5, 35)], [bar(5, 5), bar(5, 35)], [bar(5, 5)],
+      [bar(5, 5)]] });
+  const [column, lost] = hairline.report.charts;
+  check("trace: a hairline's column flickering out is no fall", column !== undefined && column.falls.length === 0
+    && lost !== undefined && lost.falls.length > 0, told(hairline), "the column's chart no fall; the lost line a fall");
+  // B: the chart moves 30 px down 150 ms after the arrangement (the fonts come in) and its line with it.
+  const moved = madeRun({ times: [120, 136, 168, 184, 200], arranged: 20, paint: 0,
+    charts: [(time) => (time < 150 ? [5, 5, 40, 20] : [5, 35, 40, 20])],
+    pictures: [[bar(5, 5)], [bar(5, 5)], [bar(5, 35)], [bar(5, 35)], [bar(5, 35)]] });
+  check("trace: each frame judged by the chart's box in it", moved.fails.length === 0, told(moved),
+    "no fall, settled");
+  // C: the script arranges the page at 16 ms, before the first paint at 150 ms; the first frames presented show a
+  // picture committed before it: the chart's box covered in ink (labels, in the page before its arrangement).
+  const stale = madeRun({ times: [150, 166, 183, 200, 250, 300], arranged: 16, paint: 150,
+    charts: [() => [5, 5, 40, 20]],
+    pictures: [[[5, 5, 40, 20]], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)]] });
+  check("trace: the frames right after a first paint that comes after the arrangement are not judged",
+    stale.fails.length === 0, told(stale), "no fall, settled");
 }
 
 // diff's own rules, with no Chrome: two folders of tiny shots, each with its shots.json. Against the before folder,

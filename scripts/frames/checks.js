@@ -12,8 +12,9 @@
                                          counts the part inside the image
    falls(counts, allowance, breaks) -> [index, ...]
                                          each frame whose count is below the frame before's by more than allowance,
-                                         but a frame in breaks (the first frame after the script's arrangement), which
-                                         is judged against no frame before it
+                                         but a frame in breaks, which is judged against no frame before it: the first
+                                         frame after the script's arrangement, and only for a chart whose box changes
+                                         size there or that is not wholly on screen on both sides of it
    settled(last, still, share) -> bool   the last frame's count within share of the still page's: |last - still| is
                                          share * still or less */
 
