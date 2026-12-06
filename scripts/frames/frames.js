@@ -4,7 +4,7 @@
    protocol (cdp.js) reading a build served on 127.0.0.1 (serve.js). Plain Node 22 or newer, no package.
 
    node scripts/frames/frames.js <command> ...   prints JSON and exits 0 when its check passes, 1 when it fails; exits
-                                                 2, with one line on standard error and no JSON, when it could not run
+                                                 2, with a message on standard error and no JSON, when it could not run
                                                  (a wrong argument, Chrome or the page not reached, the tool's own
                                                  crash); stopped (SIGINT 130, SIGTERM 143), it ends Chrome and removes
                                                  the folders it made first
@@ -767,16 +767,18 @@ function judge(moving, still, run) {
     if (!boxes.before && !boxes.after) continue;
     // Across the arrangement: a chart of one size, wholly on screen in the last frame before it and the first judged
     // after it, is compared across it, so a line the arrangement takes away is a fall. A box that changes size (the
-    // two columns from 64rem) or a chart not wholly on screen there counts other pixels on each side: a break.
-    // Each frame is judged by the chart's box in that frame's own record: the box moves when the fonts come in after
-    // the arrangement (measured on Task 0.3's proof: 13.8 to 46.8 pixels), where a box read once would stay behind.
+    // two columns from 64rem) or a chart not wholly on screen there counts other pixels on each side: a break. This is
+    // decided on the boxes the chart was chosen by, before and just after the arrangement: a frame's own record gives
+    // a hidden chart (display none) a 0 x 0 box, which would read as a change of size and let a line lost there pass.
+    // Each frame is counted in the chart's box in that frame's own record: the box moves when the fonts come in after
+    // the arrangement (measured on Task 0.3's proof: 13.8 to 46.8 pixels), where a box read once would stay behind;
+    // a chart hidden in a frame has a 0 x 0 box there, and no line pixels.
     const boxIn = (frame, phase) => (frame.raf.charts[index] ? frame.raf.charts[index].box : boxes[phase]);
     let across = { break: false, why: boxes.before ? "judged before the arrangement alone" : "judged after it alone" };
     if (boxes.before && boxes.after) {
-      const [last, next] = [boxIn(lastBefore, "before"), boxIn(firstAfter, "after")];
-      const whole = wholly(inFrame(last, lastBefore.scroll), viewport)
-        && wholly(inFrame(next, firstAfter.scroll), viewport);
-      if (!sameSize(last, next)) {
+      const whole = wholly(inFrame(boxes.before, lastBefore.scroll), viewport)
+        && wholly(inFrame(boxes.after, firstAfter.scroll), viewport);
+      if (!sameSize(boxes.before, boxes.after)) {
         across = { break: true, why: "its box changes size at the arrangement" };
       } else if (!whole) {
         across = { break: true, why: "not wholly on screen on both sides of the arrangement" };
@@ -1360,7 +1362,10 @@ function madeRun({ times, pictures, arranged, paint, charts }) {
     }
     return { width: 60, height: 60, rgba };
   };
-  const boxesAt = (time) => charts.map((boxAt) => ({ box: boxAt(time), shown: true, column: "made" }));
+  const boxesAt = (time) => charts.map((boxAt) => {   // a chart's box at that time; null: hidden (display none)
+    const box = boxAt(time);
+    return { box: box === null ? [0, 0, 0, 0] : box, shown: box !== null, column: "made" };
+  });
   const rafs = [];
   for (let time = 0; time <= times[times.length - 1] + 64; time += 16) {
     rafs.push({ time, arranged: time >= arranged, scroll: [0, 0], charts: boxesAt(time) });
@@ -1401,6 +1406,23 @@ function selfJudge(check) {
     pictures: [[[5, 5, 40, 20]], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)], [bar(5, 5)]] });
   check("trace: the frames right after a first paint that comes after the arrangement are not judged",
     stale.fails.length === 0, told(stale), "no fall, settled");
+  // The decision across the arrangement (at 100 ms). Chart 0 keeps its box but is hidden (display none, a 0 x 0 box)
+  // in the first two frames judged after it and shown again: its line lost there must be a fall, compared across.
+  // Chart 1 is 10 pixels narrower after it (the two columns): a break, so its smaller count is no fall.
+  const wide = (x, y) => [x, y, 48, 5];
+  const across = madeRun({ times: [20, 36, 52, 200, 216, 232, 248], arranged: 100, paint: 0,
+    charts: [(time) => (time >= 180 && time < 220 ? null : [5, 5, 40, 20]),
+      (time) => (time < 100 ? [5, 35, 50, 20] : [5, 35, 40, 20])],
+    pictures: [[bar(5, 5), wide(5, 35)], [bar(5, 5), wide(5, 35)], [bar(5, 5), wide(5, 35)], [bar(5, 35)],
+      [bar(5, 35)], [bar(5, 5), bar(5, 35)], [bar(5, 5), bar(5, 35)]] });
+  const [hidden, narrower] = across.report.charts;
+  const decided = (chart) => chart && { break: chart.break, why: chart.breakWhy, falls: chart.falls,
+    pixels: chart.pixels };
+  check("trace: the comparison across the arrangement is decided on the chosen boxes",
+    hidden !== undefined && hidden.break === false && hidden.falls.length > 0
+      && narrower !== undefined && narrower.break === true && narrower.falls.length === 0,
+    { hidden: decided(hidden), narrower: decided(narrower) },
+    "the hidden chart compared across, its loss a fall; the narrower one a break, no fall");
 }
 
 // diff's own rules, with no Chrome: two folders of tiny shots, each with its shots.json. Against the before folder,
