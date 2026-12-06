@@ -71,11 +71,13 @@
    only when it is an object whose v is 1 (true is not) and whose nodes are an object, a node only when its value is
    three whole numbers, and a word file only when it is a list of word entries, each a list of strings but for a whole
    number p in its fourth place, with one name or more: anything else reads as a file that cannot be read, as in
-   Python. The word step's first file is asked for at once, not after today's lookup (q70): as soon as the manifest is
-   in, a search asks for the file the word step reads first (firstWordKey: a leaf's file, or part 0), while today's
-   piece may still be on its way, and the word step then reads that request; later parts wait for the word step. A
-   search whose list today holds 50 asks for that file and reads none, and one that fails is asked for once more by the
-   word step, which judges it as before.
+   Python. While today's lookup waits on the network (the list of pieces, or the query's piece, not answered yet) and
+   the query has a word of two characters, the word step's first file is asked for at once, not after the lookup
+   (q70): as soon as the manifest is in, the search asks for the file the word step reads first (firstWordKey: a leaf's
+   file, or part 0), and the word step then reads that request; later parts wait for the word step. Once both are in,
+   the lookup ends at once and the word step asks for its own files, so nothing is asked for early. A search whose list
+   today holds 50 may ask for that file and read none. An early request still on its way when the word step reaches it
+   is shared; one that has failed by then is asked for once more by the word step, which judges it as before.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -269,6 +271,10 @@ function pickNode(manifest, words) {   // the node whose files a search reads, o
     length(node) - length(best) || textOrder(node.prefix, best.prefix)) < 0 ? node : best);
 }
 
+function hasWordOfTwo(words) {   // some word of two characters or more: the word index files none shorter
+  return words.some((word) => Array.from(word).length >= 2);
+}
+
 function nodeFor(manifest, words) {   // the node a search of the words reads, or null: a manifest not read, or no node
   if (manifest === null || typeof manifest !== "object" || manifest.v !== WORD_VERSION) return null;
   return pickNode(manifest, words);
@@ -297,7 +303,7 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
     }
   }
   const todays = () => ({ shown: ranked(wanted, words, today.map(asWordEntry)), flagged: false, read });
-  if (today.length >= MAX_SHOWN || !words.some((word) => Array.from(word).length >= 2)) return todays();
+  if (today.length >= MAX_SHOWN || !hasWordOfTwo(words)) return todays();
   const node = nodeFor(await load(WORD_MANIFEST), words);
   if (node === null) return todays();
   const room = MAX_SHOWN - today.length;
@@ -471,6 +477,7 @@ function startSearch(box, root) {
   const scan = document.querySelector("button[data-scan]");
   const results = resultsAfter(scan === null ? box : scan);   // the scan button sits right under the box
   const kept = {};
+  const answered = new Map();   // url -> JSON, for each kept request answered
   let latest = 0;
 
   function fetched(url) {
@@ -479,16 +486,30 @@ function startSearch(box, root) {
         if (response.status !== 200) throw new Error(url + ": " + response.status);
         return response.json();
       });
+      kept[url].then((body) => { answered.set(url, body); }, () => {});
       kept[url].catch(() => { delete kept[url]; });
     }
     return kept[url];
   }
 
+  function todayWaits(query) {   // whether today's lookup will wait on the network: on the list of pieces, or a piece
+    const list = root + "search/pieces.json";
+    if (!answered.has(list)) return true;   // asked for and on its way, or failed and to be asked again
+    try {
+      const key = pieceFor(query, answered.get(list));
+      return key !== null && !answered.has(root + "search/" + key + ".json");
+    } catch (error) {
+      return false;   // a list pieceFor cannot read: today's lookup ends at once, waiting on nothing
+    }
+  }
+
   async function withWords(query) {   // today's lookup, then the word index's
-    fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
-      const first = firstWordKey(manifest, query);
-      if (first !== null) fetched(root + first);   // kept, so the word step below reads this request
-    }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges
+    if (hasWordOfTwo(query.split(" ")) && todayWaits(query)) {   // only then does an early start win time
+      fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
+        const first = firstWordKey(manifest, query);
+        if (first !== null) fetched(root + first);   // kept, so the word step below reads this request
+      }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges
+    }
     let failed = false;
     let today = [];
     try {
@@ -531,7 +552,7 @@ function startSearch(box, root) {
     if (mine === latest) results.innerHTML = html;
   }
 
-  box.addEventListener("focus", () => {   // the two small index files, asked for before the first key
+  box.addEventListener("focus", () => {   // the list of pieces and the word index's manifest, before the first key
     fetched(root + "search/pieces.json");
     fetched(root + WORD_MANIFEST);
   }, { once: true });

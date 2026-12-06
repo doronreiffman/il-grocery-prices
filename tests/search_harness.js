@@ -46,17 +46,20 @@
                "" by default). The script runs; then
                each click taps the badge (a[data-column]) of that key; then the scan button (button[data-scan]) is
                tapped `taps` times (0 by default), a disabled button taking no tap, as in a browser; then the search box
-               takes the focus `focus` times (0 by default; q70), each time waiting until every request is answered and
-               what its answer starts has run; then each input's
-               value is typed into the search box, waiting for its answer unless wait is false, with a fake fetch that
+               takes the focus `focus` times (0 by default; q70) by its focus(), each time waiting until every request
+               is answered and what its answer starts has run, then losing it; then each input's
+               value is typed into the search box, waiting for its answer unless wait is false (the next typed at once)
+               or "asked" (the next typed a turn of the event loop later: every request the script makes before an
+               answer comes is made, and an answer held back by a delay is still to come; q70), with a fake fetch that
                answers {status, body, delay?, reject?} and records every request. A listener added with {once: true}
-               runs once, as in a browser. The answer: {requests: [{url,
+               runs once, and an element's focus() fires its focus listeners unless it has the focus already, as in a
+               browser (a tap gives no focus). The answer: {requests: [{url,
                method}, ...], waiting: [[url, ...], ...] (for each request, in order, the urls of the earlier requests
                not yet answered when it was made; q70), html: the results box's content, page: the page as HTML,
                stored: the storage's
                {key: value} after (null unless an object), replaced: the urls given to location.replace, and the
                scanner's below}. A throw anywhere in the script, or a promise it leaves rejected with no handler, fails
-               the op (exit 1).
+               the op (exit 1): each request's promise is the script's alone, with no handler of the harness's on it.
                scanner is {loads?, does?, defines?, rapid?}. An element appended to document.head is recorded, and a
                script element is answered after the tap's own code has run: loads holds each script element's answer
                in order, true (load) or false (error), true for any past its end. One that loads first defines
@@ -75,6 +78,7 @@ const path = require("path");
 
 const SCRIPT = path.join(__dirname, "..", "src", "shopper", "static", "search.js");
 let focused = null;   // the id, else the tag, of the element last given the focus
+let active = null;    // the element that has the focus
 
 // The fake page: only the DOM the script uses. A selector is one compound selector (a tag, #id, .class, [attribute]),
 // never a combinator; any other throws, so a script that needs more of the DOM fails here instead of passing by luck.
@@ -127,7 +131,12 @@ class Element {
   set hidden(value) { if (value) this.setAttribute("hidden", ""); else this.removeAttribute("hidden"); }
   get disabled() { return this.hasAttribute("disabled"); }
   set disabled(value) { if (value) this.setAttribute("disabled", ""); else this.removeAttribute("disabled"); }
-  focus() { if (!this.disabled) focused = this.id || this.tag; }   // a disabled element takes no focus
+  focus() {   // a disabled element takes no focus, and one that has it already fires nothing, as in a browser
+    if (this.disabled || active === this) return;
+    active = this;
+    focused = this.id || this.tag;
+    this.fire("focus", { type: "focus", target: this });
+  }
   get classList() {
     return {
       add: (name) => {
@@ -245,7 +254,7 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
   });
   globalThis.location = { hash, search, replace: (url) => { replaced.push(url); } };
   globalThis.window = globalThis;
-  async function answerFor(url, number) {
+  async function answerFor(url, number, settled) {
     try {
       let answer = responses[url];
       if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
@@ -255,15 +264,16 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
       return { status: answer.status, json: async () => answer.body };
     } finally {
       unanswered.delete(number);
+      settled();
     }
   }
   globalThis.fetch = (url, options = {}) => {
     waiting.push(Array.from(unanswered, (number) => requests[number].url));
     unanswered.add(requests.length);
     requests.push({ url, method: options.method || "GET" });
-    const answer = answerFor(url, requests.length - 1);
-    answering.push(answer.then(() => {}, () => {}));
-    return answer;
+    let settled;
+    answering.push(new Promise((resolve) => { settled = resolve; }));   // the harness's own: none on the script's
+    return answerFor(url, requests.length - 1, settled);
   };
   async function quiet() {   // every request answered, and what its answer starts run, however many follow
     let seen = -1;
@@ -290,15 +300,17 @@ async function page({ dom, storage = {}, hash = "", search = "", clicks = [], ta
   const box = document.getElementById("q");
   if (focus > 0 && box === null) throw new Error("no search box to focus");
   for (let turn = 0; turn < focus; turn++) {
-    await box.fire("focus", { type: "focus", target: box });
+    box.focus();
     await quiet();
+    active = null;   // the box loses the focus before the next turn
   }
   const pending = [];
   for (const input of inputs) {
     box.value = input.value;
     const done = box.fire("input", { type: "input", target: box });
-    if (input.wait === false) pending.push(done);
+    if (input.wait === false || input.wait === "asked") pending.push(done);
     else await done;
+    if (input.wait === "asked") await new Promise((resolve) => setTimeout(resolve, 0));
   }
   await Promise.all(pending);
   const results = document.getElementById("results");
