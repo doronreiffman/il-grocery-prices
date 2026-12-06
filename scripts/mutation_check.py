@@ -5717,7 +5717,7 @@ MUTATIONS = {
     "the slap's cut on the body (q62 press)": (LOOK, "{.t-product main{overflow-x:clip}}", "{body{overflow-x:clip}}"),
     "the slap's cut hidden, so main scrolls (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:hidden}"),
     "the slap's cut out to 1,280 pixels (q62 press)": (LOOK, "(max-width:75.99rem)", "(max-width:80rem)"),
-    "main made a box that scrolls up and down (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-y:auto}"),
+    "main made a box that scrolls up and down (q62 press)": (LOOK, "@media print{", ".t-product main{overflow-y:auto}\n@media print{"),
     "a cut CUTS does not name (q62 motion)": (LOOK, "@media print{", ".chart{overflow:clip}\n@media print{"),
     # search's files asked for at once (q70): the word index's first file beside today's lookup, through the keep and
     # never awaited, its failure swallowed; firstWordKey's own rules; the two index lists on the box's first focus
@@ -5754,7 +5754,7 @@ MUTATIONS = {
     "main 76rem wide, past the box the slap's cut was measured on (q62 press)": (LOOK, ".wrap,main{max-width:72rem;", ".wrap,main{max-width:76rem;"),
     "main's side padding from 48rem up made 1.5rem (q62 press)": (LOOK, ".wrap,main{padding-left:2rem;padding-right:2rem}", ".wrap,main{padding-left:1.5rem;padding-right:1.5rem}"),
     "paint containment on a product page's main, at every width (q62 press)": (LOOK, "@media print{", ".t-product main{contain:paint}\n@media print{"),
-    "the slap's cut moved 2rem outward by a clip margin (q62 press)": (LOOK, "main{overflow-x:clip}", "main{overflow-x:clip;overflow-clip-margin:2rem}"),
+    "the slap's cut moved 2rem outward by a clip margin (q62 press)": (LOOK, "@media print{", ".t-product main{overflow-clip-margin:2rem}\n@media print{"),
     "the slap's cut on every page's main (q62 press)": (LOOK, "{.t-product main{", "{main{"),
     "a cut on a product page's body, by its page's class (q62 press)": (LOOK, "@media print{", ".t-product{overflow-x:clip}\n@media print{"),
     "the headline's DEAL pressed as well (q62 press)": (LOOK, "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}", "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards,press .16s cubic-bezier(.2,.7,.3,1) backwards}"),
@@ -5767,6 +5767,12 @@ MUTATIONS = {
     "the phone's slap written before the wide one, which then wins (q62 slap)": (LOOK, "@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}\n@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}\n@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}\n", "@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}\n@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}\n@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}\n"),
     "DEAL held back by a longhand (q62 slap)": (LOOK, "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}\n.hero .no{", "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards;animation-delay:.5s}\n.hero .no{"),
     "NO DEAL left large at rest (q62 slap)": (LOOK, ".hero .no{transform-origin:0;", ".hero .no{transform-origin:0;transform:scale(1.16);"),
+    "content-visibility on a product page's main (q62 press)": (LOOK, "@media print{", ".t-product main{content-visibility:auto}\n@media print{"),
+    "a product page's main given 80rem (q62 press)": (LOOK, "@media print{", ".t-product main{max-width:80rem}\n@media print{"),
+    "a fade added beside the slap (q62 motion)": (LOOK, "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}\n", "slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards,fade .3s backwards}\n@keyframes fade{from{opacity:0}}\n"),
+    "a still rule in the motion rule (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.hero h1{opacity:.5}\n"),
+    "a page-to-page transition outside the motion rule (q62 motion)": (LOOK, "@media print{", "@view-transition{navigation:auto}\n@media print{"),
+    "the headline's NO DEAL spaced wider (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;letter-spacing:.2em;"),
 }
 
 
