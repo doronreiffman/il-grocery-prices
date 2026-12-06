@@ -185,7 +185,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Focus.** `:focus-visible` draws a 3-pixel ink ring 3 pixels off the element (18.88:1 on paper, 16.57:1 on the dark page).
 
-**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label is slapped on when first shown. On a product page, where the page meets the screen's edges, a label's first frames are cut there, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
+**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label is slapped on when first shown. On a product page up to 75.99rem, a label's first frames are cut at the page's main box, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
 
 **Print.** The store line, the search box, the "Scan a barcode" button, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
 
