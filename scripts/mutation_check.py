@@ -5688,7 +5688,7 @@ MUTATIONS = {
     'a colour at the tolerance not counted (q62 frames)': (FRAMES_CHECKS, 'Math.abs(r - cr) <= tolerance', 'Math.abs(r - cr) < tolerance'),
     'an interlaced PNG read as plain (q62 frames)': (FRAMES_PNG, ': interlace !== 0 ?', ': false ?'),
     "a difference image's header saying RGB (q62 frames)": (FRAMES_PNG, 'head.set([8, 6, 0, 0, 0], 8)', 'head.set([8, 2, 0, 0, 0], 8)'),
-    "an animation outside the motion rule (q62 motion)": (LOOK, "@media print{", ".brand{animation:nudge .1s}\n@media print{"),
+    "an animation outside the motion rule (q62 motion)": (LOOK, "@media print{", "@keyframes nudge{from{transform:scale(1.01)}}\n@media print{"),
     "the motion rule for print too (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){", "@media (prefers-reduced-motion:no-preference){"),
     "a second motion rule (q62 motion)": (LOOK, "backwards}\n@keyframes press{", "backwards}\n}\n@media screen and (prefers-reduced-motion:no-preference){\n@keyframes press{"),
     "a keyframe moving width (q62 motion)": (LOOK, "@keyframes press{from{transform:scale(1.03)}}\n", "@keyframes press{from{transform:scale(1.03)}}\n@keyframes lay{from{width:0}}\n"),
@@ -5700,10 +5700,16 @@ MUTATIONS = {
     "a plain label pressed (q62 press)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.tag{animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}\n"),
     "a badge pressed (q62 press)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\nspan.badge{animation:x .1s}\n"),
     "the press from 30% large (q62 press)": (LOOK, "scale(1.03)", "scale(1.3)"),
-    "a second motion rule with a space before its brace (q62 motion)": (LOOK, "@media print{", "@media screen and (prefers-reduced-motion:no-preference) {.hero h1{animation:x .1s}}\n@media print{"),
+    "a second motion rule with a space before its brace (q62 motion)": (LOOK, "@media print{", "@media screen and (prefers-reduced-motion:no-preference) {@keyframes nudge{from{transform:scale(1.01)}}}\n@media print{"),
     "a lone transition duration easing every property (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.tag{transition-duration:.3s}\n"),
     "a vendor-prefixed eased change outside the motion rule (q62 motion)": (LOOK, "@media print{", ".brand{-webkit-transition:opacity .2s}\n@media print{"),
     "a second press nested in the motion rule (q62 motion)": (LOOK, "@keyframes press{from{transform:scale(1.03)}}\n", "@keyframes press{from{transform:scale(1.03)}}\n@media (min-width:64rem){@keyframes press{from{transform:scale(1.3)}}}\n"),
+    "a second rule slowing the press (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.tag.deal-1{animation-duration:1s}\n"),
+    "a press paused for good (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n", "@media screen and (prefers-reduced-motion:no-preference){\n.tag{animation-play-state:paused}\n"),
+    "smooth scrolling outside the motion rule (q62 motion)": (LOOK, "@media print{", "html{scroll-behavior:smooth}\n@media print{"),
+    "a label slid off by twice the screen's width (q62 motion)": (LOOK, ".tag.no-deal{border-color:var(--nd-edge)}", ".tag.no-deal{border-color:var(--nd-edge);transform:translateX(-200vw)}"),
+    "a label scaled to a thousandth (q62 motion)": (LOOK, ".tag.no-deal{border-color:var(--nd-edge)}", ".tag.no-deal{border-color:var(--nd-edge);transform:scale(.001)}"),
+    "a label clipped to nothing (q62 motion)": (LOOK, ".tag.no-deal{border-color:var(--nd-edge)}", ".tag.no-deal{border-color:var(--nd-edge);position:absolute;clip:rect(0 0 0 0)}"),
 }
 
 

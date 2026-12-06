@@ -358,6 +358,9 @@ HIDES = [
 # The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "Product labels,
 # quiet"; S10).
 PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
+# The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
+# prefix or not), one entry a rule, held equal: at this step the press alone. A later step adds to it by name.
+MOVES = [PRESSED]
 MOVABLE = {"transform", "opacity"}
 # The words of a `transition` value that are not the property it eases: easings and behaviours.
 EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
@@ -396,9 +399,16 @@ def _unprefixed() -> list[Rule]:
             for rule in _rules()]
 
 
+def _bare(value: str) -> str:
+    """A value without its `!important`."""
+    return re.sub(r"\s*!\s*important$", "", value).strip()
+
+
 def _moves(rule: Rule) -> bool:
-    """Whether a rule sets something moving: an animation or an eased change."""
-    return any(_plain(name).startswith(("animation", "transition")) for name, _ in rule.declarations)
+    """Whether a rule sets something moving: an animation, an eased change, or smooth scrolling (a `scroll-behavior`
+    other than `auto`, which eases every jump to an anchor on the page)."""
+    return any(_plain(name).startswith(("animation", "transition"))
+               or _plain(name) == "scroll-behavior" and _bare(value) != "auto" for name, value in rule.declarations)
 
 
 def _moving(rule: Rule) -> bool:
@@ -468,10 +478,26 @@ def _declaration(name: str, value: str) -> str:
     return name + ":" + re.sub(r"\s*!\s*", "!", value)
 
 
+def _small(part: str) -> bool:
+    """Whether a scale's factor is under a hundredth: nothing left to see (a percentage read as its share)."""
+    found = re.fullmatch(r"(-?\d*\.?\d+)(%?)", part)
+    return found is not None and abs(float(found[1])) / (100 if found[2] else 1) < .01
+
+
+def _far(part: str) -> bool:
+    """Whether a translate's length takes a box out of sight: its whole size (100% or more), any length in a screen's
+    units (vw, vh and their kin), or 100 pixels or more (a rem or an em read as 16 pixels)."""
+    found = re.fullmatch(r"(-?\d*\.?\d+)(%|px|r?em|[sld]?v(?:w|h|i|b|min|max))", part)
+    if found is None:
+        return False
+    size, unit = abs(float(found[1])), found[2]
+    return size >= 100 if unit in ("%", "px") else size * 16 >= 100 if unit in ("em", "rem") else size > 0
+
+
 def _hides(name: str, value: str) -> bool:
-    """Whether a declaration hides what it is set on: no display, no opacity, hidden, clipped, scaled to nothing, or
-    moved its whole size away."""
-    bare = re.sub(r"\s*!\s*important$", "", value)
+    """Whether a declaration hides what it is set on: no display, no opacity, hidden, clipped (`clip-path`, or the
+    older `clip`), scaled under a hundredth, or moved out of sight (`_far`)."""
+    bare = _bare(value)
     if name == "display":
         return bare == "none"
     if name == "opacity":
@@ -480,13 +506,14 @@ def _hides(name: str, value: str) -> bool:
         return bare in ("hidden", "collapse")
     if name == "clip-path":
         return bare != "none"
+    if name == "clip":
+        return bare != "auto"
     if name == "transform":
         scales = [part for found in re.finditer(r"\bscale(?:[XYZ]|3d)?\(([^)]*)\)", bare)
                   for part in split(found[1], ",")]
         moves = [part for found in re.finditer(r"\btranslate(?:[XYZ]|3d)?\(([^)]*)\)", bare)
                  for part in split(found[1], ",")]
-        return (any(re.fullmatch(r"-?0*\.?0+", part) for part in scales)
-                or any(re.fullmatch(r"-?\d*\.?\d+%", part) and abs(float(part[:-1])) >= 100 for part in moves))
+        return any(_small(part) for part in scales) or any(_far(part) for part in moves)
     return False
 
 
@@ -528,11 +555,16 @@ def test_a_move_changes_transform_or_opacity_only():
 
 
 def test_every_move_ends_at_the_page():
-    """No set of keyframes has an end stage (`to`, `100%`): every move ends at the element's own look, so the page at
-    rest is the page without the motion rule."""
+    """Every move ends, at the element's own look: no set of keyframes has an end stage (`to`, `100%`), and no move is
+    paused or given a timeline of its own (`animation-play-state`, `paused` in the shorthand, `animation-timeline`),
+    which would hold a first stage for good or move with the scroll. So the page at rest is the page without the
+    motion rule."""
     ends = [(rule.media, rule.selector) for rule in _rules() if _stage(rule)
             if any(re.fullmatch(r"to|100(?:\.0*)?%", stage) for stage in split(rule.selector, ","))]
-    assert ends == []
+    held = [(rule.selector, name) for rule in _unprefixed() for name, value in rule.declarations
+            if name in ("animation-play-state", "animation-timeline")
+            or name == "animation" and re.search(r"(?<![\w-])paused(?![\w-])", _unwrapped(value))]
+    assert ends == [] and held == []
 
 
 def test_nothing_repeats():
@@ -556,7 +588,7 @@ def test_each_move_is_over_within_1_4_s():
 def test_what_may_hide_is_a_named_list():
     """The design's C3: nothing hides a chart's data, a label or a price at rest, or after its one move. Outside a
     keyframe's first stage, which always ends at the whole page, what hides is HIDES, by name: no display, no opacity,
-    hidden, a clip, a scale to nothing or a move of its whole size."""
+    hidden, a clip, a scale under a hundredth, or a move out of sight (`_far`)."""
     hiding = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed() if not _first_stage(rule)
               for name, value in rule.declarations if _hides(name, value)]
     assert sorted(hiding) == sorted(HIDES)
@@ -582,6 +614,14 @@ def test_press_settles_from_3_percent_large_in_0_16_s():
     assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "scale(1.03)")])]
     pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
     assert pressed == [(MOTION, [("animation", "press .16s cubic-bezier(.2,.7,.3,1) backwards")])]
+
+
+def test_only_the_named_rules_move():
+    """Only the rules MOVES names set anything moving, one rule each: a second rule for a moving label (the press
+    slowed, held back or paused for one kind), a move on anything else (every element, a store page's title) or an
+    eased change that answers hover adds a rule the list does not hold."""
+    moving = [rule.selector for rule in _unprefixed() if _moves(rule)]
+    assert sorted(moving) == sorted(MOVES)
 
 
 def test_print_leaves_out_the_controls():
