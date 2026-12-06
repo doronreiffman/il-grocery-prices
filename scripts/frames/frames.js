@@ -63,7 +63,8 @@
                profile), and its Layout and Paint events and the page's main-thread busy time in the first 2 s;
                --drag moves a touch pointer sideways across the element after the load
 
-   A viewport under 768 pixels is a phone's: mobile, touch. Chrome's path: CHROME, else Google Chrome's on a Mac. The
+   A viewport under 768 pixels is a phone's: mobile, touch. Each load of shots, trace and boxes is in a browser context
+   of its own, so nothing a page stores (a store page's pick), no cookie and no cache reaches another load. Chrome's path: CHROME, else Google Chrome's on a Mac. The
    scratch folder (Chrome's profile for each run, a new folder removed after it, and the selfcheck's page):
    FRAMES_SCRATCH, else the system's temporary folder. The pages are served from 127.0.0.1 alone, and Chrome resolves
    no host name but 127.0.0.1, so its own background requests fail before they leave the Mac (cdp.js's QUIET). */
@@ -221,9 +222,14 @@ async function withServer(folder, options, run) {
 // A new tab, emulated before anything loads: its size at a device scale factor of 1 (mobile and touch under 768
 // pixels), its colour scheme and reduce-motion setting, print media, the script disabled; with `freeze`, every
 // animation held at its start (the Animation domain's playback rate 0), each one's id kept to seek it.
+// With `fresh`, the tab is in a browser context of its own, made for it and removed with it, so no storage, cookie or
+// cache passes from one load to the next: a store page remembers its store in local storage (search.js's writePick),
+// and a product page loaded after it in the same context would open that store's part, not the one a visitor with no
+// store picked sees (the first) (step 1's review, 2026-12-06: every product page shot after store/ramilevy.html).
 async function tabFor(browser, { width, height, theme = "light", reduce = false, print = false, noscript = false,
-  freeze = false, context } = {}) {
-  const session = await browser.open("about:blank", { context });
+  freeze = false, context, fresh = false } = {}) {
+  const own = fresh ? (await browser.send("Target.createBrowserContext", {})).browserContextId : null;
+  const session = await browser.open("about:blank", { context: own || context });
   const offs = [];
   const tab = {
     session, width, height, animations: new Map(),
@@ -231,7 +237,11 @@ async function tabFor(browser, { width, height, theme = "light", reduce = false,
     listen: (event, handler) => offs.push(browser.on(event, (params, from) => {
       if (from === session) handler(params);
     })),
-    done: async () => { for (const off of offs) off(); await browser.shut(session); },
+    done: async () => {
+      for (const off of offs) off();
+      await browser.shut(session);
+      if (own) await browser.send("Target.disposeBrowserContext", { browserContextId: own }).catch(() => {});
+    },
   };
   await tab.send("Page.enable");
   const mobile = width < PHONE;
@@ -392,7 +402,7 @@ async function shots(words, options) {
         const height = width < PHONE ? HEIGHTS.phone : HEIGHTS.desk;
         const noscript = mode === "noscript";
         const tab = await tabFor(browser, { width, height, theme, reduce: mode === "reduce", print: mode === "print",
-          noscript, freeze: true });
+          noscript, freeze: true, fresh: true });
         tab.url = `${origin}/${page}`;
         await navigate(tab, tab.url);
         await ready(tab, { script, noscript });
@@ -588,7 +598,8 @@ function pickKeyOf(site) {
 // viewport shot once the page is ready. With run.script "never" no arrangement comes: the page is ready once parsed
 // and its fonts are in.
 async function watch(browser, origin, run) {
-  const tab = await tabFor(browser, { width: run.width, height: run.height, theme: run.theme, reduce: run.reduce });
+  const tab = await tabFor(browser, { width: run.width, height: run.height, theme: run.theme, reduce: run.reduce,
+    fresh: true });
   tab.url = `${origin}/${run.page}${run.anchor ? `#${run.anchor}` : ""}`;
   const { frameTree } = await tab.send("Page.getFrameTree");
   let world = null;
@@ -919,7 +930,7 @@ async function boxes(words, options) {
     async (browser) => {
       for (const width of widths) {
         const height = width < PHONE ? HEIGHTS.phone : HEIGHTS.desk;
-        const tab = await tabFor(browser, { width, height, freeze: true });
+        const tab = await tabFor(browser, { width, height, freeze: true, fresh: true });
         tab.url = `${origin}/${page}`;
         await navigate(tab, tab.url);
         await ready(tab, { script: 0, noscript: false });
@@ -1220,6 +1231,7 @@ async function selfcheck(words, options) {
   let version = null;
   try {
     await selfDiff(path.join(folder, "diff"), check);
+    await selfStorage(path.join(folder, "storage"), check);
     selfJudge(check);
     await withServer(folder, { hold: { "held.js": 300, "never.txt": "never" }, refuse: [".woff2"] }, async (origin) => {
       const file = await request(origin, "/index.html");
@@ -1475,6 +1487,39 @@ function selfJudge(check) {
       && narrower !== undefined && narrower.break === true && narrower.falls.length === 0,
     { hidden: decided(hidden), narrower: decided(narrower) },
     "the hidden chart compared across, its loss a fall; the narrower one a break, no fall");
+}
+
+// Nothing passes from one page's shots to the next: shots of a page that writes to local storage, then of a page that
+// paints a square red if it can read that, green if it cannot, through the shots command itself (its own server and
+// Chrome). As a store page writes its pick, and a product page opens the picked part.
+const STORAGE_PAGES = {
+  "writes.html": `<!doctype html><html><head><meta charset="utf-8"><title>writes</title></head><body>
+<script>localStorage.setItem("frames-selfcheck", "written"); document.documentElement.classList.add("js");</script>
+</body></html>
+`,
+  "reads.html": `<!doctype html><html><head><meta charset="utf-8"><title>reads</title>
+<style>
+html,body{margin:0;background:#ffffff}
+#seen{width:60px;height:60px;background:#00ff00}
+.read #seen{background:#ff0000}
+</style>
+</head><body><div id="seen"></div>
+<script>
+document.documentElement.classList.add(localStorage.getItem("frames-selfcheck") ? "read" : "unread", "js");
+</script>
+</body></html>
+`,
+};
+
+async function selfStorage(folder, check) {
+  fs.mkdirSync(path.join(folder, "site"), { recursive: true });
+  for (const [name, html] of Object.entries(STORAGE_PAGES)) fs.writeFileSync(path.join(folder, "site", name), html);
+  const out = path.join(folder, "shots");
+  await shots([], { site: path.join(folder, "site"), pages: "writes.html,reads.html", out, widths: "390",
+    themes: "light", modes: "reduce", ignore: [] });
+  const got = nameOf(pixel(decode(fs.readFileSync(path.join(out, "reads-390-light-reduce-0.png"))), [30, 30]));
+  check("shots: nothing a page stores reaches the next page's shots", got === "green", got,
+    "green: the second page reads no storage");
 }
 
 // diff's own rules, with no Chrome: two folders of tiny shots, each with its shots.json. Against the before folder,
