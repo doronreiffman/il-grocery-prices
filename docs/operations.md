@@ -520,7 +520,7 @@ The site's motion ([site-motion.md](site-motion.md), "Before and after each depl
 
 It needs Google Chrome (at its place on a Mac, or the path in `CHROME`) and Node 22 or newer, for Node's own `WebSocket`; no package. Every run starts Chrome headless, without the GPU drawing the page's tiles (so two shot runs of one build are the same), with a new, empty profile folder of its own in the scratch folder (`FRAMES_SCRATCH`, else the system's temporary folder) and removes the folder after: it never opens a person's own Chrome profile or session. A run is a heavy run on this Mac: one at a time, with no test run or build beside it.
 
-Every command prints JSON and exits 0 when its check passes, 1 when it fails (the JSON says what failed), and 2 when it could not run (a wrong argument, Chrome not started, a page not reached or not ready in time, or the tool's own crash). Stopped by Ctrl-C (exit 130) or by a TERM signal (exit 143), it ends its Chrome and removes the folders it made first.
+A command that runs its check prints JSON and exits 0 when the check passes, 1 when it fails (the JSON says what failed). It exits 2, with one line on standard error and no JSON, when it could not run (a wrong argument, Chrome not started, a page not reached or not ready in time, or the tool's own crash). Stopped by Ctrl-C (exit 130) or by a TERM signal (exit 143), it prints nothing, ends its Chrome and removes the scratch folders it made first.
 
 1. **The tool's own test,** before each use:
 
