@@ -1,7 +1,7 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Task 1.1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1 and 2.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -334,7 +334,7 @@ def test_nothing_from_outside():
 
 
 # ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
-# held" and "Tests and planted bugs"; the motion plan's Task 1.1) ----
+# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1 and 2.1) ----
 
 MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
 # The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
@@ -358,9 +358,27 @@ HIDES = [
 # The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "2. Press", product
 # labels; S10).
 PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
+# The front page's DEAL and NO DEAL, slapped on (the design's "2. Press", the front page's headline): each rule by the
+# set of keyframes it names, held equal. A later step adds to it by name (Task 13.2: the guessing card's two).
+SLAPPED = {".hero .yes": "slap-yes", ".hero .no": "slap-no"}
 # The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
-# prefix or not), one entry a rule, held equal: at this step the press alone. A later step adds to it by name.
-MOVES = [PRESSED]
+# prefix or not), one entry a rule, held equal: at this step the press and the headline's slap. A later step adds to it
+# by name.
+MOVES = [PRESSED, ".hero .yes", ".hero .no"]
+# The slap's names, and a set of keyframes of either (its media ends in it).
+SLAPS = re.compile(r"(?<![\w-])slap-(?:yes|no)(?![\w-])")
+SLAP_STAGE = re.compile(r"(?:^| )@(?:-[a-z]+-)?keyframes slap-(?:yes|no)$")
+# The slap on the narrowest screens (the motion plan's Task 0.3 (b), measured on the demo's front page with the
+# design's slap): at 320 pixels NO DEAL's first frame, 16% large, passed the screen's right edge, by 0.05 pixels in the
+# site's font and by 26.39 in the fallback font; 6% large is the most that keeps both labels on a 320-pixel screen in
+# either font (7% passed it by 0.76). So under 22.5rem, the stylesheet's narrowest break, the slap starts 6% large, at
+# the same angles.
+NARROW = "@media (max-width:22.49rem)"
+# An animation's easings by keyword, and its fill modes: what `_timing` reads beside the times.
+ANIMATION_EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end"}
+FILL_MODES = {"none", "forwards", "backwards", "both"}
+# A value's words, a function (an easing's `cubic-bezier(...)`) kept whole.
+VALUE_WORDS = re.compile(r"[\w-]+\([^()]*\)|[^\s()]+")
 # The slap's cut (fix round 3, after the owner's pick of 2026-12-06): a pressed label's first frame is 10% larger than
 # the label and tilted, its edges up to 61 pixels past the label's own a side, and a product page's main cuts it at
 # its own edge, sideways, at widths up to SLAP_WIDTH. Measured in headless Chrome 158 on 3 December's build, every
@@ -588,6 +606,15 @@ def _subject(part: str) -> str:
     return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
 
 
+def _timing(item: str) -> tuple[list[float], list[str], list[str]]:
+    """One item of an `animation` value as the slap's test reads it: its times in seconds (its duration, then its
+    delay), its easing and its fill mode, each as written. Its count of plays, its direction and its play state are
+    left to the tests that hold every move (test_nothing_repeats, test_every_move_ends_at_the_page)."""
+    words = VALUE_WORDS.findall(item)
+    easings = [word for word in words if "(" in word or word in ANIMATION_EASINGS]
+    return _times(item), easings, [word for word in words if word in FILL_MODES]
+
+
 def test_one_motion_rule_screen_only():
     """Every move sits in one block, the motion rule, at the stylesheet's top level: on a screen only, and only when
     the visitor has not asked the device for less motion. Counted in the text, its comments taken out, a space before
@@ -677,6 +704,59 @@ def test_press_lands_tilted_3_degrees_and_10_percent_large_in_0_28_s():
     assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "rotate(-3deg) scale(1.1)")])]
     pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
     assert pressed == [(MOTION, [("animation", "press .28s cubic-bezier(.55,0,.85,.45) backwards")])]
+
+
+def test_the_slap_is_the_front_pages_headline_alone():
+    """The stronger slap reaches the front page's DEAL and NO DEAL alone, each with its own keyframes (the design's "2.
+    Press", "Only the front page's headline"; S10): the rules naming `slap-yes` or `slap-no` are SLAPPED, each naming
+    the one SLAPPED gives it, once. They name the headline inside the front page's top block (`.hero`): `h1 .yes`
+    alone would also slap the green word in a store page's title (`<h1 id="deals">`), which stays still, as every
+    store page's title does (`.t-store h1`: MOVES, and the still half of
+    test_press_reaches_a_deals_and_a_no_deals_label_alone)."""
+    slapping = sorted((rule.selector, name) for rule in _unprefixed() for prop, value in rule.declarations
+                      if prop in ("animation", "animation-name") for name in SLAPS.findall(_unwrapped(value)))
+    assert slapping == sorted(SLAPPED.items())
+
+
+def test_the_slap_turns_and_grows_from_the_left_edge():
+    """The front page's headline, the stronger slap (the design's "2. Press"): DEAL starts 5 degrees anticlockwise and
+    16% large and is flat in 0.3 s; NO DEAL starts 4 degrees clockwise and 16% large, holds so for 0.22 s and is flat
+    0.3 s after that, 0.52 s in all; both ease in, as a product's label does. Each turns and grows from its left edge
+    (`transform-origin:0`), into the page, so its first frame stays off the screen's left edge (S08). Both are held at
+    their first stage from the first frame (`backwards`): NO DEAL is tilted and large through its delay, never flat and
+    then slapped. Each label's rule is the motion rule's alone and sets the slap in one `animation`, which no longhand
+    changes or holds. Which rule names which keyframes is the test above's; a count of plays, a direction and a play
+    state are the tests' that hold every move (`_timing`)."""
+    stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
+              if rule.media in (f"{MOTION} @keyframes slap-yes", f"{MOTION} @keyframes slap-no")]
+    assert stages == [(f"{MOTION} @keyframes slap-yes", "from", [("transform", "rotate(-5deg) scale(1.16)")]),
+                      (f"{MOTION} @keyframes slap-no", "from", [("transform", "rotate(4deg) scale(1.16)")])]
+    slapped = [rule for rule in _unprefixed() if rule.selector in SLAPPED]
+    assert [(rule.media, rule.selector) for rule in slapped] == [(MOTION, ".hero .yes"), (MOTION, ".hero .no")]
+    found = {}
+    for rule in slapped:
+        origins = [value for name, value in rule.declarations if name == "transform-origin"]
+        animations = [(name, value) for name, value in rule.declarations if name.startswith("animation")]
+        items = [item for _, value in animations for item in split(value, ",") if SLAPS.search(item)]
+        found[rule.selector] = (origins, [name for name, _ in animations], [_timing(item) for item in items])
+    ease = "cubic-bezier(.55,0,.85,.45)"
+    assert found == {".hero .yes": (["0"], ["animation"], [([.3], [ease], ["backwards"])]),
+                     ".hero .no": (["0"], ["animation"], [([.3, .22], [ease], ["backwards"])])}
+
+
+def test_the_slap_fits_a_320_pixel_screen():
+    """On a screen under 22.5rem the slap starts 6% large, not 16%, at the same angles (NARROW's note: at 320 pixels
+    NO DEAL's first frame at 16% passed the screen's right edge). Its two sets of keyframes sit in NARROW inside the
+    motion rule, after the wide ones: of two sets of keyframes with one name the last in the stylesheet's order wins
+    (CSS Animations 1, section 3; the W3C's published draft, read 2026-12-06), so the narrow ones, written first, would
+    never play. They are the only other sets of the slap's keyframes."""
+    found = [(at, rule) for at, rule in enumerate(_rules()) if SLAP_STAGE.search(rule.media)]
+    wide = [at for at, rule in found if rule.media in (f"{MOTION} @keyframes slap-yes", f"{MOTION} @keyframes slap-no")]
+    narrow = [(at, rule) for at, rule in found if at not in wide]
+    assert [(rule.media, rule.selector, rule.declarations) for _, rule in narrow] == [
+        (f"{MOTION} {NARROW} @keyframes slap-yes", "from", [("transform", "rotate(-5deg) scale(1.06)")]),
+        (f"{MOTION} {NARROW} @keyframes slap-no", "from", [("transform", "rotate(4deg) scale(1.06)")])]
+    assert wide and min(at for at, _ in narrow) > max(wide)
 
 
 def test_what_may_cut_is_a_named_list():
