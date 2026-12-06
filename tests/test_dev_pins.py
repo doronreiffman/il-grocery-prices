@@ -161,7 +161,8 @@ def test_every_line_is_an_exact_pin_or_lambda_s_file():
 
 def test_the_names_batch_s_pins_are_read_in_at_the_versions_this_file_pins():
     # Read in once, so CI and the runbook install the SDK with the tools; a package both files pin is pinned at one
-    # version, as pip installs one (typing_extensions today, which the last line makes sure is still compared).
+    # version, as pip installs one (typing_extensions today; the last line fails when no package is shared, so the
+    # test cannot pass with nothing compared).
     assert [line.strip() for line in REQUIREMENTS.read_text().splitlines()].count(OFFLINE) == 1
     own, offline = _pins(), _offline_pins()
     shared = own.keys() & offline.keys()

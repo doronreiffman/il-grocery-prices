@@ -1,6 +1,8 @@
 # The Anthropic SDK and every package it pulls on Python 3.13, for the names batch run by hand on the Mac
 # (offline/names; docs/product-names-plan.md, Task 10). Nothing under src/ imports any of them, since src/ deploys
-# to Lambda; tests/test_dependencies.py holds src/ to that and this file to the rules below.
+# to Lambda; tests/test_dependencies.py holds src/ to that and this file to the rules below. requirements-dev.txt reads
+# this file in, so a package pinned here and in requirements-dev.txt or requirements-dbt.txt is held at one version
+# across them (tests/test_dev_pins.py and tests/test_dbt_project.py).
 #
 # Each pin is a version uploaded to PyPI at least a month before the day below, and its comment gives the day (UTC)
 # of that upload, from https://pypi.org/pypi/<name>/<version>/json (urls[].upload_time_iso_8601). A resolve of
