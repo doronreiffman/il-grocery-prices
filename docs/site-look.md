@@ -68,7 +68,7 @@ Everything else is ink on paper and steps back: rules, type and white space. Col
 ## Non-goals
 
 - Any change to `search.js`, or to what the rules compute.
-- Tap or hover on the chart (store-first's non-goal stands), animation, an icon set, photographs.
+- Tap or hover on the chart (store-first's non-goal stands), an icon set, photographs.
 - A Hebrew or right-to-left layout. The pages stay English with Hebrew product names.
 - The basket's own stand-alone pages (`basket.page.STYLE`): the public site shows the basket only as `basket.html` and as a section of `method.html`, in the shopper site's frame.
 
@@ -185,7 +185,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Focus.** `:focus-visible` draws a 3-pixel ink ring 3 pixels off the element (18.88:1 on paper, 16.57:1 on the dark page).
 
-**Motion.** None: no transition, no animation.
+**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label is pressed on when first shown. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
 
 **Print.** The store line, the search box, the "Scan a barcode" button, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
 
@@ -450,7 +450,7 @@ No function changes what it computes, but for the two counts under "Calls".
 7. **The words:** the label's text is `badge(found)`; the front page's headline and line, the price line and the chart's dates are the decided words; `reason` and `last_low` in both forms, with equal counts ("days tracked") and unequal ("days with a known price"); a store row's badge is the verdict without the store's name; the stylesheet's phone label for the usual price is `FRONT_HEADS[3]`.
 8. **The table's roles**; **the hidden rule** (`[hidden]`); every two-column rule under `.js`.
 9. **The fonts:** each committed file's SHA-256 is the one its `README` gives; the build's `assets/` holds them under their hashed names with both licence texts.
-10. **Bytes.** The stylesheet under 22,000 bytes; the three fonts under 45,000 together; the largest product page of the golden build under 45,000 (store-first.md's line).
+10. **Bytes.** The stylesheet under 31,500 bytes published (the owner, 2026-12-05, for the site's motion: `docs/site-motion.md`); the three fonts under 45,000 together; the largest product page of the golden build under 45,000 (store-first.md's line).
 11. **The golden pages pinned anew** (`tests/golden/golden-90.sha256`, `GOLDEN_90_REPIN=1`), the reason in the commit: every page's bytes change.
 
 ## Page bytes
@@ -564,7 +564,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), and the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off): 21,936 bytes as written here, 21,980 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first step (2026-12-06: the one motion rule, and a Deal's or No deal's label pressed on; `docs/site-motion.md`): 22,141 bytes as written here, 22,185 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
@@ -877,6 +877,10 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 .js .t-product main>nav.badges{margin-top:1.5rem}
 .js .t-product main>.elsewhere:not([hidden])+nav.badges{margin-top:4.2rem}
 .js .verdict b{font-size:clamp(3rem,4.9vw,4rem)}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+.tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}
+@keyframes press{from{transform:scale(1.03)}}
 }
 @media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}
 @media (forced-colors:active){.deals>input:checked+label::before{background:CanvasText}}

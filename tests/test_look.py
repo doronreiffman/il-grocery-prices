@@ -1,7 +1,7 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Task 1.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -326,13 +326,235 @@ def test_the_phones_label_for_the_usual_price_is_the_tables_head():
     assert contents == [f'"{FRONT_HEADS[3]} "', f'"{FRONT_HEADS[3]} "/""']
 
 
-def test_no_motion_and_nothing_from_outside():
+def test_nothing_from_outside():
     css = SHEET.read_text(encoding="utf-8")
-    moving = [(rule.selector, name) for rule in _rules() for name, _ in rule.declarations
-              if name.split("-")[0] in ("transition", "animation")]
-    assert moving == [] and "@keyframes" not in css and "@import" not in css
+    assert "@import" not in css
     named = re.findall(r"url\(([^)]*)\)", css)
     assert named and [name for name in named if name not in FONT_FILES] == []
+
+
+# ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
+# held" and "Tests and planted bugs"; the motion plan's Task 1.1) ----
+
+MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
+# The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
+# the design's one exception, the chart's ruler and its marks (step 8). A later step adds to it by name.
+LONGER: dict[str, float] = {}
+# Every declaration that hides, outside a keyframe's first stage, as (media, selector, declaration): the look's own
+# (`[hidden]`, the filters' rows, the badge's separator, a phone's dates near an end, print's controls), the filters'
+# boxes, and three headings hidden from the eye but read aloud (the motion plan's "Where the code differs from the
+# design", 1). A later step adds to it by name.
+HIDES = [
+    ("", "[hidden]", "display:none!important"),
+    ("", "#f-club:checked~.table tbody tr[data-club],#f-spend:checked~.table tbody tr[data-spend]", "display:none"),
+    ("", "nav .badge i", "display:none"),
+    (PHONE, ".chart .near", "display:none"),
+    (PRINT, ".store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours", "display:none"),
+    ("", ".deals>input", "opacity:0"),
+    ("", "#pick h3", "clip-path:inset(50%)"),
+    ("", ".t-product section[data-column]:has(.verdict b)>h2", "clip-path:inset(50%)"),
+    (PHONE, "table.front thead", "clip-path:inset(50%)"),
+]
+# The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "Product labels,
+# quiet"; S10).
+PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
+MOVABLE = {"transform", "opacity"}
+# The words of a `transition` value that are not the property it eases: easings and behaviours.
+EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
+COMMENT = re.compile(r"/\*.*?\*/", re.S)
+FUNCTION = re.compile(r"[\w-]+\([^()]*\)")
+KEYFRAMES = re.compile(r"@(?:-[a-z]+-)?keyframes(?![\w-])")
+TIME = re.compile(r"(?<![\w.])(-?\d*\.?\d+)(ms|s)(?![\w-])")
+BARE = re.compile(r"(?<![\w.%-])\d*\.?\d+(?![\w.%])")
+REPEATS = re.compile(r"(?<![\w-])(?:infinite|alternate|reverse|alternate-reverse)(?![\w-])")
+
+
+def _motion(media: str) -> bool:
+    """Inside the motion rule: its prelude alone, or with a group inside it (a set of keyframes)."""
+    return media == MOTION or media.startswith(MOTION + " @")
+
+
+def _stage(rule: Rule) -> bool:
+    """A keyframe's stage: a rule inside a set of keyframes."""
+    return KEYFRAMES.search(rule.media) is not None
+
+
+def _first_stage(rule: Rule) -> bool:
+    return _stage(rule) and all(stage in ("from", "0%") for stage in split(rule.selector, ","))
+
+
+def _moves(rule: Rule) -> bool:
+    """Whether a rule sets something moving: an animation or an eased change."""
+    return any(name.startswith(("animation", "transition")) for name, _ in rule.declarations)
+
+
+def _moving(rule: Rule) -> bool:
+    """A rule of motion: one that sets something moving, a set of keyframes or a stage of one, the page-to-page
+    transition's own rule or one of its pictures."""
+    return (_moves(rule) or _stage(rule) or KEYFRAMES.match(rule.selector) is not None
+            or rule.selector.startswith("@view-transition") or "::view-transition-" in rule.selector)
+
+
+def _unwrapped(value: str) -> str:
+    """`value` with its functions taken out (an easing's numbers, a `var()`), the innermost first."""
+    while FUNCTION.search(value):
+        value = FUNCTION.sub(" ", value)
+    return value
+
+
+def _times(value: str) -> list[float]:
+    """The times written in `value`, in seconds, in order."""
+    return [float(found[1]) / (1000 if found[2] == "ms" else 1) for found in TIME.finditer(_unwrapped(value))]
+
+
+def _ends(declarations: list[tuple[str, str]], kind: str) -> list[float]:
+    """When each of a rule's animations or eased changes (`kind`) is over, in seconds from its start: its delay and
+    duration together, read from the shorthand and the longhands in order, each list repeated as a browser repeats it
+    (the shorthand's first time is the duration, its second the delay)."""
+    durations, delays = [0.0], [0.0]
+    for name, value in declarations:
+        if name == kind:
+            items = [_times(item) for item in split(value, ",")]
+            durations = [times[0] if times else 0.0 for times in items]
+            delays = [times[1] if len(times) > 1 else 0.0 for times in items]
+        elif name == f"{kind}-duration":
+            durations = _times(value) or [0.0]
+        elif name == f"{kind}-delay":
+            delays = _times(value) or [0.0]
+    count = max(len(durations), len(delays))
+    return [round(durations[at % len(durations)] + delays[at % len(delays)], 3) for at in range(count)]
+
+
+def _eased(value: str) -> list[str]:
+    """The properties a `transition` value eases: in each of its transitions the words that are not a time, an easing
+    or a behaviour; `all` for one that names none (the shorthand's default)."""
+    eased = []
+    for item in split(value, ","):
+        words = [word for word in _unwrapped(item).split() if not TIME.fullmatch(word) and word not in EASINGS]
+        eased.extend(words or ["all"])
+    return eased
+
+
+def _declaration(name: str, value: str) -> str:
+    """A declaration as HIDES writes it: `name:value`, with no space around `!important`'s mark."""
+    return name + ":" + re.sub(r"\s*!\s*", "!", value)
+
+
+def _hides(name: str, value: str) -> bool:
+    """Whether a declaration hides what it is set on: no display, no opacity, hidden, clipped, scaled to nothing, or
+    moved its whole size away."""
+    bare = re.sub(r"\s*!\s*important$", "", value)
+    if name == "display":
+        return bare == "none"
+    if name == "opacity":
+        return re.fullmatch(r"(?:0+\.?0*|0*\.0+)%?", bare) is not None
+    if name == "visibility":
+        return bare in ("hidden", "collapse")
+    if name == "clip-path":
+        return bare != "none"
+    if name == "transform":
+        scales = [part for found in re.finditer(r"\bscale(?:[XYZ]|3d)?\(([^)]*)\)", bare)
+                  for part in split(found[1], ",")]
+        moves = [part for found in re.finditer(r"\btranslate(?:[XYZ]|3d)?\(([^)]*)\)", bare)
+                 for part in split(found[1], ",")]
+        return (any(re.fullmatch(r"-?0*\.?0+", part) for part in scales)
+                or any(re.fullmatch(r"-?\d*\.?\d+%", part) and abs(float(part[:-1])) >= 100 for part in moves))
+    return False
+
+
+def _still(part: str) -> bool:
+    """A selector part naming what never moves (the design's S10): a badge, a plain label, the scanner's view, a store
+    page's title, or any title but the front page's headline."""
+    h1 = re.search(r"(?<![\w.#-])h1(?![\w-])", part)
+    return bool(re.search(r"\.(?:badges?|none|scan-view)(?![\w-])", part)
+                or h1 and (re.search(r"\.t-store(?![\w-])", part)
+                           or not re.search(r"\.hero(?![\w-])", part[:h1.start()])))
+
+
+def test_one_motion_rule_screen_only():
+    """Every move sits in one block, the motion rule, at the top of the stylesheet: on a screen only, and only when the
+    visitor has not asked the device for less motion. Counted in the text, its comments taken out: the parser gives
+    the rules of two blocks with one prelude alike."""
+    css = COMMENT.sub("", SHEET.read_text(encoding="utf-8"))
+    found = [match.start() for match in re.finditer(re.escape(MOTION + "{"), css)]
+    assert len(found) == 1
+    before = STRING.sub("", css[:found[0]])
+    assert before.count("{") == before.count("}")
+
+
+def test_every_move_sits_in_the_motion_rule():
+    """Every animation and eased change, every set of keyframes and the page-to-page transition's rules are the motion
+    rule's, so in print and with reduce motion nothing moves."""
+    outside = [(rule.media, rule.selector) for rule in _rules() if _moving(rule) and not _motion(rule.media)]
+    assert outside == []
+
+
+def test_a_move_changes_transform_or_opacity_only():
+    """A keyframe's stage declares `transform` or `opacity` and nothing else; an eased change names only those two,
+    never `all`."""
+    stages = [(rule.media, rule.selector) for rule in _rules() if _stage(rule)
+              and (not rule.declarations or {name for name, _ in rule.declarations} - MOVABLE)]
+    eased = [(rule.selector, kind) for rule in _rules() for name, value in rule.declarations
+             if name in ("transition", "transition-property")
+             for kind in (_eased(value) if name == "transition" else split(value, ","))
+             if kind not in MOVABLE | {"none"}]
+    assert stages == [] and eased == []
+
+
+def test_every_move_ends_at_the_page():
+    """No set of keyframes has an end stage (`to`, `100%`): every move ends at the element's own look, so the page at
+    rest is the page without the motion rule."""
+    ends = [(rule.media, rule.selector) for rule in _rules() if _stage(rule)
+            if any(re.fullmatch(r"to|100(?:\.0*)?%", stage) for stage in split(rule.selector, ","))]
+    assert ends == []
+
+
+def test_nothing_repeats():
+    """Each move plays once: nothing infinite, alternating or reversed, and no count of plays, written as its own
+    declaration or as a bare number in an `animation` value (its functions, an easing's numbers, taken out)."""
+    declared = [(rule.selector, name, value) for rule in _rules() for name, value in rule.declarations]
+    repeats = [entry for entry in declared if REPEATS.search(STRING.sub("", entry[2]))]
+    counted = [entry for entry in declared if entry[1] == "animation-iteration-count"
+               or entry[1] == "animation" and BARE.search(_unwrapped(entry[2]))]
+    assert repeats == [] and counted == []
+
+
+def test_each_move_is_over_within_1_4_s():
+    """Each animation and eased change is over within 1.4 s of its start, its delay and duration together; a move
+    LONGER names is over exactly at its pinned end."""
+    late = [(rule.media, rule.selector, end) for rule in _rules() for kind in ("animation", "transition")
+            for end in _ends(rule.declarations, kind) if end > 1.4 and end != LONGER.get(rule.selector)]
+    assert late == []
+
+
+def test_what_may_hide_is_a_named_list():
+    """The design's C3: nothing hides a chart's data, a label or a price at rest, or after its one move. Outside a
+    keyframe's first stage, which always ends at the whole page, what hides is HIDES, by name: no display, no opacity,
+    hidden, a clip, a scale to nothing or a move of its whole size."""
+    hiding = [(rule.media, rule.selector, _declaration(name, value)) for rule in _rules() if not _first_stage(rule)
+              for name, value in rule.declarations if _hides(name, value)]
+    assert sorted(hiding) == sorted(HIDES)
+
+
+def test_press_reaches_a_deals_and_a_no_deals_label_alone():
+    """Press reaches a product's Deal and No deal labels, the whole label, and nothing else: the one rule naming it.
+    No badge, plain label or scanner's view moves, nor any title but the front page's headline: a store page's title
+    stays still (the design's S10)."""
+    pressing = [rule.selector for rule in _rules() for name, value in rule.declarations
+                if name in ("animation", "animation-name")
+                and re.search(r"(?<![\w-])press(?![\w-])", _unwrapped(value))]
+    assert pressing == [PRESSED]
+    still = [part for rule in _rules() if _moves(rule) for part in split(rule.selector, ",") if _still(part)]
+    assert still == []
+
+
+def test_press_settles_from_3_percent_large_in_0_16_s():
+    """The quiet press: a label settles from 3% large to its own size in 0.16 s, easing out, held at its first stage
+    from the first frame (`backwards`)."""
+    stages = [(rule.selector, rule.declarations) for rule in _rules() if rule.media == f"{MOTION} @keyframes press"]
+    assert stages == [("from", [("transform", "scale(1.03)")])]
+    pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
+    assert pressed == [(MOTION, [("animation", "press .16s cubic-bezier(.2,.7,.3,1) backwards")])]
 
 
 def test_print_leaves_out_the_controls():

@@ -309,5 +309,9 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 .js .t-product main>.elsewhere:not([hidden])+nav.badges{margin-top:4.2rem}
 .js .verdict b{font-size:clamp(3rem,4.9vw,4rem)}
 }
+@media screen and (prefers-reduced-motion:no-preference){
+.tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}
+@keyframes press{from{transform:scale(1.03)}}
+}
 @media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}
 @media (forced-colors:active){.deals>input:checked+label::before{background:CanvasText}}

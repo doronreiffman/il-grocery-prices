@@ -199,6 +199,8 @@ LOOK_FOR_PRODUCT = ("src/shopper/static/look.css", ["tests/test_product.py"])
 # SHOP_SEARCH_JS).
 FRAMES_PNG = ("scripts/frames/png.js", ["tests/test_frames.py"])
 FRAMES_CHECKS = ("scripts/frames/checks.js", ["tests/test_frames.py"])
+# The stylesheet's cap (Task 1.1), held by the shared files' test, which reads the stylesheet as published.
+LOOK_FOR_ASSETS = ("src/shopper/static/look.css", ["tests/test_assets.py"])
 # The word index and its Python lookup (q50, the product-names plan's Task 1).
 SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # The site's look (q36): the stylesheet, the site's shared files made from it and the fonts, and the fonts' maker.
@@ -5686,6 +5688,18 @@ MUTATIONS = {
     'a colour at the tolerance not counted (q62 frames)': (FRAMES_CHECKS, 'Math.abs(r - cr) <= tolerance', 'Math.abs(r - cr) < tolerance'),
     'an interlaced PNG read as plain (q62 frames)': (FRAMES_PNG, ': interlace !== 0 ?', ': false ?'),
     "a difference image's header saying RGB (q62 frames)": (FRAMES_PNG, 'head.set([8, 6, 0, 0, 0], 8)', 'head.set([8, 2, 0, 0, 0], 8)'),
+    "an animation outside the motion rule (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){\n.tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}\n", ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .16s cubic-bezier(.2,.7,.3,1) backwards}\n@media screen and (prefers-reduced-motion:no-preference){\n"),
+    "the motion rule for print too (q62 motion)": (LOOK, "@media screen and (prefers-reduced-motion:no-preference){", "@media (prefers-reduced-motion:no-preference){"),
+    "a second motion rule (q62 motion)": (LOOK, "backwards}\n@keyframes press{", "backwards}\n}\n@media screen and (prefers-reduced-motion:no-preference){\n@keyframes press{"),
+    "a keyframe moving width (q62 motion)": (LOOK, "@keyframes press{from{transform:scale(1.03)}}", "@keyframes press{from{transform:scale(1.03);width:103%}}"),
+    "a keyframe with an end stage (q62 motion)": (LOOK, "{from{transform:scale(1.03)}}", "{from{transform:scale(1.03)}to{transform:scale(1)}}"),
+    "an animation that repeats (q62 motion)": (LOOK, "cubic-bezier(.2,.7,.3,1) backwards}", "cubic-bezier(.2,.7,.3,1) infinite backwards}"),
+    "a move past 1.4 s (q62 motion)": (LOOK, "press .16s cubic-bezier", "press .16s 1.3s cubic-bezier"),
+    "a label hidden at rest (q62 motion)": (LOOK, ".tag.no-deal{border-color:var(--nd-edge)}", ".tag.no-deal{border-color:var(--nd-edge);opacity:0}"),
+    "the stylesheet past its cap (q62 motion)": (LOOK_FOR_ASSETS, "*,*::before,*::after{box-sizing:border-box}", "/*" + "a long comment " * 700 + "*/*,*::before,*::after{box-sizing:border-box}"),
+    "a plain label pressed (q62 press)": (LOOK, ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation", ".tag{animation"),
+    "a badge pressed (q62 press)": (LOOK, ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation", ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal),span.badge:is(.deal-1,.deal-2,.deal-3),span.badge.no-deal{animation"),
+    "the press from 30% large (q62 press)": (LOOK, "scale(1.03)", "scale(1.3)"),
 }
 
 
