@@ -20,6 +20,7 @@
                                                          attached in flat mode, sent to url unless it is about:blank
      shut(sessionId)                                     closes that tab
      close()                                             ends Chrome; resolves once its process has exited
+     kill()                                              ends Chrome at once (SIGKILL), for a stop that cannot wait
      version                                             Chrome's version, "158.0.8127.108" */
 const { spawn } = require("child_process");
 
@@ -142,7 +143,7 @@ function connect(address, child, exited, killAtExit) {
     socket.addEventListener("open", async () => {
       try {
         const { product } = await send("Browser.getVersion");
-        resolve({ send, on, open, shut, close, version: product.split("/").pop() });
+        resolve({ send, on, open, shut, close, kill: killAtExit, version: product.split("/").pop() });
       } catch (error) {
         reject(error);
       }

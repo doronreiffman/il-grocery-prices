@@ -4,7 +4,9 @@
    protocol (cdp.js) reading a build served on 127.0.0.1 (serve.js). Plain Node 22 or newer, no package.
 
    node scripts/frames/frames.js <command> ...   prints JSON; exits 0 when its check passes, 1 when it fails, 2 when it
-                                                 could not run (a wrong argument, Chrome or the page not reached)
+                                                 could not run (a wrong argument, Chrome or the page not reached, the
+                                                 tool's own crash); stopped (SIGINT 130, SIGTERM 143), it ends Chrome
+                                                 and removes the folders it made first
 
    selfcheck   the tool's own test, before each use: a page it writes in the scratch folder (four coloured squares, a
                CSS animation of 1 s, a script held 300 ms) read in both themes, with reduce motion and print as set,
@@ -33,10 +35,13 @@
                frame only when the picture changes); each frame tied to the page's own animation frame by its
                timestamp: before the arrangement each chart in the first frame is judged by its box there, from
                UNSURE frame intervals after it each chart shown and on screen just after it by its new box, the frames
-               between judged by neither; each judged chart's line pixels per frame. Fails on a fall (checks.js falls,
-               the plot's height as allowance, the first frame after the arrangement a break), a last frame unlike
-               the still page's (settled, share 0.01, the page with reduce motion on), or no chart judged. --out keeps
-               the frames
+               between judged by neither (their counts under each box are reported); each judged chart's line pixels
+               per frame. Fails on a fall (checks.js falls, the plot's height as allowance), a last frame unlike the
+               still page's (settled, share 0.01, the page with reduce motion on), or no chart judged. A chart judged
+               on both sides with one size and wholly on screen in the last frame before and the first after is
+               compared across the arrangement, so a line lost there is a fall; one whose box changes size (the two
+               columns from 64rem) or that is not wholly on screen has the first frame after as a break (each chart's
+               break and why in the JSON). --out keeps the frames
    boxes --site <folder> --page <p> --selector <css> [--widths 320,390,1280] [--fonts off]
                each matched element's box with every animation paused at its start; fails when one crosses the
                viewport's left or right edge
@@ -157,21 +162,34 @@ function need(options, name) {
   return options[name];
 }
 
-// Chrome, with a new profile folder in the scratch folder, removed after it; and the build served for the run.
+// What a stop must undo: each running Chrome, and each folder or file a run made in the scratch folder.
+const browsers = new Set();
+const leftovers = new Set();
+const remove = (made) => fs.rmSync(made, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
+function stop(code) {   // a signal or a crash: no finally runs after process.exit, so this cleans up first
+  for (const browser of browsers) browser.kill();
+  for (const made of leftovers) remove(made);
+  process.exit(code);
+}
+
+// Chrome, with a new profile folder in the scratch folder, removed after it.
 async function withChrome(run) {
   fs.mkdirSync(SCRATCH, { recursive: true });
   const profile = fs.mkdtempSync(path.join(SCRATCH, "chrome-"));
-  const browser = await launch({ profile });
-  const stop = () => process.exit(130);
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  leftovers.add(profile);
+  let browser = null;
   try {
+    browser = await launch({ profile });
+    browsers.add(browser);
     return await run(browser);
   } finally {
-    await browser.close();
-    process.removeListener("SIGINT", stop);
-    process.removeListener("SIGTERM", stop);
-    fs.rmSync(profile, { recursive: true, force: true });
+    if (browser !== null) {
+      await browser.close();
+      browsers.delete(browser);
+    }
+    remove(profile);
+    leftovers.delete(profile);
   }
 }
 
@@ -630,13 +648,17 @@ function colourOf(text) {
 }
 
 const onScreen = ([x, y, w, h], [width, height]) => x < width && y < height && x + w > 0 && y + h > 0;
+const wholly = ([x, y, w, h], [width, height]) => x >= 0 && y >= 0 && x + w <= width && y + h <= height;
+const sameSize = (a, b) => Math.abs(a[2] - b[2]) < 0.5 && Math.abs(a[3] - b[3]) < 0.5;
 const inFrame = (box, scroll) => [box[0] - scroll[0], box[1] - scroll[1], box[2], box[3]];
 
 // Each screencast frame of the page's own document, tied to the record of the animation frame its timestamp names
 // (the last record at or before it, with 1 ms of slack; frames from before the document's first record, of the blank
 // tab or of the page before its reload, are left out), with its phase:
-// - "blank": a frame of one colour before the page's first drawn frame (the document's first frames come before its
-//   first paint);
+// - "blank": a frame before the page's first paint: one that begins more than two frame intervals before the
+//   first-paint entry's time, or one of a single colour before the first that is not. Measured on Chrome 158
+//   (2026-12-06): the first frame the screencast sends begins from 23 ms before that time to 8 ms after it, while a
+//   frame begun 71 ms before it showed Chrome's own dark canvas (#121212, within the tolerance of the ink #111111);
 // - "before": a frame begun before the first animation frame that saw the arrangement: its picture can only be older;
 // - "unsure": a frame begun within UNSURE frame intervals after it. A frame's picture can lag its timestamp: with an
 //   animation running on the compositor, frames are drawn from the last main-thread frame committed, measured up to
@@ -658,9 +680,10 @@ function framesOf(moving, script) {
   const gaps = rafs.slice(1).map((raf, n) => raf.time - rafs[n].time).sort((x, y) => x - y);
   const interval = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 1000 / 60;
   const seenArranged = script === "never" ? undefined : rafs.find((raf) => raf.arranged);
+  const painted = moving.seen.paint === null ? -Infinity : moving.seen.paint - 2 * interval;
   let drawn = false;
   for (const frame of tied) {
-    if (!drawn) {
+    if (!drawn && frame.time >= painted) {
       const { rgba } = decode(Buffer.from(frame.data, "base64"));
       drawn = rgba.some((value, n) => value !== rgba[n % 4]);
     }
@@ -706,6 +729,8 @@ function judge(moving, still, run) {
   const arranged = run.script === "never" ? null : seen.arranged;
   const split = frames.findIndex((frame) => frame.phase === "after");
   const phaseOf = (at) => frames[at].phase;
+  const lastBefore = split > 0 ? frames[split - 1] : null;   // the two frames compared across the arrangement
+  const firstAfter = split !== -1 ? frames[split] : null;
   const charts = [];
   const count = Math.max(first.charts.length, seen.after ? seen.after.charts.length : 0);
   for (let index = 0; index < count; index += 1) {
@@ -717,6 +742,21 @@ function judge(moving, still, run) {
       boxes.after = after.box;
     }
     if (!boxes.before && !boxes.after) continue;
+    // Across the arrangement: a chart of one size, wholly on screen in the last frame before it and the first judged
+    // after it, is compared across it, so a line the arrangement takes away is a fall. A box that changes size (the
+    // two columns from 64rem) or a chart not wholly on screen there counts other pixels on each side: a break.
+    let across = { break: false, why: boxes.before ? "judged before the arrangement alone" : "judged after it alone" };
+    if (boxes.before && boxes.after) {
+      const whole = wholly(inFrame(boxes.before, lastBefore.scroll), viewport)
+        && wholly(inFrame(boxes.after, firstAfter.scroll), viewport);
+      if (!sameSize(boxes.before, boxes.after)) {
+        across = { break: true, why: "its box changes size at the arrangement" };
+      } else if (!whole) {
+        across = { break: true, why: "not wholly on screen on both sides of the arrangement" };
+      } else {
+        across = { break: false, why: "one size, wholly on screen on both sides: compared across the arrangement" };
+      }
+    }
     const counts = [];
     const breaks = [];
     const moved = {};
@@ -724,13 +764,25 @@ function judge(moving, still, run) {
       const phase = phaseOf(at);
       const box = boxes[phase];
       if (box === undefined) return;
-      if (at === split) breaks.push(counts.length);
+      if (at === split && across.break) breaks.push(counts.length);
       counts.push({ at, box: inFrame(box, frame.scroll) });
       const drawn = frame.raf.charts[index];   // where the chart was in that frame, for the record
       if (drawn) moved[phase] = Math.max(moved[phase] || 0, farthest(drawn.box, box));
     });
-    charts.push({ index, column: (after || before).column, boxes, counts, breaks, moved,
+    charts.push({ index, column: (after || before).column, boxes, counts, breaks, moved, across,
       allowance: Math.round(Math.max(...Object.values(boxes).map((box) => box[3]))) });
+  }
+  // The frames left out right after the arrangement, counted under each box a chart has, so a run shows whether the
+  // window covered Chrome's delay: under the old box until the picture changes, then under the new.
+  const unsure = tied.filter((frame) => frame.phase === "unsure");
+  const unsureCounts = new Map(charts.map((chart) => [chart.index, []]));
+  for (const frame of unsure) {
+    const image = decode(Buffer.from(frame.data, "base64"));
+    for (const chart of charts) {
+      const under = (box) => (box ? linePixels(image, inFrame(box, frame.scroll), colours, TOLERANCE) : null);
+      unsureCounts.get(chart.index).push([round(frame.time - moving.start), under(chart.boxes.before),
+        under(chart.boxes.after)]);
+    }
   }
   // line pixels, one frame decoded at a time
   const perFrame = new Map();
@@ -763,7 +815,10 @@ function judge(moving, still, run) {
     const series = chart.counts.map((each) => each.pixels);
     const fell = falls(series, chart.allowance, chart.breaks).map((at) => chart.counts[at].at);
     const entry = { index: chart.index, column: chart.column, judged: Object.keys(chart.boxes),
-      boxes: chart.boxes, allowance: chart.allowance, falls: fell, pixels: series.join(" ") };
+      boxes: chart.boxes, allowance: chart.allowance, break: chart.across.break, breakWhy: chart.across.why,
+      falls: fell, pixels: series.join(" ") };
+    if (unsure.length) entry.unsurePixels = { order: "ms, under the box before, under the box after",
+      frames: unsureCounts.get(chart.index) };
     const moved = Object.entries(chart.moved).filter(([, px]) => px > 0.5);
     if (moved.length) entry.movedPx = Object.fromEntries(moved.map(([phase, px]) => [phase, round(px)]));
     if (fell.length) fails.push(`chart ${chart.index} (${chart.column}): falls at frames ${fell.join(", ")}`);
@@ -1043,7 +1098,14 @@ html,body{margin:0;background:#ffffff}
 #slide{position:absolute;top:120px;left:20px;width:40px;height:40px;background:#0000ff;animation:slide 1s linear both}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(200px)}}
 #tall{position:absolute;top:0;left:0;width:1px;height:1500px}
+:root{--ink:#111111;--sale:#0b7a3b}
 #words{position:absolute;top:200px;left:20px;margin:0;font:16px/1 sans-serif}
+.chart{position:absolute;left:20px}
+#lost{top:260px}
+#kept{top:320px}
+.plot{width:200px;height:40px}
+.bar{height:20px;background:var(--ink)}
+.armed .bar{visibility:hidden}
 @media (prefers-color-scheme:dark){#theme{background:#0000ff}}
 @media (prefers-reduced-motion:reduce){#motion{background:#ff00ff}}
 @media print{#media{background:#00ffff}}
@@ -1052,12 +1114,17 @@ html,body{margin:0;background:#ffffff}
 </head><body><div class="square" id="theme"></div><div class="square" id="motion"></div>
 <div class="square" id="media"></div><div class="square" id="held"></div><div id="slide"></div><div id="tall"></div>
 <p id="words">The frames tool's own page.</p>
+<div class="chart" id="lost"><div class="plot"><div class="bar"></div></div></div>
+<div class="chart" id="kept"><div class="plot"><div class="bar"></div></div></div>
 </body></html>
 `;
 const SELF_SCRIPT = `document.documentElement.setAttribute("data-painted",
   String(performance.getEntriesByName("first-paint").length));
 document.documentElement.setAttribute("data-ran", String(Math.round(performance.now())));
+const lost = document.getElementById("lost");
+lost.classList.add("armed");   // a chart's line lost at the arrangement, and back 200 ms later
 document.documentElement.classList.add("js");
+setTimeout(() => lost.classList.remove("armed"), 200);
 `;
 const SQUARES = { theme: [50, 50], motion: [130, 50], media: [210, 50], held: [290, 50] };   // each square's middle
 const HEX = { red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255], yellow: [255, 255, 0], magenta: [255, 0, 255],
@@ -1090,14 +1157,18 @@ async function selfcheck(words, options) {
   allow(options, [], words);
   fs.mkdirSync(SCRATCH, { recursive: true });
   const folder = fs.mkdtempSync(path.join(SCRATCH, "selfcheck-"));
+  const beside = path.join(SCRATCH, `${path.basename(folder)}-beside.txt`);
+  leftovers.add(folder);
+  leftovers.add(beside);
   fs.writeFileSync(path.join(folder, "index.html"), SELF_PAGE);
   fs.writeFileSync(path.join(folder, "held.js"), SELF_SCRIPT);
   fs.writeFileSync(path.join(folder, "font.woff2"), "not a font");
-  fs.writeFileSync(path.join(SCRATCH, `${path.basename(folder)}-beside.txt`), "outside the served folder");
+  fs.writeFileSync(beside, "outside the served folder");
   const checks = [];
   const check = (name, ok, got, wanted) => checks.push({ name, ok: Boolean(ok), got, wanted });
   let version = null;
   try {
+    await selfDiff(path.join(folder, "diff"), check);
     await withServer(folder, { hold: { "held.js": 300, "never.txt": "never" }, refuse: [".woff2"] }, async (origin) => {
       const file = await request(origin, "/index.html");
       check("the server answers a file", file === 200, file, 200);
@@ -1124,8 +1195,10 @@ async function selfcheck(words, options) {
       });
     });
   } finally {
-    fs.rmSync(folder, { recursive: true, force: true });
-    fs.rmSync(path.join(SCRATCH, `${path.basename(folder)}-beside.txt`), { force: true });
+    for (const made of [folder, beside]) {
+      remove(made);
+      leftovers.delete(made);
+    }
   }
   const failed = checks.filter((each) => !each.ok).length;
   return { ok: failed === 0, report: { chrome: version, passed: checks.length - failed, failed, checks } };
@@ -1203,8 +1276,9 @@ async function selfNoScript(browser, origin, check) {
 // The trace's split: every frame from the first paint to the held script's arrangement shows the held square grey,
 // and every frame from the split on shows it black.
 async function selfTrace(browser, origin, check) {
-  const moving = await watch(browser, origin, { page: "index.html", script: 300, width: 390, height: HEIGHTS.phone,
-    theme: "light", reduce: false, screencast: true });
+  const run = { page: "index.html", script: 300, width: 390, height: HEIGHTS.phone, theme: "light" };
+  const moving = await watch(browser, origin, { ...run, reduce: false, screencast: true });
+  const still = await watch(browser, origin, { ...run, reduce: true, screencast: false });
   const { seen } = moving;
   const { tied } = framesOf(moving, 300);
   const wrong = [];
@@ -1229,6 +1303,63 @@ async function selfTrace(browser, origin, check) {
     "both");
   check("the frames split at the arrangement", phases.before > 0 && phases.after > 0 && wrong.length === 0,
     { phases, unsureShowed: unsure.join(" "), wrong }, "grey before, black after, frames of both");
+  // The page's two charts, each a bar of ink: the held script hides the first one's at its arrangement and shows it
+  // again 200 ms later, the line lost and drawn again; the second one stays.
+  const { report, fails } = judge(moving, still, run);
+  const [lost, kept] = report.charts;
+  const said = (chart) => chart && { judged: chart.judged, break: chart.break, falls: chart.falls,
+    settled: chart.settled, pixels: chart.pixels };
+  check("trace names a fall where a chart loses its line at the arrangement",
+    lost !== undefined && lost.break === false && lost.falls.length > 0 && fails.length > 0, said(lost),
+    "compared across the arrangement, a fall named, the trace failed");
+  check("trace passes a chart that keeps its line across the arrangement",
+    kept !== undefined && kept.break === false && kept.falls.length === 0 && kept.settled === true, said(kept),
+    "compared across the arrangement, no fall, settled");
+}
+
+// diff's own rules, with no Chrome: two folders of tiny shots, each with its shots.json. Against the before folder,
+// the after folder has a pixel changed inside an ignored box (the same box in both: the same), a box that moved
+// (differs), two sizes (differs), a pixel changed with nothing ignored (one pixel, named), a shot gone and a new one.
+async function selfDiff(folder, check) {
+  const image = (width, height, inked = []) => {
+    const rgba = Buffer.alloc(width * height * 4, 255);
+    for (const [x, y] of inked) rgba.set([0, 0, 0, 255], (y * width + x) * 4);
+    return encode({ width, height, rgba });
+  };
+  const shots = {
+    before: [["same.png", "p.html", [1, 1, 2, 2], image(4, 4)], ["moved.png", "p.html", [1, 1, 2, 2], image(4, 4)],
+      ["sizes.png", "p.html", [1, 1, 2, 2], image(4, 4)], ["pixel.png", "q.html", null, image(4, 4)],
+      ["gone.png", "q.html", null, image(4, 4)]],
+    after: [["same.png", "p.html", [1, 1, 2, 2], image(4, 4, [[1, 1]])],
+      ["moved.png", "p.html", [0, 1, 2, 2], image(4, 4)],
+      ["sizes.png", "p.html", [1, 1, 2, 2], image(5, 4)], ["pixel.png", "q.html", null, image(4, 4, [[3, 2]])],
+      ["new.png", "q.html", null, image(4, 4)]],
+  };
+  for (const [side, list] of Object.entries(shots)) {
+    fs.mkdirSync(path.join(folder, side), { recursive: true });
+    for (const [name, , , png] of list) fs.writeFileSync(path.join(folder, side, name), png);
+    fs.writeFileSync(path.join(folder, side, "shots.json"), JSON.stringify({ chrome: "selfcheck",
+      shots: list.map(([name, page, box]) => ({ name, page, boxes: { "#box": box } })) }));
+  }
+  const { ok, report } = await diff([path.join(folder, "before"), path.join(folder, "after")],
+    { ignore: ["p.html#box"], out: path.join(folder, "out") });
+  const found = (name) => report.differ.find((each) => each.name === name);
+  const pictured = (name) => found(name) !== undefined && fs.existsSync(found(name).image);
+  check("diff leaves out a change inside an ignored box that is the same in both", found("same.png") === undefined,
+    found("same.png") || "the same", "the same");
+  check("diff: an ignored box that moved makes its shot differ",
+    found("moved.png") !== undefined && found("moved.png").ignoredBoxNotTheSame !== undefined && pictured("moved.png"),
+    found("moved.png"), "differs, the boxes named, a difference image");
+  check("diff: shots of two sizes differ", found("sizes.png") !== undefined && found("sizes.png").sizes !== undefined
+    && pictured("sizes.png"), found("sizes.png"), "differs, the two sizes named, a difference image");
+  check("diff counts a differing pixel and names the first", found("pixel.png") !== undefined
+    && found("pixel.png").count === 1 && String(found("pixel.png").first) === "3,2" && pictured("pixel.png"),
+    found("pixel.png"), "1 pixel, the first at [3, 2], a difference image");
+  check("diff lists the names in one folder alone", String(report.onlyBefore) === "gone.png"
+    && String(report.onlyAfter) === "new.png", { onlyBefore: report.onlyBefore, onlyAfter: report.onlyAfter },
+    { onlyBefore: ["gone.png"], onlyAfter: ["new.png"] });
+  check("diff fails when a shot differs", ok === false && report.compared === 4 && report.same === 1,
+    { ok, compared: report.compared, same: report.same }, { ok: false, compared: 4, same: 1 });
 }
 
 async function selfPaintAndPerf(browser, origin, check) {
@@ -1264,6 +1395,15 @@ async function main(argv) {
   const { ok, report } = await run(words, options);
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   return ok ? 0 : 1;
+}
+
+process.once("SIGINT", () => stop(130));
+process.once("SIGTERM", () => stop(143));
+for (const event of ["uncaughtException", "unhandledRejection"]) {
+  process.on(event, (error) => {   // never exit 1, which would read as a failed check
+    process.stderr.write(`frames.js: crashed: ${error && error.stack ? error.stack : error}\n`);
+    stop(2);
+  });
 }
 
 main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => {
