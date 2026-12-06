@@ -383,9 +383,22 @@ def _first_stage(rule: Rule) -> bool:
     return _stage(rule) and all(stage in ("from", "0%") for stage in split(rule.selector, ","))
 
 
+def _plain(name: str) -> str:
+    """A property's name without a browser's prefix (`-webkit-transition` read as `transition`); a custom property
+    (`--fill`) as written."""
+    return re.sub(r"^-[a-z]+-(?=[a-z])", "", name)
+
+
+def _unprefixed() -> list[Rule]:
+    """The stylesheet's rules with every property's name read without a browser's prefix, so a prefixed move is held
+    by the same tests as the plain one."""
+    return [rule._replace(declarations=[(_plain(name), value) for name, value in rule.declarations])
+            for rule in _rules()]
+
+
 def _moves(rule: Rule) -> bool:
     """Whether a rule sets something moving: an animation or an eased change."""
-    return any(name.startswith(("animation", "transition")) for name, _ in rule.declarations)
+    return any(_plain(name).startswith(("animation", "transition")) for name, _ in rule.declarations)
 
 
 def _moving(rule: Rule) -> bool:
@@ -435,6 +448,21 @@ def _eased(value: str) -> list[str]:
     return eased
 
 
+def _eased_by(rule: Rule) -> list[str]:
+    """The properties a rule eases: those its `transition` and `transition-property` name; `all` for a rule that sets
+    only a transition's longhands (its duration, delay or easing), since `transition-property` starts as `all` (CSS
+    Transitions 1, section 2.1, its Initial line; the W3C's published draft, read 2026-12-06)."""
+    eased, named = [], False
+    for name, value in rule.declarations:
+        if name == "transition":
+            eased, named = eased + _eased(value), True
+        elif name == "transition-property":
+            eased, named = eased + split(value, ","), True
+    if not named and any(name.startswith("transition-") for name, _ in rule.declarations):
+        eased.append("all")
+    return eased
+
+
 def _declaration(name: str, value: str) -> str:
     """A declaration as HIDES writes it: `name:value`, with no space around `!important`'s mark."""
     return name + ":" + re.sub(r"\s*!\s*", "!", value)
@@ -472,11 +500,11 @@ def _still(part: str) -> bool:
 
 
 def test_one_motion_rule_screen_only():
-    """Every move sits in one block, the motion rule, at the top of the stylesheet: on a screen only, and only when the
-    visitor has not asked the device for less motion. Counted in the text, its comments taken out: the parser gives
-    the rules of two blocks with one prelude alike."""
+    """Every move sits in one block, the motion rule, at the stylesheet's top level: on a screen only, and only when
+    the visitor has not asked the device for less motion. Counted in the text, its comments taken out, a space before
+    the brace counted too: the parser gives the rules of two blocks with one prelude alike."""
     css = COMMENT.sub("", SHEET.read_text(encoding="utf-8"))
-    found = [match.start() for match in re.finditer(re.escape(MOTION + "{"), css)]
+    found = [match.start() for match in re.finditer(re.escape(MOTION) + r"\s*\{", css)]
     assert len(found) == 1
     before = STRING.sub("", css[:found[0]])
     assert before.count("{") == before.count("}")
@@ -485,18 +513,16 @@ def test_one_motion_rule_screen_only():
 def test_every_move_sits_in_the_motion_rule():
     """Every animation and eased change, every set of keyframes and the page-to-page transition's rules are the motion
     rule's, so in print and with reduce motion nothing moves."""
-    outside = [(rule.media, rule.selector) for rule in _rules() if _moving(rule) and not _motion(rule.media)]
+    outside = [(rule.media, rule.selector) for rule in _unprefixed() if _moving(rule) and not _motion(rule.media)]
     assert outside == []
 
 
 def test_a_move_changes_transform_or_opacity_only():
     """A keyframe's stage declares `transform` or `opacity` and nothing else; an eased change names only those two,
-    never `all`."""
-    stages = [(rule.media, rule.selector) for rule in _rules() if _stage(rule)
+    never `all`, and a rule that sets only a transition's longhands eases `all` (`_eased_by`)."""
+    stages = [(rule.media, rule.selector) for rule in _unprefixed() if _stage(rule)
               and (not rule.declarations or {name for name, _ in rule.declarations} - MOVABLE)]
-    eased = [(rule.selector, kind) for rule in _rules() for name, value in rule.declarations
-             if name in ("transition", "transition-property")
-             for kind in (_eased(value) if name == "transition" else split(value, ","))
+    eased = [(rule.selector, kind) for rule in _unprefixed() for kind in _eased_by(rule)
              if kind not in MOVABLE | {"none"}]
     assert stages == [] and eased == []
 
@@ -512,7 +538,7 @@ def test_every_move_ends_at_the_page():
 def test_nothing_repeats():
     """Each move plays once: nothing infinite, alternating or reversed, and no count of plays, written as its own
     declaration or as a bare number in an `animation` value (its functions, an easing's numbers, taken out)."""
-    declared = [(rule.selector, name, value) for rule in _rules() for name, value in rule.declarations]
+    declared = [(rule.selector, name, value) for rule in _unprefixed() for name, value in rule.declarations]
     repeats = [entry for entry in declared if REPEATS.search(STRING.sub("", entry[2]))]
     counted = [entry for entry in declared if entry[1] == "animation-iteration-count"
                or entry[1] == "animation" and BARE.search(_unwrapped(entry[2]))]
@@ -522,7 +548,7 @@ def test_nothing_repeats():
 def test_each_move_is_over_within_1_4_s():
     """Each animation and eased change is over within 1.4 s of its start, its delay and duration together; a move
     LONGER names is over exactly at its pinned end."""
-    late = [(rule.media, rule.selector, end) for rule in _rules() for kind in ("animation", "transition")
+    late = [(rule.media, rule.selector, end) for rule in _unprefixed() for kind in ("animation", "transition")
             for end in _ends(rule.declarations, kind) if end > 1.4 and end != LONGER.get(rule.selector)]
     assert late == []
 
@@ -531,16 +557,16 @@ def test_what_may_hide_is_a_named_list():
     """The design's C3: nothing hides a chart's data, a label or a price at rest, or after its one move. Outside a
     keyframe's first stage, which always ends at the whole page, what hides is HIDES, by name: no display, no opacity,
     hidden, a clip, a scale to nothing or a move of its whole size."""
-    hiding = [(rule.media, rule.selector, _declaration(name, value)) for rule in _rules() if not _first_stage(rule)
+    hiding = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed() if not _first_stage(rule)
               for name, value in rule.declarations if _hides(name, value)]
     assert sorted(hiding) == sorted(HIDES)
 
 
 def test_press_reaches_a_deals_and_a_no_deals_label_alone():
-    """Press reaches a product's Deal and No deal labels, the whole label, and nothing else: the one rule naming it.
-    No badge, plain label or scanner's view moves, nor any title but the front page's headline: a store page's title
-    stays still (the design's S10)."""
-    pressing = [rule.selector for rule in _rules() for name, value in rule.declarations
+    """Press reaches a product's Deal and No deal labels, the whole label: the one rule naming it has their selector.
+    No rule that moves anything names a badge, a plain label, the scanner's view, a store page's title or any title but
+    the front page's headline (the design's S10)."""
+    pressing = [rule.selector for rule in _unprefixed() for name, value in rule.declarations
                 if name in ("animation", "animation-name")
                 and re.search(r"(?<![\w-])press(?![\w-])", _unwrapped(value))]
     assert pressing == [PRESSED]
@@ -551,8 +577,9 @@ def test_press_reaches_a_deals_and_a_no_deals_label_alone():
 def test_press_settles_from_3_percent_large_in_0_16_s():
     """The quiet press: a label settles from 3% large to its own size in 0.16 s, easing out, held at its first stage
     from the first frame (`backwards`)."""
-    stages = [(rule.selector, rule.declarations) for rule in _rules() if rule.media == f"{MOTION} @keyframes press"]
-    assert stages == [("from", [("transform", "scale(1.03)")])]
+    stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
+              if re.search(r"(?:^| )@(?:-[a-z]+-)?keyframes press$", rule.media)]
+    assert stages == [(f"{MOTION} @keyframes press", "from", [("transform", "scale(1.03)")])]
     pressed = [(rule.media, rule.declarations) for rule in _rules() if rule.selector == PRESSED]
     assert pressed == [(MOTION, [("animation", "press .16s cubic-bezier(.2,.7,.3,1) backwards")])]
 
