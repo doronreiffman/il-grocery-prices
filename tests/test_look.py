@@ -408,9 +408,10 @@ FRONT_CUT = f"{MOTION} @media (max-width:{FRONT_WIDTH})"
 # first rule after the tokens) and centred by its auto side margins (`margin:0 auto`), so past 72rem its edges are
 # inside the screen. Changing either moves where a label's first frame meets the screen's edge: measure SLAP_WIDTH
 # again (the review of fix round 3, M3: with main 76rem wide every other test passed). MAIN_BOX holds every width and
-# side padding main is given, in the stylesheet's order, so a new one, which could outrank these, is seen too; the top
-# level's 1rem a side is in it for that alone: under 48rem main spans the screen, so the cut is at the screen's edge
-# whatever its padding.
+# side padding main is given, in the stylesheet's order, so a new one, which could outrank these, is seen too. Under
+# 48rem main spans the screen, so the cut is at the screen's edge whatever its padding; but the headline's size there
+# (QMARK_SIZE) takes main's 1rem a side off the screen as `2rem`, so the top level's `padding:0 1rem` is held for its
+# value too (test_the_headlines_question_mark_stays_on_no_deals_line).
 MAIN_WIDTH = "72rem"
 MAIN_SIDES = "2rem"
 TABLET = "@media (min-width:48rem)"
@@ -427,21 +428,26 @@ MAIN_BOX = [
 # the "?" are QMARK_EM of the headline's size wide (the words and the label's .14em of padding a side), and
 # QMARK_EDGES pixels more (the label's two 3px edges); on the line, at 4.4rem, from QMARK_FITS up, with 0.31 pixels to
 # spare at 324. So below 48rem the headline is the smaller of 4.4rem and the size at which the label and the "?" fill
-# the line (the screen less main's 1rem a side) less QMARK_MARGIN, a quarter pixel for rounding, no more than the
-# 324-pixel line already spares: QMARK_SIZE, the same 4.4rem wherever the "?" fitted at 4.4rem. In this Mac's
+# the line (the screen less main's 1rem a side) less QMARK_MARGIN: QMARK_SIZE. The margin is 2 pixels, not the 0.31
+# the 324-pixel line spares (the scoped review of fix round 4, M1): the widths were measured in headless Chrome at a
+# device pixel ratio of 1 alone, and Safari and Chrome on other systems can round a glyph's advance otherwise. So the
+# headline is at 4.4rem from QMARK_FULL up; from QMARK_FITS to QMARK_FULL - 1, where the "?" fits at 4.4rem but with
+# less than the margin, it is a fraction of a pixel smaller (69.98 and 70.22 pixels; 68.99 at 320; measured on 3
+# December's build, the "?" then 2.02 pixels or more inside the line wherever NO DEAL starts it). In this Mac's
 # fallback font (Arial Narrow, the fonts refused) the label and the "?" are 4.4303em and 6 pixels wide, so the "?"
 # wraps there below 350 pixels, at 4.4rem or at QMARK_SIZE; a size that served both would shrink the site's font from
-# 324 to 349, where its "?" fits at 4.4rem. Where NO DEAL's label ends the headline's first line instead (556 to 587
-# pixels in the site's font, 610 to 644 in the fallback, and from 48rem 1,037 to 1,095 in the site's font and every
-# width from 1,137 in the fallback) the "?" wrapped alone, and no size of this form serves those bands without
-# shrinking the headline where the "?" fits: the headline's lines are balanced there instead (`text-wrap:balance`,
-# HEADLINE; the owner's pick, 2026-12-06), which breaks it before NO DEAL, so "NO DEAL?" shares a line. A browser
-# without it keeps the "?" alone in those bands.
+# QMARK_FULL to 351, where its "?" fits at 4.4rem with the margin. Where NO DEAL's label ends the headline's first line
+# instead (556 to 587 pixels in the site's font, 610 to 644 in the fallback, and from 48rem 1,037 to 1,095 in the
+# site's font and every width from 1,137 in the fallback) the "?" wrapped alone, and no size of this form serves those
+# bands without shrinking the headline where the "?" fits: the headline's lines are balanced there instead
+# (`text-wrap:balance`, HEADLINE; the owner's pick, 2026-12-06), which breaks it before NO DEAL, so "NO DEAL?" shares
+# a line. A browser without it keeps the "?" alone in those bands.
 QMARK_EM = 4.0581
 QMARK_EDGES = 6
 QMARK_FITS = 324
-QMARK_MARGIN = .25
-QMARK_SIZE = "min(4.4rem,(100vw - 2rem - 6.25px)*.2464)"
+QMARK_MARGIN = 2
+QMARK_FULL = 326
+QMARK_SIZE = "min(4.4rem,(100vw - 2rem - 8px)*.2464)"
 # What the headline's slap was measured against (the motion plan's Task 0.3 (b), and the full sweep of step 2's fix
 # wave, every width from 320 to 1,400 pixels): every declaration that sets the size of the front page's headline and of
 # its DEAL and NO DEAL labels at rest, as (media, selector, declaration), in the stylesheet's order: the titles' type
@@ -470,11 +476,22 @@ HEADLINE = [
     (TABLET, ".hero", "padding:4rem 0 3.5rem"),
     (TABLET, ".hero h1", "font-size:8.25rem"),
 ]
-# The selector parts that reach the front page's headline or its labels, and the properties that set a box's size.
+# The selector parts that reach the front page's headline or its labels, and the properties that set a box's size or
+# move where its lines break: the type and the glyphs' widths (each font longhand, a variant, a feature, kerning, a
+# variation axis, a size adjustment), spacing and case, the line-breaking rules (white space, word and line breaks,
+# wrapping, hyphens, an indent), the box's kind, sizing and direction, and every width, padding, margin and edge,
+# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which widens NO DEAL's
+# label about 28 pixels at 4.4rem and puts the "?" off its line from about 320 to 352 pixels, passed every test).
 HEADLINE_PARTS = {"h1", ".hero", ".hero h1", "h1 .yes", "h1 .no", ".hero .yes", ".hero .no"}
-SIZING = re.compile(r"font(?:-size|-family|-weight|-stretch)?|line-height|letter-spacing|word-spacing|text-transform"
-                    r"|display|white-space|text-wrap(?:-mode|-style)?|(?:(?:min|max)-)?width"
-                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width)?")
+SIZING = re.compile(r"font(?:-size(?:-adjust)?|-family|-weight|-stretch|-style|-kerning|-feature-settings"
+                    r"|-variation-settings|-optical-sizing|-synthesis(?:-[a-z]+)*|-variant(?:-[a-z]+)*)?"
+                    r"|line-height|letter-spacing|word-spacing|text-transform|text-indent|text-rendering"
+                    r"|text-size-adjust|text-wrap(?:-mode|-style)?|text-spacing(?:-trim)?|text-autospace"
+                    r"|hanging-punctuation|white-space(?:-collapse)?|word-break|overflow-wrap|word-wrap|line-break"
+                    r"|hyphens|hyphenate-[a-z-]+|display|box-sizing|zoom|writing-mode|direction"
+                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size)"
+                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?"
+                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-width|-style)?")
 # A box's width and its side padding, by property: what MAIN_BOX reads.
 SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-right|-inline(?:-start|-end)?)?")
 # Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
@@ -926,11 +943,12 @@ def test_the_headline_is_the_size_its_slap_was_measured_at():
 
 def test_the_headlines_question_mark_stays_on_no_deals_line():
     """Below 48rem the headline shrinks with the screen just as far as NO DEAL's label and the "?" need to share a line
-    (QMARK_EM, QMARK_EDGES), a quarter pixel to spare (QMARK_MARGIN), and not at all from QMARK_FITS up, where the "?"
-    fitted at 4.4rem: worked out from the stylesheet's own `.hero h1` size at every phone width from 280 to 767 pixels,
-    main 1rem from the screen's edges a side (MAIN_BOX). From 48rem the tablet's 8.25rem wins (HEADLINE). Where NO
-    DEAL's label would end the first line, the balanced lines (HEADLINE's `text-wrap:balance`) keep the "?" with it,
-    not the size."""
+    (QMARK_EM, QMARK_EDGES) with QMARK_MARGIN to spare, no further (a twentieth of a pixel of type allowed for the
+    factor's rounding), and not at all from QMARK_FULL up, the first width at which 4.4rem leaves the margin: worked out
+    from the stylesheet's own `.hero h1` size at every phone width from 280 to 767 pixels, main 1rem from the screen's
+    edges a side (MAIN_BOX). QMARK_FITS, where the "?" fitted at 4.4rem with no margin, is the measure the others stand
+    on. From 48rem the tablet's 8.25rem wins (HEADLINE). Where NO DEAL's label would end the first line, the balanced
+    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size."""
     sizes = [value for rule in _unprefixed() if rule.media == "" and rule.selector == ".hero h1"
              for name, value in rule.declarations if name == "font-size"]
     assert len(sizes) == 1
@@ -938,15 +956,20 @@ def test_the_headlines_question_mark_stays_on_no_deals_line():
     assert found, sizes[0]
     cap, fixed, factor = (float(part) for part in found.groups())
     assert cap * 16 == 70.4
-    assert QMARK_EM * 70.4 + QMARK_EDGES + QMARK_MARGIN <= QMARK_FITS - 32 < QMARK_EM * 70.4 + QMARK_EDGES + 1
-    crowded, shrunk = [], []
+    line = QMARK_EM * 70.4 + QMARK_EDGES   # NO DEAL's label and the "?" at 4.4rem
+    assert line <= QMARK_FITS - 32 < line + 1
+    assert QMARK_FULL - 1 - 32 < line + QMARK_MARGIN <= QMARK_FULL - 32
+    crowded, smaller, shrunk = [], [], []
     for width in range(280, 768):
         size = min(cap * 16, (width - 32 - fixed) * factor)
+        needed = min(70.4, (width - 32 - QMARK_EDGES - QMARK_MARGIN) / QMARK_EM)
         if QMARK_EM * size + QMARK_EDGES > width - 32 - QMARK_MARGIN:
             crowded.append(width)
-        if width >= QMARK_FITS and size != 70.4:
+        if size < needed - .05:
+            smaller.append(width)
+        if width >= QMARK_FULL and size != 70.4:
             shrunk.append(width)
-    assert crowded == [] and shrunk == []
+    assert crowded == [] and smaller == [] and shrunk == []
     assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX
 
 

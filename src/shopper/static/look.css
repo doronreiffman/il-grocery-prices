@@ -56,7 +56,7 @@ span.badge:is(.deal-1,.deal-2,.deal-3),nav :is(.deal-1,.deal-2,.deal-3) b{border
 span.badge.no-deal,nav .no-deal b{border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
 .warn,p.few{margin-top:1.25rem;padding:.35rem 0 .35rem .875rem;border-left:.375rem solid var(--ink);font-weight:600}
 .hero{padding:2.25rem 0}
-.hero h1{font-size:min(4.4rem,(100vw - 2rem - 6.25px)*.2464);line-height:.88;text-wrap:balance}
+.hero h1{font-size:min(4.4rem,(100vw - 2rem - 8px)*.2464);line-height:.88;text-wrap:balance}
 h1 .yes,h1 .no{display:inline-block;margin:.04em 0 0 -.06em;padding:.07em .14em 0;border:3px solid var(--ink);border-radius:6px}
 h1 .yes{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
 h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}

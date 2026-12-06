@@ -5777,13 +5777,16 @@ MUTATIONS = {
     "the front page's cut on its body, by its page's class (q62 slap)": (LOOK, "{.t-front main{overflow-x:clip}}", "{.t-front{overflow-x:clip}}"),
     "the front page's cut ending at 76.99rem, below the widest width measured passing (q62 slap)": (LOOK, "(max-width:77.49rem)", "(max-width:76.99rem)"),
     "the front page's cut hidden, so main scrolls (q62 slap)": (LOOK, "{.t-front main{overflow-x:clip}}", "{.t-front main{overflow-x:hidden}}"),
-    "the headline left at 4.4rem on a phone, so its question mark wraps below 324 pixels (q62 slap)": (LOOK, "font-size:min(4.4rem,(100vw - 2rem - 6.25px)*.2464)", "font-size:4.4rem"),
-    "the headline's factor raised, so its question mark wraps at 320 pixels (q62 slap)": (LOOK, "6.25px)*.2464)", "6.25px)*.2475)"),
-    "the headline's rounding margin dropped (q62 slap)": (LOOK, "(100vw - 2rem - 6.25px)", "(100vw - 2rem - 6px)"),
-    "the headline shrunk where its question mark fits at 4.4rem (q62 slap)": (LOOK, "(100vw - 2rem - 6.25px)", "(100vw - 2rem - 7px)"),
+    "the headline left at 4.4rem on a phone, so its question mark wraps below 324 pixels (q62 slap)": (LOOK, "font-size:min(4.4rem,(100vw - 2rem - 8px)*.2464)", "font-size:4.4rem"),
+    "the headline's factor raised, so its question mark wraps at 320 pixels (q62 slap)": (LOOK, "8px)*.2464)", "8px)*.25)"),
+    "the headline's rounding margin dropped (q62 slap)": (LOOK, "(100vw - 2rem - 8px)", "(100vw - 2rem - 6px)"),
+    "the headline shrunk past what its margin needs, below 4.4rem at 326 pixels (q62 slap)": (LOOK, "(100vw - 2rem - 8px)", "(100vw - 2rem - 9px)"),
     "the headline's cap raised past 4.4rem (q62 slap)": (LOOK, "min(4.4rem,(100vw", "min(4.5rem,(100vw"),
     "the headline's lines left unbalanced, so its question mark wraps alone where NO DEAL ends the first line (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88}"),
     "the headline's lines made pretty, not balanced (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:pretty}"),
+    "the headline's margin cut back to a quarter pixel (q62 slap)": (LOOK, "(100vw - 2rem - 8px)", "(100vw - 2rem - 6.25px)"),
+    "NO DEAL's label padded wider by a logical property (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;padding-inline:.2em;"),
+    "the headline's words broken anywhere (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;word-break:break-all}"),
 }
 
 
