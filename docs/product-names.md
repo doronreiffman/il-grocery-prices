@@ -149,7 +149,7 @@ One command on the Mac, by hand. It picks the products to read, sends Message Ba
 
 Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway measurement on the registry of 18 November 2026, run 23 November 2026. It built both indexes in Python and checked every search against a brute-force answer; it is not the site's code.
 
-**Today's search stays unchanged:** its pieces (`src/shopper/search.py:89-107`; 210 files, 3.3 MB) and its lookup (`src/shopper/static/search.js:91-112`). Every product it shows, up to 50, is among the 50 shown. So a search of one-character words ("2 מ", seven products) and a match inside a word work as today, and barcodes take today's path (`src/shopper/static/search.js:277-282`).
+**Today's search stays unchanged:** its pieces (`src/shopper/search.py:89-107`; 210 files, 3.3 MB) and its lookup (`src/shopper/static/search.js:128-149`). Every product it shows, up to 50, is among the 50 shown. So a search of one-character words ("2 מ", seven products) and a match inside a word work as today, and barcodes take today's path (`src/shopper/static/search.js:532-537`).
 
 **The word index** adds the products that search misses.
 
@@ -171,7 +171,7 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 6. the words are spread over several names;
 7. today's match only: the search sits inside a name.
 
-Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:100-103`). When today's search alone fills the 50 the word index is not read, so a better match outside them does not show. The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
+Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:228`; today's own list is ordered so in `byName`, `:137-140`). When today's search alone fills the 50 the word index is not used, so a better match outside them does not show (each key typed while that letter's piece is still on its way may fetch its own first word file early, before the 50 are known, and each goes unused). The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
 
 **What the measurement found,** on three sets of names: the published names and size words; "realistic", with one of the trial's 50 Opus readings on each product (real bytes and words, but repeated, so common words pile up more than real names would); and "ceiling", each reading padded to section 1's longest.
 
@@ -183,13 +183,13 @@ Within a step a published name's match comes before the model's. Ties end in tod
 | Lists that differ from brute force | 0 of 288,811 | 0 of 290,134 | 0 of 290,134 |
 | Flagged lists, each of valid matches | 0 | 28 | 35 |
 | Most word files one search reads | 5 | 8 | 14 |
-| KB fetched typing a whole title: median, 95th, most | 167, 316, 495 | 233, 611, 2,485 | 274, 845, 3,835 |
+| KB fetched typing a whole title, measured before the early word file: median, 95th, most | 167, 316, 495 | 233, 611, 2,485 | 274, 845, 3,835 |
 
 - **Ranked.** The table's runs listed today's results first, unranked. Two ranked runs followed: published names in the owner's order, and realistic names with steps 2 and 3 as one step. Both kept their files and megabytes to within one file, with 30 flagged lists on realistic names. A ranked several-word search reads all of a big node's parts, so the tail grows: 167, 318 and 829 KB published; 233, 757 and 3,647 realistic. Today's search alone fetches 49, 119 and 132 KB. The ceiling was not run ranked.
 - **Found.** No product today's search showed left the 50, on any search of any run. Other chains' names typed in full (25,639) reach the first 10 for 13,974 today and 25,533 ranked (99.6%). Titles typed in full (25,071): 25,058 today, 25,044 ranked; why 14 dropped was not examined.
 - **Typing.** A product first shows after 3.54 typed letters on average, as today (4,000 titles). It reaches the first 10 after 5.66 in the owner's order on published names, against 5.92 today, and after 6.23 with steps 2 and 3 as one step, on either set.
 - **Neighbours.** Of the products in today's first 10, 11.7% leave the ranked first 10 while a title is typed, and 0.7% for names typed in full. They stay in the 50.
-- **On the wire (estimates).** The site compresses JSON (`site-template.yaml:77`); the largest word files gzip 6.3 times, one live piece 4 times. A whole title typed then costs about 37, 120 and 580 KB with ranked realistic names, against about 12, 30 and 33 today.
+- **On the wire (estimates).** The site compresses JSON (`site-template.yaml:77`); the largest word files gzip 6.3 times, one live piece 4 times. A whole title typed then costs about 37, 120 and 580 KB with ranked realistic names, against about 12, 30 and 33 today. Both were measured before the early word file and the manifest fetched on the search box's first focus: the early start can add one unused word file for each key typed while that letter's piece is still on its way, when today's list holds 50 there (about 25 KB compressed each for a common word's start; 2 or 3 such keys at a quick typist's pace while a piece comes from the CDN's storage), and the manifest comes with the first focus whether or not a search follows.
 - **On the Mac.** The index built in 2 to 17 s in Python, and Node 24 filtered the largest file for a two-word search in 2.3 to 6.6 ms. The manifest was 27 to 104 KB.
 
 **Measured on Lambda** (the plan's Task 5). Each probe was a rerun of that day's site run after its morning run, with the site-day and day files unchanged and the word index made from stand-in names at the realistic or ceiling size (the probe's code, retired in the plan's Task 9). Each stands beside that morning's run, which used the published names:
