@@ -1386,8 +1386,9 @@ def test_a_rejection_the_script_leaves_unhandled_fails_the_page_op(tmp_path):
 def test_a_scanner_failure_under_the_search_box_brings_the_index_lists():
     """The script's own focus() fires the box's focus listeners, as in a browser (the fake's focus() does, and not on an
     element that has the focus already): a scanner that cannot start hands the focus to the search box, whose first
-    focus asks for the list of pieces and the manifest, once, however many failures follow. On a page with no search
-    box the scan button takes the focus, and nothing is asked for."""
+    focus asks for the list of pieces and the manifest. A second failure finds the box with the focus already, so nothing
+    more is asked (that a later focus asks nothing is held by test_the_search_box_asks_for_the_index_lists_on_its_first_focus).
+    On a page with no search box the scan button takes the focus, and nothing is asked for."""
     lists = {"../search/pieces.json": {"status": 200, "body": []}, f"../{MANIFEST}": NO_WORDS}
     for taps, loads in ((1, [False]), (2, [False, False])):
         found = _scan("store", taps=taps, scanner={"loads": loads}, responses=lists)
