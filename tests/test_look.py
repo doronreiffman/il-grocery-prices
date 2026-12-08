@@ -1,7 +1,7 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Task 1.1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1 and 2.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -334,7 +334,7 @@ def test_nothing_from_outside():
 
 
 # ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
-# held" and "Tests and planted bugs"; the motion plan's Task 1.1) ----
+# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1 and 2.1) ----
 
 MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
 # The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
@@ -358,9 +358,26 @@ HIDES = [
 # The labels pressed on: a Deal's three greens and No deal's yellow, the whole label (the design's "2. Press", product
 # labels; S10).
 PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
+# The front page's DEAL and NO DEAL, slapped on (the design's "2. Press", the front page's headline): each rule by the
+# set of keyframes it names, held equal. A later step adds to it by name (Task 13.2: the guessing card's two).
+SLAPPED = {".hero .yes": "slap-yes", ".hero .no": "slap-no"}
 # The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
-# prefix or not), one entry a rule, held equal: at this step the press alone. A later step adds to it by name.
-MOVES = [PRESSED]
+# prefix or not), one entry a rule, held equal: at this step the press and the headline's slap. A later step adds to it
+# by name.
+MOVES = [PRESSED, ".hero .yes", ".hero .no"]
+# The slap's names, and a set of keyframes of either (its media ends in it).
+SLAPS = re.compile(r"(?<![\w-])slap-(?:yes|no)(?![\w-])")
+SLAP_STAGE = re.compile(r"(?:^| )@(?:-[a-z]+-)?keyframes slap-(?:yes|no)$")
+# The slap on the narrowest screens (the motion plan's Task 0.3 (b), measured on the demo's front page with the
+# design's slap): at 320 pixels NO DEAL's first frame, 16% large, passed the screen's right edge, by 0.05 pixels in the
+# site's font and by 26.39 in the fallback font; 6% large is the most that keeps both labels on a 320-pixel screen in
+# either font (7% passed it by 0.76). So under 22.5rem, the stylesheet's narrowest break, the slap starts 6% large, at
+# the same angles.
+NARROW = "@media (max-width:22.49rem)"
+# An animation's fill modes: what `_timing` reads beside the times and the easing (ANIMATION_EASINGS, below).
+FILL_MODES = {"none", "forwards", "backwards", "both"}
+# A value's words, a function (an easing's `cubic-bezier(...)`) kept whole.
+VALUE_WORDS = re.compile(r"[\w-]+\([^()]*\)|[^\s()]+")
 # The slap's cut (fix round 3, after the owner's pick of 2026-12-06): a pressed label's first frame is 10% larger than
 # the label and tilted, its edges up to 61 pixels past the label's own a side, and a product page's main cuts it at
 # its own edge, sideways, at widths up to SLAP_WIDTH. Measured in headless Chrome 158 on 3 December's build, every
@@ -369,22 +386,154 @@ MOVES = [PRESSED]
 # first width without the cut, a label that wide passes it only when over 360 pixels high (worked out from the tilt).
 SLAP_WIDTH = "75.99rem"
 SLAP_CUT = f"{MOTION} @media (max-width:{SLAP_WIDTH})"
+# The headline's cut (step 2's fix wave, after the whole-step review's I1). Every animation held at its start, NO
+# DEAL's first frame passed the screen's right edge, measured with `boxes` in headless Chrome 158 on the step's build of
+# 3 December at every width from 320 to 1,400 pixels: in the site's fonts at 556 to 583 and 1,037 to 1,085 (up to 48.2
+# pixels past), in the fallback font at 610 to 640 and 1,137 to FRONT_WIDEST (up to 55.1); each band opens where the
+# whole headline first fits on one line, NO DEAL at its end. No first frame passed the left edge (8.1 pixels inside at
+# the least). So the front page's main cuts it sideways up to FRONT_WIDTH, 1,239.84 pixels, about 8 past FRONT_WIDEST,
+# as SLAP_WIDTH is about 6 past its own widest. Up to 72rem main spans the screen and the cut is at the screen's edge;
+# from 1,153 pixels main's edge is inside the screen, and there NO DEAL's first frame passes it in the fallback font
+# alone, by 40.1 pixels at every width, so the cut trims that corner for part of the slap's 0.52 s (in the site's
+# fonts it stays 66.8 pixels inside main). A wider FRONT_WIDTH would trim it at more widths for nothing. These bands
+# are a browser's that does not balance the headline's lines. With `text-wrap:balance` (2026-12-06; HEADLINE), measured
+# again at every width from 280 to 1,400, no first frame passes the screen's edge or main's in either font; NO DEAL
+# comes nearest, 4.15 pixels from the right edge where the whole headline first fits on one line (588 in the site's
+# fonts, 645 in the fallback). The cut stays for browsers without balancing.
+FRONT_WIDTH = "77.49rem"
+FRONT_WIDEST = 1232
+FRONT_CUT = f"{MOTION} @media (max-width:{FRONT_WIDTH})"
+# What SLAP_WIDTH was measured against: main at most MAIN_WIDTH wide (`.wrap,main`, at every width) with MAIN_SIDES of
+# padding a side from 48rem up (TABLET), its width including its padding (every box is `border-box`, the stylesheet's
+# first rule after the tokens) and centred by its auto side margins (`margin:0 auto`), so past 72rem its edges are
+# inside the screen. Changing either moves where a label's first frame meets the screen's edge: measure SLAP_WIDTH
+# again (the review of fix round 3, M3: with main 76rem wide every other test passed). MAIN_BOX holds every width and
+# side padding main is given, in the stylesheet's order, so a new one, which could outrank these, is seen too. Under
+# 48rem main spans the screen, so the cut is at the screen's edge whatever its padding; but the headline's size there
+# (QMARK_SIZE) takes main's 1rem a side off the screen as `2rem`, so the top level's `padding:0 1rem` is held for its
+# value too (test_the_headlines_question_mark_stays_on_no_deals_line).
+MAIN_WIDTH = "72rem"
+MAIN_SIDES = "2rem"
+TABLET = "@media (min-width:48rem)"
+MAIN_BOX = [
+    ("", ".wrap,main", f"max-width:{MAIN_WIDTH}"),
+    ("", ".wrap,main", "padding:0 1rem"),
+    (TABLET, ".wrap,main", f"padding-left:{MAIN_SIDES}"),
+    (TABLET, ".wrap,main", f"padding-right:{MAIN_SIDES}"),
+]
+# The headline's "?" on a phone (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"). Chrome
+# and Safari break a line between NO DEAL's label, an inline-block, and the "?" after it, so at 4.4rem (70.4 pixels)
+# the "?" stood alone on a third line on a screen narrower than QMARK_FITS. Measured in headless Chrome 158 on 3
+# December's build, reduce motion on, the site's fonts in, at every width from 280 to 767 pixels: NO DEAL's label and
+# the "?" are QMARK_EM of the headline's size wide (the words and the label's .14em of padding a side), and
+# QMARK_EDGES pixels more (the label's two 3px edges); on the line, at 4.4rem, from QMARK_FITS up, with 0.31 pixels to
+# spare at 324. So below 48rem the headline is the smaller of 4.4rem and the size at which the label and the "?" fill
+# the line (the screen less main's 1rem a side) less QMARK_MARGIN: QMARK_SIZE. The margin is 2 pixels, not the 0.31
+# the 324-pixel line spares (the scoped review of fix round 4, M1): the widths were measured in headless Chrome at a
+# device pixel ratio of 1 alone, and Safari and Chrome on other systems can round a glyph's advance otherwise. So the
+# headline is at 4.4rem from QMARK_FULL up; from QMARK_FITS to QMARK_FULL - 1, where the "?" fits at 4.4rem but with
+# less than the margin, it is a fraction of a pixel smaller (69.98 and 70.22 pixels; 68.99 at 320; measured on 3
+# December's build, the "?" then 2.02 pixels or more inside the line wherever NO DEAL starts it). In this Mac's
+# fallback font (Arial Narrow, the fonts refused) the label and the "?" are 4.4303em and 6 pixels wide, so the "?"
+# wraps there below 350 pixels, at 4.4rem or at QMARK_SIZE; a size that served both would shrink the site's font from
+# QMARK_FULL to 351, where its "?" fits at 4.4rem with the margin. Where NO DEAL's label ends the headline's first line
+# instead (556 to 587 pixels in the site's font, 610 to 644 in the fallback, and from 48rem 1,037 to 1,095 in the
+# site's font and every width from 1,137 in the fallback) the "?" wrapped alone, and no size of this form serves those
+# bands without shrinking the headline where the "?" fits: the headline's lines are balanced there instead
+# (`text-wrap:balance`, HEADLINE; the owner's pick, 2026-12-06), which breaks it before NO DEAL, so "NO DEAL?" shares
+# a line. A browser without it keeps the "?" alone in those bands.
+QMARK_EM = 4.0581
+QMARK_EDGES = 6
+QMARK_FITS = 324
+QMARK_MARGIN = 2
+QMARK_FULL = 326
+QMARK_SIZE = "min(4.4rem,(100vw - 2rem - 8px)*.2464)"
+# What the headline's slap was measured against (the motion plan's Task 0.3 (b), and the full sweep of step 2's fix
+# wave, every width from 320 to 1,400 pixels): every declaration that sets the size of the front page's headline and of
+# its DEAL and NO DEAL labels at rest, as (media, selector, declaration), in the stylesheet's order: the titles' type
+# and margin, the top block's padding, the headline's size at each width, and the labels' box. Its first frame's fit
+# at 320 pixels (NARROW) and where it passes the screen's edge (the front page's cut) were measured against these, and
+# with QMARK_SIZE and the balanced lines its first frame again at every width from 280 to 1,400 (3 December's build,
+# both animations held at their start as `boxes` holds them: both labels inside the screen's edges and main's in both
+# fonts, 8.1 pixels at the least on the left, 4.15 on the right, NO DEAL where the whole headline first fits on one
+# line, at 588 in the site's font and 645 in the fallback), so changing one means sweeping the headline's first frame
+# again (`boxes`, fonts on and off).
+HEADLINE = [
+    ("", "h1,h2,h3,p,ul,ol,dl,dd", "margin:0"),
+    ("", "h1", "font:800 2.5rem/.95 var(--narrow)"),
+    ("", "h1", "letter-spacing:-.005em"),
+    ("", "h1", "text-transform:uppercase"),
+    ("", ".hero", "padding:2.25rem 0"),
+    ("", ".hero h1", f"font-size:{QMARK_SIZE}"),
+    ("", ".hero h1", "line-height:.88"),
+    ("", ".hero h1", "text-wrap:balance"),
+    ("", "h1 .yes,h1 .no", "display:inline-block"),
+    ("", "h1 .yes,h1 .no", "margin:.04em 0 0 -.06em"),
+    ("", "h1 .yes,h1 .no", "padding:.07em .14em 0"),
+    ("", "h1 .yes,h1 .no", "border:3px solid var(--ink)"),
+    ("", "h1 .no", "margin-left:0"),
+    (TABLET, "h1", "font-size:3.75rem"),
+    (TABLET, ".hero", "padding:4rem 0 3.5rem"),
+    (TABLET, ".hero h1", "font-size:8.25rem"),
+]
+# The selector parts that reach the front page's headline or its labels, and the properties that set a box's size or
+# move where its lines break: the type and the glyphs' widths (each font longhand, a variant, a feature, kerning, a
+# variation axis, a size adjustment), spacing and case, the line-breaking rules (white space, word and line breaks,
+# wrapping, hyphens, an indent), the box's kind, sizing and direction, and every width, padding, margin and edge,
+# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which replaces the
+# label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?" off its line at every width up
+# to about 332 pixels (worked out), passed every test).
+HEADLINE_PARTS = {"h1", ".hero", ".hero h1", "h1 .yes", "h1 .no", ".hero .yes", ".hero .no"}
+SIZING = re.compile(r"font(?:-size(?:-adjust)?|-family|-weight|-stretch|-style|-kerning|-feature-settings"
+                    r"|-variation-settings|-optical-sizing|-synthesis(?:-[a-z]+)*|-variant(?:-[a-z]+)*)?"
+                    r"|line-height|letter-spacing|word-spacing|text-transform|text-indent|text-rendering"
+                    r"|text-size-adjust|text-wrap(?:-mode|-style)?|text-spacing(?:-trim)?|text-autospace"
+                    r"|hanging-punctuation|white-space(?:-collapse)?|word-break|overflow-wrap|word-wrap|line-break"
+                    r"|hyphens|hyphenate-[a-z-]+|display|box-sizing|zoom|writing-mode|direction"
+                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size)"
+                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?"
+                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-width|-style)?")
+# A box's width and its side padding, by property: what MAIN_BOX reads.
+SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-right|-inline(?:-start|-end)?)?")
 # Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
-# (`clip` or `hidden`). A cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
-# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slap's cut. A later
-# step adds to it by name.
+# (`clip` or `hidden`), each `contain` that holds paint (`paint`, or `content` or `strict`, which include it: paint
+# containment clips a box's contents at its edge, CSS Containment 2, sections 2 and 3.4; the W3C's published draft,
+# read 2026-12-06), and each `content-visibility` that turns it on (`auto` or `hidden`, the same draft's section 4). A
+# cut can hide a focus ring, a label's first frame or a wide table's columns, so each is named:
+# the three headings hidden from the eye but read aloud, a label's own rounded corners, and the slaps' two cuts, on the
+# front page and on a product page. A later step adds to it by name.
 CUTS = [
     ("", "#pick h3", "overflow:hidden"),
     ("", ".t-product section[data-column]:has(.verdict b)>h2", "overflow:hidden"),
     ("", ".tag", "overflow:hidden"),
     (PHONE, "table.front thead", "overflow:hidden"),
+    (FRONT_CUT, ".t-front main", "overflow-x:clip"),
     (SLAP_CUT, ".t-product main", "overflow-x:clip"),
 ]
+# The two cuts at main's edge, in the stylesheet's order: the only cuts inside the motion rule.
+MAIN_CUTS = [(FRONT_CUT, ".t-front main", "overflow-x:clip"), (SLAP_CUT, ".t-product main", "overflow-x:clip")]
 OVERFLOW = re.compile(r"overflow(?:-x|-y|-inline|-block)?")
 CLIPS = re.compile(r"(?<![\w-])(?:clip|hidden)(?![\w-])")
+PAINTS = re.compile(r"(?<![\w-])(?:paint|content|strict)(?![\w-])")
+# A clip margin, with or without a side: it moves a cut outward from the box's edge.
+CLIP_MARGIN = re.compile(r"overflow-clip-margin(?:-[a-z-]+)?")
 MOVABLE = {"transform", "opacity"}
 # The words of a `transition` value that are not the property it eases: easings and behaviours.
 EASINGS = {"ease", "ease-in", "ease-out", "ease-in-out", "linear", "step-start", "step-end", "normal", "allow-discrete"}
+# An animation's easings by keyword: the transitions' without their two behaviours.
+ANIMATION_EASINGS = EASINGS - {"normal", "allow-discrete"}
+# The keyframes the stylesheet's animations name: the press's and the headline's slap. So an animation naming
+# keyframes of its own (a fade beside the slap, which would undo "both labels are on the page at full colour from the
+# first frame") names one the list does not hold. A later step adds to it by name.
+ANIMATED = {"press", "slap-yes", "slap-no"}
+# The words of an `animation` item that are not its keyframes' name: its count of plays, direction, fill mode and play
+# state by keyword, `none`, and the keywords every property takes.
+NOT_A_NAME = (ANIMATION_EASINGS | FILL_MODES | {"infinite", "normal", "reverse", "alternate", "alternate-reverse",
+              "running", "paused", "initial", "inherit", "unset", "revert", "revert-layer"})
+# The rules inside the motion rule that set nothing moving (outside a set of keyframes), as (media, selector, their
+# declarations): main's two cuts. A moving rule's still declarations are its own test's (the press's rule whole, the
+# slap's origin). A later step adds to it by name.
+STILL_RULES = [(media, selector, [declaration]) for media, selector, declaration in MAIN_CUTS]
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 FUNCTION = re.compile(r"[\w-]+\([^()]*\)")
 KEYFRAMES = re.compile(r"@(?:-[a-z]+-)?keyframes(?![\w-])")
@@ -549,8 +698,11 @@ def _still(part: str) -> bool:
 
 
 def _cuts(name: str, value: str) -> bool:
-    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips."""
-    return OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+    """Whether a declaration cuts what passes its box's edge: an `overflow`, or a direction of it, that clips, a
+    `contain` that holds paint, or a `content-visibility` that turns paint containment on."""
+    return (OVERFLOW.fullmatch(name) is not None and CLIPS.search(_bare(value)) is not None
+            or name == "contain" and PAINTS.search(_bare(value)) is not None
+            or name == "content-visibility" and _bare(value) in ("auto", "hidden"))
 
 
 def _cut() -> list[tuple[str, str, str]]:
@@ -562,6 +714,15 @@ def _cut() -> list[tuple[str, str, str]]:
 def _subject(part: str) -> str:
     """A selector part's last compound: what its rule is set on (`main` in `.t-product main`)."""
     return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
+
+
+def _timing(item: str) -> tuple[list[float], list[str], list[str]]:
+    """One item of an `animation` value as the slap's test reads it: its times in seconds (its duration, then its
+    delay), its easing and its fill mode, each as written. Its count of plays, its direction and its play state are
+    left to the tests that hold every move (test_nothing_repeats, test_every_move_ends_at_the_page)."""
+    words = VALUE_WORDS.findall(item)
+    easings = [word for word in words if "(" in word or word in ANIMATION_EASINGS]
+    return _times(item), easings, [word for word in words if word in FILL_MODES]
 
 
 def test_one_motion_rule_screen_only():
@@ -655,31 +816,196 @@ def test_press_lands_tilted_3_degrees_and_10_percent_large_in_0_28_s():
     assert pressed == [(MOTION, [("animation", "press .28s cubic-bezier(.55,0,.85,.45) backwards")])]
 
 
+def test_the_slap_is_the_front_pages_headline_alone():
+    """The stronger slap reaches the front page's DEAL and NO DEAL alone, each with its own keyframes (the design's "2.
+    Press", "Only the front page's headline"; S10): the rules naming `slap-yes` or `slap-no` are SLAPPED, each naming
+    the one SLAPPED gives it, once. They name the headline inside the front page's top block (`.hero`): `h1 .yes`
+    alone would also slap the green word in a store page's title (`<h1 id="deals">`), which stays still, as every
+    store page's title does (`.t-store h1`: MOVES, and the still half of
+    test_press_reaches_a_deals_and_a_no_deals_label_alone)."""
+    slapping = sorted((rule.selector, name) for rule in _unprefixed() for prop, value in rule.declarations
+                      if prop in ("animation", "animation-name") for name in SLAPS.findall(_unwrapped(value)))
+    assert slapping == sorted(SLAPPED.items())
+
+
+def test_the_slap_turns_and_grows_from_the_left_edge():
+    """The front page's headline, the stronger slap (the design's "2. Press"): DEAL starts 5 degrees anticlockwise and
+    16% large and is flat in 0.3 s; NO DEAL starts 4 degrees clockwise and 16% large, holds so for 0.22 s and is flat
+    0.3 s after that, 0.52 s in all; both ease in, as a product's label does. Each turns and grows from its left edge
+    (`transform-origin:0`), into the page, so its first frame stays inside the screen's left edge (S08). Both are held
+    at their first stage from the first frame (`backwards`): NO DEAL is tilted and large through its delay, never flat
+    and then slapped. Each label's rule is the motion rule's alone and sets the slap in one `animation`, which no
+    longhand changes or holds; it sets nothing else on the label but its origin (no size, place, scale or opacity), so
+    the page at rest is the page without the motion rule. Which rule names which keyframes is the test above's; a count
+    of plays, a direction and a play state are the tests' that hold every move (`_timing`), as an eased change is."""
+    stages = [(rule.media, rule.selector, rule.declarations) for rule in _rules()
+              if rule.media in (f"{MOTION} @keyframes slap-yes", f"{MOTION} @keyframes slap-no")]
+    assert stages == [(f"{MOTION} @keyframes slap-yes", "from", [("transform", "rotate(-5deg) scale(1.16)")]),
+                      (f"{MOTION} @keyframes slap-no", "from", [("transform", "rotate(4deg) scale(1.16)")])]
+    slapped = [rule for rule in _unprefixed() if rule.selector in SLAPPED]
+    assert [(rule.media, rule.selector) for rule in slapped] == [(MOTION, ".hero .yes"), (MOTION, ".hero .no")]
+    found = {}
+    for rule in slapped:
+        rest = [(name, value) for name, value in rule.declarations if not name.startswith(("animation", "transition"))]
+        animations = [(name, value) for name, value in rule.declarations if name.startswith("animation")]
+        items = [item for _, value in animations for item in split(value, ",") if SLAPS.search(item)]
+        found[rule.selector] = (rest, [name for name, _ in animations], [_timing(item) for item in items])
+    ease, origin = "cubic-bezier(.55,0,.85,.45)", [("transform-origin", "0")]
+    assert found == {".hero .yes": (origin, ["animation"], [([.3], [ease], ["backwards"])]),
+                     ".hero .no": (origin, ["animation"], [([.3, .22], [ease], ["backwards"])])}
+
+
+def test_the_slap_fits_a_320_pixel_screen():
+    """On a screen under 22.5rem the slap starts 6% large, not 16%, at the same angles (NARROW's note: at 320 pixels
+    NO DEAL's first frame at 16% passed the screen's right edge). Its two sets of keyframes sit in NARROW inside the
+    motion rule, after the wide ones: of two sets of keyframes with one name the last in the stylesheet's order wins
+    (CSS Animations 1, section 3; the W3C's published draft, read 2026-12-06), so the narrow ones, written first, would
+    never play. They are the only other sets of the slap's keyframes."""
+    found = [(at, rule) for at, rule in enumerate(_rules()) if SLAP_STAGE.search(rule.media)]
+    wide = [at for at, rule in found if rule.media in (f"{MOTION} @keyframes slap-yes", f"{MOTION} @keyframes slap-no")]
+    narrow = [(at, rule) for at, rule in found if at not in wide]
+    assert [(rule.media, rule.selector, rule.declarations) for _, rule in narrow] == [
+        (f"{MOTION} {NARROW} @keyframes slap-yes", "from", [("transform", "rotate(-5deg) scale(1.06)")]),
+        (f"{MOTION} {NARROW} @keyframes slap-no", "from", [("transform", "rotate(4deg) scale(1.06)")])]
+    assert wide and min(at for at, _ in narrow) > max(wide)
+
+
 def test_what_may_cut_is_a_named_list():
     """A box that cuts what passes its edge can cut off a focus ring, a label's first frame or a wide table's columns:
-    every `overflow`, or a direction of it, that clips (`clip` or `hidden`) is CUTS, by name."""
+    every `overflow`, or a direction of it, that clips (`clip` or `hidden`), every `contain` that holds paint (`paint`,
+    `content` or `strict`), and every `content-visibility` that turns paint containment on (`auto` or `hidden`), is
+    CUTS, by name."""
     assert sorted(_cut()) == sorted(CUTS)
 
 
 def test_a_slapped_label_never_widens_the_page():
     """A slapped label's first frame is larger than the label and tilted, so where a product page's main meets the
-    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (390 pixels wide
-    became 400). Main cuts it at its own edge, and nothing else in the motion rule cuts: sideways alone,
-    `overflow-x:clip`, never `hidden`, and no other `overflow` on main (`hidden`, or `auto` or `scroll` up and down,
-    makes main a box that scrolls: measured in headless Chrome 158); never at the page's root or body (a body-wide cut
-    can hide a focus ring or a wide table: the design's "2. Press"); inside the motion rule, so with reduce motion and
-    in print nothing moves and nothing is cut; and only up to SLAP_WIDTH: wider, main's edge is inside the screen, the
-    label's first frame fits on it, and a cut at main's edge would nick the label."""
+    screen's edges, or nearly, it passes them, and a phone drew the whole page smaller to hold it (its first frames
+    passed the screen by 10 to 12 pixels a side, and 390 pixels wide became 400 or 402). Main cuts it at its own edge,
+    and nothing else in the motion rule cuts but the front page's main, for its headline's slap (the next test):
+    sideways alone, `overflow-x:clip`, never `hidden`, no other `overflow` on main (`hidden`, or `auto` or `scroll` up
+    and down, makes main a box that scrolls: measured in headless Chrome 158),
+    and no clip margin on main (`overflow-clip-margin` moves the cut outward, and at 390 the page widens again: the
+    review of fix round 3, M4); never at the page's root or body (a body-wide cut can hide a focus ring or a wide
+    table, the design's "2. Press"), the body named by its tag or by its page's class (`.t-product`, or any `.t-`
+    class); inside the motion rule, so with reduce motion and in print nothing moves and nothing is cut; and only up to
+    SLAP_WIDTH: wider, main's edge is inside the screen, the label's first frame fits on it, and a cut at main's edge
+    would nick the label."""
     cuts = _cut()
-    slap = (SLAP_CUT, ".t-product main", "overflow-x:clip")
-    assert [cut for cut in cuts if _motion(cut[0])] == [slap]
+    assert [cut for cut in cuts if _motion(cut[0])] == MAIN_CUTS
     on_main = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
-               for name, value in rule.declarations if OVERFLOW.fullmatch(name)
+               for name, value in rule.declarations if OVERFLOW.fullmatch(name) or CLIP_MARGIN.fullmatch(name)
                for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
-    assert on_main == [slap]
+    assert on_main == MAIN_CUTS
     rooted = [cut for cut in cuts for part in split(cut[1], ",")
-              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)]
+              if re.match(r"(?:html|body)(?![\w-])", _subject(part)) or ":root" in _subject(part)
+              or re.search(r"\.t-[\w-]", _subject(part))]
     assert rooted == []
+
+
+def test_the_slapped_headline_never_widens_the_front_page():
+    """The front page's DEAL and NO DEAL are slapped on 16% large and tilted, and NO DEAL's first frame passed the
+    screen's right edge at widths where the whole headline first fits on one line (FRONT_WIDTH's note), where a phone
+    would draw the whole page smaller to hold it, as on a product page (the test above). The front page's main
+    (`<body class="t-front">`) cuts it at its own edge as a product page's main does: sideways alone, `overflow-x:clip`
+    on `.t-front main` and nothing else naming the front page, never its root, body or class alone and with no clip
+    margin (the test above), inside the motion rule, and only up to FRONT_WIDTH, past the widest width measured
+    passing (FRONT_WIDEST): wider, every first frame fits on the screen, and a cut at main's edge would only trim the
+    slap."""
+    front = [cut for cut in _cut() if re.search(r"\.t-front(?![\w-])", cut[1])]
+    assert front == [(FRONT_CUT, ".t-front main", "overflow-x:clip")]
+    assert float(FRONT_WIDTH.removesuffix("rem")) * 16 > FRONT_WIDEST
+
+
+def test_main_is_the_box_the_slaps_cut_was_measured_on():
+    """SLAP_WIDTH holds only while main is as it was measured: at most 72rem wide, with 2rem of padding a side from
+    48rem up. Wider, or with less padding, a label's first frame passes the screen past SLAP_WIDTH, where nothing cuts
+    it, and the page would widen again (with main 76rem wide and the script blocked, from 1,216 pixels, worked out in
+    the review of fix round 3, M3). Read from the stylesheet: every width and side padding main is given, in order, is
+    MAIN_BOX."""
+    box = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+           for name, value in rule.declarations if SIZES.fullmatch(name)
+           for part in split(rule.selector, ",") if re.match(r"main(?![\w-])", _subject(part))]
+    assert box == MAIN_BOX
+
+
+def test_the_headline_is_the_size_its_slap_was_measured_at():
+    """The headline's slap fits a 320-pixel screen at 6% (NARROW) and passes the screen's edge only where the front
+    page's main cuts it, both measured against the headline's type and its labels' box at rest: HEADLINE, every
+    declaration that sets their size or where its lines break, read from the stylesheet in its order. Larger type,
+    wider spacing, a thicker edge or other line breaks (`text-wrap`) move where NO DEAL's first frame meets the screen's
+    edge (the step 2 review's probe: `letter-spacing:.2em` on `h1 .no` passed every other test), so a change here means
+    sweeping the first frame again."""
+    sizes = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+             if HEADLINE_PARTS & set(split(rule.selector, ",")) for name, value in rule.declarations
+             if SIZING.fullmatch(name)]
+    assert sizes == HEADLINE
+
+
+def test_the_headlines_question_mark_stays_on_no_deals_line():
+    """Below 48rem the headline shrinks with the screen just as far as NO DEAL's label and the "?" need to share a line
+    (QMARK_EM, QMARK_EDGES) with QMARK_MARGIN to spare, no further (a twentieth of a pixel of type allowed for the
+    factor's rounding), and not at all from QMARK_FULL up, the first width at which 4.4rem leaves the margin: worked out
+    from the stylesheet's own `.hero h1` size at every phone width from 280 to 767 pixels, main 1rem from the screen's
+    edges a side (MAIN_BOX). QMARK_FITS, where the "?" fitted at 4.4rem with no margin, is the measure the others stand
+    on. From 48rem the tablet's 8.25rem wins (HEADLINE). Where NO DEAL's label would end the first line, the balanced
+    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size."""
+    sizes = [value for rule in _unprefixed() if rule.media == "" and rule.selector == ".hero h1"
+             for name, value in rule.declarations if name == "font-size"]
+    assert len(sizes) == 1
+    found = re.fullmatch(r"min\((\d*\.?\d+)rem,\(100vw - 2rem - (\d*\.?\d+)px\)\*(\d*\.?\d+)\)", sizes[0])
+    assert found, sizes[0]
+    cap, fixed, factor = (float(part) for part in found.groups())
+    assert cap * 16 == 70.4
+    line = QMARK_EM * 70.4 + QMARK_EDGES   # NO DEAL's label and the "?" at 4.4rem
+    assert line <= QMARK_FITS - 32 < line + 1
+    assert QMARK_FULL - 1 - 32 < line + QMARK_MARGIN <= QMARK_FULL - 32
+    crowded, smaller, shrunk = [], [], []
+    for width in range(280, 768):
+        size = min(cap * 16, (width - 32 - fixed) * factor)
+        needed = min(70.4, (width - 32 - QMARK_EDGES - QMARK_MARGIN) / QMARK_EM)
+        if QMARK_EM * size + QMARK_EDGES > width - 32 - QMARK_MARGIN:
+            crowded.append(width)
+        if size < needed - .05:
+            smaller.append(width)
+        if width >= QMARK_FULL and size != 70.4:
+            shrunk.append(width)
+    assert crowded == [] and smaller == [] and shrunk == []
+    assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX
+
+
+def _named(name: str, value: str) -> list[str]:
+    """The keyframes an `animation` or `animation-name` declaration names: in each item of the shorthand the word that
+    is not a time, a number, an easing or another keyword (NOT_A_NAME); each item of the longhand but `none`."""
+    if name == "animation-name":
+        return [item for item in split(value, ",") if item not in NOT_A_NAME | {"none"}]
+    if name != "animation":
+        return []
+    return [word for item in split(value, ",") for word in VALUE_WORDS.findall(item)
+            if "(" not in word and not TIME.fullmatch(word) and not BARE.fullmatch(word)
+            and word not in NOT_A_NAME | {"none"}]
+
+
+def test_every_animation_names_pinned_keyframes():
+    """Every animation names keyframes ANIMATED holds: one added beside a pinned one (a second item in the slap's
+    `animation`) can move a label only through keyframes of its own, which the list does not hold (the step 2 review's
+    probes: a fade beside DEAL's slap, and `hold .1s 1.2s backwards` beside NO DEAL's, passed every other test). The
+    stages of each are their own tests' (the press's, the slap's, the slap on the narrowest screens)."""
+    named = {keyframes for rule in _unprefixed() for name, value in rule.declarations
+             for keyframes in _named(name, value)}
+    assert named and named <= ANIMATED       # which rule names which is the press's test's and the slap's
+
+
+def test_the_motion_rule_holds_no_still_rule_but_the_named():
+    """The motion rule changes the page only while something moves: outside its sets of keyframes, every rule in it
+    that sets nothing moving is STILL_RULES, by name, with its declarations (main's two cuts). A still rule there, under
+    any selector, would change the page at rest for visitors who allow motion alone (the step 2 review's probe:
+    `.hero h1{opacity:.5}` there, half the headline's contrast for them alone, below WCAG 2.2 AA, passed every other
+    test). A moving rule's still declarations are held by its own test. So the page at rest is the page without the
+    motion rule (test_every_move_ends_at_the_page)."""
+    still = [(rule.media, rule.selector, [_declaration(name, value) for name, value in rule.declarations])
+             for rule in _unprefixed() if _motion(rule.media) and not _stage(rule) and not _moves(rule)]
+    assert still == STILL_RULES
 
 
 def test_only_the_named_rules_move():
@@ -863,7 +1189,6 @@ def test_the_focus_and_a_ticked_filter_are_drawn_in_ink():
 
 # ---- the whole-branch review's layout and access fixes (I1, I5, M9) ----
 
-TABLET = "@media (min-width:48rem)"
 DARK_TABLET = "@media (prefers-color-scheme:dark) and (min-width:48rem)"
 FORCED = "@media (forced-colors:active)"
 # CSS Color 4's system colours (section 6.2, "System Colors"; the W3C's published draft, read 2026-11-17), all 19.

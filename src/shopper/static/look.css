@@ -56,7 +56,7 @@ span.badge:is(.deal-1,.deal-2,.deal-3),nav :is(.deal-1,.deal-2,.deal-3) b{border
 span.badge.no-deal,nav .no-deal b{border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
 .warn,p.few{margin-top:1.25rem;padding:.35rem 0 .35rem .875rem;border-left:.375rem solid var(--ink);font-weight:600}
 .hero{padding:2.25rem 0}
-.hero h1{font-size:4.4rem;line-height:.88}
+.hero h1{font-size:min(4.4rem,(100vw - 2rem - 8px)*.2464);line-height:.88;text-wrap:balance}
 h1 .yes,h1 .no{display:inline-block;margin:.04em 0 0 -.06em;padding:.07em .14em 0;border:3px solid var(--ink);border-radius:6px}
 h1 .yes{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
 h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
@@ -312,6 +312,12 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 @media screen and (prefers-reduced-motion:no-preference){
 .tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .28s cubic-bezier(.55,0,.85,.45) backwards}
 @keyframes press{from{transform:rotate(-3deg) scale(1.1)}}
+.hero .yes{transform-origin:0;animation:slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}
+.hero .no{transform-origin:0;animation:slap-no .3s .22s cubic-bezier(.55,0,.85,.45) backwards}
+@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}
+@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}
+@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}
+@media (max-width:77.49rem){.t-front main{overflow-x:clip}}
 @media (max-width:75.99rem){.t-product main{overflow-x:clip}}
 }
 @media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}

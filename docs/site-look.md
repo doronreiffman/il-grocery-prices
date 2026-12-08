@@ -87,7 +87,7 @@ The stylesheet declares two families, "Shelf" (the text cut with Heebo) and "She
 
 | Use | Cut | Size |
 |---|---|---|
-| The front page's headline | narrow, capitals | 4.4, then 8.25 |
+| The front page's headline | narrow, capitals, its lines balanced | 4.4 (less below 326 pixels at the default type size, as "No Deal?" needs to hold one line with 2 pixels to spare), then 8.25 |
 | A store page's title question | narrow, capitals | 2.75, then 4.5 |
 | Other pages' titles (method, record, basket, browse) | narrow, capitals | 2.5, then 3.75 |
 | A product's name | text 700 (Heebo for Hebrew) | 1.875, then 2.75 |
@@ -185,7 +185,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Focus.** `:focus-visible` draws a 3-pixel ink ring 3 pixels off the element (18.88:1 on paper, 16.57:1 on the dark page).
 
-**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label is slapped on when first shown. On a product page up to 75.99rem, a label's first frames are cut at the page's main box, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
+**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label, and the front page's DEAL and NO DEAL, are slapped on when first shown. On a product page up to 75.99rem, and on the front page up to 77.49rem, a label's first frames are cut at the page's main box, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
 
 **Print.** The store line, the search box, the "Scan a barcode" button, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
 
@@ -564,7 +564,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first step (2026-12-06: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; `docs/site-motion.md`): 22,219 bytes as written here, 22,263 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first two steps (2026-12-06: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 326 pixels at the default type size its type shrinks as far as "No Deal?" needs to hold one line with 2 pixels to spare, and its lines are balanced, so in the site's font, in a browser that balances, the "?" stays beside NO DEAL, measured in Chrome at every width from 280 to 1,400): 22,792 bytes as written here, 22,836 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
@@ -625,7 +625,7 @@ span.badge:is(.deal-1,.deal-2,.deal-3),nav :is(.deal-1,.deal-2,.deal-3) b{border
 span.badge.no-deal,nav .no-deal b{border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
 .warn,p.few{margin-top:1.25rem;padding:.35rem 0 .35rem .875rem;border-left:.375rem solid var(--ink);font-weight:600}
 .hero{padding:2.25rem 0}
-.hero h1{font-size:4.4rem;line-height:.88}
+.hero h1{font-size:min(4.4rem,(100vw - 2rem - 8px)*.2464);line-height:.88;text-wrap:balance}
 h1 .yes,h1 .no{display:inline-block;margin:.04em 0 0 -.06em;padding:.07em .14em 0;border:3px solid var(--ink);border-radius:6px}
 h1 .yes{border-color:var(--edge);background:var(--fill);color:var(--on-deal)}
 h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(--on-nd)}
@@ -881,6 +881,12 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 @media screen and (prefers-reduced-motion:no-preference){
 .tag:is(.deal-1,.deal-2,.deal-3,.no-deal){animation:press .28s cubic-bezier(.55,0,.85,.45) backwards}
 @keyframes press{from{transform:rotate(-3deg) scale(1.1)}}
+.hero .yes{transform-origin:0;animation:slap-yes .3s cubic-bezier(.55,0,.85,.45) backwards}
+.hero .no{transform-origin:0;animation:slap-no .3s .22s cubic-bezier(.55,0,.85,.45) backwards}
+@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}
+@keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}
+@media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}
+@media (max-width:77.49rem){.t-front main{overflow-x:clip}}
 @media (max-width:75.99rem){.t-product main{overflow-x:clip}}
 }
 @media print{.store,.search,.scan,.letters,.toc,.deals>input,.deals>label,.yours{display:none}}
