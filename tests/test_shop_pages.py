@@ -804,15 +804,19 @@ def test_the_method_pages_s4_says_where_a_badge_names_the_store_type():
     """Task 10's fix round 1 (the controller's ruling): since Task 9 a store page's rows show the verdict alone, so S4
     no longer says every badge names the store type; it says which do, each example the words the pages show: a
     product page's badge (`badge`) and its "Elsewhere today" row (`short_badge`), a store page's "One of today's deals"
-    (`badge`), and a store page's rows (`verdict_words`)."""
+    (`badge`), and a store page's rows (`verdict_words`). q77 (docs/honest-verdicts.md, section 2): the "Elsewhere
+    today" example carries that store type's price today, and S4 says a badge there names the conditions that price
+    needs."""
     s4 = _rule(_rules_of(_method()), "S4 ")
     found = replace(_deal_row(MARKET).verdict, saving=Decimal("1.90"))
     assert badge(found) == "At Carrefour Market: DEAL · ₪1.90 off" and verdict_words(found) == "DEAL · ₪1.90 off"
-    assert words_module.short_badge(replace(found, column=RAMI)) == "Rami Levy · DEAL · ₪1.90 off"
+    elsewhere = replace(found, column=RAMI, today_price=Decimal("7.00"), usual=Decimal("8.90"))
+    assert words_module.short_badge(elsewhere) == "Rami Levy · ₪7.00 · DEAL · ₪1.90 off"
     assert (words_module.ELSEWHERE, words_module.STORY_HEADING) == ("Elsewhere today", "One of today's deals")
-    assert ('A product page\'s badge names the store type ("At Carrefour Market: DEAL · ₪1.90 off", and under '
-            '"Elsewhere today" "Rami Levy · DEAL · ₪1.90 off"), as does a store page\'s "One of today\'s deals"; a '
-            'store page\'s rows leave it out ("DEAL · ₪1.90 off"), the page being that store type\'s.') in s4
+    assert ('A product page\'s badge names the store type ("At Carrefour Market: DEAL · ₪1.90 off"; under "Elsewhere '
+            'today" each badge also gives that store type\'s price today, and the conditions that price needs, if '
+            f'any: "{words_module.short_badge(elsewhere)}"), as does a store page\'s "One of today\'s deals"; a store '
+            'page\'s rows leave it out ("DEAL · ₪1.90 off"), the page being that store type\'s.') in s4
     assert "The badge names the store type" not in s4
 
 

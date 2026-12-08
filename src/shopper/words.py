@@ -56,16 +56,19 @@ until the owner's read), from a `shopper.verdict.Verdict`. Shopper text says a d
 and the method page say "listed price" with its definition. The badge names the store type, so a pick left over from
 last week shows itself: "At Carrefour Market: DEAL · ₪1.90 off" or "At Carrefour Market: NO DEAL" (`badge`), and a
 store row's badge the verdict alone, "DEAL · ₪1.90 off" (`verdict_words`; the site look's "Word changes" 8); the
-badge row's own, under "Elsewhere today" (ELSEWHERE), puts the name first: "Rami Levy · DEAL ·
-₪1.90 off", "Rami Levy · NO DEAL", or a call without a verdict as its line in lower case without its full stop, "Rami
-Levy · no sale today" ("too few files today" on a hole, "not sold today"; `short_badge`, the name, then
-`short_verdict`). A sale that fails S9 (q79: docs/honest-verdicts.md, section 6, the owner's ruling after reading the
-built pages) is a NO DEAL like any other (`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason the test it
-fails, in the owner's words: "Only 20 of 74 Carrefour City stores sell it." (`sold_at`: the stores listing it today,
-of the store type's stores with a price file, as the fold-out's "20 of 74 list it" counts them; one store "1 of 74 ...
-sells it"), else "The sale price is no lower than the regular price." (NO_LOWER). The reason (`reason`, S8) of any
-other verdict names the days it rests on, those with a day price: a deal "Usually ₪11.90,
-sales included (9 days tracked)."; a no deal with no saving or a negative one, the always-on form, "It's been ₪10.90 or
+badge row's own, under "Elsewhere today" (ELSEWHERE), puts the name first, then (q77: docs/honest-verdicts.md, section
+2) today's price as its part's "Price today" says it, and the conditions that price needs in the part's own words, when
+it has them: "Rami Levy · ₪7.00 · DEAL · ₪1.90 off", "Rami Levy · ₪8.90 · Club members only · NO DEAL", or a call
+without a verdict as its line in lower case without its full stop, "Rami Levy · ₪8.90 · no sale today", "Rami Levy · too
+few files today" ("not sold today"; `short_badge` over `short_parts`: the name, the price, the conditions, then
+`short_verdict`); no word ranks one store type against another. A sale that fails S9 (q79: docs/honest-verdicts.md,
+section 6, the owner's ruling after reading the built pages) is a NO DEAL like any other
+(`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason the test it fails, in the owner's words: "Only 20 of 74
+Carrefour City stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file,
+as the fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"), else "The sale price is no lower
+than the regular price." (NO_LOWER). The reason (`reason`, S8) of any other verdict names the days it rests on, those
+with a day price: a deal "Usually ₪11.90, sales included (9 days tracked)."; a no deal with no saving or a negative one,
+the always-on form, "It's been ₪10.90 or
 less on 9 of the 9 days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00,
 the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one day is "1 day". The two counts (the owner,
 2026-11-15: site-look.md, "Word changes" 3): "days tracked" is always every tracked day, which "How often" counts, so
@@ -450,18 +453,29 @@ def badge(found: Verdict) -> str:
 
 
 def short_verdict(found: Verdict) -> str:
-    """What follows the store type's name in a badge of the row under "Elsewhere today": the verdict, or the line of a
-    call without one in lower case, without its full stop ("no sale today")."""
+    """The last part of a badge of the row under "Elsewhere today" (`short_parts`): the verdict, or the line of a call
+    without one in lower case, without its full stop ("no sale today")."""
     if found.call in ("deal", *NO_DEAL_CALLS):
         return verdict_words(found)
     line = SHORT.get(found.call) or NO_VERDICT[found.call]
     return (line[0].lower() + line[1:]).removesuffix(".")
 
 
+def short_parts(found: Verdict) -> tuple[str, str | None, str | None, str]:
+    """A badge's parts under "Elsewhere today" (q77): the store type's name; today's price, its part's own "Price
+    today" in `price_text`'s words ("₪23.90", "₪50.00 a kilogram"), None where the part has none (`price_line`); the
+    conditions that price needs, the judged promotion's in the part's own words (`conditions`, joined as its label
+    joins them), None with none; then `short_verdict`."""
+    price = None if found.today_price is None else price_text(found, found.today_price)
+    named = "" if found.struct is None else "; ".join(conditions(found.struct))
+    return BY_KEY[found.column].name, price, named or None, short_verdict(found)
+
+
 def short_badge(found: Verdict) -> str:
-    """A badge of the row under "Elsewhere today": the store type's name, then `short_verdict` ("Rami Levy · no sale
-    today")."""
-    return f"{BY_KEY[found.column].name} · {short_verdict(found)}"
+    """A badge of the row under "Elsewhere today", read as text: each part it has (`short_parts`), a " · " between
+    them ("Carrefour City · ₪23.90 · Club members only · DEAL · ₪9.00 off", "Rami Levy · ₪26.80 · no sale today",
+    "Osher Ad · too few files today")."""
+    return " · ".join(part for part in short_parts(found) if part is not None)
 
 
 def sold_at(column: str, listing: int, with_file: int) -> str:

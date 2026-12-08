@@ -22,10 +22,14 @@ title is the barcode, never a chain's name, which no span can hold there. Then:
   page carries no drawing nothing uses;
 - the badge row: its heading, `<h2 class="elsewhere" hidden>` "Elsewhere today", then `<nav class="badges">`, a badge
   `<a data-column="<key>" href="#c-<key>" class="badge <class>">` per store type with a point today (on a hole too:
-  its few files list it), each the store type's name, a separator the stylesheet hides (`<i> · </i>`) and, in `<b>`,
-  its verdict or its no-verdict line, read as text in `short_badge`'s words; the deals and no deals first, by saving as
-  shown, largest first, a tie in COLUMNS order, then the NO DEALs of a sale that fails S9, which have no saving, then
-  the rest, each in COLUMNS order. The row is there, empty, when nothing sells the product today;
+  its few files list it), each the store type's name; today's price, its part's own "Price today", in
+  `<span class="cost">` (a kilogram's unit in `<small>` inside it), where its part has one (q77:
+  docs/honest-verdicts.md, section 2); the conditions that price needs, in `<small>`, when the promotion judged has any;
+  and, in `<b>`, its verdict or its no-verdict line; a separator the stylesheet hides (`<i> · </i>`) between each two,
+  so it reads as text in `short_badge`'s words. The deals and no deals first, by saving as shown, largest first, a tie
+  in COLUMNS order, then the NO DEALs of a sale that fails S9, which have no saving, then the rest, each in COLUMNS
+  order; never by price, which would rank the store types without saying so. The row is there, empty, when nothing sells
+  the product today;
 - a section per column that lists the product or has its history, in name order (`shopper.columns.COLUMNS`),
   `<section data-column="<key>" id="c-<key>" data-chain="<chain>">`, headed with the column's name (the parts below);
 - ALWAYS_SENTENCE, once, which carries the four ALWAYS phrases whatever the product's day (S7).
@@ -103,7 +107,7 @@ from shopper.verdict import NO_DEAL_CALLS, Verdict
 from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FROM_FIELDS,
                            METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
                            as_listed, badge, buy, coming_sale, conditions, deal_price, how_often, last_across, last_low,
-                           listed_price, minimum_spend, no_odds_yet, not_sold, price_line, reason, short_badge,
+                           listed_price, minimum_spend, no_odds_yet, not_sold, price_line, reason, short_parts,
                            stores_range, targets, unreadable, verdict_words)
 
 __all__ = ["CHAIN_SPAN", "MAX_PAGE", "badge_class", "field_conditions", "page_path", "render_product", "running_today",
@@ -272,11 +276,24 @@ def _rank(found: Verdict, place: int) -> tuple:
 
 
 def _badge(key: str, found: Verdict) -> str:
-    """A badge of the row (the module's docstring): the store type's name, the hidden separator and, in bold, the
-    rest of `short_badge`."""
-    name, sep, said = short_badge(found).partition(" · ")
-    return (f'<a data-column="{key}" href="#c-{key}" class="badge {badge_class(found)}">'
-            f"{text(name)}<i>{sep}</i><b>{text(said)}</b></a>")
+    """A badge of the row (the module's docstring): its parts (`short_parts`), each two parted by a separator the
+    stylesheet hides, so read as text it is `short_badge`: the store type's name; the price's line, `<span
+    class="cost">`, when the part has a price today: the price in its own element, `<strong>`, so the stylesheet sets
+    the prices in one column (a kilogram's unit in small print inside it), then the conditions that price needs in
+    small print; and, in bold, the verdict or the line."""
+    name, price, named, said = short_parts(found)
+    parts, line = [text(name)], []
+    if price is not None:
+        figure = f"₪{found.today_price}"                   # as `price_text` writes it
+        per = price.removeprefix(figure)                   # " a kilogram", or ""
+        unit = f"<small>{text(per)}</small>" if per else ""
+        line.append(f"<strong>{text(figure)}{unit}</strong>")
+    if named is not None:
+        line.append(f"<small>{text(named)}</small>")
+    if line:
+        parts.append(f'<span class="cost">{"<i> · </i>".join(line)}</span>')
+    parts.append(f"<b>{text(said)}</b>")
+    return f'<a data-column="{key}" href="#c-{key}" class="badge {badge_class(found)}">{"<i> · </i>".join(parts)}</a>'
 
 
 def _row(pairs: Mapping[str, Pair], verdicts: Mapping[str, Verdict], day: date) -> list[str]:
