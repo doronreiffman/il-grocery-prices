@@ -1,7 +1,8 @@
 """The verdict: for one product at one store type (a column), whether today's promotion is a deal against what the
 product usually costs there, sales included, and the measured facts beside it; and each store type's front list
 (docs/store-first.md, "The rules", S0 to S8 and "The front page's list"; the plan's Task 1 and its "Where the design
-leaves room"). Pure functions over the history `shopper.history.load` reads: no table of its own.
+leaves room"; S9, docs/honest-verdicts.md, section 4). Pure functions over the history `shopper.history.load` reads:
+no table of its own.
 
 Figures as shown (call 13). Every comparison works on two-place figures, half up: a listed price as
 `basket.record.money` writes it, a deal's price as `shopper.deals.to_agora` writes it. A day price, the usual price,
@@ -41,26 +42,47 @@ S4 The call, the first that applies (the plan's order):
   3. unread_today: today the column's promotions were not read;
   4. with no promotion counting today: price_unread when a wide promotion with a kind runs today (its price not
      read), else some_stores when one with a kind runs at fewer than half the stores, else no_sale;
-  5. new: no point on any day before today;
-  6. mostly_unknown: the sale days of unknown price are more than half the tracked days;
-  7. no_history: no tracked day has a day price;
-  8. deal when the saving, the usual price minus today's price, is DEAL_MIN (₪1.00) or more; else no_deal.
-  Only deal and no_deal have a usual price and a saving.
+  5. with a promotion counting today that fails S9, a NO DEAL with its reason: few_stores when the product's own row
+     is not wide today, else same_price when today's price is not below the listed price;
+  6. new: no point on any day before today;
+  7. mostly_unknown: the sale days of unknown price are more than half the tracked days;
+  8. no_history: no tracked day has a day price;
+  9. deal when the saving, the usual price minus today's price, is DEAL_MIN (₪1.00) or more; else no_deal.
+  Only deal and no_deal have a usual price and a saving. The pages show no_deal, few_stores and same_price alike as NO
+  DEAL (NO_DEAL_CALLS), S9's two with their reason in place of a saving.
 
 S5 Shade. A deal's saving of ₪1.00 to ₪2.99 is deal-1, ₪3.00 to ₪4.99 deal-2, ₪5.00 or more deal-3 (SHADES); a call
 other than deal has none.
 
-S6 Last this low. The latest tracked day with a day price at or below today's price, an equal price included; none
-when no such day is in the window.
+S6 Last this low. The latest tracked day before this sale (S7's, `before_this_sale`) with a day price at or below
+today's price, an equal price included; none when no such day is in the window. When today is not on sale, or no run
+reaches the last tracked day, every tracked day is before this sale (q78: docs/honest-verdicts.md, section 3, "Last
+this low", the owner's question 3: S7's run, not the promotion's start date in the chain's file).
 
 S7 How often on sale. Every tracked day counts, sale days of unknown price included: `sum(day.on_sale for day in
 days)`. The runs on sale are made over the tracked days in order, so a day not tracked neither breaks nor extends a
 run. When today is on sale (`Point.on_promotion`) and the latest run reaches the last tracked day, that run is this
 sale; the last sale before it is the latest earlier run. The verdict gives that run's last day (`last_sale`), whose
-`price` is None when it could not be read.
+`price` is None when it could not be read. S6 and S7 read this sale through one function (`before_this_sale`), so
+their two lines cannot disagree on where it starts.
 
 S8 Days tracked. Every verdict carries its tracked days (`days`) and those with a day price (`priced`), so every reason
 can name the number of days it rests on.
+
+S9 A sale that can be a deal (q79: docs/honest-verdicts.md, sections 4 and 6). A promotion that counts today (S3) is
+judged by its saving only when both hold, tested in this order, the first that fails giving the call, a NO DEAL with
+its reason (FAILS_S9; the owner, 2026-12-08, after reading the built pages):
+  1. most stores sell the product: its own point today is wide (`Point.wide`, B6: at least half the column's stores
+     with a price file list it; exactly half is enough), else few_stores, which carries the two counts its reason
+     names (`sold_at`: the stores listing it today and the column's stores with a price file, as the fold-out's "5 of
+     20 list it" counts them);
+  2. the sale lowers today's price: today's price, S3's as shown, is below the listed price as shown
+     (`basket.record.money`); equal is not lower, else same_price.
+Each keeps today's price, the promotion, S6 and S7, as new does, and has no usual price and no saving. S3's filter and
+the history's query do not change, so no day price and no usual price moves. The rule switches on with the deploy
+(the owner, 2026-12-08): the code holds this one rule on every day; JUDGED_FROM, the first page day built with it,
+dates the method page's note (`shopper.pages`) and is the dbt layer's var `judged_from` (dbt/dbt_project.yml), from
+which day on its product_deals gives a row that fails either test the verdict no deal.
 
 Lowest and highest (the site look's call 3: docs/site-look.md, "Calls made in this design" 3 and "The chart"). The
 lowest and the highest price count today: they are taken over the tracked days' day prices and today's price, each with
@@ -76,15 +98,19 @@ before this sale.
 The front list (per store type). A product is listed (`on_list`) when its call is deal and it passes the bar
 (`passes_bar`: at least MIN_FRONT_DAYS, 20, days with records in the RECENT_DAYS, 30, before the day, P6's window, a
 promotion hole being a record); it is checked (`checked`, the headline's M) when a promotion counts today and it
-passes the bar. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
-(`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100).
+passes the bar, a sale that fails S9 included: a NO DEAL like any other, in M and never in N, so on S9's first day only
+N moves. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
+(`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100). The headline's days
+(q78: docs/honest-verdicts.md, section 3) are the store type's days tracked (`column_days_tracked`): the days of the
+READ_DAYS before the day, today excluded, on which the column has a record and its promotions were read, S0 without
+the product's own listing, so the most days any verdict on the store page rests on.
 
 This module imports nothing from `shopper.words`, `shopper.product`, `shopper.pages` or `shopper.chart`, which import
 it.
 """
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from basket.record import money
@@ -97,7 +123,10 @@ DEAL_MIN = Decimal("1.00")                                                      
 SHADES = ((Decimal("5.00"), "deal-3"), (Decimal("3.00"), "deal-2"), (Decimal("1.00"), "deal-1"))   # S5, deepest first
 FRONT_LIMIT = 100
 CALLS = ("deal", "no_deal", "too_few", "not_sold", "unread_today", "no_sale", "some_stores", "price_unread",
-         "new", "mostly_unknown", "no_history")
+         "few_stores", "same_price", "new", "mostly_unknown", "no_history")
+FAILS_S9 = ("few_stores", "same_price")       # S9: a sale that fails a test: NO DEAL with its reason, in M, never in N
+NO_DEAL_CALLS = ("no_deal", *FAILS_S9)               # the calls the pages show as NO DEAL
+JUDGED_FROM = date(2026, 12, 10)  # S9's first page day (the owner, 2026-12-08: on with the deploy; moved if it moves)
 
 
 @dataclass(frozen=True)
@@ -122,11 +151,18 @@ class Verdict:
     last_low: Day | None         # S6
     last_sale: Day | None        # S7: the last day of the last sale before this one
     on_sale_today: bool
+    sold_at: tuple[int, int] | None = None   # S9, few_stores: the stores listing it today, of those with a price file
 
     @property
     def priced(self) -> tuple[Day, ...]:
         """The tracked days with a day price."""
         return tuple(day for day in self.days if day.price is not None)
+
+    @property
+    def days_before_sale(self) -> tuple[Day, ...]:
+        """The tracked days S6 looks at: those before this sale (`before_this_sale`), every tracked day when today is not
+        on sale."""
+        return before_this_sale(self.days, self.on_sale_today)
 
     @property
     def shade(self) -> str | None:
@@ -168,19 +204,29 @@ def tracked(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: 
                  for point in promotion_points(pair, column_days, day, READ_DAYS))
 
 
+def column_days_tracked(column_days: Mapping[tuple[str, date], ColumnDay], column: str, day: date) -> int:
+    """The store type's days tracked, its store page headline's basis (the module's docstring): the days of the
+    READ_DAYS before `day`, today excluded, on which `column` has a record and its promotions were read."""
+    return sum(1 for back in range(1, READ_DAYS + 1)
+               if (found := column_days.get((column, day - timedelta(days=back)))) is not None
+               and found.record and not found.promo_hole)
+
+
 def usual_price(prices: Sequence[Decimal]) -> Decimal:
     """S2: the middle of the sorted prices, the higher middle of an even count."""
     ordered = sorted(prices)
     return ordered[len(ordered) // 2]
 
 
-def _last_sale(days: Sequence[Day], on_sale_today: bool) -> Day | None:
-    """S7: the last day of the last run on sale before this one (the module's docstring)."""
-    ends = [found for found, after in zip(days, (*days[1:], None))
-            if found.on_sale and (after is None or not after.on_sale)]          # each run's last day
-    if on_sale_today and ends and ends[-1] is days[-1]:
-        ends = ends[:-1]          # this sale, running into today
-    return ends[-1] if ends else None
+def before_this_sale(days: Sequence[Day], on_sale_today: bool) -> tuple[Day, ...]:
+    """The tracked days before this sale, S6's and S7's (the module's docstring): when today is on sale, this sale is
+    the run of tracked days on sale that ends at the last tracked day, and the days before its first day are given;
+    every tracked day when today is not on sale or the last tracked day is not."""
+    start = len(days)
+    if on_sale_today:
+        while start and days[start - 1].on_sale:
+            start -= 1
+    return tuple(days[:start])
 
 
 def _unknown_today(call: str, column: str, days: tuple[Day, ...]) -> Verdict:
@@ -190,14 +236,18 @@ def _unknown_today(call: str, column: str, days: tuple[Day, ...]) -> Verdict:
 
 
 def _judged(call: str, column: str, days: tuple[Day, ...], today_price: Decimal | None, struct: Mapping | None,
-            on_sale_today: bool, usual: Decimal | None = None, saving: Decimal | None = None) -> Verdict:
-    """A call after today's promotions are read: S6 against today's price, none when it is unknown (price_unread), and
-    S7 against today's sale."""
+            on_sale_today: bool, usual: Decimal | None = None, saving: Decimal | None = None,
+            sold_at: tuple[int, int] | None = None) -> Verdict:
+    """A call after today's promotions are read: S6 against today's price over the days before this sale, none when
+    the price is unknown (price_unread), and S7's last sale, the last day on sale before this sale; `sold_at`, S9's
+    counts, on few_stores alone."""
+    before = before_this_sale(days, on_sale_today)
     low = ([] if today_price is None
-           else [found for found in days if found.price is not None and found.price <= today_price])
+           else [found for found in before if found.price is not None and found.price <= today_price])
+    sales = [found for found in before if found.on_sale]
     return Verdict(column=column, call=call, days=days, today_price=today_price, struct=struct, usual=usual,
-                   saving=saving, last_low=low[-1] if low else None, last_sale=_last_sale(days, on_sale_today),
-                   on_sale_today=on_sale_today)
+                   saving=saving, last_low=low[-1] if low else None, last_sale=sales[-1] if sales else None,
+                   on_sale_today=on_sale_today, sold_at=sold_at)
 
 
 def verdict(pair: Pair | None, column: str, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> Verdict:
@@ -223,6 +273,11 @@ def verdict(pair: Pair | None, column: str, column_days: Mapping[tuple[str, date
     best = min(counting, key=lambda struct: deal_from_row(struct).price)     # the lowest exact price, a tie to the first
     price = deal_from_row(best).price
     today_price = to_agora(price)
+    if not point.wide:                                              # S9, 1: fewer than half the stores list it
+        return _judged("few_stores", column, days, today_price, best, on_sale_today,
+                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them
+    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown
+        return _judged("same_price", column, days, today_price, best, on_sale_today)
     priced = [found.price for found in days if found.price is not None]
     unknown = len(days) - len(priced)
     if not any(seen < day for seen in pair.points):
@@ -269,7 +324,8 @@ def on_list(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], C
 
 
 def checked(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> bool:
-    """Whether the product is one the headline counts as checked (M): a promotion counts today and it passes the bar."""
+    """Whether the product is one the headline counts as checked (M): a promotion counts today and it passes the bar;
+    a sale that fails S9 is a NO DEAL like any other, in M."""
     return found.counting and passes_bar(pair, column_days, day)
 
 

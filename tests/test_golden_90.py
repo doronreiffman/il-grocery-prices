@@ -47,7 +47,8 @@ from shopper.history import load
 from shopper.record import gate
 from shopper.score import read_summary
 from shopper_golden import (DAYS, F3_DAY, FINGERPRINT, G1, G2, G3, G4, G5, G6, KEEP, U1, U2, U3, U4, U5, U6, U7, U8, U9,
-                            U10, UNIVERSE_CODES, build_day, day_of, exact_digests, fixed_provenance, manifest, run)
+                            U10, U11, U12, UNIVERSE_CODES, build_day, day_of, exact_digests, fixed_provenance, manifest,
+                            run)
 
 TESTS = Path(__file__).parent
 ROOT = TESTS.parent
@@ -126,7 +127,7 @@ def _summaries(golden) -> list:
 # ---- the pages: the store types' front pages, the product pages' verdicts, the holes ----
 
 G3_STORY = ("At Shufersal Sheli: DEAL · ₪3.00 off", "Usually ₪10.90, sales included (74 days tracked).",
-            "Lowest in the 74 days tracked.", "On sale on 0 of the 74 days before today.")      # under its name
+            "Lowest in the 74 days before this sale.", "On sale on 0 of the 74 days before today.")
 
 
 def test_the_golden_pages_windows_and_gaps(golden):
@@ -137,16 +138,19 @@ def test_the_golden_pages_windows_and_gaps(golden):
     index = golden.page(75, "store/shufersal-sheli.html")
     (_, row), = _front_rows(index)
     assert "DEAL · ₪3.00 off" in row and "₪7.90" in row and "₪10.90" in row and "At " not in row
-    assert _lede(index) == "At Shufersal Sheli today: 1 of 1 promotions is actually a deal."
-    assert '<p class="lede">At Shufersal Sheli today: <b>1 of 1</b> promotions is actually a deal.</p>' in index
+    assert _lede(index) == (
+        "At Shufersal Sheli today: 1 of 1 products on sale is actually a deal. Based on 74 days of prices.")
+    assert ('<p class="lede">At Shufersal Sheli today: <b>1 of 1</b> products on sale is actually a deal. Based on '
+            '74 days of prices.</p>') in index                   # q78: Sheli's days 1 to 74, each read
     story = re.search(r"<h3>One of today's deals</h3>(.*?)<p>Today ", index).group(1)
     assert [_text(said) for said in re.findall(r"<p[^>]*>(.*?)</p>", story)][1:] == list(G3_STORY)
     assert f'href="../p/{G3}.html"' in story
-    assert "Today Shufersal Sheli lists 1 promotion carried by at least half its stores, on 1 product." in _text(index)
+    assert ("Today Shufersal Sheli lists 1 promotion carried by at least half its stores, on 1 product. 1 of those "
+            "products is counted above: the one this page could check.") in _text(index)
     page = golden.page(75, f"p/{G3}.html")
     sheli, deal = _text(_section(page, "shufersal-sheli")), _text(_section(page, "shufersal-deal"))
     for said in ("At Shufersal Sheli: DEAL · ₪3.00 off", "Usually ₪10.90, sales included (74 days tracked).",
-                 "Lowest in the 74 days tracked.", "On sale on 0 of the 74 days before today."):
+                 "Lowest in the 74 days before this sale.", "On sale on 0 of the 74 days before today."):
         assert said in sheli, said
     assert "No sale today" in deal and "Listed price ₪9.90, before promotions" in deal and "Deal price" not in deal
     # the site look's label (Task 8): the deal on its green label in the shade of ₪3.00, today's price as on a shelf
@@ -156,8 +160,8 @@ def test_the_golden_pages_windows_and_gaps(golden):
             '</p><p class="reason">Usually ₪10.90, sales included (74 days tracked).</p></div><div class="pay">'
             '<p class="price">Price today: <b><i>₪</i>7<sup>.90</sup></b></p><div class="code" aria-hidden="true">'
             f'<small>{G3}</small></div></div></div><div class="history">') in marked
-    assert ('<p class="fact">Lowest in the 74 days tracked.</p><p class="fact">On sale on 0 of the 74 days before '
-            'today.</p><details>') in marked
+    assert ('<p class="fact">Lowest in the 74 days before this sale.</p><p class="fact">On sale on 0 of the 74 days '
+            'before today.</p><details>') in marked
     assert ('<div class="tag none"><div class="say"><p class="verdict">No sale today</p></div><div class="pay">'
             '<p class="price">Price today: <b><i>₪</i>9<sup>.90</sup></b></p>') in _section(page, "shufersal-deal")
     assert page.count('<path id="ean" ') == 1 and page.count('<use href="#ean"/>') == page.count('<div class="tag ')
@@ -189,7 +193,8 @@ def test_the_golden_pages_windows_and_gaps(golden):
     page = golden.page(99, f"p/{G5}.html")
     deal, sheli = _text(_section(page, "shufersal-deal")), _text(_section(page, "shufersal-sheli"))
     assert "Deal price ₪4.50 per unit" in deal and "at some stores" not in deal
-    assert "At Shufersal Deal: DEAL · ₪1.50 off" in deal and "Last this low: 13 February, at ₪4.50." in deal
+    assert "At Shufersal Deal: DEAL · ₪1.50 off" in deal
+    assert "Last this low before this sale: 13 February, at ₪4.50." in deal       # its sale starts today: q78
     assert "Deal price" not in sheli and "No sale today" in sheli
     assert _fronts(golden, 99) == {"shufersal-deal": [G5], "shufersal-sheli": [G3]}
     (_, row), = _front_rows(golden.page(99, "store/shufersal-deal.html"))
@@ -229,21 +234,58 @@ def test_the_golden_pages_windows_and_gaps(golden):
                      "₪6.90."),
                 U5: "New today: no price history yet.", U6: "Only ₪0.99 below its usual ₪5.00 (27 days tracked).",
                 U7: "DEAL · ₪1.00 off", U8: "When you buy 2", U9: "On sale at some stores only",
-                U10: "On sale, but the sale price could not be read"}
+                U10: "On sale, but the sale price could not be read",
+                U11: "Only 1 of 3 Shufersal Universe stores sells it.",
+                U12: "The sale price is no lower than the regular price."}
     for code, said in universe.items():
         assert said in _text(_section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe")), (code, said)
+    # "Last this low" before this sale (q78), worked in tests/shopper_golden.py: G3 at Sheli on 30 April, on sale on the
+    # 45 days before it, none of the 45 before them at or below ₪7.90; G1 at Osher Ad on 19 February and U2 on 30
+    # April, last this low the last sale's own end, as "How often" says it; U3's sale runs across 20 April, Universe's
+    # promotion hole, which neither ends it nor extends it; U1, on sale on every day tracked, says none
+    lows = {(DAYS, G3, "shufersal-sheli"): ("Lowest in the 45 days before this sale.",
+                                            "On sale on 45 of the 90 days before today."),
+            (50, G1, "osherad"): ("Last this low before this sale: 1 February, at ₪3.90.",
+                                  "The last sale before this one ended 1 February, at ₪3.90."),
+            (DAYS, U2, "shufersal-universe"): ("Last this low before this sale: 11 April, at ₪6.90.",
+                                               "The last sale before this one ended 11 April, at ₪6.90."),
+            (DAYS, U3, "shufersal-universe"): ("Lowest in the 13 days before this sale.",
+                                               "On sale on 13 of the 26 days before today.")}
+    for (n, code, column), said in lows.items():
+        part = _text(_section(golden.page(n, f"p/{code}.html"), column))
+        assert all(line in part for line in said), (n, code, said)
+    always = _text(_section(golden.page(DAYS, f"p/{U1}.html"), "shufersal-universe"))
+    assert "Last this low" not in always and "Lowest in" not in always and "On sale on 27 of the 27 days" in always
     # an unread sale price: its line on a plain label, whose price part holds the barcode alone, no price today
     unread = _section(golden.page(DAYS, f"p/{U10}.html"), "shufersal-universe")
     assert ('<div class="tag none"><div class="say"><p class="verdict">On sale, but the sale price could not be read</p>'
             '</div><div class="pay"><div class="code" aria-hidden="true">'
             f'<small>{U10}</small></div></div></div>') in unread
     assert "Price today" not in unread
+    # S9 (q79, the owner's ruling after the build): a sale that fails a test is NO DEAL on the yellow label with its
+    # reason, its price today and the rest of its part kept; U11's fold-out says how few stores list it today, as its
+    # reason does, and when it was last listed across Universe
+    for code, price, said in ((U11, "4.00", ("Lowest in the 27 days before this sale.", "1 of 3 list it",
+                                              "last seen listed across Shufersal Universe on 29 April 2026")),
+                              (U12, "6.50", ("Last this low before this sale: 29 April, at ₪6.50.",
+                                             "3 of 3 list it"))):
+        part = _text(_section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe"))
+        for line in (f"Price today: ₪{price}", "On sale on 0 of the 27 days before today.", *said):
+            assert line in part, (code, line)
+        assert "NO DEAL" in part and "DEAL ·" not in part and "Usually" not in part, code
+        assert '<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Universe: <b>NO DEAL</b>' in (
+            _section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe")), code
     # Universe's store page on the last day: its deals passing the bar by saving, then barcode (U4 under the bar), and
     # the headline counting the same set
     store = golden.page(DAYS, "store/shufersal-universe.html")
     assert [code for code, _ in _front_rows(store)] == [U2, U3, U8, U7]
-    assert _lede(store) == "At Shufersal Universe today: 4 of 6 promotions are actually deals."
-    assert "today: <b>4 of 6</b> promotions" in store
+    assert _lede(store) == (
+        "At Shufersal Universe today: 4 of 8 products on sale are actually deals. Based on 27 days of prices.")
+    assert "today: <b>4 of 8</b> products on sale" in store       # q78: days 92 to 119 but 110, its promotion hole
+    # the promotions line counts every promotion listed across Universe today, U11's and U12's with the rest
+    assert ("Today Shufersal Universe lists 11 promotions carried by at least half its stores, on 11 products. 8 of "
+            "those products are counted above: the ones this page could check.") in (
+        _text(store))
     assert re.findall(r'<span class="badge ([^"]+)">([^<]+)</span>', store) == [
         ("deal-1", "DEAL · ₪2.00 off"), ("deal-1", "DEAL · ₪2.00 off"), ("deal-1", "DEAL · ₪1.50 off"),
         ("deal-1", "DEAL · ₪1.00 off")]
@@ -253,10 +295,12 @@ def test_the_golden_root_is_the_picker(golden):
     """Store first (q33): on every day kept and on the last, `index.html` is the picker, its nine links each to a store
     type's front page the day's build wrote, and lists no deal; every page carries the one script. Each label carries
     the M of its store page's headline, the site-day file's `checked` (q40, the owner's word of 2026-11-22), and the
-    name alone where the headline states none; on the last day Shufersal Universe's six (U1, U2, U3, U6, U7 and U8: a
-    promotion counting that day and a listed price on 27 or 28 of the 30 days before; U4 listed on 5 of them and U5 on
-    none, U9's promotion at one store of three, not wide, and U10's ₪6.50, twice its ₪3.00 or more, not read),
-    Sheli's one (G3's), and Shufersal Express, a hole every day, its name alone."""
+    name alone where the headline states none; on the last day Shufersal Universe's eight (U1, U2, U3, U6, U7, U8, U11
+    and U12: a promotion counting that day and a listed price on 27 or 28 of the 30 days before, U11's and U12's sales
+    each a NO DEAL by S9, q79, in M: U11 listed at one store of three, U12's at its listed price; U4 listed on 5 of
+    them and U5 on none, U9's promotion at one store of three, not wide, U10's ₪6.50, twice its ₪3.00 or more, not
+    read), Sheli's one (G3's), and Shufersal Express, a hole every day, its name alone; the label's words "on sale
+    today", one and many alike (q79)."""
     for n in (*KEEP, DAYS):
         root = golden.page(n, "index.html")
         assert '<section id="pick" data-page="root">' in root and "<tr" not in root and "<table" not in root
@@ -271,14 +315,14 @@ def test_the_golden_root_is_the_picker(golden):
         for column in COLUMNS:
             checked = columns[column.key]["front"]["checked"]
             store = _text(golden.page(n, f"store/{column.key}.html"))
-            said = re.search(r" of ([\d,]+) promotions? (?:is|are) actually", store)
+            said = re.search(r" of ([\d,]+) products on sale (?:is|are) actually", store)
             figure = re.search(r"<b>([\d,]+)</b>", labels[column.key])
             assert (figure and figure.group(1)) == (said and said.group(1)), (n, column.key)
             assert figure is None or figure.group(1) == f"{checked:,}", (n, column.key)
     root = golden.page(DAYS, "index.html")
     labels = dict(re.findall(r'<li><a href="store/([^"]+)\.html">(.*?)</a></li>', root))
-    assert labels["shufersal-universe"] == "Shufersal Universe <small><b>6</b> promotions today</small>"
-    assert labels["shufersal-sheli"] == "Shufersal Sheli <small><b>1</b> promotion today</small>"
+    assert labels["shufersal-universe"] == "Shufersal Universe <small><b>8</b> on sale today</small>"
+    assert labels["shufersal-sheli"] == "Shufersal Sheli <small><b>1</b> on sale today</small>"
     assert labels["shufersal-express"] == "Shufersal Express"
 
 
@@ -311,19 +355,19 @@ def test_the_golden_verdicts(golden):
 
     expected = {
         (75, "shufersal-sheli", G3): ("deal", D("10.90"), D("3.00"), "deal-2", 74, 74, None, 0, None),
-        (120, "shufersal-sheli", G3): ("deal", D("10.90"), D("3.00"), "deal-2", 90, 90, (n(119), D("7.90")), 45, None),
+        (120, "shufersal-sheli", G3): ("deal", D("10.90"), D("3.00"), "deal-2", 90, 90, None, 45, None),
         (85, "ramilevy", G4): ("deal", D("69.90"), D("19.90"), "deal-3", 82, 82, None, 0, None),
         (99, "shufersal-deal", G5): ("deal", D("6.00"), D("1.50"), "deal-1", 88, 88, (n(44), D("4.50")), 0, None),
         (99, "shufersal-sheli", G5): ("no_sale", None, None, None, 90, 90, (n(98), D("6.50")), 0, None),
         (120, "osherad", G1): ("no_sale", None, None, None, 90, 90, (n(119), D("5.00")), 31, (n(116), D("3.90"))),
-        (50, "osherad", G1): ("deal", D("5.00"), D("1.10"), "deal-1", 49, 49, (n(49), D("3.90")), 17,
+        (50, "osherad", G1): ("deal", D("5.00"), D("1.10"), "deal-1", 49, 49, (n(32), D("3.90")), 17,
                               (n(32), D("3.90"))),
         (50, "shufersal-deal", G1): ("too_few", None, None, None, 49, 49, None, 17, None),
     }
     universe = {
-        U1: ("no_deal", D("9.90"), D("0.00"), None, 27, 27, (n(119), D("9.90")), 27, None),
-        U2: ("deal", D("8.90"), D("2.00"), "deal-1", 27, 27, (n(119), D("6.90")), 10, (n(101), D("6.90"))),
-        U3: ("deal", D("9.90"), D("2.00"), "deal-1", 26, 26, (n(119), D("7.90")), 13, None),
+        U1: ("no_deal", D("9.90"), D("0.00"), None, 27, 27, None, 27, None),
+        U2: ("deal", D("8.90"), D("2.00"), "deal-1", 27, 27, (n(101), D("6.90")), 10, (n(101), D("6.90"))),
+        U3: ("deal", D("9.90"), D("2.00"), "deal-1", 26, 26, None, 13, None),
         U4: ("deal", D("4.50"), D("1.30"), "deal-1", 5, 5, None, 0, None),
         U5: ("new", None, None, None, 0, 0, None, 0, None),
         U6: ("no_deal", D("5.00"), D("0.99"), None, 27, 27, None, 0, None),
@@ -331,6 +375,8 @@ def test_the_golden_verdicts(golden):
         U8: ("deal", D("6.00"), D("1.50"), "deal-1", 27, 27, None, 0, None),
         U9: ("some_stores", None, None, None, 27, 27, (n(119), D("7.00")), 0, None),
         U10: ("price_unread", None, None, None, 27, 27, None, 0, None),          # no price today: no last this low
+        U11: ("few_stores", None, None, None, 27, 27, None, 0, None),            # S9: 1 of 3 stores list it today
+        U12: ("same_price", None, None, None, 27, 27, (n(119), D("6.50")), 0, None),   # S9: at its listed price
     }
     expected |= {(DAYS, "shufersal-universe", code): figures for code, figures in universe.items()}
     found = {key: judged(*key)[0] for key in expected}
@@ -346,6 +392,17 @@ def test_the_golden_verdicts(golden):
     assert found[(DAYS, "shufersal-universe", U10)].on_sale_today is True       # on sale, its price unread
     assert found[(DAYS, "shufersal-universe", U10)].today_price is None         # and so no price today
     assert found[(DAYS, "shufersal-universe", U9)].on_sale_today is False       # at some stores only
+    assert [str(found[(DAYS, "shufersal-universe", code)].today_price) for code in (U11, U12)] == ["4.00", "6.50"]
+    # S6 before this sale (q78): the tracked days S6 looks at, as the docstring works them, every tracked day with no
+    # sale today or a sale starting today; where this sale runs into today, last this low is the last sale's end
+    before = {(75, "shufersal-sheli", G3): 74, (120, "shufersal-sheli", G3): 45, (85, "ramilevy", G4): 82,
+              (99, "shufersal-deal", G5): 88, (99, "shufersal-sheli", G5): 90, (120, "osherad", G1): 90,
+              (50, "osherad", G1): 46}
+    before |= {(DAYS, "shufersal-universe", code): days
+               for code, days in {U1: 0, U2: 24, U3: 13, U4: 5, U6: 27, U7: 27, U8: 27, U11: 27, U12: 27}.items()}
+    assert {key: len(found[key].days_before_sale) for key in before} == before
+    for key in ((50, "osherad", G1), (DAYS, "shufersal-universe", U2)):
+        assert found[key].last_low == found[key].last_sale, key
     # the front list at Universe on day 120: the deals passing the bar, by saving, then barcode; U4 fails the bar
     rows, held = [], []
     for code in UNIVERSE_CODES:
@@ -356,7 +413,10 @@ def test_the_golden_verdicts(golden):
             held.append(code)
     assert not passes_bar(judged(DAYS, "shufersal-universe", U4)[1], judged(DAYS, "shufersal-universe", U4)[2], n(DAYS))
     assert [row.code for row in front_list(rows)] == [U2, U3, U8, U7]           # N = 4
-    assert held == [U1, U2, U3, U6, U7, U8]                                    # M = 6
+    assert held == [U1, U2, U3, U6, U7, U8, U11, U12]                          # M = 8
+    # U11 and U12 pass the bar: each a NO DEAL by S9, in M and never in N (q79, the owner's ruling after the build)
+    assert all(passes_bar(*judged(DAYS, "shufersal-universe", code)[1:], n(DAYS)) for code in (U11, U12))
+    assert found[(DAYS, "shufersal-universe", U11)].sold_at == (1, 3)
 
 
 # ---- the forecasts, the baselines and the scores, by hand ----

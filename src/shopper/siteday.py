@@ -13,8 +13,9 @@ covered registry it carried forward (None for none); then:
   scorecard); its counts (the items table's items, those listed across it, those on a promotion listed across it, the
   valid deals running today); and `front`, which with the column's day holds the numbers its store type's front page
   shows (store first, q33), apart from its story's "Last this low" and "How often on sale": whether a product could
-  pass the bar yet (`ready`), the headline's N (`deals`, every deal of the front, never only those shown) and M
-  (`checked`), the promotions line's `promotions` and `products` (null on a hole or a promotion hole, a day whose
+  pass the bar yet (`ready`), the headline's N (`deals`, every deal of the front, never only those shown), M
+  (`checked`) and the days of prices it rests on (`days`, the store type's days tracked, q78), the promotions line's
+  `promotions` and `products` (null on a hole or a promotion hole, a day whose
   promotions the build does not count and whose page has no promotions line), and the rows the page shows
   (`shopper.pages.shown_rows`: the first 100, none on a hole or a promotion hole), each with its barcode, today's
   price, the usual price and the saving as shown, the days its reason rests on (those with a day price), per unit or
@@ -46,7 +47,7 @@ files are (`basket.page.render_day`: keys sorted, Hebrew as written).
 Publishing (B12). `publish_site_day` is the basket's own rule, `basket.build.publish_day_file`: no published file, the
 day as built; one whose numbers are the same, the published day, left as it is (not even written again), so the pages
 go on showing it; other numbers, RevisionNeeded naming what differs, unless a one-line reason is given; then the earlier
-run goes to the end of `revisions` with each store type's headline numbers (`front`: its `deals` and `checked`); a
+run goes to the end of `revisions` with each store type's N and M (`front`: its `deals` and `checked`); a
 file published before store first, with its top-level `counts` and no front block, keeps those `counts` there, so the
 morning of the deploy, published by the old code, can still be revised; and `revised` is the reason and the Israel
 date. What
@@ -105,7 +106,7 @@ def _column(key: str, today: ColumnDay, report: Mapping, front: StoreFront, scor
             "gate": scorecard["columns"][key]["gate"],
             "counts": {"items": found["items"], "wide": found["wide"], "on_promotion": found["on_promotion"],
                        "valid_deals": found["valid_deals"]},
-            "front": {"ready": front.ready, "deals": len(front.rows), "checked": front.checked,
+            "front": {"ready": front.ready, "deals": len(front.rows), "checked": front.checked, "days": front.days,
                       "promotions": front.promotions if read else None,
                       "products": front.products if read else None,
                       "rows": [_row(row) for row in shown_rows(front, today)]}}
@@ -181,7 +182,7 @@ def site_day_path(site_dir: Path, day: date) -> Path:
 
 
 def _earlier(previous: dict) -> dict:
-    """What a revision keeps of the earlier run's figures: each store type's headline numbers, its deals and checked;
+    """What a revision keeps of the earlier run's figures: each store type's N and M, its deals and checked;
     of a file the code before store first published (its top-level `counts`, no front block), those counts, as that
     code kept them (the module's docstring)."""
     if "counts" in previous:

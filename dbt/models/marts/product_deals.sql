@@ -1,7 +1,7 @@
--- Is this promotion a deal, at this store type, today? (product_deals.yml): src/shopper/verdict.py's S2 and S4 over
--- int_day_prices, for the covered products (P1), with the front list's bar.
+-- Is this promotion a deal, at this store type, today? (product_deals.yml): src/shopper/verdict.py's S2, S4 and S9
+-- over int_day_prices, for the covered products (P1), with the front list's bar.
 with days as (
-    select store_type, barcode, day, wide, hole, tracked, on_sale, sale_price, day_price
+    select store_type, barcode, day, wide, listed_shown, hole, tracked, on_sale, sale_price, day_price
     from {{ ref('int_day_prices') }}
 ),
 
@@ -14,8 +14,11 @@ covered as (
 ),
 
 today as (
-    -- A row for each tracked day of a covered product on which a promotion counts (S0, S3).
-    select d.store_type, d.barcode, d.day, d.sale_price as today_price
+    -- A row for each tracked day of a covered product on which a promotion counts (S0, S3). From the stricter deal
+    -- row's first day (the var judged_from: S9, q79), its sale is judged by its saving only when the product's own row
+    -- is wide and the sale price is below the listed price as shown, equal not lower; one that fails either is no deal.
+    select d.store_type, d.barcode, d.day, d.sale_price as today_price,
+        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged
     from days as d
     join covered as c on c.barcode = d.barcode and c.since <= d.day
     where d.tracked and d.sale_price is not null
@@ -28,6 +31,7 @@ history as (
         t.barcode,
         t.day,
         t.today_price,
+        t.judged,
         h.day as seen,
         not h.hole as recorded,
         h.tracked,
@@ -48,6 +52,7 @@ counted as (
         barcode,
         day,
         today_price,
+        judged,
         count(*) filter (where tracked) as days_tracked,
         count(*) filter (where priced) as days_priced,
         count(*) filter (where on_sale) as days_on_sale,
@@ -56,7 +61,7 @@ counted as (
         count(*) filter (where recorded and seen >= day - {{ var('recent_days') }}) as days_recorded,
         list_sort(list(day_price) filter (where priced)) as prices
     from history
-    group by store_type, barcode, day, today_price
+    group by store_type, barcode, day, today_price, judged
 ),
 
 middled as (
@@ -65,11 +70,13 @@ middled as (
     from counted
 ),
 
-judged as (
-    -- S4: no verdict with no day price or with more than half the tracked days of unknown price.
+verdicts as (
+    -- S4: a sale S9 does not judge is no deal, before the rest (S9 comes before new, mostly unknown and no history);
+    -- no verdict with no day price or with more than half the tracked days of unknown price.
     select
         *,
         case
+            when not judged then 'no deal'
             when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'
             when middle_price - today_price >= {{ var('deal_min') }} then 'deal'
             else 'no deal'
@@ -82,9 +89,10 @@ select
     barcode,
     day,
     today_price,
-    -- As on the site, only a deal or no deal has a usual price and a saving (S4).
-    case when verdict <> 'no verdict' then middle_price end as usual_price,
-    case when verdict <> 'no verdict' then middle_price - today_price end as saving,
+    -- As on the site, only a deal or no deal by its saving has a usual price and a saving (S4); a no deal by S9 has
+    -- neither.
+    case when judged and verdict <> 'no verdict' then middle_price end as usual_price,
+    case when judged and verdict <> 'no verdict' then middle_price - today_price end as saving,
     days_tracked,
     days_priced,
     days_on_sale,
@@ -92,4 +100,4 @@ select
     days_recorded,
     days_recorded >= {{ var('min_front_days') }} as checked,
     verdict
-from judged
+from verdicts

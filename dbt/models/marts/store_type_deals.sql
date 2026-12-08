@@ -1,4 +1,4 @@
--- At each store type today, how many of the promotions are deals? (store_type_deals.yml): the store page's M and N,
+-- At each store type today, how many of the products on sale are deals? (store_type_deals.yml): the store page's M and N,
 -- and how often the M were on sale, for every store type and day of the items reports.
 select
     d.store_type,

@@ -15,7 +15,8 @@ their store-type and chain days are not what the golden build gives, each a know
 basket's day file of 29 April gives the four chains with no table that day wrong figures, which no comparison may read.
 
 The build (`clean`) is `dbt build` with the unit tests left out, on its own temporary database and folders
-(tests/dbt_run.py), its vars (`GOLDEN_VARS`) the golden's folders and its two known differences.
+(tests/dbt_run.py), its vars (`GOLDEN_VARS`) the golden's folders, its two known differences, and the stricter deal
+row's first day (S9, q79) at the golden's first page day, as the golden's pages are all built with the rule.
 
 The data tests (docs/dbt-layer.md, section 3) pass on the clean build, and each is proved to fail on bad rows of its
 own: `plant_bad_rows` breaks a copy of the golden's tables, each bad row one clause of one test, and the bad-rows build
@@ -36,13 +37,15 @@ from collector.names import FileName, parse_file_name
 from collector.store import published_name
 from dbt_run import DbtRun, query, run_dbt
 from shopper.extract import extract_chain_day
-from shopper_golden import G1, G2, G3, G4, G5, G6, U1, U2, U3, U4, U5, U6, U7, U8, day_of, write_basket, write_day
+from shopper_golden import (G1, G2, G3, G4, G5, G6, U1, U2, U3, U4, U5, U6, U7, U8, U11, U12, UNIVERSE_CODES, day_of,
+                            write_basket, write_day)
 from test_build import CHAIN_IDS
 from test_dbt_project import OWNER_S_FOUR
 
 GOLDEN_DAYS = (1, *range(92, 121))      # day 1 for the store lists; Shufersal's last 29 days, 92 to 120
 SHUFERSAL_DAYS = range(92, 121)          # the days Shufersal is extracted; the four other chains are on LAST alone
 LAST = 120                               # 30 April 2026, the golden's last day
+FIRST_PAGE_DAY = 30                      # 30 January 2026, the golden's first site run (tests/shopper_golden.py)
 D = Decimal
 # The owner's reasons for the four known differences (2026-11-25), each whole as dbt/dbt_project.yml's folded text
 # gives it; tests/test_dbt_project.py holds their kind, key and day (OWNER_S_FOUR), not their words.
@@ -102,10 +105,12 @@ def published(site: Path) -> None:
     out, the numbers from the golden's docstring but where said:
 
     - `site-days/2026-04-30.json`: Shufersal Universe's front ("The verdicts", Universe, day 120): the front list's 4
-      deals of the 6 checked, its rows U2, U3, U8 and U7 by saving, each with the days its reason rests on; and the 9
-      promotions on 9 products of the promotions line, Universe's promotions running on day 120 at its three stores
-      (60 and 62 to 68 and 70; 69 at store 81 alone does not count). Shufersal Deal's front: no promotion runs there
-      on day 120 (G1's run of 110 to 116 and G5's promotion 50 of 99 to 106 have ended), so 0 of 0 and 0 promotions.
+      deals of the 8 checked (U11's and U12's sales each a no deal by S9, q79, in M), its rows U2, U3, U8 and U7 by
+      saving, each with the days its reason rests on; and the
+      11 promotions on 11 products of the promotions line, Universe's promotions running on day 120 at its three
+      stores (60, 62 to 68 and 70 to 72; 69 at store 81 alone does not count). Shufersal Deal's front: no promotion
+      runs there on day 120 (G1's run of 110 to 116 and G5's promotion 50 of 99 to 106 have ended), so 0 of 0 and 0
+      promotions.
       Shufersal Sheli's front as the full golden's 90 days give it ("The verdicts", G3 at Sheli, day 120): 1 deal of
       1, G3 3.00 off its usual 10.90 over 90 days, its promotion 30 on one product. The golden build reads Shufersal's
       last 29 days alone, on all of which G3 is on sale at 7.90, so it gives 0 of 1: a known difference.
@@ -119,7 +124,7 @@ def published(site: Path) -> None:
     """
     day = day_of(LAST).isoformat()
     publish(site, "site-days", {"day": day, "columns": {
-        "shufersal-universe": front(4, 6, 9, 9, UNIVERSE_SHOWN),
+        "shufersal-universe": front(4, 8, 11, 11, UNIVERSE_SHOWN),
         "shufersal-deal": front(0, 0, 0, 0),
         "shufersal-sheli": front(1, 1, 1, 1, ((G3, "7.90", "10.90", "3.00", 90),))}})
     shufersal = basket_chain("15.10", ("7.60", "7.00", "8.20"), 5)
@@ -165,12 +170,13 @@ GOLDEN_KNOWN = (
 
 @pytest.fixture(scope="module")
 def GOLDEN_VARS(golden) -> dict:
-    """The golden build's vars: the golden's folders and its two known differences (GOLDEN_KNOWN). A fixture, as the
+    """The golden build's vars: the golden's folders, its two known differences (GOLDEN_KNOWN) and the stricter deal
+    row's first day, the golden's first page day (day 30: every golden page is built with S9, q79). A fixture, as the
     folders are the module's temporary ones; named as the plan names it. The dict is shared by every test in the
     module: a test that needs another list copies it (`[*GOLDEN_VARS["known_differences"], ...]`), never changes it in
     place."""
     return {"tables": str(golden.tables), "site": str(golden.site), "basket_file": str(golden.basket_file),
-            "known_differences": list(GOLDEN_KNOWN)}
+            "known_differences": list(GOLDEN_KNOWN), "judged_from": day_of(FIRST_PAGE_DAY).isoformat()}
 
 
 @pytest.fixture(scope="module")
@@ -193,11 +199,14 @@ def test_the_clean_build_succeeds(clean):
     assert status == dict.fromkeys(models, "success") | dict.fromkeys(data_tests, "pass")
 
 
-def test_product_deals_gives_the_golden_s_eight_rows_at_universe(clean):
-    """At Shufersal Universe on 30 April, a row for each product a promotion counts for (U1 to U8), each as the golden
-    works it ("The verdicts", Universe, day 120): today's price, the usual price and the saving, the days tracked,
-    priced and on sale, whether it passes the front list's bar, and the verdict. No U9 row (its promotion at store 81
-    alone, not wide) and no U10 row (its 6.50 twice the listed 3.00 or more, not valid)."""
+def test_product_deals_gives_the_golden_s_ten_rows_at_universe(clean):
+    """At Shufersal Universe on 30 April, a row for each product a promotion counts for (U1 to U8, U11 and U12), each
+    as the golden works it ("The verdicts", Universe, day 120): today's price, the usual price and the saving, the days
+    tracked, priced and on sale, whether it passes the front list's bar, and the verdict. No U9 row (its promotion at
+    store 81 alone, not wide), no U10 row (its 6.50 twice the listed 3.00 or more, not valid); and, S9 on from the
+    golden's first page day (q79), U11 (its promotion counts, but store 81 alone lists it, its row not wide) and U12
+    (its sale at its listed 6.50) each no deal, with no usual price and no saving, checked: the owner's ruling after
+    the build, in M and never in N."""
     found = query(clean.database, "select barcode, today_price, usual_price, saving, days_tracked, days_priced, "
                                   "days_on_sale, checked, verdict from product_deals "
                                   "where store_type = 'shufersal-universe' and day = date '2026-04-30'")
@@ -210,17 +219,20 @@ def test_product_deals_gives_the_golden_s_eight_rows_at_universe(clean):
         U6: (D("4.01"), D("5.00"), D("0.99"), 27, 27, 0, True, "no deal"),
         U7: (D("4.00"), D("5.00"), D("1.00"), 27, 27, 0, True, "deal"),
         U8: (D("4.50"), D("6.00"), D("1.50"), 27, 27, 0, True, "deal"),
+        U11: (D("4.00"), None, None, 27, 27, 0, True, "no deal"),
+        U12: (D("6.50"), None, None, 27, 27, 0, True, "no deal"),
     }
-    assert len(found) == 8
+    assert len(found) == 10
 
 
-def test_store_type_deals_gives_6_checked_and_4_deals_at_universe(clean):
-    """Universe's store page on 30 April: M, the 6 checked (U1, U2, U3, U6, U7, U8), and N, the 4 deals among them (U2,
-    U3, U7, U8); U1 on sale on every one of its tracked days, and on more than half; U3 on exactly half, not more."""
+def test_store_type_deals_gives_8_checked_and_4_deals_at_universe(clean):
+    """Universe's store page on 30 April: M, the 8 checked (U1, U2, U3, U6, U7, U8, U11, U12: U11's and U12's sales
+    each a no deal by S9, q79), and N, the 4 deals among them (U2, U3, U7, U8); U1 on sale on every one of its tracked
+    days, and on more than half; U3 on exactly half, not more."""
     assert query(clean.database, "select checked, deals, on_sale_every_tracked_day, on_sale_more_than_half "
                                  "from store_type_deals "
                                  "where store_type = 'shufersal-universe' and day = date '2026-04-30'") == [
-        (6, 4, 1, 1)]
+        (8, 4, 1, 1)]
 
 
 def test_basket_prices_gives_the_golden_s_medians(clean):
@@ -244,13 +256,13 @@ def test_basket_prices_gives_the_golden_s_medians(clean):
 
 
 def test_promotion_reach_at_universe_on_its_last_day(clean):
-    """Universe's promotions on listed products running on 30 April: 10 (60 and 62 to 70; 61 ended on day 101), 9 at
-    its three stores, so at most branches, and 69 at store 81 alone, at some; none with a restriction or a minimum
-    spend."""
+    """Universe's promotions on listed products running on 30 April: 12 (60 and 62 to 72; 61 ended on day 101), 11
+    at its three stores, so at most branches (71 on U11, which store 81 alone lists, among them), and 69 at store 81
+    alone, at some; none with a restriction or a minimum spend."""
     assert query(clean.database, "select promotions, at_most_branches, at_some_branches, restricted, with_min_spend "
                                  "from promotion_reach "
                                  "where store_type = 'shufersal-universe' and day = date '2026-04-30'") == [
-        (10, 9, 1, 0, 0)]
+        (12, 11, 1, 0, 0)]
 
 
 def test_the_owner_s_four_known_differences_render_as_written(tmp_path):
@@ -425,7 +437,7 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
     April unless said. Each breaks one clause of one data test and keeps every other rule, but DEALS's three promotions
     (below); none is in what another test reads, unless said. The published files keep the golden's.
 
-    Shufersal's prices table, at Universe's stores (U1 to U10 are no basket product):
+    Shufersal's prices table, at Universe's stores (U1 to U12 are no basket product):
     - store 81's U1 row twice (the one row per chain, day, store and code);
     - store 82's U2 row under a second full price file of the day (one file per store and day);
     - every row of store 83 under a `Price` file of the day, and every row of store 81 under a `PriceFull` file of 29
@@ -643,8 +655,8 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
     _rewrite(shufersal / day / "items.parquet",
              _item(ONE_OF_THREE, "shufersal-sheli", {'"column"': "'shufersal-universe'", "listing": "1",
                                                      "wide": "false"}))
-    _report(shufersal / day, {"shufersal-universe": {"items": 11}, "shufersal-express": {"items": 1},
-                              "shufersal-sheli": {"valid_deals": 2}})
+    _report(shufersal / day, {"shufersal-universe": {"items": len(UNIVERSE_CODES) + 1},      # its rows and ONE_OF_THREE
+                              "shufersal-express": {"items": 1}, "shufersal-sheli": {"valid_deals": 2}})
     for n, express in ((LAST - 1, {"included": 3, "with_file": 1, "hole": True, "counted": 3, "promo_files": 1,
                                    "promo_hole": True}),
                        (LAST - 2, {"included": 2, "with_file": 1, "hole": False, "counted": 2, "promo_files": 1,

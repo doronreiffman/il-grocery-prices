@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Nothing is built yet, and no test was run for it. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 3 and 4 are built and reviewed, with the owner's rulings after the build (section 6), and not yet live; section 2 is built and reviewed on a branch of its own, not yet merged; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -81,7 +81,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 - The price is the part's own "Price today": `Verdict.today_price` in `price_text`'s words (words.py:487-489). "Carrefour City · ₪23.90 · DEAL · ₪9.00 off". "Shufersal Deal · ₪19.90 · NO DEAL". "Rami Levy · ₪26.80 · no sale today". A weighed product: "₪50.00 a kilogram".
 - No price where the part has none: too few files, sale prices not read today, a sale whose price was not read (verdict.py:186-189, :221). Such a badge reads as it does now.
 - When the promotion judged has conditions, the badge names them in small print, in the part's own words (`conditions`, words.py:451-460): "When you buy 2", "Club members only". A price that needs a card must not sit bare beside one that does not.
-- The order stays: by saving, largest first, then the rest in the store types' fixed order (product.py:265-267). Sorting by price would rank the stores without saying so.
+- The order stays: by saving, largest first; then a NO DEAL of a sale that fails S9, which has no saving (section 6); then the rest; each tie in the store types' fixed order (product.py:265-271). Sorting by price would rank the stores without saying so.
 
 **Words.** A price and nothing more. No word that ranks one store against another. The banned list stands as it is (`NEVER`, words.py:156-158), and the site check refuses a page that carries one of its phrases (check.py:20-21). The heading stays "Elsewhere today", so the price needs no "today" of its own.
 
@@ -109,20 +109,20 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 - One deal: "1 of 3 products on sale is actually a deal." Nothing to check: "At Osher Ad today: no products on sale to check."
 - The day count is the store type's days tracked: the days, of the 90 before today, on which the store type has a record and its promotions were read. That is rule S0 without the product's own listing (verdict.py:18-22; measures.py:47-52). So it is the most days any verdict on the page can rest on. Each product's page goes on giving its own count.
 - `StoreFront` gains the count (pages.py:181-188). So does the site-day file's `front` block, which holds the numbers the store page shows (siteday.py:14-16).
-- The root page's label carries the same M (`promotions_today`, words.py:524-527; pages.py:329-337). Its word follows: "2,340 products on sale today".
+- The root page's label carries the same M (`promotions_today`, words.py:524-527; pages.py:329-337). Its word follows: "2,340 products on sale today". (After the build it ran past its box at 390 pixels: "3,659 on sale today", section 6.)
 - The fold-out's count line (`store_promotions_line`, words.py:530-535) would then show a second count of products: 2,699 against 2,340 at Osher Ad on 8 December. It gains a sentence that joins the two: "Today Osher Ad lists 808 promotions carried by at least half its stores, on 2,699 products. 2,340 of those products are counted above: the ones this page could check." The fold-out's rules say what "could check" means (words.py:208-221; section 4 adds to them).
 - The headline is quoted on the method page (pages.py:645-654), in README.md:81, in docs/operations.md and in docs/dbt-layer.md:84. Each takes the new words. Approved designs and plans keep theirs.
 
 **"Last this low".** Today it is the latest tracked day whose day price is at or below today's price (verdict.py:196-199). In a sale that began before today, that day is nearly always the day before. The new rule:
 - "This sale" is S7's: when today is on sale and the last tracked day is on sale, the unbroken run of tracked days on sale that ends at the last tracked day, with today (verdict.py:56-60, :177-183). A day not tracked neither breaks the run nor extends it. S6 and S7 then share one meaning of "this sale", so their two lines cannot disagree.
 - "Last this low" looks only at the tracked days before this sale's first day. With no such run, it looks at every tracked day, as now.
-- A day found: "Last this low before this sale: 27 November, at ₪19.90." None found: "Lowest in the 22 days tracked before this sale." Today not on sale: the words as now. No tracked day before this sale: nothing is said, and "On sale on 37 of the 37 days before today." stands right under.
+- A day found: "Last this low before this sale: 27 November, at ₪19.90." None found: "Lowest in the 22 days before this sale." (no "tracked": the owner, after the build; section 6) Today not on sale: the words as now. No tracked day before this sale: nothing is said, and "On sale on 37 of the 37 days before today." stands right under.
 - The count in "Lowest in the …" keeps the rule for naming days (`_counted`, words.py:391-394), over the days before this sale.
 - Worked out from the live page's own lines, not built: Merci at Shufersal Deal on 8 December says "Last this low: 7 December, at ₪19.90." and "The last sale before this one ended 27 November, at ₪19.90." It would say "Last this low before this sale: 27 November, at ₪19.90."
 
 **When the day's prices arrive.** Measured: the site run starts at 12:33 Israel time (template.yaml:759-761). On each of the 15 days from 24 November to 8 December 2026, the day's file was stored between 12:36:35 and 12:38:53 Israel time (the published files' `Last-Modified`, read on 8 December). A browser may keep a page five minutes more (src/basket/site.py:5). The run's limit is 15 minutes (template.yaml:586).
 - The line goes in the header's date line, on every page (`date_line`, words.py:231-234; shell.py:88-96): "Prices of Tuesday 8 December 2026. New prices every day around 12:45." The site check reads the header through the same function (check.py:243-246), so it follows.
-- The method page says it in full: the start time, that a run takes a few minutes and 15 at most, and that until it ends every page shows the day before, under that day's date.
+- The method page says it in full: the start time, that a run takes a few minutes and 15 at most, and that until it ends a page may still show the day before, under that day's date (the owner, after the build; section 6).
 - The time is one constant in `shopper.words`. A test reads the schedule and the limit from template.yaml and holds the constant between the start and the start plus the limit.
 
 **Tests, then a planted bug for each** (tests/test_shop_words.py, tests/test_verdict.py, tests/test_shop_pages.py, tests/test_siteday.py, tests/test_shop_build.py):
@@ -143,23 +143,23 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 
 **Where it sits.** In `verdict`, right after a promotion is found to count (verdict.py:223-225) and before "new" (verdict.py:228-229). Two new calls, the first that applies: `few_stores` when test 1 fails, `same_price` when test 2 fails. Each keeps today's price and the promotion, as "new" does, and has no usual price and no saving. S3's filter and the history's query do not change (verdict.py:158-161; history.py:104-115). So no past day price moves, and no usual price moves: a sale at the listed price already gives the listed price as that day's price.
 
-**A row that fails.** It keeps its page. Its part shows a plain label in place of DEAL or NO DEAL. The rest stays: the conditions, "Price today", the chart, "Last this low", "How often on sale", the fold-out. The fold-out already gives the fact behind each line: "16 of 44 list it", and the listed price beside the deal price (product.py:168-198).
+**A row that fails** (as first designed; after the build the owner replaced the plain labels with NO DEAL and its reason: section 6). It keeps its page. Its part shows a plain label in place of DEAL or NO DEAL. The rest stays: the conditions, "Price today", the chart, "Last this low", "How often on sale", the fold-out. The fold-out already gives the fact behind each line: "16 of 44 list it", and the listed price beside the deal price (product.py:168-198).
 - `few_stores`: "Sold at some stores only". It echoes the line the site has for a thin promotion, "On sale at some stores only" (words.py:193).
 - `same_price`: "On sale, but the sale takes nothing off today's price".
 - Under "Elsewhere today", with q77: "Carrefour Market · ₪109.00 · sold at some stores only".
 - Neither is on a store page's list.
 
-**N and M, one rule.** N is the products whose call is deal and that pass the 20-day bar (verdict.py:266-268). A product that fails S9 is never a deal, so N follows with no edit. M is today every product with a promotion counting that passes the bar (verdict.py:271-273). M becomes: a promotion counts, S9 holds, and the bar is passed. `checked` reads the same two calls. So every product in M has passed each test a product in N has passed.
+**N and M, one rule.** N is the products whose call is deal and that pass the 20-day bar (verdict.py:266-268). A product that fails S9 is never a deal, so N follows with no edit. M is every product with a promotion counting that passes the bar (verdict.py:326-329), and it stays so: a sale that fails S9 is a NO DEAL like any other (the owner, after the build; section 6), in M and never in N. So on the rule's first day only N changes.
 
-**The fold-out's first rule** (words.py:209-210) gains the two tests in shopper words: "… at least half of those stores sell the product, and its sale price is below its price without the sale."
+**The fold-out's first rule** (words.py:209-210) gains the two tests in shopper words: "… at least half of those stores sell the product, and its sale price is below its price without the sale." (After the build a sale that fails a test is checked, a NO DEAL, section 6, so the two tests moved to the rule for a deal: "It is a deal when at least half of the store type's stores that sent price files today sell the product, its sale price is below its price without the sale, and today's price is at least ₪1.00 below what it usually costs; …")
 
-**The method page's dated note**, in S4 and in "The front page's list" (pages.py:600-618, :645-654): "From <day>, a sale is judged only when at least half the store type's stores with a price file list the product that day, and the sale price is below the listed price that day. Before <day>, N and M also counted the products that fail either test, so the numbers before and after are not like for like." The day is one constant in the code: the first page day built with the rule.
+**The method page's dated note**, in full in "The front page's list", S4 giving its first sentence alone (the owner, after the build; section 6) (pages.py:600-618, :645-654): "From <day>, a sale is a Deal only when at least half the store type's stores with a price file list the product that day and the sale price is below the listed price that day; otherwise it is No deal. Before <day>, N also counted the deals that fail either test, so N before and after that day is not like for like." The day is one constant in the code: the first page day built with the rule.
 
-**The dbt check.** `int_day_prices` already carries `wide`, `listed_shown` and `sale_price` (dbt/models/intermediate/int_day_prices.sql:31-35). In `product_deals`, today's rows (dbt/models/marts/product_deals.sql:16-22) take the two tests from the rule's first day on. That day is a new var beside the other constants (dbt/dbt_project.yml:28-33), held equal to the code's constant by the test that holds the others (tests/test_dbt_project.py:189-190). `store_type_deals` then gives the new N and M with no edit (dbt/models/marts/store_type_deals.sql:6-7), and the comparisons with the published pages run as they are (dbt/macros/published_differences.sql:6-20). They also guard the date: a wrong first day shows as published days that differ.
+**The dbt check.** `int_day_prices` already carries `wide`, `listed_shown` and `sale_price` (dbt/models/intermediate/int_day_prices.sql:31-35). In `product_deals`, today's rows (dbt/models/marts/product_deals.sql:16-25) take the two tests from the rule's first day on: a row that fails either is no deal, with no usual price and no saving (section 6). That day is a new var beside the other constants (dbt/dbt_project.yml:28-33), held equal to the code's constant by the test that holds the others (tests/test_dbt_project.py:189-190). `store_type_deals` then gives the new N and M with no edit (dbt/models/marts/store_type_deals.sql:6-7), and the comparisons with the published pages run as they are (dbt/macros/published_differences.sql:6-20). They also guard the date: a wrong first day shows as published days that differ.
 
 **Expected effect on 8 December's numbers.** Worked out from saved copies of that day's pages, not measured by a build.
 - The eight lists together published N 5,101 and M 25,131 (the day's site-day file).
-- In 400 product pages picked at random there are 402 verdicts. 32 fail test 1: 4 of 85 DEAL and 28 of 317 NO DEAL. None fails test 2. So M would fall by about 8% (a 95% interval of 6% to 11%) and N by about 5% (2% to 12%): to about 4,900 of about 23,100. The sample was not held to the 20-day bar; 6 of its 402 verdicts rest on fewer than 20 days.
+- In 400 product pages picked at random there are 402 verdicts. 32 fail test 1: 4 of 85 DEAL and 28 of 317 NO DEAL. None fails test 2. So N would fall by about 5% (2% to 12%), to about 4,900, and M stays where it is (section 6: a sale that fails S9 counts in M); as first designed, M would have fallen by about 8% (6% to 11%), to about 23,100. The sample was not held to the 20-day bar; 6 of its 402 verdicts rest on fewer than 20 days.
 - The fall is uneven. Verdicts failing, of those sampled: Carrefour City 16 of 49, Carrefour Market 8 of 51, Osher Ad 7 of 43, Shufersal's four store types 1 of 196, Yochananof 0 of 63.
 - At the top of the lists: of 240 rows (each list's top 20 and every 8th after), 36 fail test 1 and 1 fails test 2, the tequila. Carrefour City 13 of 30, Carrefour Market 8 of 30, Osher Ad 8 of 30.
 - Why Carrefour's products are listed so thinly is UNVERIFIED. It may be its shelves, or the hand-kept table that sorts its stores into two types.
@@ -168,8 +168,8 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 - "a product at fewer than half the stores judged", "exactly half the stores not enough";
 - "a sale at the listed price judged", "a sale one agora under the listed price not judged", "the price test on the exact price, not the figure shown";
 - "new today said before sold at some stores only", "a product not judged given a usual price";
-- "a product not judged counted in M";
-- each new line's words and its plain label;
+- "a sale that fails S9 left out of M", "a sale that fails S9 listed" (section 6);
+- each reason's words, NO DEAL in every badge and on the yellow label (section 6);
 - dbt: "a product at fewer than half the stores counted", "a sale at the listed price counted", "the stricter rule applied before its first day", "the first day not the code's";
 - "the method page's note without its day";
 - the golden history gains both cases if it lacks them (UNVERIFIED whether it has either): a wide promotion on a product one of Universe's three stores lists, and a promotion at the listed price.
@@ -203,6 +203,15 @@ The owner answered questions 1, 2, 4 and 6 as recommended. Questions 3 and 5 wer
 4. **q78: the headline's noun.** Recommended: "products on sale". It is what a shopper would say. It counts the products the page could check, which is fewer than every product on sale; the fold-out's new sentence says so. The exact wording, "of the 2,340 products on sale that could be checked", is not a headline.
 5. **q79: is the rule switched on by the deploy, or by a date the code tests?** Recommended: by the deploy. The code then holds one rule, and the golden history can exercise it (its days are January to April 2026: tests/test_golden_90.py:1-3). The first day is a constant that the method note and the dbt var read. If the deploy moves, the constant moves first.
 6. **q77: does a badge name the conditions of its price?** Recommended: yes, as designed. Without them the row sets a club price beside an open one.
+
+**Ruled by the owner after the build, on 8 December 2026,** on the reviews' questions:
+
+- The line with no day found drops "tracked": "Lowest in the 22 days before this sale." A page then shows one number called "days tracked", as docs/site-look.md's word rules ask.
+- The method page gives the dated note in full once, under "The front page's list"; S4 keeps its first sentence.
+- The method page says that until the run ends a page may still show the day before: while the pages upload, some are new and some are not.
+- A headline resting on 0 days of prices (a store type whose promotions went unread on all 90 days before today) stays as built.
+- After reading the built pages (8 December 2026, evening), the owner replaced question 1's answer and section 4's two plain labels: a sale that fails S9 shows NO DEAL, with its reason under it, "Only 20 of 74 Carrefour City stores sell it." when fewer than half the stores list the product, "The sale price is no lower than the regular price." when the sale does not lower today's price. It is a NO DEAL like any other: it counts in M and never in N, wherever a NO DEAL shows (the product page, the badges, the counts). On the rule's first day only N changes, which the dated note says.
+- The front page's label for a store says "3,659 on sale today": "products on sale today" ran past the label's box at 390 pixels.
 
 Suggested, and built only on the owner's word: a notice from the script on a page whose date is before today ("These are yesterday's prices"); the badge row in the store types' fixed order.
 

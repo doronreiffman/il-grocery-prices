@@ -23,7 +23,7 @@ from shopper import words
 from shopper.columns import COLUMNS
 from shopper.history import ColumnDay
 from shopper.promotions import RESTRICTIONS
-from shopper.verdict import DEAL_MIN, FRONT_LIMIT
+from shopper.verdict import DEAL_MIN, FRONT_LIMIT, NO_DEAL_CALLS
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, AT_SOME_STORES, CHAINS_LINE, CREDIT_START, FINE_PRINT, FROM_FIELDS,
                            FROM_TEXT, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, ODDS_WORDS,
                            PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, TARGET_PHRASES, as_listed, columns_tested, credit,
@@ -102,8 +102,11 @@ def test_credit_date_line_and_f10_are_the_designs():
     assert credit(date(2026, 12, 25), "11:48").endswith(
         "the files of 25 December 2026, collected by 11:48 Israel time. Listed prices and listed promotions, not a "
         "promise of what a till charges. Not shopping advice.")
-    assert date_line(FRIDAY) == _found(r'the date line: "([^"]+)"')
-    assert date_line(date(2026, 11, 10)) == "Prices of Tuesday 10 November 2026"       # the owner, 2026-11-10
+    # the day as shopper-site.md gives it (the owner, 2026-11-10), then when the day's prices arrive (q78:
+    # docs/honest-verdicts.md, section 3, "When the day's prices arrive")
+    designed = _found(r'the date line: "([^"]+)"')
+    assert date_line(FRIDAY) == f"{designed}. New prices every day around 12:45."
+    assert date_line(date(2026, 11, 10)) == "Prices of Tuesday 10 November 2026. New prices every day around 12:45."
     # the chains' line under the site's name, in slug order (the owner, 2026-11-10)
     assert CHAINS_LINE == "Shufersal · Rami Levy · Osher Ad · Carrefour · Yochananof"
     assert CHAINS_LINE == _found(r'the five chains\' names \("([^"]+)"\)')
@@ -220,15 +223,18 @@ def _every_sentence() -> list[str]:
             columns_tested(1), credit(FRIDAY, "12:03"), date_line(FRIDAY), marked_none(slugs), marked_none(["shufersal"]),
             targets(list(TARGET_PHRASES)), targets(["club", "other"]),
             *(text for column in COLUMNS for text in (no_odds_yet(column.key), last_across(column.key, FRIDAY),
-                                                      as_listed([column.key]), headline(column.key, 1130, 4210),
-                                                      headline(column.key, 1, 1), headline(column.key, 0, 0),
-                                                      store_promotions_line(column.key, 1840, 6210),
-                                                      store_promotions_line(column.key, 1, 1))),
+                                                      as_listed([column.key]), headline(column.key, 1130, 4210, 37),
+                                                      headline(column.key, 1, 1, 1), headline(column.key, 0, 0, 0),
+                                                      store_promotions_line(column.key, 1840, 6210, None),
+                                                      store_promotions_line(column.key, 1840, 6210, 4210),
+                                                      store_promotions_line(column.key, 1, 1, 1),
+                                                      words.sold_at(column.key, 20, 74),
+                                                      words.sold_at(column.key, 1, 74))),
             as_listed([column.key for column in COLUMNS]), *(unreadable(slug) for slug in slugs),
             listed_price(Decimal("11.90")), deal_price(Fraction(1), "unit"), deal_price(Fraction(1), "kg"),
             buy(Decimal(3)), stores_range(Decimal(1), Decimal(2)), minimum_spend(Decimal(150)), BROWSE_LINK,
             BARCODE, SEARCH_LABEL, FOLD_INTRO, NONE_YET, NOT_READ_TODAY, STORY_HEADING, *STORE_RULES,
-            *_site_look_words()]
+            words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words()]
 
 
 def test_no_sentence_says_a_never_phrase_or_we():
@@ -271,12 +277,12 @@ def _days_of(*prices, on=()):
 
 
 def _verdict(call="deal", column="carrefour-market", days=(), today=None, usual=None, saving=None, struct=None,
-             low=None, sale=None, on_sale=False):
+             low=None, sale=None, on_sale=False, sold_at=None):
     from shopper.verdict import Verdict
     return Verdict(column=column, call=call, days=days, today_price=None if today is None else Decimal(today),
                    struct=struct, usual=None if usual is None else Decimal(usual),
                    saving=None if saving is None else Decimal(saving), last_low=low, last_sale=sale,
-                   on_sale_today=on_sale)
+                   on_sale_today=on_sale, sold_at=sold_at)
 
 
 def _condition_struct(**more) -> dict:
@@ -330,7 +336,8 @@ def test_the_verdicts_words_are_the_designs_verbatim():
 
 def test_the_no_verdict_lines_and_the_plans_words():
     """The design's six lines, the plan's provisional one for no day price, and the not-sold line with and without
-    its last-seen day; `reason` is None for every call without a verdict."""
+    its last-seen day; `reason` is None for every call without a verdict. A sale that fails S9 is a NO DEAL, with no
+    plain line of its own (q79: the owner's ruling, docs/honest-verdicts.md, section 6)."""
     assert words.NO_VERDICT == {
         "no_sale": "No sale today", "new": "New today: no price history yet.",
         "some_stores": "On sale at some stores only", "price_unread": "On sale, but the sale price could not be read",
@@ -439,6 +446,10 @@ def test_the_badge_rows_words():
                     "unread_today": "Rami Levy · sale prices could not be read today",
                     "mostly_unknown": "Rami Levy · on sale most days; earlier sale prices could not be read",
                     "no_history": "Rami Levy · no price history yet"}
+    # a sale that fails S9 (q79): a NO DEAL like any other
+    for call in ("few_stores", "same_price"):
+        assert words.short_badge(_verdict(call, column="ramilevy", today="8.90", struct={"per": "unit"},
+                                          sold_at=(3, 60) if call == "few_stores" else None)) == "Rami Levy · NO DEAL"
 
 
 def test_a_weighed_verdict_is_a_kilograms():
@@ -478,12 +489,14 @@ def test_the_store_first_words_say_no_never_phrase_or_we():
                           struct={"per": "unit"}) for today, saving in (("9.90", "0.00"), ("9.50", "0.40"))]
     verdicts += [_verdict(call, days=_days_of("9.90"), today="9.90") for call in ("too_few", "not_sold",
                                                                                    *words.NO_VERDICT)]
+    verdicts += [_verdict("few_stores", days=_days_of("9.90"), today="8.90", struct={"per": "unit"}, sold_at=(1, 3)),
+                 _verdict("same_price", days=_days_of("9.90"), today="9.90", struct={"per": "unit"})]
     said = [words.ELSEWHERE, words.WORKED_OUT, *words.NO_VERDICT.values(), words.on_day(FRIDAY),
             words.not_sold("osherad", FRIDAY), words.not_sold("osherad", None), words.coming_sale(FRIDAY),
             *words.conditions(_condition_struct(restrictions=list(TARGET_PHRASES), buy=Decimal("2"),
                                                 min_spend=Decimal("150")))]
     for found in verdicts:
-        said += [words.short_badge(found), *([words.badge(found)] if found.call in ("deal", "no_deal") else [])]
+        said += [words.short_badge(found), *([words.badge(found)] if found.call in ("deal", *NO_DEAL_CALLS) else [])]
         said += [line for line in (words.reason(found), words.last_low(found), words.how_often(found)) if line]
     for text in said:
         for version in (flatten(text), flatten(strip_tags(text))):
@@ -502,38 +515,96 @@ def _column_day(record=True, promo_hole=False) -> ColumnDay:
 
 
 def test_the_store_pages_words():
-    """The design's front headline, search box and fold-out line verbatim; the plan's forms: the headline's noun always
-    plural, its verb by N, "no promotions to check" when M is none, thousands separated; the store type's promotions
-    line; the story's heading; "None yet", the design's "existing lead line"; the promotion hole's line, the no-verdict
-    line with its full stop; and the fold-out's rules, pinned, with the code's own constants."""
-    assert [headline("carrefour-market", 1130, 4210)] == _table("Front headline")
-    assert headline("shufersal-sheli", 1, 3) == "At Shufersal Sheli today: 1 of 3 promotions is actually a deal."
-    assert headline("shufersal-sheli", 0, 3) == "At Shufersal Sheli today: 0 of 3 promotions are actually deals."
-    assert headline("shufersal-sheli", 2, 2) == "At Shufersal Sheli today: 2 of 2 promotions are actually deals."
-    assert headline("ramilevy", 0, 0) == "At Rami Levy today: no promotions to check."
-    assert headline("ramilevy", 1_234, 21_973) == "At Rami Levy today: 1,234 of 21,973 promotions are actually deals."
+    """The plan's forms of the front headline, in q78's words (the design's own are pinned below): the noun always
+    plural, its verb by N, "no products on sale to check" when M is none, thousands separated, its days of prices, one
+    "1 day"; the design's search box and fold-out line verbatim; the store type's promotions line; the story's heading;
+    "None yet", the design's "existing lead line"; the promotion hole's line, the no-verdict line with its full stop;
+    and the fold-out's rules, pinned, with the code's own constants."""
+    assert headline("shufersal-sheli", 1, 3, 37) == (
+        "At Shufersal Sheli today: 1 of 3 products on sale is actually a deal. Based on 37 days of prices.")
+    assert headline("shufersal-sheli", 0, 3, 1) == (
+        "At Shufersal Sheli today: 0 of 3 products on sale are actually deals. Based on 1 day of prices.")
+    assert headline("shufersal-sheli", 2, 2, 90) == (
+        "At Shufersal Sheli today: 2 of 2 products on sale are actually deals. Based on 90 days of prices.")
+    assert headline("ramilevy", 0, 0, 90) == "At Rami Levy today: no products on sale to check."
+    assert headline("ramilevy", 1_234, 21_973, 88) == (
+        "At Rami Levy today: 1,234 of 21,973 products on sale are actually deals. Based on 88 days of prices.")
     assert f'the search box ("{SEARCH_LABEL}")' in STORE_FIRST and SEARCH_LABEL == "Type a product name or the barcode"
     assert ["How a deal passes", FOLD_INTRO] == _table("Front fold-out")
-    assert store_promotions_line("shufersal-sheli", 1840, 6210) == (
+    assert store_promotions_line("shufersal-sheli", 1840, 6210, None) == (
         "Today Shufersal Sheli lists 1,840 promotions carried by at least half its stores, on 6,210 products.")
-    assert store_promotions_line("ramilevy", 1, 1) == (
+    assert store_promotions_line("ramilevy", 1, 1, None) == (
         "Today Rami Levy lists 1 promotion carried by at least half its stores, on 1 product.")
     assert STORY_HEADING == "One of today's deals"
     assert NONE_YET == "None yet: a product needs 20 days of price history first." and f'"{NONE_YET}"' in STORE_FIRST
     assert NOT_READ_TODAY == words.NO_VERDICT["unread_today"] + "." == "Sale prices could not be read today."
     assert (DEAL_MIN, FRONT_LIMIT) == (Decimal("1.00"), 100)
     assert STORE_RULES == (
-        "A promotion is checked when at least half of the store type's stores that sent price files today carry it "
-        "and its sale price could be read.",
+        "A promotion is checked when at least half of the store type's stores that sent price files today carry it and "
+        "its sale price could be read.",
         "The product needs a listed price there on at least 20 of the 30 days before today.",
         "What it usually costs is the middle of its day prices over the days tracked in the 90 days before today: each "
         "day, the lower of its listed price and its sale price that day, so sales are included.",
-        "It is a deal when today's price is at least ₪1.00 below what it usually costs; a promotion for club members "
-        "or for buying 2 counts too, its condition from the chain's fields named beside it.",
+        "It is a deal when at least half of the store type's stores that sent price files today sell the product, its "
+        "sale price is below its price without the sale, and today's price is at least ₪1.00 below what it usually "
+        "costs; a promotion for club members or for buying 2 counts too, its condition from the chain's fields named "
+        "beside it.",
         "A day is tracked when the store type's prices and promotions were both read that day; a day not read is left "
         "out, never filled in.",
         "Deals are listed by the shekels saved, biggest first; the top 100 are shown, and every other product is a "
         "search away.")
+
+
+# The stricter deal row (q79: docs/honest-verdicts.md, section 4, "The fold-out's first rule", and section 6, the
+# owner's ruling after reading the built pages: a sale that fails S9 is a NO DEAL with its reason)
+
+HONEST = (ROOT / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
+RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
+
+
+def test_a_sale_that_fails_s9_is_a_no_deal_with_its_reason():
+    """S9 (q79), the owner's ruling: a sale that fails either test is a NO DEAL wherever one shows (the part's
+    verdict, its badge, the badge row), its reason under it in the owner's words, the first test's before the second's:
+    "Only 20 of 74 Carrefour City stores sell it." (the stores listing it today, of the store type's stores with a price
+    file; one store "sells"), else "The sale price is no lower than the regular price."; it has no saving, so neither
+    reason names a day. The two plain labels it replaces are gone from every word list."""
+    assert '"Only 20 of 74 Carrefour City stores sell it."' in RULED
+    assert f'"{words.NO_LOWER}"' in RULED and words.NO_LOWER == "The sale price is no lower than the regular price."
+    assert words.sold_at("carrefour-city", 20, 74) == "Only 20 of 74 Carrefour City stores sell it."
+    assert words.sold_at("carrefour-city", 1, 74) == "Only 1 of 74 Carrefour City stores sells it."
+    assert words.sold_at("shufersal-deal", 1_234, 2_000) == "Only 1,234 of 2,000 Shufersal Deal stores sell it."
+    few = _verdict("few_stores", column="carrefour-city", days=_days_of("9.90"), today="8.90", struct={"per": "unit"},
+                   sold_at=(20, 74))
+    same = _verdict("same_price", column="carrefour-city", days=_days_of("9.90"), today="9.90",
+                    struct={"per": "unit"})
+    assert words.reason(few) == "Only 20 of 74 Carrefour City stores sell it."
+    assert words.reason(_verdict("few_stores", column="ramilevy", sold_at=(1, 3))) == (
+        "Only 1 of 3 Rami Levy stores sells it.")
+    assert words.reason(same) == words.NO_LOWER
+    for found in (few, same):
+        assert words.verdict_words(found) == "NO DEAL"
+        assert words.badge(found) == "At Carrefour City: NO DEAL"
+        assert words.short_verdict(found) == "NO DEAL"
+        assert words.short_badge(found) == "Carrefour City · NO DEAL"
+    assert NO_DEAL_CALLS == ("no_deal", "few_stores", "same_price")
+    every = " ".join([*words.NO_VERDICT.values(), *words.SHORT.values(), *STORE_RULES]).lower()
+    assert "sold at some stores only" not in every and "takes nothing off" not in every
+    assert not any(name in ("few_stores", "same_price") for name in (*words.NO_VERDICT, *words.SHORT))
+
+
+def test_the_fold_outs_deal_rule_names_s9s_two_tests():
+    """The fold-out's rules (q79): S9's two tests in the design's shopper words, now in the rule for a deal, since a
+    sale that fails one is checked, a NO DEAL, and the rule for what is checked names neither."""
+    added = re.search(r'gains the two tests in shopper words: "… (.*?)"', HONEST).group(1)
+    assert added == ("at least half of those stores sell the product, and its sale price is below its price without "
+                     "the sale.")
+    deal = STORE_RULES[3]
+    assert deal.startswith("It is a deal when at least half of the store type's stores that sent price files today "
+                           "sell the product, its sale price is below its price without the sale, and today's price is "
+                           "at least ₪1.00 below what it usually costs;")
+    assert STORE_RULES[0] == ("A promotion is checked when at least half of the store type's stores that sent price "
+                              "files today carry it and its sale price could be read.")
+    assert "sell the product" not in STORE_RULES[0] and "without the sale" not in STORE_RULES[0]
 
 
 def test_the_store_pages_lead_line():
@@ -541,14 +612,114 @@ def test_the_store_pages_lead_line():
     promotion hole, that sale prices could not be read; a store type without 20 days of records in the 30, "None
     yet"; else the headline over the front's rows, all of them, and its checked."""
     from shopper.pages import StoreFront
-    front = StoreFront("shufersal-sheli", True, (), 3, 1840, 6210)
-    assert store_lead(front, _column_day()) == "At Shufersal Sheli today: 0 of 3 promotions are actually deals."
+    front = StoreFront("shufersal-sheli", True, (), 3, 41, 1840, 6210)
+    assert store_lead(front, _column_day()) == (
+        "At Shufersal Sheli today: 0 of 3 products on sale are actually deals. Based on 41 days of prices.")
     assert store_lead(front, _column_day(record=False)) == "too few files today: 5 of 20 stores"
     assert store_lead(front, _column_day(record=False, promo_hole=True)) == "too few files today: 5 of 20 stores"
     assert store_lead(front, _column_day(promo_hole=True)) == NOT_READ_TODAY
-    unready = StoreFront("shufersal-sheli", False, (), 3, 1840, 6210)
+    unready = StoreFront("shufersal-sheli", False, (), 3, 41, 1840, 6210)
     assert store_lead(unready, _column_day()) == NONE_YET
     assert store_lead(unready, _column_day(promo_hole=True)) == NOT_READ_TODAY
+
+
+# The headline's words and basis, "Last this low" before this sale, and when the day's prices arrive (q78:
+# docs/honest-verdicts.md, section 3, with the owner's questions 3 and 4 of section 6)
+
+def _designed(pattern: str) -> str:
+    """A quoted phrase of the design's section 3, its bold marks dropped."""
+    return _found(pattern, HONEST).replace("**", "")
+
+
+def test_the_headline_is_the_designs():
+    """The design's headline verbatim: "products on sale" (the owner's question 4), the verb by N, then the days of
+    prices it rests on; the one-deal and nothing-to-check forms; the root label's words and the fold-out's count line,
+    which joins its count of products to the headline's M only where the headline states one."""
+    assert headline("osherad", 533, 2340, 37) == _designed(r"> (At Osher Ad today: .*? days of prices\.)") == (
+        "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.")
+    one = _designed(r'One deal: "([^"]+)"')
+    assert headline("osherad", 1, 3, 37) == f"At Osher Ad today: {one} Based on 37 days of prices."
+    assert headline("osherad", 0, 0, 37) == _designed(r'Nothing to check: "([^"]+)"')
+    assert headline("osherad", 0, 0, 0) == "At Osher Ad today: no products on sale to check."
+    # the root's label: the same M, with no noun since the owner's ruling after the build (q79, section 6)
+    assert " ".join(words.promotions_today(3659)) == _found(r'The front page\'s label for a store says "([^"]+)"',
+                                                            RULED)
+    assert words.promotions_today(3659) == ("3,659", "on sale today")
+    assert words.promotions_today(1) == ("1", "on sale today")
+    # the fold-out's count line, and its sentence joining the two counts of products
+    assert store_promotions_line("osherad", 808, 2699, 2340) == _designed(r'joins the two: "([^"]+)"') == (
+        "Today Osher Ad lists 808 promotions carried by at least half its stores, on 2,699 products. 2,340 of those "
+        "products are counted above: the ones this page could check.")
+    assert store_promotions_line("ramilevy", 1, 1, 1) == (
+        "Today Rami Levy lists 1 promotion carried by at least half its stores, on 1 product. 1 of those products is "
+        "counted above: the one this page could check.")
+    assert store_promotions_line("osherad", 808, 2699, None) == (
+        "Today Osher Ad lists 808 promotions carried by at least half its stores, on 2,699 products.")
+
+
+def test_last_this_low_before_this_sale_is_the_designs():
+    """S6 (q78): when today is on sale, the line names the days before this sale, S7's: the design's two forms, its
+    count by `_counted`'s rule over those days alone, never this sale's, and never called "tracked" (the owner's ruling
+    of 8 December 2026, now the design's "None found" words); nothing with no day before this sale that has a day
+    price; today not on sale, the words as before."""
+    from shopper.verdict import Day
+    before = [Day(date(2026, 11, n), Decimal("23.90"), False) for n in range(1, 27)]
+    before += [Day(date(2026, 11, 27), Decimal("19.90"), True), Day(date(2026, 11, 28), Decimal("23.90"), False)]
+    sale = tuple(Day(date(2026, 12, n), Decimal("19.90"), True) for n in range(1, 8))
+    found = _verdict("no_deal", days=(*before, *sale), today="19.90", low=before[26], on_sale=True)
+    assert found.days_before_sale == tuple(before)
+    assert words.last_low(found) == _designed(r'A day found: "([^"]+)"') == (
+        "Last this low before this sale: 27 November, at ₪19.90.")
+    # none found: the 22 days before this sale, all priced; one of them unknown, its own count
+    sold = _verdict(days=_days_of(*["12.90"] * 22, *["9.90"] * 5, on=range(22, 27)), today="9.90", on_sale=True)
+    assert words.last_low(sold) == _designed(r'None found: "([^"]+)"') == (
+        "Lowest in the 22 days before this sale.")
+    unknown = _verdict(days=_days_of(*["12.90"] * 10, None, *["12.90"] * 11, *["9.90"] * 5, on=range(22, 27)),
+                       today="9.90", on_sale=True)
+    assert words.last_low(unknown) == "Lowest in the 21 days with a known price before this sale."
+    one = _verdict(days=_days_of("12.90", *["9.90"] * 3, on=range(1, 4)), today="9.90", on_sale=True)
+    assert words.last_low(one) == "Lowest in the 1 day before this sale."
+    # no tracked day before this sale: nothing, though every day of the sale has a day price
+    always = _verdict(days=_days_of(*["9.90"] * 37, on=range(37)), today="9.90", on_sale=True)
+    assert (always.days_before_sale, words.last_low(always)) == ((), None)
+    assert words.how_often(always) == "On sale on 37 of the 37 days before today."
+    # today not on sale: the words as before
+    plain = _verdict("no_sale", days=_days_of(*["12.90"] * 22, *["9.90"] * 5, on=range(22, 27)), today="12.90",
+                     low=_days_of(*["12.90"] * 22)[-1])
+    assert words.last_low(plain) == "Last this low: 22 October, at ₪12.90."
+    lowest = _verdict("no_sale", days=_days_of(*["12.90"] * 22, *["9.90"] * 5, on=range(22, 27)), today="8.90")
+    assert words.last_low(lowest) == "Lowest in the 27 days tracked."
+
+
+def test_the_arrival_time_is_inside_the_site_runs_window():
+    """When the day's prices arrive (q78): one constant, "around" a time that lies between the site run's scheduled
+    start and that start plus the run's limit, both read from template.yaml (the Basket schedule, a daily cron in
+    Israel time, and the function's Timeout); the method page's start and limit are the template's too."""
+    import json
+
+    from cfnlint.decode import decode
+    from test_template import DAILY, ISRAEL
+
+    decoded, matches = decode(str(ROOT / "template.yaml"))
+    assert not matches, matches
+    function = decoded["Resources"]["BasketFunction"]["Properties"]
+    [run] = [event["Properties"] for event in function["Events"].values()
+             if json.loads(event["Properties"]["Input"])["mode"] == "basket"]
+    assert run["ScheduleExpressionTimezone"] == ISRAEL
+    cron = DAILY.fullmatch(run["ScheduleExpression"])
+    start = int(cron["hour"]) * 60 + int(cron["minute"])                     # minutes after Israel midnight
+    limit = function["Timeout"] // 60
+
+    def minutes(clock: str) -> int:
+        hour, minute = clock.split(":")
+        return int(hour) * 60 + int(minute)
+
+    assert (minutes(words.RUN_START), words.RUN_LIMIT) == (start, limit) == (12 * 60 + 33, 15)
+    assert start <= minutes(words.NEW_PRICES) <= start + limit
+    assert words.NEW_PRICES == "12:45"
+    assert words.ARRIVAL == "New prices every day around 12:45." == _designed(r'\d{4}\. (New prices [^"]+)"')
+    assert date_line(date(2026, 12, 8)) == _designed(r'\(`date_line`[^)]*\): "([^"]+)"') == (
+        "Prices of Tuesday 8 December 2026. New prices every day around 12:45.")
 
 
 # The site's look (q36): the decided words (docs/site-look.md, "Word changes"; the site-look plan's "Words")
@@ -576,7 +747,9 @@ def test_a_page_never_shows_two_numbers_called_days_tracked():
     """The owner's rule (site-look.md, "Word changes" 3): over tests/shopper_random.py's histories, today a record
     with its promotions read, the numbers before "days tracked" (or "day tracked") in the reason, "Lowest in the ..."
     and "How often on sale" are one number; and the histories hold verdicts whose two counts differ, so the rule is
-    tried."""
+    tried. "Lowest in the 22 days before this sale." (q78, as the owner ruled on 8 December 2026) names another set,
+    the days before this sale, and never calls them tracked; test_last_this_low_before_this_sale_is_the_designs holds
+    its words."""
     import random
 
     import shopper_random
@@ -584,16 +757,19 @@ def test_a_page_never_shows_two_numbers_called_days_tracked():
     from shopper.verdict import verdict
     from test_verdict import COLUMN, DAY, _column_days, back
     rng = random.Random(36)
-    differing = 0
+    differing = before = 0
     for n in range(400):
         column_days = shopper_random.column_days(rng, COLUMN, "shufersal", back(READ_DAYS + 5), back(1))
         column_days[(COLUMN, DAY)] = _column_days()[(COLUMN, DAY)]
         pair = shopper_random.pair(rng, COLUMN, shopper_random.code(n), back(READ_DAYS + 5), DAY)
         found = verdict(pair, COLUMN, column_days, DAY)
         said = [line for line in (words.reason(found), words.last_low(found), words.how_often(found)) if line]
-        assert len({count for line in said for count in re.findall(r"(\d+) days? tracked", line)}) <= 1, said
+        tracked = re.findall(r"(\d+) days? tracked", " ".join(said))
+        assert len(set(tracked)) <= 1, said
         differing += words.reason(found) is not None and len(found.priced) != len(found.days)
+        before += any("before this sale" in line for line in said)
     assert differing > 10, differing
+    assert before > 10, before
 
 
 def test_the_front_pages_words():
@@ -653,10 +829,12 @@ def test_the_verdict_alone_and_the_badge_rows_words():
 
 
 def test_promotions_today():
-    """A store's label on the front page: its count, then the words (site-look.md, "Word changes" 4); one is
-    "promotion", by the rule every count on the site follows."""
-    assert words.promotions_today(1347) == ("1,347", "promotions today")
-    assert words.promotions_today(1) == ("1", "promotion today")
+    """A store's label on the front page: its count, then the words (site-look.md, "Word changes" 4; with no noun
+    since q79, the owner's of 2026-12-08: "products on sale today" ran past the label's box at 390 pixels), so one and
+    many read alike."""
+    assert words.promotions_today(1347) == ("1,347", "on sale today")
+    assert words.promotions_today(1) == ("1", "on sale today")
+    assert words.promotions_today(0) == ("0", "on sale today")
 
 
 def test_the_summary_counts_today():

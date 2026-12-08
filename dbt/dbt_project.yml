@@ -31,6 +31,9 @@ vars:
   min_front_days: 20    # shopper.measures.MIN_FRONT_DAYS: the front list's bar, days of records in the window
   recent_days: 30       # shopper.measures.RECENT_DAYS: the bar's window
   read_days: 90         # shopper.history.READ_DAYS: the days read before the page's day
+  judged_from: "2026-12-10"   # shopper.verdict.JUDGED_FROM (S9, q79): the first page day built with the stricter deal
+                              # row; from it on, product_deals judges a sale only when the product's row is wide and the
+                              # sale is below its listed price; text, so the day reaches the SQL as written
   kinds:                # shopper.promotions.KINDS: each reward type's kind of promotion
     "1": n_for_m
     "10": n_for_m
