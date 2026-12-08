@@ -217,10 +217,12 @@ def test_search_files_and_only_they_have_a_behaviour_of_their_own(resources):
 
 
 def test_search_files_stay_at_the_edge_a_day(resources):
-    # Every file goes up with max-age=300. Under the minimum TTL, the edge keeps a file for the minimum and browsers for
-    # max-age (AWS's "Manage how long content stays in the cache"): a day at the edge, emptied by the invalidation after
-    # every upload, and 5 minutes in a browser, which no invalidation reaches. Only the minimum differs from
-    # CachingOptimized's (1 s); its default and maximum are these.
+    # Every file goes up with max-age=300. Under the minimum TTL, the edge keeps a file for the minimum (AWS's "Manage
+    # how long content stays in the cache"): a day at the edge, emptied by the invalidation that follows an upload that
+    # completes. Browsers are still told max-age=300: an edge copy older than that can arrive already past it (a
+    # browser counts its age from its Age or Date header, RFC 9111, 4.2.3), so the browser asks the edge again on its
+    # next use. No browser holds a search file more than 5 minutes, and no invalidation reaches a browser's copy. Only
+    # the minimum differs from CachingOptimized's (1 s); its default and maximum are these.
     config = resources["SearchCachePolicy"]["Properties"]["CachePolicyConfig"]
     assert (config["MinTTL"], config["DefaultTTL"], config["MaxTTL"]) == (DAY, DAY, 31_536_000)
     assert CACHE_CONTROL == "max-age=300" and 300 < config["MinTTL"]
