@@ -6328,6 +6328,7 @@ MUTATIONS = {
     "S4 saying every No deal's reason names days or pennies (q79 no deal)": (SHOP_PAGES, '"deal\'s reason, when it has a saving, "', '"deal\'s reason "'),
     'a row that fails S9 given no verdict first (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n", "            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n            when not judged then 'no deal'\n"),
     'the few-stores reason without thousands separators (q79 no deal)': (SHOP_WORDS, 'return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "', 'return (f"Only {listing} of {with_file} {BY_KEY[column].name} stores "'),
+    'S8 without its sentence on a No deal with no saving (q79 no deal)': (SHOP_PAGES, ' A No deal with no "\n         "saving (S4) names the test its sale fails instead.', ''),
 }
 
 
