@@ -6174,6 +6174,23 @@ MUTATIONS = {
     "Server-Timing off (q75 edge)": (("site-template.yaml", ["tests/test_site_template.py::test_server_timing_only_for_a_request_that_asks"]), "          Enabled: true\n          SamplingRate: 0", "          Enabled: false\n          SamplingRate: 0"),
     "Server-Timing on every response (q75 edge)": (("site-template.yaml", ["tests/test_site_template.py::test_server_timing_only_for_a_request_that_asks"]), "SamplingRate: 0\n", "SamplingRate: 100\n"),
     "every path kept a day at the edge (q75 edge)": (("site-template.yaml", ["tests/test_site_template.py::test_every_other_path_keeps_the_managed_caching_optimized_policy"]), "          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6", "          CachePolicyId: !Ref SearchCachePolicy"),
+    "NO DEAL spaced wider under a longer selector (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".hero h1 .no{letter-spacing:.2em}\n.hero .lede{max-width:31rem;"),
+    "the front page's headline set larger by its page's class (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".t-front h1{font-size:9rem}\n.hero .lede{max-width:31rem;"),
+    "the headline's labels spaced wider as its spans (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", "h1 span{letter-spacing:.2em}\n.hero .lede{max-width:31rem;"),
+    "the headline's labels spaced wider, their block named inside :where() (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ":where(.hero) span{letter-spacing:.2em}\n.hero .lede{max-width:31rem;"),
+    "the headline set larger under another page's class named inside :not() (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ":not(.t-store) h1{font-size:9rem}\n.hero .lede{max-width:31rem;"),
+    "NO DEAL given words after it by a pseudo-element (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", 'h1 .no::after{content:"!!"}\n.hero .lede{max-width:31rem;'),
+    "the page's words spaced wider from its root (q62 slap)": (LOOK, "html{-webkit-text-size-adjust:100%;", "html{word-spacing:.5em;-webkit-text-size-adjust:100%;"),
+    "the front page's words spaced wider from its body's class (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".t-front{word-spacing:1em}\n.hero .lede{max-width:31rem;"),
+    "every element's letters spaced wider (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", "*{letter-spacing:.1em}\n.hero .lede{max-width:31rem;"),
+    "main's words spaced wider (q62 slap)": (LOOK, "main{padding-top:2rem;", "main{word-spacing:1em;padding-top:2rem;"),
+    "the body given a margin, narrowing the headline's line (q62 slap)": (LOOK, "body{margin:0;", "body{margin:8px;"),
+    "the headline's font stack led by Impact (q62 slap)": (LOOK, '--narrow:"Shelf Narrow",', '--narrow:Impact,"Shelf Narrow",'),
+    "the headline zoomed (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;zoom:1.2}"),
+    "NO DEAL padded wider by WebKit's old logical side (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;-webkit-padding-start:.5em;"),
+    "NO DEAL's label widened by WebKit's old logical width (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;-webkit-min-logical-width:5em;"),
+    "the headline given a font width, CSS Fonts 4's name for font-stretch (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;font-width:75%}"),
+    "the root's type set to 20 pixels, so rem is not 16 (q62 slap)": (LOOK, "html{-webkit-text-size-adjust:100%;", "html{font-size:20px;-webkit-text-size-adjust:100%;"),
 }
 
 

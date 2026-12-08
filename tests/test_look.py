@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
+from shopper.shell import KINDS
+
 ROOT = Path(__file__).resolve().parent.parent
 SHEET = ROOT / "src" / "shopper" / "static" / "look.css"
 DARK = "@media (prefers-color-scheme:dark)"
@@ -449,20 +451,36 @@ QMARK_MARGIN = 2
 QMARK_FULL = 326
 QMARK_SIZE = "min(4.4rem,(100vw - 2rem - 8px)*.2464)"
 # What the headline's slap was measured against (the motion plan's Task 0.3 (b), and the full sweep of step 2's fix
-# wave, every width from 320 to 1,400 pixels): every declaration that sets the size of the front page's headline and of
-# its DEAL and NO DEAL labels at rest, as (media, selector, declaration), in the stylesheet's order: the titles' type
-# and margin, the top block's padding, the headline's size at each width, and the labels' box. Its first frame's fit
-# at 320 pixels (NARROW) and where it passes the screen's edge (the front page's cut) were measured against these, and
-# with QMARK_SIZE and the balanced lines its first frame again at every width from 280 to 1,400 (3 December's build,
-# both animations held at their start as `boxes` holds them: both labels inside the screen's edges and main's in both
-# fonts, 8.1 pixels at the least on the left, 4.15 on the right, NO DEAL where the whole headline first fits on one
-# line, at 588 in the site's font and 645 in the fallback), so changing one means sweeping the headline's first frame
-# again (`boxes`, fonts on and off).
+# wave, every width from 320 to 1,400 pixels): the declarations that set the size of the front page's headline and of
+# its DEAL and NO DEAL labels at rest or move where its lines break, with those of what they sit in and inherit from,
+# as (media, selector, declaration), in the stylesheet's order, read by reach (HEADLINE_NAMES' note). Its first
+# frame's fit at 320 pixels (NARROW) and where it passes the screen's edge (the front page's cut) were measured against
+# these, and with QMARK_SIZE and the balanced lines its first frame again at every width from 280 to 1,400 (3
+# December's build, both animations held at their start as `boxes` holds them: both labels inside the screen's edges
+# and main's in both fonts, 8.1 pixels at the least on the left, 4.15 on the right, NO DEAL where the whole headline
+# first fits on one line, at 588 in the site's font and 645 in the fallback), so changing one that can move the
+# headline means sweeping its first frame again (`boxes`, fonts on and off). The entries the wider reach added (step
+# 3, the step 2 review's N1) each stand as written since 16 November, before those measures. Some cannot change the
+# headline's size or where its lines break and are held for the selectors they are written with: body's font, which
+# h1's own `font` replaces, and the font stack it names (`--text`); the line under the headline (`.hero .lede`); and the
+# block's top padding when the store shortcut comes before it (`.yours+.hero`).
 HEADLINE = [
+    ("", ":root", '--text:Shelf,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif'),
+    ("", ":root", '--narrow:"Shelf Narrow","Arial Narrow","Roboto Condensed",Impact,sans-serif'),
+    ("", "*,*::before,*::after", "box-sizing:border-box"),
+    ("", "html", "-webkit-text-size-adjust:100%"),
+    ("", "html", "text-size-adjust:100%"),
+    ("", "body", "margin:0"),
+    ("", "body", "font:400 1rem/1.5 var(--text)"),
+    ("", ".wrap,main", f"max-width:{MAIN_WIDTH}"),
+    ("", ".wrap,main", "margin:0 auto"),
+    ("", ".wrap,main", "padding:0 1rem"),
     ("", "h1,h2,h3,p,ul,ol,dl,dd", "margin:0"),
     ("", "h1", "font:800 2.5rem/.95 var(--narrow)"),
     ("", "h1", "letter-spacing:-.005em"),
     ("", "h1", "text-transform:uppercase"),
+    ("", "main", "padding-top:2rem"),
+    ("", "main", "padding-bottom:1rem"),
     ("", ".hero", "padding:2.25rem 0"),
     ("", ".hero h1", f"font-size:{QMARK_SIZE}"),
     ("", ".hero h1", "line-height:.88"),
@@ -472,27 +490,66 @@ HEADLINE = [
     ("", "h1 .yes,h1 .no", "padding:.07em .14em 0"),
     ("", "h1 .yes,h1 .no", "border:3px solid var(--ink)"),
     ("", "h1 .no", "margin-left:0"),
+    ("", ".hero .lede", "max-width:31rem"),
+    ("", ".hero .lede", "margin-top:1.4rem"),
+    ("", ".yours+.hero", "padding-top:1.5rem"),
+    (TABLET, ".wrap,main", f"padding-left:{MAIN_SIDES}"),
+    (TABLET, ".wrap,main", f"padding-right:{MAIN_SIDES}"),
+    (TABLET, "main", "padding-top:3rem"),
     (TABLET, "h1", "font-size:3.75rem"),
     (TABLET, ".hero", "padding:4rem 0 3.5rem"),
     (TABLET, ".hero h1", "font-size:8.25rem"),
+    (TABLET, ".hero .lede", "max-width:34rem"),
+    (TABLET, ".hero .lede", "margin-top:2rem"),
+    (TABLET, ".hero .lede", "font-size:1.3125rem"),
+    (TABLET, ".yours+.hero", "padding-top:2.5rem"),
 ]
-# The selector parts that reach the front page's headline or its labels, and the properties that set a box's size or
-# move where its lines break: the type and the glyphs' widths (each font longhand, a variant, a feature, kerning, a
-# variation axis, a size adjustment), spacing and case, the line-breaking rules (white space, word and line breaks,
-# wrapping, hyphens, an indent), the box's kind, sizing and direction, and every width, padding, margin and edge,
-# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which replaces the
-# label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?" off its line at every width up
-# to about 332 pixels (worked out), passed every test).
-HEADLINE_PARTS = {"h1", ".hero", ".hero h1", "h1 .yes", "h1 .no", ".hero .yes", ".hero .no"}
-SIZING = re.compile(r"font(?:-size(?:-adjust)?|-family|-weight|-stretch|-style|-kerning|-feature-settings"
-                    r"|-variation-settings|-optical-sizing|-synthesis(?:-[a-z]+)*|-variant(?:-[a-z]+)*)?"
+# The reach HEADLINE is read by (`_reaches_headline`), part by part of each selector list. It read seven exact
+# selectors until the step 2 review's N1, whose probes passed every test: `.hero h1 .no` or `h1>.no` with
+# `letter-spacing:.2em`, `h1 span` with the same, `.t-front h1{font-size:9rem}`. Now it reads:
+# - a part naming the headline (`h1`), its block (`.hero`) or a label (`.yes`, `.no`) in any of its compounds,
+#   brackets included (`main .hero h1>.no`, `:where(.hero) span`; a sibling too, so `h1+p` would be held), unless one
+#   of its compounds names, outside brackets, the header's name (`.brand`, whose `b.no` is the other NO DEAL) or
+#   another kind of page by its body's class (ELSEWHERE): its SIZING declarations;
+# - a part whose subject is what the headline sits in or inherits from (HEADLINE_ROOTS: the root, the body, main,
+#   every element), whatever comes before it, unless the same: its SIZING declarations;
+# - every declaration of such a part's rule when the part's subject is a pseudo-element (`::before`, `::after`,
+#   `::first-letter`, `::first-line`, their one-colon forms, any other `::`), which can add words or size a first
+#   letter or line;
+# - every declaration of a custom property that a held font declaration names (the font stacks), wherever it is set.
+# Not read: a part that could reach the headline naming none of these (`span`, `main div`, `[class~=no]`,
+# `:first-child`); a property outside SIZING (`position`, `float`, `transform`, `vertical-align`, `content` but on a
+# pseudo-element); a custom property named elsewhere than in a font declaration; the faces themselves (`@font-face`).
+HEADLINE_NAMES = re.compile(r"(?<![\w.#-])(?i:h1)(?![\w-])|\.(?:hero|yes|no)(?![\w-])")
+HEADLINE_ROOTS = re.compile(r"(?<![\w.#-])(?i:html|body|main)(?![\w-])|:root(?![\w-])|\.(?:js|t-front)(?![\w-])"
+                            r"|\*(?!=)")
+# The header's name and every kind of page but the front page, by its body's class (`t-<kind>`, shopper.shell.KINDS):
+# the store pages' title has a `.yes` of its own, and a product page's `h1` is its product's name.
+ELSEWHERE = re.compile(r"\.(?:brand|" + "|".join(re.escape(f"t-{kind}") for kind in KINDS if kind != "front")
+                       + r")(?![\w-])")
+PSEUDO_ELEMENT = re.compile(r"::|:(?:before|after|first-letter|first-line)(?![\w-])", re.I)
+FONT_STACK = re.compile(r"var\(\s*(--[\w-]+)")
+# The root element by itself, whose type size sets rem: `html`, `:root`, `.js` (the class the script puts on it) or
+# every element (`*`), as a selector part's only compound.
+THE_ROOT = re.compile(r"(?<![\w.#-])(?i:html)(?![\w-])|:root(?![\w-])|\.js(?![\w-])|\*(?!=)")
+# The properties that set a box's size or move where its lines break, each read without a browser's prefix: the type
+# and the glyphs' widths (every font property: a longhand, a variant, a feature, kerning, a variation axis, a size
+# adjustment, a width), spacing and case, the line-breaking rules (white space, word and line breaks, wrapping,
+# hyphens, an indent), the box's kind, sizing, zoom and direction, and every width, padding, margin and edge, physical
+# or logical, with WebKit's old names for the logical ones (`-webkit-padding-start`, `-webkit-margin-before`,
+# `-webkit-logical-width`) (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which replaces
+# the label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?" off its line at every
+# width up to about 332 pixels (worked out), passed every test).
+SIZING = re.compile(r"font(?:-[a-z]+)*"
                     r"|line-height|letter-spacing|word-spacing|text-transform|text-indent|text-rendering"
                     r"|text-size-adjust|text-wrap(?:-mode|-style)?|text-spacing(?:-trim)?|text-autospace"
                     r"|hanging-punctuation|white-space(?:-collapse)?|word-break|overflow-wrap|word-wrap|line-break"
                     r"|hyphens|hyphenate-[a-z-]+|display|box-sizing|zoom|writing-mode|direction"
-                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size)"
-                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?"
-                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-width|-style)?")
+                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size|logical-width|logical-height)"
+                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?"
+                    r"|-(?:start|end|before|after))?"
+                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?"
+                    r"|-(?:start|end|before|after))?(?:-width|-style)?")
 # A box's width and its side padding, by property: what MAIN_BOX reads.
 SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-right|-inline(?:-start|-end)?)?")
 # Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
@@ -716,6 +773,63 @@ def _subject(part: str) -> str:
     return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
 
 
+def _compounds(part: str) -> list[str]:
+    """A selector part's compounds, left to right, cut at each combinator (a space, `>`, `+`, `~`) outside brackets and
+    quotes: `:where(.hero h1)` is one compound, and the last is the part's subject (`.no` in `main .hero h1>.no`)."""
+    found, depth, quote, buffer = [], 0, None, ""
+    for char in part:
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "\"'":
+            quote = char
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif depth == 0 and (char.isspace() or char in ">+~"):
+            found.append(buffer)
+            buffer = ""
+            continue
+        buffer += char
+    return [compound for compound in [*found, buffer] if compound]
+
+
+def _outside(compound: str) -> str:
+    """A compound without what its brackets hold: `:not(.t-store)` names no `.t-store` here."""
+    while (bare := re.sub(r"\([^()]*\)|\[[^\[\]]*\]", "", compound)) != compound:
+        compound = bare
+    return compound
+
+
+def _reaches_headline(part: str) -> bool:
+    """Whether HEADLINE reads a selector part (HEADLINE_NAMES' note): one naming the headline, its block or a label in
+    any compound, or whose subject is what the headline sits in or inherits from, and none naming the header's name
+    or another kind of page outside its brackets."""
+    compounds = _compounds(part)
+    if any(ELSEWHERE.search(_outside(compound)) for compound in compounds):
+        return False
+    return (any(HEADLINE_NAMES.search(compound) for compound in compounds)
+            or HEADLINE_ROOTS.search(compounds[-1]) is not None)
+
+
+def _headline() -> list[tuple[str, str, str]]:
+    """What HEADLINE holds, read from the stylesheet in its order (HEADLINE_NAMES' note): of each rule with a part
+    that reaches the headline, its SIZING declarations (matched without a prefix, written as they are), or all of them
+    when such a part's subject is a pseudo-element; and every declaration of a font stack a held font declaration
+    names, wherever it is set."""
+    def held(stacks: set[str]) -> list[tuple[str, str, str]]:
+        found = []
+        for rule in _rules():
+            parts = [part for part in split(rule.selector, ",") if _reaches_headline(part)]
+            whole = any(PSEUDO_ELEMENT.search(_outside(_compounds(part)[-1])) for part in parts)
+            found += [(rule.media, rule.selector, _declaration(name, value)) for name, value in rule.declarations
+                      if parts and (whole or SIZING.fullmatch(_plain(name))) or name in stacks]
+        return found
+    stacks = {name for *_, declaration in held(set()) if declaration.startswith("font")
+              for name in FONT_STACK.findall(declaration)}
+    return held(stacks)
+
+
 def _timing(item: str) -> tuple[list[float], list[str], list[str]]:
     """One item of an `animation` value as the slap's test reads it: its times in seconds (its duration, then its
     delay), its easing and its fill mode, each as written. Its count of plays, its direction and its play state are
@@ -931,15 +1045,15 @@ def test_main_is_the_box_the_slaps_cut_was_measured_on():
 
 def test_the_headline_is_the_size_its_slap_was_measured_at():
     """The headline's slap fits a 320-pixel screen at 6% (NARROW) and passes the screen's edge only where the front
-    page's main cuts it, both measured against the headline's type and its labels' box at rest: HEADLINE, every
-    declaration that sets their size or where its lines break, read from the stylesheet in its order. Larger type,
-    wider spacing, a thicker edge or other line breaks (`text-wrap`) move where NO DEAL's first frame meets the screen's
-    edge (the step 2 review's probe: `letter-spacing:.2em` on `h1 .no` passed every other test), so a change here means
-    sweeping the first frame again."""
-    sizes = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
-             if HEADLINE_PARTS & set(split(rule.selector, ",")) for name, value in rule.declarations
-             if SIZING.fullmatch(name)]
-    assert sizes == HEADLINE
+    page's main cuts it, both measured against the headline's type and its labels' box at rest: HEADLINE, read from
+    the stylesheet in its order by reach (HEADLINE_NAMES' note): each sizing declaration of a rule naming the headline,
+    its block or a label, or set on what the headline sits in or inherits from, every declaration of such a rule on a
+    pseudo-element, and the font stacks. Larger type, wider spacing, a thicker edge, added words or other line breaks
+    (`text-wrap`) move where NO DEAL's first frame meets the screen's edge (the step 2 review's probe:
+    `letter-spacing:.2em` on `h1 .no` passed every other test; its N1: the same on `.hero h1 .no`, `h1>.no` or
+    `h1 span`, and `font-size:9rem` on `.t-front h1`, passed this one too), so a change here means sweeping the first
+    frame again, or saying why the change cannot move it."""
+    assert _headline() == HEADLINE
 
 
 def test_the_headlines_question_mark_stays_on_no_deals_line():
@@ -949,7 +1063,15 @@ def test_the_headlines_question_mark_stays_on_no_deals_line():
     from the stylesheet's own `.hero h1` size at every phone width from 280 to 767 pixels, main 1rem from the screen's
     edges a side (MAIN_BOX). QMARK_FITS, where the "?" fitted at 4.4rem with no margin, is the measure the others stand
     on. From 48rem the tablet's 8.25rem wins (HEADLINE). Where NO DEAL's label would end the first line, the balanced
-    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size."""
+    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size. The pixels are worked out with rem at 16
+    (the cap times 16; main's 1rem a side, which the size's own `2rem` stands for, as 32): nothing in the stylesheet
+    sets the root's type size (a `font` or `font-size` on `html`, `:root`, `.js` or `*` as a part's only compound,
+    THE_ROOT), so rem is the browser's default type size, which the measures took as 16 pixels; and the body's margin
+    is 0 (HEADLINE), so the line is the screen less main's padding."""
+    root = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+            for name, value in rule.declarations if name in ("font", "font-size")
+            if any(len(_compounds(part)) == 1 and THE_ROOT.search(part) for part in split(rule.selector, ","))]
+    assert root == []
     sizes = [value for rule in _unprefixed() if rule.media == "" and rule.selector == ".hero h1"
              for name, value in rule.declarations if name == "font-size"]
     assert len(sizes) == 1
@@ -971,7 +1093,7 @@ def test_the_headlines_question_mark_stays_on_no_deals_line():
         if width >= QMARK_FULL and size != 70.4:
             shrunk.append(width)
     assert crowded == [] and smaller == [] and shrunk == []
-    assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX
+    assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX and ("", "body", "margin:0") in HEADLINE
 
 
 def _named(name: str, value: str) -> list[str]:
