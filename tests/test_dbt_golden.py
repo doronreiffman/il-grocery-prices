@@ -37,8 +37,8 @@ from collector.names import FileName, parse_file_name
 from collector.store import published_name
 from dbt_run import DbtRun, query, run_dbt
 from shopper.extract import extract_chain_day
-from shopper_golden import (G1, G2, G3, G4, G5, G6, U1, U2, U3, U4, U5, U6, U7, U8, UNIVERSE_CODES, day_of, write_basket,
-                            write_day)
+from shopper_golden import (G1, G2, G3, G4, G5, G6, U1, U2, U3, U4, U5, U6, U7, U8, U11, U12, UNIVERSE_CODES, day_of,
+                            write_basket, write_day)
 from test_build import CHAIN_IDS
 from test_dbt_project import OWNER_S_FOUR
 
@@ -105,7 +105,8 @@ def published(site: Path) -> None:
     out, the numbers from the golden's docstring but where said:
 
     - `site-days/2026-04-30.json`: Shufersal Universe's front ("The verdicts", Universe, day 120): the front list's 4
-      deals of the 6 checked, its rows U2, U3, U8 and U7 by saving, each with the days its reason rests on; and the
+      deals of the 8 checked (U11's and U12's sales each a no deal by S9, q79, in M), its rows U2, U3, U8 and U7 by
+      saving, each with the days its reason rests on; and the
       11 promotions on 11 products of the promotions line, Universe's promotions running on day 120 at its three
       stores (60, 62 to 68 and 70 to 72; 69 at store 81 alone does not count). Shufersal Deal's front: no promotion
       runs there on day 120 (G1's run of 110 to 116 and G5's promotion 50 of 99 to 106 have ended), so 0 of 0 and 0
@@ -123,7 +124,7 @@ def published(site: Path) -> None:
     """
     day = day_of(LAST).isoformat()
     publish(site, "site-days", {"day": day, "columns": {
-        "shufersal-universe": front(4, 6, 11, 11, UNIVERSE_SHOWN),
+        "shufersal-universe": front(4, 8, 11, 11, UNIVERSE_SHOWN),
         "shufersal-deal": front(0, 0, 0, 0),
         "shufersal-sheli": front(1, 1, 1, 1, ((G3, "7.90", "10.90", "3.00", 90),))}})
     shufersal = basket_chain("15.10", ("7.60", "7.00", "8.20"), 5)
@@ -198,13 +199,14 @@ def test_the_clean_build_succeeds(clean):
     assert status == dict.fromkeys(models, "success") | dict.fromkeys(data_tests, "pass")
 
 
-def test_product_deals_gives_the_golden_s_eight_rows_at_universe(clean):
-    """At Shufersal Universe on 30 April, a row for each product a promotion counts for (U1 to U8), each as the golden
-    works it ("The verdicts", Universe, day 120): today's price, the usual price and the saving, the days tracked,
-    priced and on sale, whether it passes the front list's bar, and the verdict. No U9 row (its promotion at store 81
-    alone, not wide), no U10 row (its 6.50 twice the listed 3.00 or more, not valid), and, S9 on from the golden's
-    first page day (q79), no U11 row (its promotion counts, but store 81 alone lists it, its row not wide) and no U12
-    row (its sale at its listed 6.50)."""
+def test_product_deals_gives_the_golden_s_ten_rows_at_universe(clean):
+    """At Shufersal Universe on 30 April, a row for each product a promotion counts for (U1 to U8, U11 and U12), each
+    as the golden works it ("The verdicts", Universe, day 120): today's price, the usual price and the saving, the days
+    tracked, priced and on sale, whether it passes the front list's bar, and the verdict. No U9 row (its promotion at
+    store 81 alone, not wide), no U10 row (its 6.50 twice the listed 3.00 or more, not valid); and, S9 on from the
+    golden's first page day (q79), U11 (its promotion counts, but store 81 alone lists it, its row not wide) and U12
+    (its sale at its listed 6.50) each no deal, with no usual price and no saving, checked: the owner's ruling after
+    the build, in M and never in N."""
     found = query(clean.database, "select barcode, today_price, usual_price, saving, days_tracked, days_priced, "
                                   "days_on_sale, checked, verdict from product_deals "
                                   "where store_type = 'shufersal-universe' and day = date '2026-04-30'")
@@ -217,17 +219,20 @@ def test_product_deals_gives_the_golden_s_eight_rows_at_universe(clean):
         U6: (D("4.01"), D("5.00"), D("0.99"), 27, 27, 0, True, "no deal"),
         U7: (D("4.00"), D("5.00"), D("1.00"), 27, 27, 0, True, "deal"),
         U8: (D("4.50"), D("6.00"), D("1.50"), 27, 27, 0, True, "deal"),
+        U11: (D("4.00"), None, None, 27, 27, 0, True, "no deal"),
+        U12: (D("6.50"), None, None, 27, 27, 0, True, "no deal"),
     }
-    assert len(found) == 8
+    assert len(found) == 10
 
 
-def test_store_type_deals_gives_6_checked_and_4_deals_at_universe(clean):
-    """Universe's store page on 30 April: M, the 6 checked (U1, U2, U3, U6, U7, U8), and N, the 4 deals among them (U2,
-    U3, U7, U8); U1 on sale on every one of its tracked days, and on more than half; U3 on exactly half, not more."""
+def test_store_type_deals_gives_8_checked_and_4_deals_at_universe(clean):
+    """Universe's store page on 30 April: M, the 8 checked (U1, U2, U3, U6, U7, U8, U11, U12: U11's and U12's sales
+    each a no deal by S9, q79), and N, the 4 deals among them (U2, U3, U7, U8); U1 on sale on every one of its tracked
+    days, and on more than half; U3 on exactly half, not more."""
     assert query(clean.database, "select checked, deals, on_sale_every_tracked_day, on_sale_more_than_half "
                                  "from store_type_deals "
                                  "where store_type = 'shufersal-universe' and day = date '2026-04-30'") == [
-        (6, 4, 1, 1)]
+        (8, 4, 1, 1)]
 
 
 def test_basket_prices_gives_the_golden_s_medians(clean):

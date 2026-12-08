@@ -87,8 +87,9 @@ In order:
 
 Each store type's front (store first, q33: docs/store-first.md, "The front page's list"). Of the covered products'
 verdicts at a column with its pair, a deal passing the 20-day bar is a row of that store type's list
-(`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today that S9 judges, with the bar passed, is one
-it checked (`shopper.verdict.checked`, the headline's M): the same set, so the headline counts what the list shows.
+(`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today, with the bar passed, is one it checked
+(`shopper.verdict.checked`, the headline's M), a sale that fails S9 among them, a NO DEAL (q79): the same set, so
+the headline counts what the list shows.
 The headline's days are the store type's days tracked, read from the column-days alone
 (`shopper.verdict.column_days_tracked`, q78), never a product's own.
 Each front holds its own column's rows alone, all of them, in `shopper.verdict.front_list`'s order; its page shows the

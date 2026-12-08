@@ -20,9 +20,10 @@ that store type's front page; it never sends the shopper on: the owner, 2026-11-
 (PICK_TITLE), then each chain as `<div class="chain">`, its name as a heading the stylesheet hides from sight alone
 (every label carries its chain's name), over a label linking to each of its store types' front pages (`store_path`), in
 the design's order by chain (PICK_GROUPS), never COLUMNS' order by name. A label is the store type's name and the M
-of its store page's headline, the products checked, the figure in bold ("2,340 products on sale today", one "product
-on sale today", the headline's noun since q78: `shopper.words.promotions_today`; `checked_shown`, the owner's word of
-2026-11-22, q40, in place of the promotions line's count by id); where the headline states no M (a hole, a promotion
+of its store page's headline, the products checked, the figure in bold ("3,659 on sale today", one "1 on sale today",
+with no noun since q79, as "products on sale today" ran past the label's box at 390 pixels: the owner, 2026-12-08;
+`shopper.words.promotions_today`; `checked_shown`, the owner's word of 2026-11-22, q40, in place of the promotions
+line's count by id); where the headline states no M (a hole, a promotion
 hole, a store type not yet ready, none checked), the name alone, never "0". The root shows no price, so it carries no
 ALWAYS phrase, and `shopper.check` holds it to none.
 
@@ -31,8 +32,9 @@ A store type's front page, `store/<key>.html` (`store_path`), one folder down (U
 and "The front page's list"; the store-first plan's Task 6). It is a function of the store type's front (`StoreFront`),
 which the build makes in its one pass: its deals, the verdicts that are Deal and pass the 20-day bar
 (`shopper.verdict.on_list`), every one, in `shopper.verdict.front_list`'s order (by saving, largest first, then by
-barcode as a number); how many products it checked (`shopper.verdict.checked`: a promotion counts today, S9 judges it
-and the bar is passed); the days of prices its headline rests on, the store type's days tracked
+barcode as a number); how many products it checked (`shopper.verdict.checked`: a promotion counts today and the bar
+is passed, a sale that fails S9 among them, a NO DEAL); the days of prices its headline rests on, the store type's days
+tracked
 (`shopper.verdict.column_days_tracked`, q78); whether any product could pass the bar yet (`column_ready`); and its
 promotions line's two numbers. The page neither sorts nor filters by store type: it shows the first FRONT_LIMIT (100)
 rows, and none when today is a hole or a promotion hole there (`shown_rows`), whatever it is handed. Top to bottom, in
@@ -129,12 +131,13 @@ from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS,
 from shopper.shell import band, head, page, scan_block, scan_button, text
 from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
 from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
-                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, NO_VERDICT, NONE_YET, NUMBER_WORDS,
+                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
+                           NUMBER_WORDS,
                            RECORD_TITLE, ROOT_LINE, ROOT_TITLE, RUN_LIMIT, RUN_START, SCAN_BUTTON, SEARCH_LABEL,
                            SITE_NAME, STORE_RULES, STORY_HEADING,
                            badge, columns_tested, conditions, credit, date_range, formats_note, headline, how_often,
-                           last_low, marked_none, no_odds_yet, price_text, promotions_today, reason, store_lead,
-                           store_promotions_line, unreadable, verdict_words)
+                           last_low, marked_none, no_odds_yet, price_text, promotions_today, reason, sold_at,
+                           store_lead, store_promotions_line, unreadable, verdict_words)
 
 BASKET_SECTION = "headline-basket"     # the basket's method on the method page: not its inner heading's id, "basket"
 BASKET_PAGE = "the basket page"        # what the basket's method section speaks of on the method page
@@ -571,16 +574,17 @@ def _bands() -> str:
 
 
 def judged_note() -> tuple[str, str]:
-    """The dated note on when a sale is judged (q79: docs/honest-verdicts.md, section 4, "The method page's dated
-    note", verbatim), its two sentences: "The front page's list" gives both, where N and M are defined, and S4 the
-    first alone (the owner, 2026-12-08: the design's section 6), so the page gives the note in full once. Its day is
-    JUDGED_FROM, the first page day built with the rule (`shopper.verdict`'s S9), read as the page is built and
-    written as the page writes a day (`_day`)."""
+    """The dated note on when a sale can be a deal (q79: docs/honest-verdicts.md, section 4, "The method page's dated
+    note", as the owner's ruling after reading the built pages changed it, section 6: a sale that fails a test is a No
+    deal, counted in M and never in N, so on the rule's first day only N changes), its two sentences: "The front page's
+    list" gives both, where N and M are defined, and S4 the first alone (the owner, 2026-12-08: the design's section
+    6), so the page gives the note in full once. Its day is JUDGED_FROM, the first page day built with the rule
+    (`shopper.verdict`'s S9), read as the page is built and written as the page writes a day (`_day`)."""
     day = _day(JUDGED_FROM)
-    return (f"From {day}, a sale is judged only when at least half the store type's stores with a price file list the "
-            "product that day, and the sale price is below the listed price that day.",
-            f"Before {day}, N and M also counted the products that fail either test, so the numbers before and after "
-            "are not like for like.")
+    return (f"From {day}, a sale is a Deal only when at least half the store type's stores with a price file list the "
+            "product that day and the sale price is below the listed price that day; otherwise it is No deal.",
+            f"Before {day}, N also counted the deals that fail either test, so N before and after that day is not like "
+            "for like.")
 
 
 def store_rules() -> tuple[tuple[str, str], ...]:
@@ -592,9 +596,10 @@ def store_rules() -> tuple[tuple[str, str], ...]:
     the day before: the owner, 2026-12-08, the design's section 6), in plain words. Built when the page is, from the
     code's constants as they stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT, JUDGED_FROM,
     RUN_START, RUN_LIMIT) and the words the pages say (NO_VERDICT, NONE_YET, SCAN_BUTTON, ARRIVAL), so a changed
-    constant or word changes the page. `shopper.verdict`'s S9 is no rule of its own here: S4 states it, the first of
-    its plain lines that applies, and "The front page's list" leaves its products out of M; S4 gives the dated note's
-    first sentence, "The front page's list" the note in full (`judged_note`)."""
+    constant or word changes the page. `shopper.verdict`'s S9 is no rule of its own here: S4 states it, a No deal with
+    no saving and its reason (`shopper.words.sold_at` and NO_LOWER, the product page's words), in its place among the
+    plain lines, and "The front page's list" counts it in M; S4 gives the dated note's first sentence, "The front
+    page's list" the note in full (`judged_note`)."""
     judged, before = judged_note()
     return (
         ("S0 Days tracked.",
@@ -632,16 +637,17 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "deal's reason "
          "says on how many days it was at today's price or less when that is at or above the usual price (\"It's been "
          "₪10.90 or less on 9 of the 9 days tracked.\"), else how little it is below it (\"Only ₪0.40 below its "
-         "usual ₪3.20 (12 days tracked).\"). There is no verdict, only a plain line, when one of these applies "
-         "(they come before Deal and No deal), the first that applies: too few files today (P2); not sold there "
+         "usual ₪3.20 (12 days tracked).\"). Before the saving is worked out, the first of these that applies gives "
+         "the call, a plain line and no verdict, or a No deal with no saving whose reason is the test its sale fails: "
+         "too few files today (P2); not sold there "
          "today, with the last day it "
          f"was listed across the column; \"{NO_VERDICT['unread_today']}\" (P10, or promotion files from fewer than "
          "half its counted stores); with no promotion counting today, "
          f"\"{NO_VERDICT['price_unread']}\" when one listed across the column runs with its price not read, "
          f"\"{NO_VERDICT['some_stores']}\" when one runs at fewer than half the stores, else "
-         f"\"{NO_VERDICT['no_sale']}\"; with one counting, \"{NO_VERDICT['few_stores']}\" when fewer than half the "
-         "column's stores with a price file list the product (P1), else "
-         f"\"{NO_VERDICT['same_price']}\" when today's price is not below the listed price (both prices as shown); "
+         f"\"{NO_VERDICT['no_sale']}\"; with one counting, No deal when fewer than half the column's stores with a "
+         f"price file list the product (P1), its reason how many do (\"{sold_at('carrefour-city', 20, 74)}\"), else "
+         f"No deal when today's price is not below the listed price, both as shown (\"{NO_LOWER}\"); "
          f"\"{NO_VERDICT['new']}\" when the column's files list the product on no "
          f"earlier day read; \"{NO_VERDICT['mostly_unknown']}\" when the sale days of unknown price are more than "
          f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price. "
@@ -670,11 +676,13 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "ended …\" when today is not on sale). On a day with too few files, not sold, "
          "or with its promotions not read, only the count is given. The forecast's runs (F4, F5) are these runs."),
         ("S8 Days tracked.",
-         "Every reason beside a verdict names the days it rests on, the days tracked with a day price: \"days "
+         "Every reason beside a verdict worked from the saving names the days it rests on, the days tracked with a "
+         "day price: \"days "
          "tracked\" when every day tracked has one (\"Usually ₪11.90, sales included (9 days tracked).\"), else their "
          "own count, since a sale day of unknown price (S1) has none (\"Usually ₪22.90, sales included (83 days with "
          "a known price).\"), so a page never shows two different numbers both called days tracked. \"How often on "
-         "sale\" counts out of every day tracked, so a short history shows on the page itself."),
+         "sale\" counts out of every day tracked, so a short history shows on the page itself. A No deal with no "
+         "saving (S4) names the test its sale fails instead."),
         ("The front page's list.",
          "Each store type has a front page of its own, store/<key>.html. A product is listed there when its verdict "
          f"there is Deal (S4) and it has a listed price there on at least {MIN_FRONT_DAYS} of the {RECENT_DAYS} days "
@@ -683,8 +691,8 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "product is a search away. The headline counts the same set: in \"At Carrefour Market today: N of M "
          "products on sale are actually deals. Based on D days of prices.\", N is every product listed, shown or not, "
          "M every product with a "
-         "promotion counting today (S3) that passes the same bar, except those whose plain line is "
-         f"\"{NO_VERDICT['few_stores']}\" or \"{NO_VERDICT['same_price']}\" (S4), and D the store type's days "
+         "promotion counting today (S3) that passes the same bar, a No deal with no saving among them "
+         "(S4), and D the store type's days "
          f"tracked: the days of the {READ_DAYS} before the page's day on which the column has a record and its "
          "promotions were read, S0 without the product's own listing, so the most days any verdict on the page "
          f"rests on. {judged} {before} On a day with too "

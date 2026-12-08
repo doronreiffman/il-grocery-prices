@@ -207,20 +207,22 @@ prices (S2), and the figures are as shown, to the agora.
     (the owner, 2026-11-11: an unread sale price is no price, never the listed 3.00), so no last this low and no
     today mark on its chart; on sale on 0 of 27 (its sale starts today), no last sale.
   - U11 (S9, q79): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the
-    product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale is not judged:
-    "Sold at some stores only", no usual price; today's price 4.00, below its 27 days at 5.00, every one before this
+    product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale fails S9's first
+    test: NO DEAL, "Only 1 of 3 Shufersal Universe stores sells it." (the owner's ruling after the build), no usual
+    price and no saving; today's price 4.00, below its 27 days at 5.00, every one before this
     sale, which starts today: no last this low, the lowest in the 27 days before this sale (q78); on sale on 0
     of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
     it", last listed across Universe on day 119 (29 April).
-  - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: "On
-    sale, but the sale takes nothing off today's price", no usual price; today's price 6.50, last this low before this
+  - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: NO
+    DEAL, "The sale price is no lower than the regular price.", no usual price and no saving; today's price 6.50, last
+    this low before this
     sale, which starts today, day 119 at 6.50 (q78); on sale on 0 of 27, no last sale.
   The front list: the deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its
   promotion hole a record; U3 27): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00); N = 4. Checked
-  (a promotion counting today that S9 judges, the bar passed): U1, U2, U3, U6, U7 and U8; M = 6 (U4 and U5 under the
-  bar; U11 and U12 pass the bar, 28 days, and S9 judges neither). The promotions line counts every promotion listed
-  across Universe today on a product it lists, S9 or not: 60, 62 to 68 and 70 to 72, 11 on 11 products (69 at store
-  81 alone is not across), "6 of those products are counted above". The headline: "4 of 6 products on sale are
+  (a promotion counting today, the bar passed): U1, U2, U3, U6, U7, U8, U11 and U12; M = 8 (U4 and U5 under the bar;
+  U11 and U12 pass it, 28 days, each a NO DEAL by S9, in M and never in N). The promotions line counts every
+  promotion listed across Universe today on a product it lists: 60, 62 to 68 and 70 to 72, 11 on 11 products (69 at
+  store 81 alone is not across), "8 of those products are counted above". The headline: "4 of 8 products on sale are
   actually deals. Based on 27 days of prices." (q78): Universe's days tracked, 92 to 119 but its promotion hole of 110.
 
 The basket. Shufersal's G6 is the median of its five stores' 7.00, 7.20, 7.60, 8.00 and 8.20: 7.60, Yesh Chesed's own,

@@ -24,8 +24,8 @@ title is the barcode, never a chain's name, which no span can hold there. Then:
   `<a data-column="<key>" href="#c-<key>" class="badge <class>">` per store type with a point today (on a hole too:
   its few files list it), each the store type's name, a separator the stylesheet hides (`<i> · </i>`) and, in `<b>`,
   its verdict or its no-verdict line, read as text in `short_badge`'s words; the deals and no deals first, by saving as
-  shown, largest first, a tie in COLUMNS order, then the rest in COLUMNS order. The row is there, empty, when nothing
-  sells the product today;
+  shown, largest first, a tie in COLUMNS order, then the NO DEALs of a sale that fails S9, which have no saving, then
+  the rest, each in COLUMNS order. The row is there, empty, when nothing sells the product today;
 - a section per column that lists the product or has its history, in name order (`shopper.columns.COLUMNS`),
   `<section data-column="<key>" id="c-<key>" data-chain="<chain>">`, headed with the column's name (the parts below);
 - ALWAYS_SENTENCE, once, which carries the four ALWAYS phrases whatever the product's day (S7).
@@ -38,7 +38,8 @@ A section, in this order, on one line:
   yellow label; `none`, the plain label of a line that is not a verdict), in two parts:
   - the saying part, `<div class="say">`: the verdict, `<p class="verdict">`: a deal's or a no deal's `badge` words,
     which name the store type, its verdict in `<b>` ("At Carrefour Market: <b>DEAL · ₪1.90 off</b>"), then the reason
-    (`reason`, naming its days, S8); any other call, NO_VERDICT's line alone. Then the conditions of the promotion the
+    (`reason`, naming its days, S8; a sale that fails S9 is a NO DEAL whose reason is the test it fails, q79); any
+    other call, NO_VERDICT's line alone. Then the conditions of the promotion the
     verdict judges (S3's), in shopper words (`conditions`), when it has any; then the coming sale (F2, Call 22: the
     items row lists a wide promotion starting in the next 14 days), `coming_sale`; never on a hole morning, whose few
     files cannot tell whether a promotion is listed across the column (deploy prep): a hole's part has no label;
@@ -98,7 +99,7 @@ from shopper.history import ColumnDay, Covered, Pair, Point
 from shopper.record import Gate
 from shopper.search import CHAIN_SPAN, browse_path
 from shopper.shell import page, scan_block, text
-from shopper.verdict import Verdict
+from shopper.verdict import NO_DEAL_CALLS, Verdict
 from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FROM_FIELDS,
                            METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
                            as_listed, badge, buy, coming_sale, conditions, deal_price, how_often, last_across, last_low,
@@ -124,11 +125,11 @@ def section_keys(covered: Covered, pairs: Mapping[str, Pair]) -> list[str]:
 
 
 def badge_class(found: Verdict) -> str:
-    """A label's and a badge's class: a deal's S5 shade (its green), "no-deal" (the yellow label), or "none" (the plain
-    label) for a call without a verdict."""
+    """A label's and a badge's class: a deal's S5 shade (its green), "no-deal" (the yellow label) for any NO DEAL, a
+    sale that fails S9 too (NO_DEAL_CALLS), or "none" (the plain label) for a call without a verdict."""
     if found.call == "deal":
         return found.shade
-    if found.call == "no_deal":
+    if found.call in NO_DEAL_CALLS:
         return "no-deal"
     return "none"
 
@@ -230,7 +231,7 @@ def _label(key: str, found: Verdict, today: ColumnDay, point: Point | None, cove
         if found.call == "too_few":
             return f'<p class="few">{text(too_few(today.with_file, today.included))}</p>'
         return f'<p class="not-sold">{text(not_sold(key, covered.last_wide.get(key)))}</p>'
-    if found.call in ("deal", "no_deal"):
+    if found.call in ("deal", *NO_DEAL_CALLS):
         said = verdict_words(found)
         at = badge(found).removesuffix(said)              # "At Carrefour Market: "
         say = [f'<p class="verdict">{text(at)}<b>{text(said)}</b></p>', f'<p class="reason">{text(reason(found))}</p>']
@@ -263,9 +264,11 @@ def _section(key: str, covered: Covered, pair: Pair | None, found: Verdict,
 
 
 def _rank(found: Verdict, place: int) -> tuple:
-    """A badge's place in the row: a verdict by its saving as shown, largest first, before any call without one; a tie
-    in COLUMNS order."""
-    return (1, 0, place) if found.saving is None else (0, -found.saving, place)
+    """A badge's place in the row: a verdict by its saving as shown, largest first; then a NO DEAL with no saving (a
+    sale that fails S9); then any call without a verdict; a tie in COLUMNS order."""
+    if found.saving is not None:
+        return (0, -found.saving, place)
+    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)
 
 
 def _badge(key: str, found: Verdict) -> str:

@@ -261,7 +261,7 @@ def test_the_root_counts_each_store_types_promotions(tmp_path):
     root = (site / "index.html").read_text(encoding="utf-8")
     labels = dict(re.findall(r'<li><a href="store/([^"]+)\.html">(.*?)</a></li>', root))
     columns = _site_day(site)["columns"]
-    assert labels[OSHER] == "Osher Ad <small><b>1</b> product on sale today</small>"
+    assert labels[OSHER] == "Osher Ad <small><b>1</b> on sale today</small>"
     assert OSHER_HEADLINE in _text(site / store_path(OSHER))
     assert "Today Osher Ad lists 1 promotion carried by" in _text(site / store_path(OSHER))
     assert {key: columns[key]["front"]["checked"] for key in labels} == {
@@ -733,8 +733,9 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     covered product's deal passing the bar at Deal and at Sheli is a row on each, each its own store type's (Deal and
     Sheli are one chain); a no deal is checked, never listed; a deal under the bar (19 days with records in the 30) is
     neither; a product with no page (not covered) neither; and every store type is ready over 91 days of records. S9
-    (q79): a sale that is not judged, at Deal a product 5 of its 20 stores list today (6) and one at its listed price
-    (7), each passing the bar, is neither listed nor checked, and its page says its plain line."""
+    (q79, the owner's ruling after the build): a sale that fails a test, at Deal a product 5 of its 20 stores list
+    today (6) and one at its listed price (7), each passing the bar, is a NO DEAL like any other, checked and never
+    listed, and its page says NO DEAL with its reason."""
     deal, sheli = "shufersal-deal", "shufersal-sheli"
     codes = ("1", "2", "3", "4", "6", "7")
     covered_now = {code: product._covered({deal: "שם", sheli: "שם"}, code=code) for code in codes}
@@ -754,9 +755,10 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     assert [(row.column, row.code, str(row.verdict.saving)) for row in fronts[deal].rows] == [(deal, "1", "3.00")]
     assert [(row.column, row.code, str(row.verdict.saving)) for row in fronts[sheli].rows] == [
         (sheli, "4", "3.00"), (sheli, "1", "1.50")]
-    assert (fronts[deal].checked, fronts[sheli].checked) == (1, 3)                   # 1; and 1, 2 and 4
-    for code, call in (("6", "few_stores"), ("7", "same_price")):
-        assert f'<p class="verdict">{words.NO_VERDICT[call]}</p>' in _text(tmp_path / page_path(code)), code
+    assert (fronts[deal].checked, fronts[sheli].checked) == (3, 3)                   # 1, 6 and 7; and 1, 2 and 4
+    for code, said in (("6", "Only 5 of 20 Shufersal Deal stores sell it."), ("7", words.NO_LOWER)):
+        assert ('<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Deal: <b>NO DEAL</b></p>'
+                f'<p class="reason">{said}</p>') in _text(tmp_path / page_path(code)), code
     assert all(front.column == key and front.ready for key, front in fronts.items())
     assert all(not front.rows and not front.checked for key, front in fronts.items() if key not in (deal, sheli))
 

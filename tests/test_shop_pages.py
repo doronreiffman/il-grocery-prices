@@ -164,19 +164,21 @@ def test_the_front_headline_is_deal_or_no_deal():
 
 def test_each_store_label_carries_its_headlines_count():
     """The owner's word (2026-11-22, q40): each store type's label carries the M of its store page's headline, "N of M
-    products on sale are actually deals" (`shopper.verdict.checked`), the figure in bold, then the headline's noun
-    (q78), "products on sale today", one "product on sale today", never the promotions line's count of promotions by
-    id. Where the headline has no M (a hole, a promotion hole, a store type not yet ready, none checked: "no products on
-    sale to check"), the label is the name alone: no figure, no "0", nothing in its place."""
+    products on sale are actually deals" (`shopper.verdict.checked`), the figure in bold, then "on sale today", one
+    and many alike, with no noun since q79 (the owner's of 2026-12-08: "products on sale today" ran past the label's
+    box at 390 pixels), never the promotions line's count of promotions by id. Where the headline has no M (a hole, a
+    promotion hole, a store type not yet ready, none checked: "no products on sale to check"), the label is the name
+    alone: no figure, no "0", nothing in its place."""
     page = _root()
-    assert _label(page, MARKET) == "Carrefour Market <small><b>3,086</b> products on sale today</small>"
-    assert _label(page, RAMI) == "Rami Levy <small><b>1</b> product on sale today</small>"
+    assert _label(page, MARKET) == "Carrefour Market <small><b>3,086</b> on sale today</small>"
+    assert _label(page, RAMI) == "Rami Levy <small><b>1</b> on sale today</small>"
+    assert "products on sale today" not in page and "product on sale today" not in page
     for fronts, days in ((_root_fronts(), _days(holes={(MARKET, DAY)})),
                          (_root_fronts(), _days(promo_holes={(MARKET, DAY)})),
                          (_root_fronts(not_ready=frozenset({MARKET})), _days()), (_root_fronts({MARKET: 0}), _days())):
         unread = _root(fronts, days)
         assert _label(unread, MARKET) == "Carrefour Market" and "<b>0</b>" not in unread
-        assert _label(unread, RAMI) == "Rami Levy <small><b>1</b> product on sale today</small>"   # another's day read
+        assert _label(unread, RAMI) == "Rami Levy <small><b>1</b> on sale today</small>"   # another's day read
     # the store page's promotions line keeps its own count, the promotions by id (2 × 3,086 + 1)
     assert promotions_shown(_root_fronts()[MARKET], _days()[(MARKET, DAY)]) == 6173
     for days in (_days(holes={(MARKET, DAY)}), _days(promo_holes={(MARKET, DAY)})):
@@ -968,8 +970,9 @@ def test_the_method_page_states_the_rules_with_the_codes_constants(monkeypatch):
     assert all(NO_VERDICT[call] in s4 for call in NO_VERDICT)
     # the review's findings 5 and 1: the no-verdict lines their own case, before Deal and No deal (the whole-branch
     # review: their lead restored); a No deal badge shows no shekels; the no-verdict badges write a line, no verdict
-    assert ("There is no verdict, only a plain line, when one of these applies (they come before Deal and No deal), "
-            "the first that applies:") in s4
+    assert ("Before the saving is worked out, the first of these that applies gives the call, a plain line and no "
+            "verdict, or a No deal with no saving whose reason is the test its sale fails: too few files today (P2);"
+            ) in s4
     assert ('Every Deal and No deal badge writes its verdict in words, a Deal\'s with the shekels off ("NO DEAL" has '
             "none),") in s5
     assert "its verdict and the shekels" not in s5 and "Every badge" not in s5
@@ -1040,40 +1043,45 @@ def test_the_method_page_states_the_rules_with_the_codes_constants(monkeypatch):
 
 
 HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
+RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 
 
 def _judged_note(day: str) -> str:
-    """The design's dated note (docs/honest-verdicts.md, section 4, "The method page's dated note"), its <day> given."""
-    note = re.search(r'\*\*The method page\'s dated note\*\*.*?"(From <day>, .*?)"', HONEST).group(1)
-    assert note.count("<day>") == 2
-    return note.replace("<day>", day)
+    """The dated note (q79: docs/honest-verdicts.md, section 4, "The method page's dated note", as the owner's ruling
+    after reading the built pages changed it, section 6: a sale that fails a test is a No deal, in M and never in N, so
+    on the rule's first day only N changes), its day given."""
+    return (f"From {day}, a sale is a Deal only when at least half the store type's stores with a price file list the "
+            f"product that day and the sale price is below the listed price that day; otherwise it is No deal. Before "
+            f"{day}, N also counted the deals that fail either test, so N before and after that day is not like for "
+            "like.")
 
 
 def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
-    """q79 (docs/honest-verdicts.md, section 4): S4 names S9's two plain lines, the first that applies, after the
-    lines of no promotion counting and before "New today"; "The front page's list" leaves them out of M. The design's
-    dated note, verbatim, is on the page in full once, in "The front page's list", where N and M are defined, and S4
-    ends with its first sentence alone (the owner's ruling of 8 December 2026, the design's section 6); its day is the
-    code's one constant (`shopper.verdict.JUDGED_FROM`, the first page day built with the rule), so a moved day moves
-    the note in both places."""
+    """q79 (docs/honest-verdicts.md, sections 4 and 6): S4 names S9's two tests, the first that applies, after the
+    lines of no promotion counting and before "New today", each a No deal with no saving and its reason, in the
+    product page's words (the owner's, section 6); "The front page's list" counts them in M. The dated note is on the
+    page in full once, in "The front page's list", where N and M are defined, and S4 ends with its first sentence alone
+    (the owner's ruling of 8 December 2026, the design's section 6); it says that from the day only N changes; its day
+    is the code's one constant (`shopper.verdict.JUDGED_FROM`, the first page day built with the rule), so a moved day
+    moves the note in both places."""
     rules = _rules_of(_method())
     s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
-    few, same = NO_VERDICT["few_stores"], NO_VERDICT["same_price"]
-    assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, "{few}" when fewer than half the column\'s stores '
-            f'with a price file list the product (P1), else "{same}" when today\'s price is not below the listed '
-            f'price (both prices as shown); "{NO_VERDICT["new"]}" when') in s4
-    assert _judged_note("10 December 2026") == (
-        "From 10 December 2026, a sale is judged only when at least half the store type's stores with a price file "
-        "list the product that day, and the sale price is below the listed price that day. Before 10 December 2026, N "
-        "and M also counted the products that fail either test, so the numbers before and after are not like for "
-        "like.")
+    few, same = "Only 20 of 74 Carrefour City stores sell it.", "The sale price is no lower than the regular price."
+    assert f'"{few}"' in RULED and f'"{same}"' in RULED                               # the owner's words
+    assert (few, same) == (words_module.sold_at("carrefour-city", 20, 74), words_module.NO_LOWER)
+    assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, No deal when fewer than half the column\'s stores '
+            f'with a price file list the product (P1), its reason how many do ("{few}"), else No deal when today\'s '
+            f'price is not below the listed price, both as shown ("{same}"); "{NO_VERDICT["new"]}" when') in s4
+    assert "Sold at some stores only" not in _method() and "takes nothing off" not in _method()
     note = _judged_note(f"{JUDGED_FROM:%-d %B %Y}")                # the day the code holds, as the page says a day
     first, second = note.split(" Before ")
-    assert first.endswith(" that day.") and second.startswith(f"{JUDGED_FROM:%-d %B %Y}, N and M also counted")
-    assert s4.endswith(f" {first}") and s4.count(first) == 1 and "N and M" not in s4
+    assert first.endswith(" that day; otherwise it is No deal.")
+    assert second.startswith(f"{JUDGED_FROM:%-d %B %Y}, N also counted the deals that fail either test")
+    assert s4.endswith(f" {first}") and s4.count(first) == 1 and "N also" not in s4
     assert _method().count(note) == 1 and _method().count(first) == 2                  # in full once, under the list
-    assert (f'M every product with a promotion counting today (S3) that passes the same bar, except those whose '
-            f'plain line is "{few}" or "{same}" (S4), and D ') in front              # D since q78
+    assert ("M every product with a promotion counting today (S3) that passes the same bar, a No deal with no saving "
+            "among them (S4), and D ") in front                                          # D since q78
+    assert "except those" not in front and "N and M also" not in _method()
     assert f" verdict on the page rests on. {note} On a day with too few files" in front
     monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
     moved = _rules_of(_method())
