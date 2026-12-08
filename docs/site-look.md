@@ -177,7 +177,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Filters** ("Hide club-only deals", "Hide deals with a minimum spend"): real checkboxes, hidden from sight, each label drawing a 20-pixel square with an ink edge that fills when checked. The keyboard's focus shows on the label.
 
-**Fold-outs** (`details`): the title in bold over a hairline, a 2.5-pixel rule under the whole, the browser's own triangle.
+**Fold-outs** (`details`): the title in bold over a hairline, a 2.5-pixel rule under the whole, the browser's own triangle. On a product page and a store page the rule under is a dashed seam while closed and solid once open, with a rule down the gutter and a small corner that turns down into it when one is opened.
 
 **"Elsewhere today".** The heading in the narrow cut under a 2.5-pixel rule; each other store type a row 48 pixels high: its name in bold at the left, its small label at the right. With no store picked the same rows stand first, as the picker, with no heading (store-first's rule).
 
