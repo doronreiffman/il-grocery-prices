@@ -634,7 +634,7 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "otherwise. A product page's badge names the store type (\"At Carrefour Market: DEAL · ₪1.90 off\", and "
          "under \"Elsewhere today\" \"Rami Levy · DEAL · ₪1.90 off\"), as does a store page's \"One of today's "
          "deals\"; a store page's rows leave it out (\"DEAL · ₪1.90 off\"), the page being that store type's. A No "
-         "deal's reason "
+         "deal's reason, when it has a saving, "
          "says on how many days it was at today's price or less when that is at or above the usual price (\"It's been "
          "₪10.90 or less on 9 of the 9 days tracked.\"), else how little it is below it (\"Only ₪0.40 below its "
          "usual ₪3.20 (12 days tracked).\"). Before the saving is worked out, the first of these that applies gives "

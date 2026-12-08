@@ -6321,6 +6321,13 @@ MUTATIONS = {
     'a row that fails S9 judged by its saving (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n", ''),
     'a row that fails S9 given a usual price (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price end as usual_price", "case when verdict <> 'no verdict' then middle_price end as usual_price"),
     'a row that fails S9 given a saving (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price - today_price end as saving", "case when verdict <> 'no verdict' then middle_price - today_price end as saving"),
+    # The NO DEAL review's M1 to M4: S8's qualifier, S4's reason of a No deal with a saving, the dbt CASE's order (only
+    # a_row_that_fails_the_stricter_row_is_no_deal_before_no_verdict holds it), the few-stores reason's thousands
+    # separators
+    'S8 saying every reason names its days (q79 no deal)': (SHOP_PAGES, 'Every reason beside a verdict worked from the saving names the days', 'Every reason beside a verdict names the days'),
+    "S4 saying every No deal's reason names days or pennies (q79 no deal)": (SHOP_PAGES, '"deal\'s reason, when it has a saving, "', '"deal\'s reason "'),
+    'a row that fails S9 given no verdict first (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n", "            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n            when not judged then 'no deal'\n"),
+    'the few-stores reason without thousands separators (q79 no deal)': (SHOP_WORDS, 'return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "', 'return (f"Only {listing} of {with_file} {BY_KEY[column].name} stores "'),
 }
 
 

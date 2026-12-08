@@ -820,9 +820,13 @@ def test_the_method_page_names_the_reasons_other_count():
     """Task 10's ruling 2 (the owner, 2026-11-15: docs/site-look.md, "Word changes" 3): S8 says a reason names "days
     tracked" when every day tracked has a day price, and its own count, "days with a known price", when a sale day of
     unknown price has none, so a page never shows two different numbers both called days tracked; S6 says the same of
-    "Lowest in the ...". The examples are the code's own words (`shopper.words._counted`)."""
+    "Lowest in the ...". The examples are the code's own words (`shopper.words._counted`). Since q79's NO DEAL round
+    (its review's M1), S8 says so of a reason worked from the saving alone, and ends saying a No deal with no saving
+    (S4) names the test its sale fails instead: no reason of S9 names a day."""
     rules = _rules_of(_method())
     s6, s8 = _rule(rules, "S6 "), _rule(rules, "S8 ")
+    assert s8.startswith("Every reason beside a verdict worked from the saving names the days it rests on, ")
+    assert s8.endswith(" A No deal with no saving (S4) names the test its sale fails instead.")
     assert words_module._counted(9, 9) == "9 days tracked" and words_module._counted(83, 86) == (
         "83 days with a known price")
     assert ('names the days it rests on, the days tracked with a day price: "days tracked" when every day tracked has '
@@ -1063,9 +1067,12 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     page in full once, in "The front page's list", where N and M are defined, and S4 ends with its first sentence alone
     (the owner's ruling of 8 December 2026, the design's section 6); it says that from the day only N changes; its day
     is the code's one constant (`shopper.verdict.JUDGED_FROM`, the first page day built with the rule), so a moved day
-    moves the note in both places."""
+    moves the note in both places. S4's sentence on a No deal's reason in days or pennies says it is of one with a
+    saving (the NO DEAL review's M2), since a No deal of S9 has neither."""
     rules = _rules_of(_method())
     s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
+    assert ("A No deal's reason, when it has a saving, says on how many days it was at today's price or less when that "
+            "is at or above the usual price") in s4
     few, same = "Only 20 of 74 Carrefour City stores sell it.", "The sale price is no lower than the regular price."
     assert f'"{few}"' in RULED and f'"{same}"' in RULED                               # the owner's words
     assert (few, same) == (words_module.sold_at("carrefour-city", 20, 74), words_module.NO_LOWER)
