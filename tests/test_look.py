@@ -1,7 +1,8 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1 and 2.1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1, 2.1 and
+3.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -9,6 +10,8 @@ declarations in order. The light tokens are the top-level `:root` block's; the d
 import re
 from pathlib import Path
 from typing import NamedTuple
+
+from shopper.shell import KINDS
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEET = ROOT / "src" / "shopper" / "static" / "look.css"
@@ -334,7 +337,7 @@ def test_nothing_from_outside():
 
 
 # ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
-# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1 and 2.1) ----
+# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1, 2.1 and 3.1) ----
 
 MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
 # The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
@@ -361,10 +364,40 @@ PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
 # The front page's DEAL and NO DEAL, slapped on (the design's "2. Press", the front page's headline): each rule by the
 # set of keyframes it names, held equal. A later step adds to it by name (Task 13.2: the guessing card's two).
 SLAPPED = {".hero .yes": "slap-yes", ".hero .no": "slap-no"}
+# A fold-out's seam and corner (the design's "F3, bold. The back of the ticket"; the motion plan's Task 3.1): on a
+# product page and a store page (their body classes, SEAM_PAGES) a fold-out ends in a dashed seam, solid once open;
+# from the top of the fold-out a rule runs down the page's gutter, 11 pixels left of its edge (GUTTER); and a small
+# corner (CORNER, the heading's own pseudo-element) lies along the seam from that rule in to the fold-out's edge while
+# it is closed and turns a quarter clockwise about its outer end into a rule down the edge, on the gutter rule, when it
+# opens (TURNED). SEAM_RULES holds every rule that draws them, as (media, selector), in the stylesheet's order. A later
+# step adds to it by name.
+SEAM_PAGES = ":is(.t-product,.t-store) "
+SEAM = SEAM_PAGES + "details"
+OPEN_SEAM = SEAM_PAGES + "details[open]"
+GUTTER = SEAM_PAGES + "details::before"
+CORNER = SEAM_PAGES + "summary::after"
+TURNED = SEAM_PAGES + "details[open]>summary::after"
+SEAM_RULES = [("", SEAM), ("", OPEN_SEAM), ("", GUTTER), ("", SEAM_PAGES + "summary"), ("", CORNER), ("", TURNED),
+              (MOTION, CORNER)]
+# A fold-out in a selector part: `details` or `summary` by its tag (inside brackets too), or a fold-out's content box.
+FOLD_OUT = re.compile(r"(?<![\w.#:-])(?i:details|summary)(?![\w-])|::details-content(?![\w-])")
+# What a rule naming a fold-out declares when it draws the seam or the corner: a place, a pseudo-element's words, a
+# turn, an eased change or an animation, a tap's way through, an edge's style (with a dashed edge in any value).
+SEAM_DRAWS = re.compile(r"position|content|transform(?:-origin)?|transition(?:-[a-z]+)?|animation(?:-[a-z]+)?"
+                        r"|pointer-events|border(?:-[a-z]+)*-style")
+# An edge that can draw a box's bottom: the shorthands and the bottom's (physical or logical), each with its longhands.
+BOTTOM_EDGE = re.compile(r"border(?:-(?:bottom|block|block-end))?(?:-(?:style|width|color))?")
+# A height a box is set to, physical or logical.
+HEIGHTS = re.compile(r"(?:(?:min|max)-)?(?:height|block-size)")
+# What can take a fold-out's own marker or its focus ring off its heading: the heading's kind of box and its list style
+# (the browser's own rules give it `display:list-item` and `list-style:disclosure-closed inside`, so its marker is a
+# list item's: the HTML standard, section 15.5.5, "The details and summary elements", read 2026-12-08), and its
+# outline (the ring), each longhand and the outline's offset too.
+MARKER_OR_RING = re.compile(r"display|list-style(?:-[a-z]+)?|outline(?:-[a-z]+)?")
 # The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
-# prefix or not), one entry a rule, held equal: at this step the press and the headline's slap. A later step adds to it
-# by name.
-MOVES = [PRESSED, ".hero .yes", ".hero .no"]
+# prefix or not), one entry a rule, held equal: at this step the press, the headline's slap and a fold-out's corner. A
+# later step adds to it by name.
+MOVES = [PRESSED, ".hero .yes", ".hero .no", CORNER]
 # The slap's names, and a set of keyframes of either (its media ends in it).
 SLAPS = re.compile(r"(?<![\w-])slap-(?:yes|no)(?![\w-])")
 SLAP_STAGE = re.compile(r"(?:^| )@(?:-[a-z]+-)?keyframes slap-(?:yes|no)$")
@@ -449,20 +482,37 @@ QMARK_MARGIN = 2
 QMARK_FULL = 326
 QMARK_SIZE = "min(4.4rem,(100vw - 2rem - 8px)*.2464)"
 # What the headline's slap was measured against (the motion plan's Task 0.3 (b), and the full sweep of step 2's fix
-# wave, every width from 320 to 1,400 pixels): every declaration that sets the size of the front page's headline and of
-# its DEAL and NO DEAL labels at rest, as (media, selector, declaration), in the stylesheet's order: the titles' type
-# and margin, the top block's padding, the headline's size at each width, and the labels' box. Its first frame's fit
-# at 320 pixels (NARROW) and where it passes the screen's edge (the front page's cut) were measured against these, and
-# with QMARK_SIZE and the balanced lines its first frame again at every width from 280 to 1,400 (3 December's build,
-# both animations held at their start as `boxes` holds them: both labels inside the screen's edges and main's in both
-# fonts, 8.1 pixels at the least on the left, 4.15 on the right, NO DEAL where the whole headline first fits on one
-# line, at 588 in the site's font and 645 in the fallback), so changing one means sweeping the headline's first frame
-# again (`boxes`, fonts on and off).
+# wave, every width from 320 to 1,400 pixels): the declarations that set the size of the front page's headline and of
+# its DEAL and NO DEAL labels at rest or move where its lines break, with those of what they sit in and inherit from,
+# as (media, selector, declaration), in the stylesheet's order, read by reach (HEADLINE_NAMES' note). Its first
+# frame's fit at 320 pixels (NARROW) and where it passes the screen's edge (the front page's cut) were measured against
+# these, and with QMARK_SIZE and the balanced lines its first frame again at every width from 280 to 1,400 (3
+# December's build, both animations held at their start as `boxes` holds them: both labels inside the screen's edges
+# and main's in both fonts, 8.1 pixels at the least on the left, 4.15 on the right, NO DEAL where the whole headline
+# first fits on one line, at 588 in the site's font and 645 in the fallback), so changing one that can move the
+# headline means sweeping its first frame again (`boxes`, fonts on and off). The entries the wider reach added (step
+# 3, the step 2 review's N1) each stand as written since 16 November, before those measures. Some cannot change the
+# headline's size or where its lines break and are held for the selectors they are written with: body's font, which
+# h1's own `font` replaces, and the font stack it names (`--text`); main's top and bottom padding (both widths); the
+# line under the headline (`.hero .lede`); and the block's top padding when the store shortcut comes before it
+# (`.yours+.hero`).
 HEADLINE = [
+    ("", ":root", '--text:Shelf,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif'),
+    ("", ":root", '--narrow:"Shelf Narrow","Arial Narrow","Roboto Condensed",Impact,sans-serif'),
+    ("", "*,*::before,*::after", "box-sizing:border-box"),
+    ("", "html", "-webkit-text-size-adjust:100%"),
+    ("", "html", "text-size-adjust:100%"),
+    ("", "body", "margin:0"),
+    ("", "body", "font:400 1rem/1.5 var(--text)"),
+    ("", ".wrap,main", f"max-width:{MAIN_WIDTH}"),
+    ("", ".wrap,main", "margin:0 auto"),
+    ("", ".wrap,main", "padding:0 1rem"),
     ("", "h1,h2,h3,p,ul,ol,dl,dd", "margin:0"),
     ("", "h1", "font:800 2.5rem/.95 var(--narrow)"),
     ("", "h1", "letter-spacing:-.005em"),
     ("", "h1", "text-transform:uppercase"),
+    ("", "main", "padding-top:2rem"),
+    ("", "main", "padding-bottom:1rem"),
     ("", ".hero", "padding:2.25rem 0"),
     ("", ".hero h1", f"font-size:{QMARK_SIZE}"),
     ("", ".hero h1", "line-height:.88"),
@@ -472,27 +522,78 @@ HEADLINE = [
     ("", "h1 .yes,h1 .no", "padding:.07em .14em 0"),
     ("", "h1 .yes,h1 .no", "border:3px solid var(--ink)"),
     ("", "h1 .no", "margin-left:0"),
+    ("", ".hero .lede", "max-width:31rem"),
+    ("", ".hero .lede", "margin-top:1.4rem"),
+    ("", ".yours+.hero", "padding-top:1.5rem"),
+    (TABLET, ".wrap,main", f"padding-left:{MAIN_SIDES}"),
+    (TABLET, ".wrap,main", f"padding-right:{MAIN_SIDES}"),
+    (TABLET, "main", "padding-top:3rem"),
     (TABLET, "h1", "font-size:3.75rem"),
     (TABLET, ".hero", "padding:4rem 0 3.5rem"),
     (TABLET, ".hero h1", "font-size:8.25rem"),
+    (TABLET, ".hero .lede", "max-width:34rem"),
+    (TABLET, ".hero .lede", "margin-top:2rem"),
+    (TABLET, ".hero .lede", "font-size:1.3125rem"),
+    (TABLET, ".yours+.hero", "padding-top:2.5rem"),
 ]
-# The selector parts that reach the front page's headline or its labels, and the properties that set a box's size or
-# move where its lines break: the type and the glyphs' widths (each font longhand, a variant, a feature, kerning, a
-# variation axis, a size adjustment), spacing and case, the line-breaking rules (white space, word and line breaks,
-# wrapping, hyphens, an indent), the box's kind, sizing and direction, and every width, padding, margin and edge,
-# physical or logical (the scoped review of fix round 4, M3: `padding-inline:.2em` on `h1 .no`, which replaces the
-# label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?" off its line at every width up
-# to about 332 pixels (worked out), passed every test).
-HEADLINE_PARTS = {"h1", ".hero", ".hero h1", "h1 .yes", "h1 .no", ".hero .yes", ".hero .no"}
-SIZING = re.compile(r"font(?:-size(?:-adjust)?|-family|-weight|-stretch|-style|-kerning|-feature-settings"
-                    r"|-variation-settings|-optical-sizing|-synthesis(?:-[a-z]+)*|-variant(?:-[a-z]+)*)?"
+# The reach HEADLINE is read by (`_reaches_headline`), part by part of each selector list. It read seven exact
+# selectors until the step 2 review's N1, whose probes passed every test: `.hero h1 .no` or `h1>.no` with
+# `letter-spacing:.2em`, `h1 span` with the same, `.t-front h1{font-size:9rem}`. Now it reads:
+# - a part naming the headline (`h1`), its block (`.hero`) or a label (`.yes`, `.no`) in any of its compounds,
+#   brackets included (`main .hero h1>.no`, `:where(.hero) span`; a sibling too, so `h1+p` would be held), unless it
+#   can match only in the header's name (`.brand`, whose `b.no` is the other NO DEAL) or on another kind of page, by
+#   its body's class (ELSEWHERE): one of its compounds names one of them outside brackets, or holds an `:is()` or
+#   `:where()` each of whose arguments can match only there (`:is(.t-product,.t-store) h1`, the form the fold-outs'
+#   seam is written in; `:is(.t-front,.t-store) h1` is held, and so is `:not(.t-store) h1`, which reaches the front
+#   page): its SIZING declarations;
+# - a part whose subject is what the headline sits in or inherits from (HEADLINE_ROOTS: the root, the body, main),
+#   whatever comes before it, or whose subject is `*` as written (an implied one, as in a bare `::after`, is not read)
+#   with nothing before it but such a root or another `*` (`*::before`, `main>*`, `body *`; not `details>*` or
+#   `.picker>*`), unless the same: its SIZING declarations;
+# - every declaration of such a part's rule when the part's subject is a pseudo-element (`::before`, `::after`,
+#   `::first-letter`, `::first-line`, their one-colon forms, any other `::`), which can add words or size a first
+#   letter or line;
+# - every declaration of a custom property that a held font declaration names (the font stacks), wherever it is set.
+# Not read: a part that could reach the headline naming none of these (`span`, `main div`, `main div *`,
+# `[class~=no]`, `:first-child`); a property outside SIZING (`position`, `float`, `transform`, `vertical-align`,
+# `content` but on a pseudo-element); a custom property named elsewhere than in a font declaration; the faces
+# themselves (`@font-face`); and a rule nested in another rule (CSS nesting) or inside `@scope`, which is read by its
+# own selector alone, the outer one taken as a group's condition (`.hero{span{letter-spacing:.2em}}` is not read).
+HEADLINE_NAMES = re.compile(r"(?<![\w.#-])(?i:h1)(?![\w-])|\.(?:hero|yes|no)(?![\w-])")
+HEADLINE_ROOTS = re.compile(r"(?<![\w.#-])(?i:html|body|main)(?![\w-])|:root(?![\w-])|\.(?:js|t-front)(?![\w-])")
+# `*` as written, not an attribute's `*=`.
+EVERY = re.compile(r"\*(?!=)")
+# The end of the text before an `:is()`'s or a `:where()`'s bracket.
+IS_OR_WHERE = re.compile(r":(?:is|where)$", re.I)
+# The header's name and every kind of page but the front page, by its body's class (`t-<kind>`, shopper.shell.KINDS):
+# the store pages' title has a `.yes` of its own, and a product page's `h1` is its product's name.
+ELSEWHERE = re.compile(r"\.(?:brand|" + "|".join(re.escape(f"t-{kind}") for kind in KINDS if kind != "front")
+                       + r")(?![\w-])")
+PSEUDO_ELEMENT = re.compile(r"::|:(?:before|after|first-letter|first-line)(?![\w-])", re.I)
+FONT_STACK = re.compile(r"var\(\s*(--[\w-]+)")
+# The root element by itself, whose type size sets rem: `html`, `:root`, `.js` (the class the script puts on it) or
+# `*` as written (an implied one, as in a bare `::after`, is not read), as a selector part's only compound.
+THE_ROOT = re.compile(r"(?<![\w.#-])(?i:html)(?![\w-])|:root(?![\w-])|\.js(?![\w-])|\*(?!=)")
+# The properties read as setting a box's size or moving where its lines break, each read without a browser's prefix:
+# the type and the glyphs' widths (every font property: a longhand, a variant, a feature, kerning, a variation axis, a
+# size adjustment, a width), spacing and case, the line-breaking rules (white space, word and line breaks, wrapping,
+# hyphens, an indent), the box's kind, sizing, zoom and direction, its columns (`columns`, `column-count` and
+# `column-width`: the step 3 review's probe, `.hero{column-count:2}`, passed every test), and every width, padding,
+# margin and edge, physical or logical, with WebKit's old names for the logical ones (`-webkit-padding-start`,
+# `-webkit-margin-before`, `-webkit-logical-width`) (the scoped review of fix round 4, M3: `padding-inline:.2em` on
+# `h1 .no`, which replaces the label's .14em a side, so widens it .12em, about 8.4 pixels at 4.4rem, and puts the "?"
+# off its line at every width up to about 332 pixels (worked out), passed every test).
+SIZING = re.compile(r"font(?:-[a-z]+)*"
                     r"|line-height|letter-spacing|word-spacing|text-transform|text-indent|text-rendering"
                     r"|text-size-adjust|text-wrap(?:-mode|-style)?|text-spacing(?:-trim)?|text-autospace"
                     r"|hanging-punctuation|white-space(?:-collapse)?|word-break|overflow-wrap|word-wrap|line-break"
                     r"|hyphens|hyphenate-[a-z-]+|display|box-sizing|zoom|writing-mode|direction"
-                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size)"
-                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?"
-                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-width|-style)?")
+                    r"|columns|column-count|column-width"
+                    r"|(?:(?:min|max)-)?(?:width|inline-size|block-size|logical-width|logical-height)"
+                    r"|(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?"
+                    r"|-(?:start|end|before|after))?"
+                    r"|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?"
+                    r"|-(?:start|end|before|after))?(?:-width|-style)?")
 # A box's width and its side padding, by property: what MAIN_BOX reads.
 SIZES = re.compile(r"(?:(?:min|max)-)?(?:width|inline-size)|padding(?:-left|-right|-inline(?:-start|-end)?)?")
 # Every cut at a box's edge, as (media, selector, declaration): each `overflow`, or a direction of it, that clips
@@ -716,6 +817,97 @@ def _subject(part: str) -> str:
     return re.split(r"\s*[>+~]\s*|\s+", part.strip())[-1]
 
 
+def _compounds(part: str) -> list[str]:
+    """A selector part's compounds, left to right, cut at each combinator (a space, `>`, `+`, `~`) outside brackets and
+    quotes: `:where(.hero h1)` is one compound, and the last is the part's subject (`.no` in `main .hero h1>.no`)."""
+    found, depth, quote, buffer = [], 0, None, ""
+    for char in part:
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "\"'":
+            quote = char
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif depth == 0 and (char.isspace() or char in ">+~"):
+            found.append(buffer)
+            buffer = ""
+            continue
+        buffer += char
+    return [compound for compound in [*found, buffer] if compound]
+
+
+def _outside(compound: str) -> str:
+    """A compound without what its brackets hold: `:not(.t-store)` names no `.t-store` here."""
+    while (bare := re.sub(r"\([^()]*\)|\[[^\[\]]*\]", "", compound)) != compound:
+        compound = bare
+    return compound
+
+
+def _is_or_where(compound: str) -> list[str]:
+    """What each `:is()` or `:where()` of a compound holds, outside its other brackets: `.t-store` in
+    `:is(.t-store)h1`, nothing in `:not(:is(.t-store))`."""
+    found, depth, quote, start = [], 0, None, None
+    for at, char in enumerate(compound):
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "\"'":
+            quote = char
+        elif char in "([":
+            if depth == 0 and char == "(" and IS_OR_WHERE.search(compound[:at]):
+                start = at + 1
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+            if depth == 0 and start is not None:
+                found.append(compound[start:at])
+                start = None
+    return found
+
+
+def _elsewhere(selector: str) -> bool:
+    """Whether a selector part, or an argument of an `:is()` or `:where()` in one, can match only in the header's name
+    or on another kind of page (ELSEWHERE): one of its compounds names one outside brackets, or holds an `:is()` or
+    `:where()` each of whose arguments can; a `:not()` never does (`:not(.t-store) h1` reaches the front page)."""
+    return any(ELSEWHERE.search(_outside(compound))
+               or any(held.strip() and all(_elsewhere(argument) for argument in split(held, ","))
+                      for held in _is_or_where(compound))
+               for compound in _compounds(selector))
+
+
+def _reaches_headline(part: str) -> bool:
+    """Whether HEADLINE reads a selector part (HEADLINE_NAMES' note): one naming the headline, its block or a label in
+    any compound, or whose subject is what the headline sits in or inherits from, or is `*` as written with nothing
+    before it but those or another `*`; and none that can match only in the header's name or on another kind of page
+    (`_elsewhere`)."""
+    if _elsewhere(part):
+        return False
+    *before, subject = _compounds(part)
+    return (any(HEADLINE_NAMES.search(compound) for compound in [*before, subject])
+            or HEADLINE_ROOTS.search(subject) is not None
+            or EVERY.search(subject) is not None
+            and all(HEADLINE_ROOTS.search(compound) or EVERY.search(compound) for compound in before))
+
+
+def _headline() -> list[tuple[str, str, str]]:
+    """What HEADLINE holds, read from the stylesheet in its order (HEADLINE_NAMES' note): of each rule with a part
+    that reaches the headline, its SIZING declarations (matched without a prefix, written as they are), or all of them
+    when such a part's subject is a pseudo-element; and every declaration of a font stack a held font declaration
+    names, wherever it is set."""
+    def held(stacks: set[str]) -> list[tuple[str, str, str]]:
+        found = []
+        for rule in _rules():
+            parts = [part for part in split(rule.selector, ",") if _reaches_headline(part)]
+            whole = any(PSEUDO_ELEMENT.search(_outside(_compounds(part)[-1])) for part in parts)
+            found += [(rule.media, rule.selector, _declaration(name, value)) for name, value in rule.declarations
+                      if parts and (whole or SIZING.fullmatch(_plain(name))) or name in stacks]
+        return found
+    stacks = {name for *_, declaration in held(set()) if declaration.startswith("font")
+              for name in FONT_STACK.findall(declaration)}
+    return held(stacks)
+
+
 def _timing(item: str) -> tuple[list[float], list[str], list[str]]:
     """One item of an `animation` value as the slap's test reads it: its times in seconds (its duration, then its
     delay), its easing and its fill mode, each as written. Its count of plays, its direction and its play state are
@@ -931,15 +1123,15 @@ def test_main_is_the_box_the_slaps_cut_was_measured_on():
 
 def test_the_headline_is_the_size_its_slap_was_measured_at():
     """The headline's slap fits a 320-pixel screen at 6% (NARROW) and passes the screen's edge only where the front
-    page's main cuts it, both measured against the headline's type and its labels' box at rest: HEADLINE, every
-    declaration that sets their size or where its lines break, read from the stylesheet in its order. Larger type,
-    wider spacing, a thicker edge or other line breaks (`text-wrap`) move where NO DEAL's first frame meets the screen's
-    edge (the step 2 review's probe: `letter-spacing:.2em` on `h1 .no` passed every other test), so a change here means
-    sweeping the first frame again."""
-    sizes = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
-             if HEADLINE_PARTS & set(split(rule.selector, ",")) for name, value in rule.declarations
-             if SIZING.fullmatch(name)]
-    assert sizes == HEADLINE
+    page's main cuts it, both measured against the headline's type and its labels' box at rest: HEADLINE, read from
+    the stylesheet in its order by reach (HEADLINE_NAMES' note): each sizing declaration of a rule naming the headline,
+    its block or a label, or set on what the headline sits in or inherits from, every declaration of such a rule on a
+    pseudo-element, and the font stacks. Larger type, wider spacing, a thicker edge, added words or other line breaks
+    (`text-wrap`) move where NO DEAL's first frame meets the screen's edge (the step 2 review's probe:
+    `letter-spacing:.2em` on `h1 .no` passed every other test; its N1: the same on `.hero h1 .no`, `h1>.no` or
+    `h1 span`, and `font-size:9rem` on `.t-front h1`, passed this one too), so a change here means sweeping the first
+    frame again, or saying why the change cannot move it."""
+    assert _headline() == HEADLINE
 
 
 def test_the_headlines_question_mark_stays_on_no_deals_line():
@@ -949,7 +1141,15 @@ def test_the_headlines_question_mark_stays_on_no_deals_line():
     from the stylesheet's own `.hero h1` size at every phone width from 280 to 767 pixels, main 1rem from the screen's
     edges a side (MAIN_BOX). QMARK_FITS, where the "?" fitted at 4.4rem with no margin, is the measure the others stand
     on. From 48rem the tablet's 8.25rem wins (HEADLINE). Where NO DEAL's label would end the first line, the balanced
-    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size."""
+    lines (HEADLINE's `text-wrap:balance`) keep the "?" with it, not the size. The pixels are worked out with rem at 16
+    (the cap times 16; main's 1rem a side, which the size's own `2rem` stands for, as 32): nothing in the stylesheet
+    sets the root's type size (a `font` or `font-size` on `html`, `:root`, `.js` or `*` as a part's only compound,
+    THE_ROOT), so rem is the browser's default type size, which the measures took as 16 pixels; and the body's margin
+    is 0 (HEADLINE), so the line is the screen less main's padding."""
+    root = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+            for name, value in rule.declarations if name in ("font", "font-size")
+            if any(len(_compounds(part)) == 1 and THE_ROOT.search(part) for part in split(rule.selector, ","))]
+    assert root == []
     sizes = [value for rule in _unprefixed() if rule.media == "" and rule.selector == ".hero h1"
              for name, value in rule.declarations if name == "font-size"]
     assert len(sizes) == 1
@@ -971,7 +1171,7 @@ def test_the_headlines_question_mark_stays_on_no_deals_line():
         if width >= QMARK_FULL and size != 70.4:
             shrunk.append(width)
     assert crowded == [] and smaller == [] and shrunk == []
-    assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX
+    assert ("", ".wrap,main", "padding:0 1rem") in MAIN_BOX and ("", "body", "margin:0") in HEADLINE
 
 
 def _named(name: str, value: str) -> list[str]:
@@ -1016,6 +1216,113 @@ def test_only_the_named_rules_move():
     assert sorted(moving) == sorted(MOVES)
 
 
+def _names_a_fold_out(rule: Rule) -> bool:
+    return any(FOLD_OUT.search(part) for part in split(rule.selector, ","))
+
+
+def _draws_a_seam(rule: Rule) -> bool:
+    """Whether a rule draws a fold-out's seam or corner: it names a fold-out (FOLD_OUT) and is set on a pseudo-element
+    of it, or declares what the seam's and the corner's rules declare (SEAM_DRAWS), or a dashed edge."""
+    parts = [part for part in split(rule.selector, ",") if FOLD_OUT.search(part)]
+    return bool(parts) and (any(PSEUDO_ELEMENT.search(_outside(_compounds(part)[-1])) for part in parts)
+                            or any(SEAM_DRAWS.fullmatch(name) or re.search(r"(?<![\w-])dashed(?![\w-])", value)
+                                   for name, value in rule.declarations))
+
+
+def test_a_fold_outs_seam_is_dashed_closed_and_solid_open():
+    """The design's "F3, bold": on a product page and a store page a fold-out ends in a seam, its bottom edge drawn as
+    the page's rule is (`--rule`, 2.5 pixels of ink) but dashed while it is closed, a perforation, and solid once it is
+    open, so the two states differ with nothing moving. Every other page's fold-outs keep the plain rule. Every bottom
+    edge set by a rule whose subject is a `details` tag, at any width or in print, is one of those three, so no such
+    rule redraws the seam (a rule whose subject names no tag, as `[open]`, is not read)."""
+    assert _declared(SEAM) == {"position": "relative", "border-bottom": "2.5px dashed var(--ink)"}
+    assert _declared(OPEN_SEAM) == {"border-bottom-style": "solid"}
+    assert dict(_roots()[0].declarations)["--rule"] == "2.5px solid var(--ink)"
+    edges = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+             for name, value in rule.declarations if BOTTOM_EDGE.fullmatch(name)
+             if any(re.match(r"(?i:details)(?![\w-])", subject) and not PSEUDO_ELEMENT.search(_outside(subject))
+                    for subject in (_compounds(part)[-1] for part in split(rule.selector, ",")))]
+    assert edges == [("", "details", "border-bottom:var(--rule)"), ("", SEAM, "border-bottom:2.5px dashed var(--ink)"),
+                     ("", OPEN_SEAM, "border-bottom-style:solid")]
+
+
+def test_the_corner_turns_and_nothing_else_moves():
+    """The design's "F3, bold": the corner straightens into a rule down the edge in 0.12 s. Its "The words appear at
+    once; the heading does not move" is not held here: the heading's place was measured on the build (Task 3.1,
+    headless Chrome 158: the same closed, mid-turn and open), and this test holds only the last sentence below toward
+    it. From the fold-out's top a rule runs down the page's gutter (GUTTER), 2.5 pixels wide and 11 pixels left of the
+    fold-out's edge, to the seam's foot. The corner (CORNER), placed from the heading (its `position:relative`), is an
+    11-by-2.5-pixel bar on the seam (the heading's foot is the seam's top while the fold-out is closed) from that rule
+    in to the fold-out's edge; open, it is turned a quarter clockwise (TURNED) about the middle of its first 2.5 pixels
+    (`1.25px 50%`), so it lies on the gutter rule, running 11 pixels down from the heading's foot. The only eased
+    change or animation in a rule naming a fold-out is the corner's turn, `transform .12s`, in the motion rule alone;
+    and no rule naming a fold-out sets a height (`height`, `block-size`, their least and most) but the corner's own
+    2.5 pixels, so the fold-out opens at once, as it does with no stylesheet."""
+    assert _declared(GUTTER) == {"content": '""', "position": "absolute", "left": "-11px", "top": "0",
+                                 "bottom": "-2.5px", "width": "2.5px", "background": "var(--ink)",
+                                 "pointer-events": "none"}
+    assert _declared(SEAM_PAGES + "summary") == {"position": "relative"}
+    assert _declared(CORNER) == {"content": '""', "position": "absolute", "left": "-11px", "bottom": "-2.5px",
+                                 "width": "11px", "height": "2.5px", "background": "var(--ink)",
+                                 "transform-origin": "1.25px 50%", "pointer-events": "none"}
+    assert _declared(TURNED) == {"transform": "rotate(90deg)"}
+    fold = [rule for rule in _unprefixed() if _names_a_fold_out(rule)]
+    moving = [(rule.media, rule.selector, rule.declarations) for rule in fold if _moves(rule)]
+    assert moving == [(MOTION, CORNER, [("transition", "transform .12s")])]
+    heights = [(rule.media, rule.selector, _declaration(name, value)) for rule in fold
+               for name, value in rule.declarations if HEIGHTS.fullmatch(name)]
+    assert heights == [("", CORNER, "height:2.5px")]
+
+
+def test_the_seam_dresses_product_and_store_pages_alone():
+    """The seam and the corner dress every fold-out of a product page ("How this is worked out", in each store's
+    part) and of a store page ("How a deal passes"), and no other page's: the method page's fold-outs keep the plain
+    rule. Every rule that draws them (`_draws_a_seam`) is SEAM_RULES, and every part of each of their selectors starts
+    with the two pages' body classes (SEAM_PAGES)."""
+    drawn = [(rule.media, rule.selector) for rule in _unprefixed() if _draws_a_seam(rule)]
+    assert drawn == SEAM_RULES
+    assert [part for _, selector in drawn for part in split(selector, ",") if not part.startswith(SEAM_PAGES)] == []
+
+
+def test_the_corner_takes_no_tap():
+    """The corner and the gutter rule are drawn in the page's gutter, outside the fold-out's heading, and both let a
+    press through to what is under them, main (`pointer-events:none`); no other rule naming a fold-out sets it. The
+    corner is the heading's own pseudo-element, so a click on it would open or close the fold-out from the gutter, where
+    nothing says it would. Measured in headless Chrome 158 on the build of the day 3 December 2026, made on 8 December,
+    at 320 pixels: a mouse click at the corner's middle opened the fold-out when the corner took clicks and did nothing
+    with this rule; a phone's tap there opened it either way (Chrome's touch adjustment, presumably, moving it onto the
+    heading). The gutter rule is the fold-out's own, which a click does not open or close; it lets a press through as
+    the corner does."""
+    taps = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed() if _names_a_fold_out(rule)
+            for name, value in rule.declarations if name == "pointer-events"]
+    assert taps == [("", GUTTER, "pointer-events:none"), ("", CORNER, "pointer-events:none")]
+
+
+def _on_a_heading(part: str) -> bool:
+    """Whether a selector part naming a fold-out (FOLD_OUT) can be set on a fold-out's heading itself: its subject is
+    `summary` by its tag, or names no element (`details>*`, `details :focus-visible`), but not the fold-out's body
+    (`details>:not(summary)`) or a pseudo-element (the seam's tests hold those: a marker taken away through `::marker`
+    or `::-webkit-details-marker` is a rule SEAM_RULES does not name)."""
+    subject = _compounds(part)[-1]
+    tag = re.match(r"[a-z][\w-]*", _outside(subject), re.I)
+    return (FOLD_OUT.search(part) is not None and not PSEUDO_ELEMENT.search(_outside(subject))
+            and not re.search(r":not\(\s*summary\s*\)", subject, re.I)
+            and (tag is None or tag[0].lower() == "summary"))
+
+
+def test_a_fold_outs_own_marker_and_focus_ring_stay():
+    """The design's "F3, bold": "The fold-out's own marker and focus ring stay". No rule naming a fold-out and set on
+    its heading (`_on_a_heading`) declares a `display`, a list style or an outline (MARKER_OR_RING), so no rule naming a
+    fold-out takes the browser's own marker or `:focus-visible`'s ink ring off its heading (a rule that names none, as
+    `main :focus-visible{outline:0}`, is not read here) (the step 3 review's m1:
+    `summary{list-style:none}` and `summary{display:block}`, each of which takes the marker away, and
+    `summary:focus-visible{outline:0}`, which takes the ring off every fold-out's heading, passed every test)."""
+    found = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+             if any(_on_a_heading(part) for part in split(rule.selector, ","))
+             for name, value in rule.declarations if MARKER_OR_RING.fullmatch(name)]
+    assert found == []
+
+
 def test_print_leaves_out_the_controls():
     hidden = {selector for rule in _rules() if rule.media == PRINT and ("display", "none") in rule.declarations
               for selector in split(rule.selector, ",")}
@@ -1045,8 +1352,10 @@ def test_the_shortcuts_arrow_is_not_read_aloud():
 
 VAR = re.compile(r"var\(--([\w-]+)\)")
 # The rules that set a ground and hold no words: a ticked filter's square and the barcode's plate in the dark theme,
-# each held by a test of its own below, and the key's swatch for an unread sale price (a pattern in the sale's green).
-NO_WORDS = {".deals>input:checked+label::before", ".code svg", ".key .unread"}
+# each held by a test of its own below, the key's swatch for an unread sale price (a pattern in the sale's green), and
+# a fold-out's gutter rule and corner, ink bars whose words are empty (`content:""`, held by
+# test_the_corner_turns_and_nothing_else_moves).
+NO_WORDS = {".deals>input:checked+label::before", ".code svg", ".key .unread", GUTTER, CORNER}
 # Each label, by its rule: the ground it takes, as the tokens of every label it serves, and its words' token. A Deal is
 # green in the shade of its saving, No deal yellow, both with dark words (site-look.md, "The label", "Small labels",
 # "The front page", "The header's name: green and yellow").

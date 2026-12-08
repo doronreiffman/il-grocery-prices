@@ -49,6 +49,12 @@ details ul{padding-left:1.25rem}
 details li{margin-bottom:.4rem;break-inside:avoid}
 details .note{color:var(--ink-2);font-size:.8125rem}
 details h3{margin-top:1rem}
+:is(.t-product,.t-store) details{position:relative;border-bottom:2.5px dashed var(--ink)}
+:is(.t-product,.t-store) details[open]{border-bottom-style:solid}
+:is(.t-product,.t-store) details::before{content:"";position:absolute;left:-11px;top:0;bottom:-2.5px;width:2.5px;background:var(--ink);pointer-events:none}
+:is(.t-product,.t-store) summary{position:relative}
+:is(.t-product,.t-store) summary::after{content:"";position:absolute;left:-11px;bottom:-2.5px;width:11px;height:2.5px;background:var(--ink);transform-origin:1.25px 50%;pointer-events:none}
+:is(.t-product,.t-store) details[open]>summary::after{transform:rotate(90deg)}
 .story-head{font-weight:700}
 .badge,.verdict b,.price b,.stats td{font-variant-numeric:tabular-nums}
 span.badge,nav .badge b{display:inline-block;padding:.28em .55em .22em;border:1.5px solid var(--ink);border-radius:3px;font:700 .8125rem/1.2 var(--text);white-space:nowrap}
@@ -317,6 +323,7 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 @keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}
 @keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}
 @media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}
+:is(.t-product,.t-store) summary::after{transition:transform .12s}
 @media (max-width:77.49rem){.t-front main{overflow-x:clip}}
 @media (max-width:75.99rem){.t-product main{overflow-x:clip}}
 }

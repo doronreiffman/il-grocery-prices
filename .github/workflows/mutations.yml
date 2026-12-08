@@ -5,8 +5,8 @@ name: Mutation check
 # As one job, the run of 2026-12-05 took 3 h 56 min for 3,639: the installs and the tests about 16 min, the planted bugs
 # 3 h 40 min, about 3.6 s each. Since q73 it is split into jobs side by side, one for each share the matrix lists: each job,
 # on a machine of its own, runs the tests and then its share (--share k/N: every N-th planted bug of the script's list, from
-# the k-th). A job takes about 16 + count x 3.6 / 60 / N min (count: every planted bug; N: the shares): 77 min expected with
-# four shares and 4,097, an estimate until a split run measures it. When the slowest job passes 120 min, add a share: the
+# the k-th). A job takes about 16 + count x 3.6 / 60 / N min (count: every planted bug; N: the shares): 78 min expected with
+# four shares and 4,130, an estimate until a split run measures it. When the slowest job passes 120 min, add a share: the
 # matrix's list is the one line to edit (for five, 1/5 to 5/5). Each job stops at 180 min. Every push runs the tests with
 # tests/test_mutation_targets.py (ci.yml), which proves that the shares listed run every planted bug exactly once.
 
