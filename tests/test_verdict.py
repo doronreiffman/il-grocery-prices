@@ -381,10 +381,13 @@ def test_the_calls_s9_does_not_judge_keep_todays_price_and_nothing_else():
 
 
 def test_s9_comes_before_new():
-    """S4's order: a product new today whose sale S9 does not judge gets S9's call, not new's."""
+    """S4's order: a product new today whose sale S9 does not judge gets S9's call, not new's; and S9's own order, its
+    first test before its second: a row both narrow and at the listed price is few_stores, new today or not."""
     assert _judge([_narrow(_today("5.00", _struct("3.00")))]).call == "few_stores"
     assert _judge([_today("5.00", _struct("5.00"))]).call == "same_price"
     assert _judge([_today("5.00", _struct("3.00"))]).call == "new"
+    assert _judge([_narrow(_today("5.00", _struct("5.00")))]).call == "few_stores"
+    assert _judge([*_history(), _narrow(_today("5.00", _struct("5.00")))]).call == "few_stores"
 
 
 def test_a_zero_link_promotion_is_not_a_sale():

@@ -570,14 +570,17 @@ def _bands() -> str:
     return joined([f"₪{low} to ₪{high - AGORA}" for low, high in zip(floors, floors[1:])] + [f"₪{floors[-1]} or more"])
 
 
-def judged_note() -> str:
+def judged_note() -> tuple[str, str]:
     """The dated note on when a sale is judged (q79: docs/honest-verdicts.md, section 4, "The method page's dated
-    note", verbatim), in S4 and in "The front page's list": its day is JUDGED_FROM, the first page day built with the
-    rule (`shopper.verdict`'s S9), read as the page is built."""
-    day = f"{JUDGED_FROM:%-d %B %Y}"
+    note", verbatim), its two sentences: "The front page's list" gives both, where N and M are defined, and S4 the
+    first alone (the owner, 2026-12-08: the design's section 6), so the page gives the note in full once. Its day is
+    JUDGED_FROM, the first page day built with the rule (`shopper.verdict`'s S9), read as the page is built and
+    written as the page writes a day (`_day`)."""
+    day = _day(JUDGED_FROM)
     return (f"From {day}, a sale is judged only when at least half the store type's stores with a price file list the "
-            f"product that day, and the sale price is below the listed price that day. Before {day}, N and M also "
-            "counted the products that fail either test, so the numbers before and after are not like for like.")
+            "product that day, and the sale price is below the listed price that day.",
+            f"Before {day}, N and M also counted the products that fail either test, so the numbers before and after "
+            "are not like for like.")
 
 
 def store_rules() -> tuple[tuple[str, str], ...]:
@@ -585,12 +588,14 @@ def store_rules() -> tuple[tuple[str, str], ...]:
     one script"; as built: `shopper.verdict`'s docstring, the store pages' and search.js's) and the barcode scanner
     (q35: docs/barcode-scanner.md, "What the shopper sees", the method page's entry, as docs/barcode-scanner-plan.md's
     "Questions for the owner" 1 words it) and when the day's new prices come (q78: docs/honest-verdicts.md, section 3:
-    the run's start, that it takes a few minutes and RUN_LIMIT at most, and that until it ends every page shows the
-    day before), in plain words. Built when the page is, from the code's constants as they stand (DEAL_MIN, SHADES,
-    READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT, JUDGED_FROM, RUN_START, RUN_LIMIT) and the words the pages say
-    (NO_VERDICT, NONE_YET, SCAN_BUTTON, ARRIVAL), so a changed constant or word changes the page. `shopper.verdict`'s
-    S9 is no rule of its own here: S4 states it, the first of its plain lines that applies, and "The front page's list"
-    leaves its products out of M, each with the dated note (`judged_note`)."""
+    the run's start, that it takes a few minutes and RUN_LIMIT at most, and that until it ends a page may still show
+    the day before: the owner, 2026-12-08, the design's section 6), in plain words. Built when the page is, from the
+    code's constants as they stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT, JUDGED_FROM,
+    RUN_START, RUN_LIMIT) and the words the pages say (NO_VERDICT, NONE_YET, SCAN_BUTTON, ARRIVAL), so a changed
+    constant or word changes the page. `shopper.verdict`'s S9 is no rule of its own here: S4 states it, the first of
+    its plain lines that applies, and "The front page's list" leaves its products out of M; S4 gives the dated note's
+    first sentence, "The front page's list" the note in full (`judged_note`)."""
+    judged, before = judged_note()
     return (
         ("S0 Days tracked.",
          f"A product's days tracked at a column are the days, of the {READ_DAYS} before the page's day, on which the "
@@ -636,11 +641,11 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          f"\"{NO_VERDICT['some_stores']}\" when one runs at fewer than half the stores, else "
          f"\"{NO_VERDICT['no_sale']}\"; with one counting, \"{NO_VERDICT['few_stores']}\" when fewer than half the "
          "column's stores with a price file list the product (P1), else "
-         f"\"{NO_VERDICT['same_price']}\" when today's price is not below the listed price, each as shown; "
+         f"\"{NO_VERDICT['same_price']}\" when today's price is not below the listed price (both prices as shown); "
          f"\"{NO_VERDICT['new']}\" when the column's files list the product on no "
          f"earlier day read; \"{NO_VERDICT['mostly_unknown']}\" when the sale days of unknown price are more than "
          f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price. "
-         f"{judged_note()}"),
+         f"{judged}"),
         ("S5 Shade.",
          f"A Deal's badge is a shade of green by its saving, one for each band: {_bands()}; a No deal's badge is "
          "yellow. Every Deal and No deal badge writes its verdict in words, a Deal's with the shekels off "
@@ -654,7 +659,7 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "price when some have none (\"Lowest in the 83 days with a known price.\"). When today is on sale, only the "
          "days tracked before this sale count, this sale being S7's (its run of days on sale reaching the last day "
          "tracked), and the line says so: \"Last this low before this sale: 27 November, at ₪19.90.\" or \"Lowest in "
-         "the 22 days tracked before this sale.\" Said only when today's price is known and some day tracked that it "
+         "the 22 days before this sale.\" Said only when today's price is known and some day tracked that it "
          "looks at has a day price."),
         ("S7 How often on sale.",
          "Of the days tracked, on how many the product was on a promotion listed across the column (P3), its price "
@@ -678,11 +683,11 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "product is a search away. The headline counts the same set: in \"At Carrefour Market today: N of M "
          "products on sale are actually deals. Based on D days of prices.\", N is every product listed, shown or not, "
          "M every product with a "
-         "promotion counting today (S3) that passes the same bar, but for those whose plain line is "
+         "promotion counting today (S3) that passes the same bar, except those whose plain line is "
          f"\"{NO_VERDICT['few_stores']}\" or \"{NO_VERDICT['same_price']}\" (S4), and D the store type's days "
          f"tracked: the days of the {READ_DAYS} before the page's day on which the column has a record and its "
          "promotions were read, S0 without the product's own listing, so the most days any verdict on the page "
-         f"rests on. {judged_note()} On a day with too "
+         f"rests on. {judged} {before} On a day with too "
          "few files (P2) or its "
          "promotions not read, the page lists no deal and says why; until the column has a record on "
          f"{MIN_FRONT_DAYS} of the {RECENT_DAYS} days before the page's day, it says \"{NONE_YET}\""),
@@ -709,7 +714,7 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "assets/LICENSE-barcode-detector.txt)."),
         ("New prices each day.",
          f"Every page is built anew each day by a run that starts at {RUN_START} Israel time and takes a few minutes, "
-         f"{RUN_LIMIT} at most. Until it ends, every page shows the day before, under that day's date, so each "
+         f"{RUN_LIMIT} at most. Until it ends, a page may still show the day before, under that day's date, so each "
          f"page's header says when the new prices come: \"{ARRIVAL}\""),
     )
 

@@ -124,8 +124,8 @@ promotions read: q78); its verdicts are worked under "The verdicts" below.
 - 16 March (day 75), G3 at Sheli: ₪3.00 off its usual 10.90, the one deal on any store page, the bar passed (days 45
   to 74, 30 days with records): "1 of 1 products on sale is actually a deal. Based on 74 days of prices." (Sheli's
   days 1 to 74, each a record with its promotions read), its story its reason over 74 days, "Lowest in the 74 days
-  tracked before this sale." (its sale starts today: every tracked day is before it) and "On sale on 0 of the 74 days
-  before today."; the promotions line: one promotion (Shufersal's 30) on one product at Sheli, "1 of those products is
+  before this sale." (its sale starts today: every tracked day is before it; never "tracked" before this sale, the
+  owner's ruling of 8 December 2026) and "On sale on 0 of the 74 days before today."; the promotions line: one promotion (Shufersal's 30) on one product at Sheli, "1 of those products is
   counted above". Deal's 9.90, with no promotion, has no row.
 - 26 March (day 85), G4 at Rami Levy: 75.00/1.5 = 50.00 a kilogram, "When you buy 1.5 kilograms", 19.90 off its usual
   69.90, the bar passed (days 55 to 84, 30 days); G3 at Sheli again, its usual 10.90 over days 1 to 84 (59 at 10.90, 15
@@ -160,7 +160,7 @@ prices (S2), and the figures are as shown, to the agora.
   sale on exactly half the days, the higher middle holds the shelf price. Today 7.90: 3.00 off, deal-2; on sale on 45
   of 90; the run of 75 to 119 runs into today, this sale, with no sale before it: no last sale. Last this low looks at
   the 45 days before this sale (30 to 74: 30 at 10.90, 15 at 11.90), none at or below 7.90: no last this low, "Lowest
-  in the 45 days tracked before this sale." (q78; before q78, day 119 at 7.90, inside this sale).
+  in the 45 days before this sale." (q78; before q78, day 119 at 7.90, inside this sale).
 - G4 at Rami Levy, day 85: days 1 to 84 but 40 and 41 (no files), 82 tracked, all 69.90; today 75.00 / 1.5 = 50.00 a
   kilogram (promotion 40): 19.90 off, deal-3 (5.00 or more); its sale starts today, so all 82 days are before it,
   none at or below 50.00; on sale on 0 of 82.
@@ -193,14 +193,14 @@ prices (S2), and the figures are as shown, to the agora.
     111-119, one run across day 110). Of the 26 sorted, the 14th (index 13) is 9.90: on sale on exactly half, the shelf
     price is usual. Today 7.90: 2.00 off, deal-1; on sale on 13 of 26; no last sale before this one. This sale is that
     one run, 13 days, day 110 not tracked neither ending nor extending it: the 13 days before it (93-105) at 9.90, none
-    at or below 7.90: no last this low, "Lowest in the 13 days tracked before this sale." (q78; before q78, day 119).
+    at or below 7.90: no last this low, "Lowest in the 13 days before this sale." (q78; before q78, day 119).
   - U4: listed from day 115, 5 tracked (115-119) at 4.50: usual 4.50, today 3.20: 1.30 off, deal-1, resting on 5 days;
-    its sale starts today: the lowest in the 5 days tracked before this sale.
+    its sale starts today: the lowest in the 5 days before this sale.
     Its 5 days with records in the 30 before are under the front list's 20.
   - U5: first listed today, a promotion counting: new, no verdict, no tracked day.
   - U6: 27 days at 5.00, today 4.01: 0.99 off, no deal. U7: today 4.00: 1.00 off, deal-1.
   - U8: 27 days at 6.00, today 9.00 / 2 = 4.50, buy 2: 1.50 off, deal-1. U6, U7 and U8: each sale starts today, so
-    S6 looks at all 27 days, none at or below today's price: the lowest in the 27 days tracked before this sale.
+    S6 looks at all 27 days, none at or below today's price: the lowest in the 27 days before this sale.
   - U9: its promotion is carried by store 81 alone, 1 of 3 counted stores (1 x 2 < 3): not wide, on sale at some
     stores only, no verdict; today's price the listed 7.00, last this low day 119.
   - U10: 6.50 is not below twice 3.00 (6.00): not valid, on sale with its price unread, no verdict; no price today
@@ -209,7 +209,7 @@ prices (S2), and the figures are as shown, to the agora.
   - U11 (S9, q79): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the
     product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale is not judged:
     "Sold at some stores only", no usual price; today's price 4.00, below its 27 days at 5.00, every one before this
-    sale, which starts today: no last this low, the lowest in the 27 days tracked before this sale (q78); on sale on 0
+    sale, which starts today: no last this low, the lowest in the 27 days before this sale (q78); on sale on 0
     of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
     it", last listed across Universe on day 119 (29 April).
   - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: "On

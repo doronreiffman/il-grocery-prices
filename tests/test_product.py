@@ -437,11 +437,11 @@ def _no_verdict_case(call: str):
         return _one("10.00", _struct(None, valid=False, why="no price in the fields"), on=[DAY]), days
     if call == "new":
         return (_covered({DEAL: "שם"}), {DEAL: _pair(DEAL, {DAY: "10.00"}, promotions=[_struct("7.90")])}), days
-    if call == "few_stores":             # S9: a sale that counts, the product at 5 of the 20 stores today
-        covered, pairs = _one("10.00", _struct("7.90"))
+    if call == "few_stores":             # S9: a sale that counts (on promotion today), the product at 5 of 20 stores
+        covered, pairs = _one("10.00", _struct("7.90"), on=[DAY])
         return (_covered({DEAL: "שם"}, last_wide={DEAL: back(1)}), {DEAL: _narrow(pairs[DEAL])}), days
-    if call == "same_price":             # S9: a sale at the listed price
-        return _one("10.00", _struct("10.00")), days
+    if call == "same_price":             # S9: a sale at the listed price, on promotion today
+        return _one("10.00", _struct("10.00"), on=[DAY]), days
     if call == "mostly_unknown":
         return _one("10.00", _struct("7.90"), on=[back(n) for n in range(0, 61)]), days
     if call == "too_few":                # a hole today: files from 5 of the column's 20 stores
@@ -477,15 +477,16 @@ def test_each_line_that_is_not_a_verdict_is_a_plain_label(call):
 
 
 @pytest.mark.parametrize("call, deal, last_low", [
-    ("few_stores", "7.90", "Lowest in the 90 days tracked."),
-    ("same_price", "10.00", "Last this low: 19 November, at ₪10.00.")])
+    ("few_stores", "7.90", "Lowest in the 90 days before this sale."),
+    ("same_price", "10.00", "Last this low before this sale: 19 November, at ₪10.00.")])
 def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_low):
     """S9 (q79: docs/honest-verdicts.md, section 4, "A row that fails"): the part's plain label in place of DEAL or NO
     DEAL, and the rest as beside a verdict: the conditions of the promotion it judges, "Price today", the chart ending
-    at today's price, "Last this low", "How often on sale", and the fold-out with the listed price, how many stores
-    list it, and the promotion's deal price; under "Elsewhere today", its line in lower case."""
+    at today's price, "Last this low" (before this sale: today is on promotion, as the items table marks a day its
+    counting promotion runs), "How often on sale", and the fold-out with the listed price, how many stores list it, and
+    the promotion's deal price; under "Elsewhere today", its line in lower case."""
     sale = _struct(deal, restrictions=["club"])
-    pair = _pair(DEAL, _listed("10.00"), promotions=[sale])
+    pair = _pair(DEAL, _listed("10.00"), promotions=[sale], on=[DAY])
     pairs = {DEAL: _narrow(pair) if call == "few_stores" else pair, RAMI: _pair(RAMI, _listed("11.50"))}
     covered = _covered({DEAL: "שם", RAMI: "שם"}, last_wide={DEAL: back(1), RAMI: DAY})
     found = _verdicts(pairs, _days())[DEAL]

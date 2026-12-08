@@ -243,9 +243,10 @@ TITLE = "גבינה צהובה 200 גרם"
 
 def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE, first=0, **struct) -> DealRow:
     """A row of `column`'s front list as the build makes it: the product listed at `listed` from `first` days back to
-    90 (every day of the 91 by default), today's promotion at `price` a unit, its verdict worked by `shopper.verdict`
-    over every column's 91 days. 10.00 against 7.00 is ₪3.00 off, shade deal-2."""
-    pair = replace(_pair(column, _listed(listed, first), promotions=[_struct(price, **struct)]), code=code)
+    90 (every day of the 91 by default), today's promotion at `price` a unit, today on promotion as the items table
+    marks a day a counting promotion runs (the whole-branch review's n1), its verdict worked by `shopper.verdict` over
+    every column's 91 days. 10.00 against 7.00 is ₪3.00 off, shade deal-2."""
+    pair = replace(_pair(column, _listed(listed, first), promotions=[_struct(price, **struct)], on=[DAY]), code=code)
     return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY))
 
 
@@ -520,7 +521,7 @@ def test_the_fold_out_says_how_a_deal_passes_for_that_store_type():
 
 def test_the_story_is_the_top_rows_verdict():
     """One of today's deals, in the product page's words: the top row's product, from the site's root, its badge in
-    its shade, its reason, last this low and how often."""
+    its shade, its reason, last this low (before this sale: a deal is on sale today, q78) and how often."""
     top, second = _deal_row(code="2", price="7.00"), _deal_row(code="1", price="8.50")
     page = _storepage(_front(rows=[second, top]))
     found = top.verdict
@@ -528,8 +529,8 @@ def test_the_story_is_the_top_rows_verdict():
     assert (f"<h3>One of today's deals</h3><p class=\"story-head\"><a href=\"../{page_path('2')}\">"
             f'{CHAIN_SPAN.format(TITLE)}</a></p><p class="badge deal-2">At Shufersal Sheli: DEAL · ₪3.00 off</p>'
             f"{said}") in page
-    assert said == ("<p>Usually ₪10.00, sales included (90 days tracked).</p><p>Lowest in the 90 days tracked.</p>"
-                    "<p>On sale on 0 of the 90 days before today.</p>")
+    assert said == ("<p>Usually ₪10.00, sales included (90 days tracked).</p><p>Lowest in the 90 days before this "
+                    "sale.</p><p>On sale on 0 of the 90 days before today.</p>")
 
 
 def test_a_store_pages_links_lead_up_to_the_root():
@@ -1050,28 +1051,34 @@ def _judged_note(day: str) -> str:
 
 def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
     """q79 (docs/honest-verdicts.md, section 4): S4 names S9's two plain lines, the first that applies, after the
-    lines of no promotion counting and before "New today"; "The front page's list" leaves them out of M; and both
-    carry the design's dated note, verbatim, its day the code's one constant (`shopper.verdict.JUDGED_FROM`, the first
-    page day built with the rule), so a moved day moves the note."""
+    lines of no promotion counting and before "New today"; "The front page's list" leaves them out of M. The design's
+    dated note, verbatim, is on the page in full once, in "The front page's list", where N and M are defined, and S4
+    ends with its first sentence alone (the owner's ruling of 8 December 2026, the design's section 6); its day is the
+    code's one constant (`shopper.verdict.JUDGED_FROM`, the first page day built with the rule), so a moved day moves
+    the note in both places."""
     rules = _rules_of(_method())
     s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
     few, same = NO_VERDICT["few_stores"], NO_VERDICT["same_price"]
     assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, "{few}" when fewer than half the column\'s stores '
             f'with a price file list the product (P1), else "{same}" when today\'s price is not below the listed '
-            f'price, each as shown; "{NO_VERDICT["new"]}" when') in s4
+            f'price (both prices as shown); "{NO_VERDICT["new"]}" when') in s4
     assert _judged_note("10 December 2026") == (
         "From 10 December 2026, a sale is judged only when at least half the store type's stores with a price file "
         "list the product that day, and the sale price is below the listed price that day. Before 10 December 2026, N "
         "and M also counted the products that fail either test, so the numbers before and after are not like for "
         "like.")
     note = _judged_note(f"{JUDGED_FROM:%-d %B %Y}")                # the day the code holds, as the page says a day
-    assert s4.endswith(f" {note}") and s4.count(note) == 1
-    assert (f'M every product with a promotion counting today (S3) that passes the same bar, but for those whose '
+    first, second = note.split(" Before ")
+    assert first.endswith(" that day.") and second.startswith(f"{JUDGED_FROM:%-d %B %Y}, N and M also counted")
+    assert s4.endswith(f" {first}") and s4.count(first) == 1 and "N and M" not in s4
+    assert _method().count(note) == 1 and _method().count(first) == 2                  # in full once, under the list
+    assert (f'M every product with a promotion counting today (S3) that passes the same bar, except those whose '
             f'plain line is "{few}" or "{same}" (S4), and D ') in front              # D since q78
     assert f" verdict on the page rests on. {note} On a day with too few files" in front
     monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
     moved = _rules_of(_method())
-    assert all(_judged_note("3 January 2027") in _rule(moved, name) for name in ("S4 ", "The front page's list."))
+    assert _rule(moved, "S4 ").endswith(" " + _judged_note("3 January 2027").split(" Before ")[0])
+    assert _judged_note("3 January 2027") in _rule(moved, "The front page's list.")
     assert f"{JUDGED_FROM:%-d %B %Y}" not in moved
 
 
@@ -1096,7 +1103,8 @@ def test_the_method_page_quotes_the_headline_with_its_days():
 
 def test_the_method_pages_s6_looks_before_this_sale():
     """S6 (q78) says that when today is on sale only the days tracked before this sale count, this sale S7's, with the
-    design's two examples, each the words `shopper.words.last_low` says for such a verdict; the rest of S6 stands."""
+    design's two examples, each the words `shopper.words.last_low` says for such a verdict, the second calling its days
+    not tracked (the owner's ruling of 8 December 2026); the rest of S6 stands."""
     from shopper.verdict import Day, Verdict
 
     def made(days, low=None):
@@ -1113,7 +1121,7 @@ def test_the_method_pages_s6_looks_before_this_sale():
             "known and some day tracked that it looks at has a day price.")
     assert said in s6 and s6.endswith(said)
     assert (last_low(found), last_low(lowest)) == ("Last this low before this sale: 27 November, at ₪19.90.",
-                                                  "Lowest in the 22 days tracked before this sale.")
+                                                  "Lowest in the 22 days before this sale.")
     assert ('When today is on sale, only the days tracked before this sale count, this sale being S7\'s (its run of '
             "days on sale reaching the last day tracked), ") in s6
     assert "When today is on sale and the latest run reaches the last day tracked, that run is this sale" in (
@@ -1122,7 +1130,8 @@ def test_the_method_pages_s6_looks_before_this_sale():
 
 def test_the_method_page_says_when_new_prices_come(monkeypatch):
     """When the day's prices arrive (q78), in full, right after "Scanning a barcode.": the run's start, a few minutes
-    and its limit at most, every page the day before, under that day's date, until it ends, and the header's line; each
+    and its limit at most, that until it ends a page may still show the day before, under that day's date (the owner's
+    ruling of 8 December 2026: while the pages upload, some are new and some are not), and the header's line; each
     from the words' constants (tests/test_shop_words.py holds them to template.yaml), so a changed constant changes the
     page."""
     rules = _rules_of(_method())
@@ -1130,8 +1139,8 @@ def test_the_method_page_says_when_new_prices_come(monkeypatch):
     assert names[names.index("Scanning a barcode.") + 1] == "New prices each day." and names[-1].startswith("F11 ")
     assert _rule(rules, "New prices each day.") == (
         "Every page is built anew each day by a run that starts at 12:33 Israel time and takes a few minutes, 15 at "
-        "most. Until it ends, every page shows the day before, under that day's date, so each page's header says when "
-        'the new prices come: "New prices every day around 12:45."')
+        "most. Until it ends, a page may still show the day before, under that day's date, so each page's header says "
+        'when the new prices come: "New prices every day around 12:45."')
     assert f'"{words_module.ARRIVAL}"' in _rule(rules, "New prices each day.")
     monkeypatch.setattr(pages_module, "RUN_START", "07:00")
     monkeypatch.setattr(pages_module, "RUN_LIMIT", 9)

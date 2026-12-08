@@ -94,8 +94,8 @@ before this sale.
 The front list (per store type). A product is listed (`on_list`) when its call is deal and it passes the bar
 (`passes_bar`: at least MIN_FRONT_DAYS, 20, days with records in the RECENT_DAYS, 30, before the day, P6's window, a
 promotion hole being a record); it is checked (`checked`, the headline's M) when a promotion counts today, S9 judges
-it (its call is neither of NOT_JUDGED) and it passes the bar. So every product in M has passed each test a product in
-N has passed. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
+it (its call is neither of NOT_JUDGED) and it passes the bar. So every product in M has passed each of S9's tests and
+the bar. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
 (`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100). The headline's days
 (q78: docs/honest-verdicts.md, section 3) are the store type's days tracked (`column_days_tracked`): the days of the
 READ_DAYS before the day, today excluded, on which the column has a record and its promotions were read, S0 without

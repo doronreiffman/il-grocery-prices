@@ -127,7 +127,7 @@ def _summaries(golden) -> list:
 # ---- the pages: the store types' front pages, the product pages' verdicts, the holes ----
 
 G3_STORY = ("At Shufersal Sheli: DEAL · ₪3.00 off", "Usually ₪10.90, sales included (74 days tracked).",
-            "Lowest in the 74 days tracked before this sale.", "On sale on 0 of the 74 days before today.")
+            "Lowest in the 74 days before this sale.", "On sale on 0 of the 74 days before today.")
 
 
 def test_the_golden_pages_windows_and_gaps(golden):
@@ -150,7 +150,7 @@ def test_the_golden_pages_windows_and_gaps(golden):
     page = golden.page(75, f"p/{G3}.html")
     sheli, deal = _text(_section(page, "shufersal-sheli")), _text(_section(page, "shufersal-deal"))
     for said in ("At Shufersal Sheli: DEAL · ₪3.00 off", "Usually ₪10.90, sales included (74 days tracked).",
-                 "Lowest in the 74 days tracked before this sale.", "On sale on 0 of the 74 days before today."):
+                 "Lowest in the 74 days before this sale.", "On sale on 0 of the 74 days before today."):
         assert said in sheli, said
     assert "No sale today" in deal and "Listed price ₪9.90, before promotions" in deal and "Deal price" not in deal
     # the site look's label (Task 8): the deal on its green label in the shade of ₪3.00, today's price as on a shelf
@@ -160,8 +160,8 @@ def test_the_golden_pages_windows_and_gaps(golden):
             '</p><p class="reason">Usually ₪10.90, sales included (74 days tracked).</p></div><div class="pay">'
             '<p class="price">Price today: <b><i>₪</i>7<sup>.90</sup></b></p><div class="code" aria-hidden="true">'
             f'<small>{G3}</small></div></div></div><div class="history">') in marked
-    assert ('<p class="fact">Lowest in the 74 days tracked before this sale.</p><p class="fact">On sale on 0 of the 74 '
-            'days before today.</p><details>') in marked
+    assert ('<p class="fact">Lowest in the 74 days before this sale.</p><p class="fact">On sale on 0 of the 74 days '
+            'before today.</p><details>') in marked
     assert ('<div class="tag none"><div class="say"><p class="verdict">No sale today</p></div><div class="pay">'
             '<p class="price">Price today: <b><i>₪</i>9<sup>.90</sup></b></p>') in _section(page, "shufersal-deal")
     assert page.count('<path id="ean" ') == 1 and page.count('<use href="#ean"/>') == page.count('<div class="tag ')
@@ -242,13 +242,13 @@ def test_the_golden_pages_windows_and_gaps(golden):
     # 45 days before it, none of the 45 before them at or below ₪7.90; G1 at Osher Ad on 19 February and U2 on 30
     # April, last this low the last sale's own end, as "How often" says it; U3's sale runs across 20 April, Universe's
     # promotion hole, which neither ends it nor extends it; U1, on sale on every day tracked, says none
-    lows = {(DAYS, G3, "shufersal-sheli"): ("Lowest in the 45 days tracked before this sale.",
+    lows = {(DAYS, G3, "shufersal-sheli"): ("Lowest in the 45 days before this sale.",
                                             "On sale on 45 of the 90 days before today."),
             (50, G1, "osherad"): ("Last this low before this sale: 1 February, at ₪3.90.",
                                   "The last sale before this one ended 1 February, at ₪3.90."),
             (DAYS, U2, "shufersal-universe"): ("Last this low before this sale: 11 April, at ₪6.90.",
                                                "The last sale before this one ended 11 April, at ₪6.90."),
-            (DAYS, U3, "shufersal-universe"): ("Lowest in the 13 days tracked before this sale.",
+            (DAYS, U3, "shufersal-universe"): ("Lowest in the 13 days before this sale.",
                                                "On sale on 13 of the 26 days before today.")}
     for (n, code, column), said in lows.items():
         part = _text(_section(golden.page(n, f"p/{code}.html"), column))
@@ -263,7 +263,7 @@ def test_the_golden_pages_windows_and_gaps(golden):
     assert "Price today" not in unread
     # S9 (q79): a sale not judged, on a plain label, its price today and the rest of its part kept; U11's fold-out
     # says how few stores list it today and when it was last listed across Universe
-    for code, price, said in ((U11, "4.00", ("Lowest in the 27 days tracked before this sale.", "1 of 3 list it",
+    for code, price, said in ((U11, "4.00", ("Lowest in the 27 days before this sale.", "1 of 3 list it",
                                               "last seen listed across Shufersal Universe on 29 April 2026")),
                               (U12, "6.50", ("Last this low before this sale: 29 April, at ₪6.50.",
                                              "3 of 3 list it"))):

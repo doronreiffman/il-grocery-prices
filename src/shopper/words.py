@@ -66,7 +66,8 @@ the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one d
 2026-11-15: site-look.md, "Word changes" 3): "days tracked" is always every tracked day, which "How often" counts, so
 the reason and "Lowest in the ..." say "days tracked" only when every tracked day has a day price, and name their own
 count when a sale day's price was not read: "Usually ₪22.90, sales included (83 days with a known price).", one day "1
-day with a known price" (`_counted`); a page never shows two different numbers both called "days tracked". A weighed
+day with a known price" (`_counted`); "Lowest in the ..." before this sale counts fewer days and never says "tracked"
+(the owner, 2026-12-08); a page never shows two different numbers both called "days tracked". A weighed
 product's saving and usual price are a kilogram's ("DEAL · ₪19.90 off a kilogram", "Usually ₪69.90 a kilogram, …"), as
 its deal price is (P4); so are a store page's price cells (`price_text`: "₪50.00 a kilogram"). The conditions of the
 promotion judged (`conditions`): question K's phrases with a capital letter, "Club members only", "The chain's card
@@ -78,8 +79,9 @@ Carrefour Market today, last seen 3 November" ("today" alone with no such day). 
 this low: 12 October, at ₪9.90." or "Lowest in the 10 days tracked." ("Lowest in the 83 days with a known price." when
 the counts differ), only when today's price is known and a day before today has a day price; when today is on sale,
 over the days before this sale alone, and said so (q78: docs/honest-verdicts.md, section 3): "Last this low before
-this sale: 27 November, at ₪19.90." or "Lowest in the 22 days tracked before this sale.", nothing when no day before
-this sale has a day price. How often (S7,
+this sale: 27 November, at ₪19.90." or "Lowest in the 22 days before this sale." (no "tracked": the owner, 2026-12-08,
+the design's section 6; "Lowest in the 21 days with a known price before this sale." when the counts differ), nothing
+when no day before this sale has a day price. How often (S7,
 `how_often`), over every tracked day, said as the days before today (the owner, 2026-11-16: today is not a tracked
 day, so beside a DEAL today "0 of the 13 days tracked" read wrong): "On sale on 12 of the 60 days before today.", then
 "The last sale before this one ended 12 October, at ₪9.90." when today is on sale, "The last sale ended …" when it is
@@ -410,10 +412,15 @@ def _known(count: int) -> str:
     return f"{count} {_plural(count, 'day', 'days')} with a known price"
 
 
-def _counted(priced: int, tracked: int) -> str:
-    """The days a line resting on the day prices names (the module's docstring): "days tracked" when every tracked day
-    has a day price, its own count, "days with a known price", when not."""
-    return _tracked(priced) if priced == tracked else _known(priced)
+def _days(count: int) -> str:
+    return f"{count} {_plural(count, 'day', 'days')}"
+
+
+def _counted(priced: int, tracked: int, equal=_tracked) -> str:
+    """The days a line resting on the day prices names (the module's docstring): `equal`'s words ("days tracked" unless
+    the line says otherwise) when every day it looks at has a day price, its own count, "days with a known price", when
+    not."""
+    return equal(priced) if priced == tracked else _known(priced)
 
 
 def _per(found: Verdict) -> str:
@@ -485,14 +492,17 @@ def conditions(struct: Mapping) -> list[str]:
 def last_low(found: Verdict) -> str | None:
     """S6: the latest day at or below today's price, or that none was, over the days S6 looks at, those before this
     sale when today is on sale (`Verdict.days_before_sale`, q78), and said so; its count by `_counted` over those days
-    alone. None unless today's price is known and one of those days has a day price."""
+    alone, never "days tracked" before this sale (the owner, 2026-12-08: "Lowest in the 22 days before this sale."), so
+    a page's one number called "days tracked" counts every tracked day. None unless today's price is known and one of
+    those days has a day price."""
     before = found.days_before_sale
     priced = [day for day in before if day.price is not None]
     if found.today_price is None or not priced:
         return None
     sale = " before this sale" if found.on_sale_today else ""
     if found.last_low is None:
-        return f"Lowest in the {_counted(len(priced), len(before))}{sale}."
+        equal = _days if found.on_sale_today else _tracked          # before this sale, never "tracked": the owner's
+        return f"Lowest in the {_counted(len(priced), len(before), equal)}{sale}."
     return f"Last this low{sale}: {on_day(found.last_low.day)}, at ₪{found.last_low.price}."
 
 

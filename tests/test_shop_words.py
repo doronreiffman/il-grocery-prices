@@ -624,8 +624,9 @@ def test_the_headline_is_the_designs():
 
 def test_last_this_low_before_this_sale_is_the_designs():
     """S6 (q78): when today is on sale, the line names the days before this sale, S7's: the design's two forms, its
-    count by `_counted`'s rule over those days alone, never this sale's; nothing with no day before this sale that has
-    a day price; today not on sale, the words as before."""
+    count by `_counted`'s rule over those days alone, never this sale's, and never called "tracked" (the owner's ruling
+    of 8 December 2026, now the design's "None found" words); nothing with no day before this sale that has a day
+    price; today not on sale, the words as before."""
     from shopper.verdict import Day
     before = [Day(date(2026, 11, n), Decimal("23.90"), False) for n in range(1, 27)]
     before += [Day(date(2026, 11, 27), Decimal("19.90"), True), Day(date(2026, 11, 28), Decimal("23.90"), False)]
@@ -637,12 +638,12 @@ def test_last_this_low_before_this_sale_is_the_designs():
     # none found: the 22 days before this sale, all priced; one of them unknown, its own count
     sold = _verdict(days=_days_of(*["12.90"] * 22, *["9.90"] * 5, on=range(22, 27)), today="9.90", on_sale=True)
     assert words.last_low(sold) == _designed(r'None found: "([^"]+)"') == (
-        "Lowest in the 22 days tracked before this sale.")
+        "Lowest in the 22 days before this sale.")
     unknown = _verdict(days=_days_of(*["12.90"] * 10, None, *["12.90"] * 11, *["9.90"] * 5, on=range(22, 27)),
                        today="9.90", on_sale=True)
     assert words.last_low(unknown) == "Lowest in the 21 days with a known price before this sale."
     one = _verdict(days=_days_of("12.90", *["9.90"] * 3, on=range(1, 4)), today="9.90", on_sale=True)
-    assert words.last_low(one) == "Lowest in the 1 day tracked before this sale."
+    assert words.last_low(one) == "Lowest in the 1 day before this sale."
     # no tracked day before this sale: nothing, though every day of the sale has a day price
     always = _verdict(days=_days_of(*["9.90"] * 37, on=range(37)), today="9.90", on_sale=True)
     assert (always.days_before_sale, words.last_low(always)) == ((), None)
@@ -711,8 +712,9 @@ def test_a_page_never_shows_two_numbers_called_days_tracked():
     """The owner's rule (site-look.md, "Word changes" 3): over tests/shopper_random.py's histories, today a record
     with its promotions read, the numbers before "days tracked" (or "day tracked") in the reason, "Lowest in the ..."
     and "How often on sale" are one number; and the histories hold verdicts whose two counts differ, so the rule is
-    tried. "Lowest in the 22 days tracked before this sale." (q78, the design's words) names another set, the days
-    before this sale, and is left out of the count; the histories hold such lines too."""
+    tried. "Lowest in the 22 days before this sale." (q78, as the owner ruled on 8 December 2026) names another set,
+    the days before this sale, and never calls them tracked, so every line is tried; the histories hold such lines
+    too."""
     import random
 
     import shopper_random
@@ -727,7 +729,7 @@ def test_a_page_never_shows_two_numbers_called_days_tracked():
         pair = shopper_random.pair(rng, COLUMN, shopper_random.code(n), back(READ_DAYS + 5), DAY)
         found = verdict(pair, COLUMN, column_days, DAY)
         said = [line for line in (words.reason(found), words.last_low(found), words.how_often(found)) if line]
-        tracked = re.findall(r"(\d+) days? tracked(?! before this sale)", " ".join(said))
+        tracked = re.findall(r"(\d+) days? tracked", " ".join(said))
         assert len(set(tracked)) <= 1, said
         differing += words.reason(found) is not None and len(found.priced) != len(found.days)
         before += any("before this sale" in line for line in said)
