@@ -53,14 +53,17 @@ S4 The call, the first that applies (the plan's order):
 S5 Shade. A deal's saving of ₪1.00 to ₪2.99 is deal-1, ₪3.00 to ₪4.99 deal-2, ₪5.00 or more deal-3 (SHADES); a call
 other than deal has none.
 
-S6 Last this low. The latest tracked day with a day price at or below today's price, an equal price included; none
-when no such day is in the window.
+S6 Last this low. The latest tracked day before this sale (S7's, `before_this_sale`) with a day price at or below
+today's price, an equal price included; none when no such day is in the window. When today is not on sale, or no run
+reaches the last tracked day, every tracked day is before this sale (q78: docs/honest-verdicts.md, section 3, "Last
+this low", the owner's question 3: S7's run, not the promotion's start date in the chain's file).
 
 S7 How often on sale. Every tracked day counts, sale days of unknown price included: `sum(day.on_sale for day in
 days)`. The runs on sale are made over the tracked days in order, so a day not tracked neither breaks nor extends a
 run. When today is on sale (`Point.on_promotion`) and the latest run reaches the last tracked day, that run is this
 sale; the last sale before it is the latest earlier run. The verdict gives that run's last day (`last_sale`), whose
-`price` is None when it could not be read.
+`price` is None when it could not be read. S6 and S7 read this sale through one function (`before_this_sale`), so
+their two lines cannot disagree on where it starts.
 
 S8 Days tracked. Every verdict carries its tracked days (`days`) and those with a day price (`priced`), so every reason
 can name the number of days it rests on.
@@ -93,14 +96,17 @@ The front list (per store type). A product is listed (`on_list`) when its call i
 promotion hole being a record); it is checked (`checked`, the headline's M) when a promotion counts today, S9 judges
 it (its call is neither of NOT_JUDGED) and it passes the bar. So every product in M has passed each test a product in
 N has passed. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
-(`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100).
+(`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100). The headline's days
+(q78: docs/honest-verdicts.md, section 3) are the store type's days tracked (`column_days_tracked`): the days of the
+READ_DAYS before the day, today excluded, on which the column has a record and its promotions were read, S0 without
+the product's own listing, so the most days any verdict on the store page rests on.
 
 This module imports nothing from `shopper.words`, `shopper.product`, `shopper.pages` or `shopper.chart`, which import
 it.
 """
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from basket.record import money
@@ -147,6 +153,12 @@ class Verdict:
         return tuple(day for day in self.days if day.price is not None)
 
     @property
+    def days_before_sale(self) -> tuple[Day, ...]:
+        """The tracked days S6 looks at: those before this sale (`before_this_sale`), every tracked day when today is not
+        on sale."""
+        return before_this_sale(self.days, self.on_sale_today)
+
+    @property
     def shade(self) -> str | None:
         """S5: a deal's band; None for any other call."""
         if self.call != "deal":
@@ -186,19 +198,29 @@ def tracked(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: 
                  for point in promotion_points(pair, column_days, day, READ_DAYS))
 
 
+def column_days_tracked(column_days: Mapping[tuple[str, date], ColumnDay], column: str, day: date) -> int:
+    """The store type's days tracked, its store page headline's basis (the module's docstring): the days of the
+    READ_DAYS before `day`, today excluded, on which `column` has a record and its promotions were read."""
+    return sum(1 for back in range(1, READ_DAYS + 1)
+               if (found := column_days.get((column, day - timedelta(days=back)))) is not None
+               and found.record and not found.promo_hole)
+
+
 def usual_price(prices: Sequence[Decimal]) -> Decimal:
     """S2: the middle of the sorted prices, the higher middle of an even count."""
     ordered = sorted(prices)
     return ordered[len(ordered) // 2]
 
 
-def _last_sale(days: Sequence[Day], on_sale_today: bool) -> Day | None:
-    """S7: the last day of the last run on sale before this one (the module's docstring)."""
-    ends = [found for found, after in zip(days, (*days[1:], None))
-            if found.on_sale and (after is None or not after.on_sale)]          # each run's last day
-    if on_sale_today and ends and ends[-1] is days[-1]:
-        ends = ends[:-1]          # this sale, running into today
-    return ends[-1] if ends else None
+def before_this_sale(days: Sequence[Day], on_sale_today: bool) -> tuple[Day, ...]:
+    """The tracked days before this sale, S6's and S7's (the module's docstring): when today is on sale, this sale is
+    the run of tracked days on sale that ends at the last tracked day, and the days before its first day are given;
+    every tracked day when today is not on sale or the last tracked day is not."""
+    start = len(days)
+    if on_sale_today:
+        while start and days[start - 1].on_sale:
+            start -= 1
+    return tuple(days[:start])
 
 
 def _unknown_today(call: str, column: str, days: tuple[Day, ...]) -> Verdict:
@@ -209,12 +231,14 @@ def _unknown_today(call: str, column: str, days: tuple[Day, ...]) -> Verdict:
 
 def _judged(call: str, column: str, days: tuple[Day, ...], today_price: Decimal | None, struct: Mapping | None,
             on_sale_today: bool, usual: Decimal | None = None, saving: Decimal | None = None) -> Verdict:
-    """A call after today's promotions are read: S6 against today's price, none when it is unknown (price_unread), and
-    S7 against today's sale."""
+    """A call after today's promotions are read: S6 against today's price over the days before this sale, none when
+    the price is unknown (price_unread), and S7's last sale, the last day on sale before this sale."""
+    before = before_this_sale(days, on_sale_today)
     low = ([] if today_price is None
-           else [found for found in days if found.price is not None and found.price <= today_price])
+           else [found for found in before if found.price is not None and found.price <= today_price])
+    sales = [found for found in before if found.on_sale]
     return Verdict(column=column, call=call, days=days, today_price=today_price, struct=struct, usual=usual,
-                   saving=saving, last_low=low[-1] if low else None, last_sale=_last_sale(days, on_sale_today),
+                   saving=saving, last_low=low[-1] if low else None, last_sale=sales[-1] if sales else None,
                    on_sale_today=on_sale_today)
 
 

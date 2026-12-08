@@ -164,19 +164,19 @@ def test_the_front_headline_is_deal_or_no_deal():
 
 def test_each_store_label_carries_its_headlines_count():
     """The owner's word (2026-11-22, q40): each store type's label carries the M of its store page's headline, "N of M
-    promotions are actually deals" (`shopper.verdict.checked`), the figure in bold, then "promotions today", one
-    "promotion today", never the promotions line's count of promotions by id. Where the headline has no M (a hole, a
-    promotion hole, a store type not yet ready, none checked: "no promotions to check"), the label is the name alone:
-    no figure, no "0", nothing in its place."""
+    products on sale are actually deals" (`shopper.verdict.checked`), the figure in bold, then the headline's noun
+    (q78), "products on sale today", one "product on sale today", never the promotions line's count of promotions by
+    id. Where the headline has no M (a hole, a promotion hole, a store type not yet ready, none checked: "no products on
+    sale to check"), the label is the name alone: no figure, no "0", nothing in its place."""
     page = _root()
-    assert _label(page, MARKET) == "Carrefour Market <small><b>3,086</b> promotions today</small>"
-    assert _label(page, RAMI) == "Rami Levy <small><b>1</b> promotion today</small>"
+    assert _label(page, MARKET) == "Carrefour Market <small><b>3,086</b> products on sale today</small>"
+    assert _label(page, RAMI) == "Rami Levy <small><b>1</b> product on sale today</small>"
     for fronts, days in ((_root_fronts(), _days(holes={(MARKET, DAY)})),
                          (_root_fronts(), _days(promo_holes={(MARKET, DAY)})),
                          (_root_fronts(not_ready=frozenset({MARKET})), _days()), (_root_fronts({MARKET: 0}), _days())):
         unread = _root(fronts, days)
         assert _label(unread, MARKET) == "Carrefour Market" and "<b>0</b>" not in unread
-        assert _label(unread, RAMI) == "Rami Levy <small><b>1</b> promotion today</small>"   # another's day read
+        assert _label(unread, RAMI) == "Rami Levy <small><b>1</b> product on sale today</small>"   # another's day read
     # the store page's promotions line keeps its own count, the promotions by id (2 × 3,086 + 1)
     assert promotions_shown(_root_fronts()[MARKET], _days()[(MARKET, DAY)]) == 6173
     for days in (_days(holes={(MARKET, DAY)}), _days(promo_holes={(MARKET, DAY)})):
@@ -192,7 +192,7 @@ def test_the_labels_number_is_the_store_pages_headline():
     root = _root(fronts, days)
     for column in COLUMNS:
         store = render_store(fronts[column.key], days, DAY, "12:03", (), None)
-        said = re.search(r" of ([\d,]+) promotions? (?:is|are) actually", _lede(store))
+        said = re.search(r" of ([\d,]+) products on sale (?:is|are) actually", _lede(store))
         figure = re.search(r"<small><b>([\d,]+)</b>", _label(root, column.key))
         assert (said and said.group(1)) == (figure and figure.group(1)), column.key
         assert (figure is None) == (column.key in (EXPRESS, OSHER, SHELI, CITY)), column.key
@@ -249,12 +249,13 @@ def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE
     return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY))
 
 
-def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210) -> StoreFront:
+def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210, days=90) -> StoreFront:
     """A store type's front as the build hands it in: its deals in `front_list`'s order, all of them; `checked` two more
-    than the rows by default."""
+    than the rows by default; its days tracked those of `_days`, every one of the 90 before the day, by default."""
     rows = [_deal_row(column)] if rows is None else rows
     return StoreFront(column=column, ready=ready, rows=tuple(front_list(rows)),
-                      checked=len(rows) + 2 if checked is None else checked, promotions=promotions, products=products)
+                      checked=len(rows) + 2 if checked is None else checked, days=days, promotions=promotions,
+                      products=products)
 
 
 def _storepage(front=None, days=None, marking=("shufersal",), browse="browse/05d2.html") -> str:
@@ -326,12 +327,13 @@ def test_every_page_header_names_the_site_and_the_day():
     """The owner's plain words (2026-11-10) and the site's look (q36): the site's name as the brand, drawn as the front
     page's headline ("Deal" on the green label, "No Deal" on the yellow one: the owner, 2026-11-16), the pick link
     (store first, q33), on the front page alone the five chains in slug order on one line, and the date line, "Prices
-    of" the day."""
+    of" the day, then when the day's prices arrive (q78)."""
     chains = '<p class="dateline">Shufersal · Rami Levy · Osher Ad · Carrefour · Yochananof</p>'
     for page, up, line in ((_storepage(), "../", ""), (_root(), "", chains)):
         assert (f'<header class="band"><div class="wrap"><a class="brand" href="{up}index.html"><b>Deal</b> or '
                 f'<b class="no">No Deal</b></a>{PICK_LINK.format(up=up)}{line}'
-                '<p class="dateline">Prices of Friday 20 November 2026</p></div></header>') in page
+                '<p class="dateline">Prices of Friday 20 November 2026. New prices every day around 12:45.</p>'
+                '</div></header>') in page
 
 
 def test_a_store_types_list_is_its_deals_passing_the_bar_by_saving():
@@ -348,9 +350,10 @@ def test_a_store_types_list_is_its_deals_passing_the_bar_by_saving():
         rows += [DealRow(SHELI, code, "T", found)] if on_list(found, pair, _days(), DAY) else []
         checked_ += checked(found, pair, _days(), DAY)
     assert {row.code: row.verdict.call for row in rows} == {"1000": "deal", "300": "deal", "200": "deal"}
-    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), checked_, 4, 5))
+    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), checked_, 90, 4, 5))
     assert _table_rows(page) == ["300", "200", "1000"]
-    assert _lede(page) == "At Shufersal Sheli today: 3 of 4 promotions are actually deals."
+    assert _lede(page) == (
+        "At Shufersal Sheli today: 3 of 4 products on sale are actually deals. Based on 90 days of prices.")
     badges = re.findall(r'<span class="badge ([^"]+)">([^<]+)</span>', page)
     assert badges == [("deal-2", "DEAL · ₪3.00 off"), ("deal-1", "DEAL · ₪1.50 off"),
                       ("deal-1", "DEAL · ₪1.50 off")]
@@ -364,20 +367,23 @@ def test_the_list_shows_the_top_100():
     page = _storepage(_front(rows=rows, checked=120))
     shown = _table_rows(page)
     assert shown == [str(1000 + n) for n in range(100)] and "1100" not in shown
-    assert _lede(page) == "At Shufersal Sheli today: 101 of 120 promotions are actually deals."
+    assert _lede(page) == (
+        "At Shufersal Sheli today: 101 of 120 products on sale are actually deals. Based on 90 days of prices.")
     assert shown_rows(_front(rows=rows), _days()[(SHELI, DAY)]) == _front(rows=rows).rows[:100]
 
 
 def test_the_headline_counts_the_same_set():
     """The headline under the search box: N, the rows of the list, all of them, and M, the products with a promotion
-    that counts today passing the 20-day bar (`checked`), as the build hands them in; the design's example, a singular
-    verb for one deal, and "no promotions to check" with M of none."""
+    that counts today passing the 20-day bar (`checked`), as the build hands them in, then the front's days of prices
+    (q78); the design's example, a singular verb for one deal, and "no products on sale to check" with M of none."""
     two = [_deal_row(code="1"), _deal_row(code="2", price="8.00")]
-    assert _lede(_storepage(_front(rows=two, checked=5))) == headline(SHELI, 2, 5) == (
-        "At Shufersal Sheli today: 2 of 5 promotions are actually deals.")
-    assert _lede(_storepage(_front(rows=two[:1], checked=3))) == "At Shufersal Sheli today: 1 of 3 promotions is actually a deal."
-    assert _lede(_storepage(_front(rows=[], checked=2))) == "At Shufersal Sheli today: 0 of 2 promotions are actually deals."
-    assert _lede(_storepage(_front(rows=[], checked=0))) == "At Shufersal Sheli today: no promotions to check."
+    assert _lede(_storepage(_front(rows=two, checked=5, days=37))) == headline(SHELI, 2, 5, 37) == (
+        "At Shufersal Sheli today: 2 of 5 products on sale are actually deals. Based on 37 days of prices.")
+    assert _lede(_storepage(_front(rows=two[:1], checked=3, days=1))) == (
+        "At Shufersal Sheli today: 1 of 3 products on sale is actually a deal. Based on 1 day of prices.")
+    assert _lede(_storepage(_front(rows=[], checked=2))) == (
+        "At Shufersal Sheli today: 0 of 2 products on sale are actually deals. Based on 90 days of prices.")
+    assert _lede(_storepage(_front(rows=[], checked=0))) == "At Shufersal Sheli today: no products on sale to check."
     assert _lede(_storepage(_front(MARKET, rows=[], checked=0))).startswith("At Carrefour Market today: ")
 
 
@@ -433,7 +439,7 @@ def test_a_store_type_not_read_today_says_so_and_lists_none():
     other = _storepage(days=_days(holes={(DEAL, DAY)}, promo_holes={(DEAL, DAY)}))
     assert _table_rows(other) == [CODE] and _lede(other).startswith("At Shufersal Sheli today: 1 of 3 ")
     assert ("<p>Today Shufersal Sheli lists 1,840 promotions carried by at least half its stores, on 6,210 "
-            "products.</p>") in other
+            "products. 3 of those products are counted above: the ones this page could check.</p>") in other
 
 
 def test_a_row_shows_the_badge_its_condition_todays_price_and_the_usual_price():
@@ -501,7 +507,8 @@ def test_the_fold_out_says_how_a_deal_passes_for_that_store_type():
         "<p>\"Hide deals with a minimum spend\" hides the deals whose fields give a minimum spend.</p>"
         f"<p>{CONDITIONS_NOTE}</p>"
         f"{story}"
-        "<p>Today Shufersal Sheli lists 1,840 promotions carried by at least half its stores, on 6,210 products.</p>"
+        "<p>Today Shufersal Sheli lists 1,840 promotions carried by at least half its stores, on 6,210 products. 3 of "
+        "those products are counted above: the ones this page could check.</p>"
         f'<p class="note">{ALWAYS_SENTENCE}</p>'
         '<p><a href="../method.html">All the rules: How this is made</a></p>')
     assert all(flatten(phrase) in _visible(f'<p class="note">{ALWAYS_SENTENCE}</p>') for phrase in ALWAYS)
@@ -557,20 +564,23 @@ def test_a_store_pages_title_puts_its_last_word_on_the_deal_label():
 
 def test_the_headlines_two_numbers_are_bold():
     """The design's store page: the headline's two numbers in the narrow cut, `<b>` (the stylesheet's
-    `.t-store .lede b`), its words `store_lead`'s. The lines that are not the headline ("None yet", a hole's, a
-    promotion hole's) and the headline with no promotions to check have no numbers to set and no `<b>`, even a hole's
-    line whose figures are the front's own."""
-    front = _front(MARKET, rows=[_deal_row(MARKET, code=str(1000 + n)) for n in range(14)], checked=4196)
+    `.t-store .lede b`), its words `store_lead`'s; the days of prices after them stay plain (q78: the design bolds the
+    two numbers alone). The lines that are not the headline ("None yet", a hole's, a promotion hole's) and the headline
+    with no products on sale to check have no numbers to set and no `<b>`, even a hole's line whose figures are the
+    front's own."""
+    front = _front(MARKET, rows=[_deal_row(MARKET, code=str(1000 + n)) for n in range(14)], checked=4196, days=37)
     lede = re.search(r'<p class="lede">(.*?)</p>', _storepage(front)).group(1)
-    assert lede == "At Carrefour Market today: <b>14 of 4,196</b> promotions are actually deals."
+    assert lede == ("At Carrefour Market today: <b>14 of 4,196</b> products on sale are actually deals. Based on 37 "
+                    "days of prices.")
     assert _read(lede) == store_lead(front, _days()[(MARKET, DAY)])
     one = re.search(r'<p class="lede">(.*?)</p>', _storepage(_front(checked=3))).group(1)
-    assert one == "At Shufersal Sheli today: <b>1 of 3</b> promotions is actually a deal."
+    assert one == ("At Shufersal Sheli today: <b>1 of 3</b> products on sale is actually a deal. Based on 90 days of "
+                   "prices.")
     five = _front(rows=[_deal_row(code=str(n)) for n in range(5)], checked=20)      # the hole's line says 5 of 20
     plain = [_storepage(_front(rows=[], checked=3, ready=False)), _storepage(_front(rows=[], checked=0)),
              _storepage(five, days=_days(holes={(SHELI, DAY)})), _storepage(days=_days(promo_holes={(SHELI, DAY)}))]
     leads = [re.search(r'<p class="lede">(.*?)</p>', page).group(1) for page in plain]
-    assert leads == [NONE_YET, "At Shufersal Sheli today: no promotions to check.",
+    assert leads == [NONE_YET, "At Shufersal Sheli today: no products on sale to check.",
                      "too few files today: 5 of 20 stores", "Sale prices could not be read today."]
 
 
@@ -1056,12 +1066,93 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
         "like.")
     note = _judged_note(f"{JUDGED_FROM:%-d %B %Y}")                # the day the code holds, as the page says a day
     assert s4.endswith(f" {note}") and s4.count(note) == 1
-    assert (f'and M every product with a promotion counting today (S3) that passes the same bar, but for those whose '
-            f'plain line is "{few}" or "{same}" (S4). {note} On a day with too few files') in front
+    assert (f'M every product with a promotion counting today (S3) that passes the same bar, but for those whose '
+            f'plain line is "{few}" or "{same}" (S4), and D ') in front              # D since q78
+    assert f" verdict on the page rests on. {note} On a day with too few files" in front
     monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
     moved = _rules_of(_method())
     assert all(_judged_note("3 January 2027") in _rule(moved, name) for name in ("S4 ", "The front page's list."))
     assert f"{JUDGED_FROM:%-d %B %Y}" not in moved
+
+
+# ---- the headline's words and basis, last this low before this sale, when the prices arrive (q78:
+# docs/honest-verdicts.md, section 3) ----
+
+def test_the_method_page_quotes_the_headline_with_its_days():
+    """"The front page's list" quotes the headline in its new words (the owner's question 4) and says what its days
+    are: the store type's days tracked, S0 without the product's own listing, over READ_DAYS; no page quotes the old
+    words."""
+    front = _rule(_rules_of(_method()), "The front page's list.")
+    assert ('The headline counts the same set: in "At Carrefour Market today: N of M products on sale are actually '
+            'deals. Based on D days of prices.", N is every product listed, shown or not, M every product with a '
+            "promotion counting today (S3)") in front
+    assert (f"(S4), and D the store type's days tracked: the days of the {READ_DAYS} before the page's day on which "
+            "the column has a record and its promotions were read, S0 without the product's own listing, so the most "
+            "days any verdict on the page rests on. ") in front
+    for page in (_method(), _root(), _storepage()):
+        assert "promotions are actually" not in page and "promotions to check" not in page
+        assert "promotions today" not in page and "promotion today" not in page
+
+
+def test_the_method_pages_s6_looks_before_this_sale():
+    """S6 (q78) says that when today is on sale only the days tracked before this sale count, this sale S7's, with the
+    design's two examples, each the words `shopper.words.last_low` says for such a verdict; the rest of S6 stands."""
+    from shopper.verdict import Day, Verdict
+
+    def made(days, low=None):
+        return Verdict(column=SHELI, call="no_deal", days=tuple(days), today_price=Decimal("19.90"), struct=None,
+                       usual=None, saving=None, last_low=low, last_sale=None, on_sale_today=True)
+
+    s6 = _rule(_rules_of(_method()), "S6 ")
+    sale = [Day(date(2026, 12, n), Decimal("19.90"), True) for n in range(1, 8)]
+    november = [Day(date(2026, 11, n), Decimal("23.90"), False) for n in range(1, 27)]
+    found = made([*november, Day(date(2026, 11, 27), Decimal("19.90"), False), *sale],
+                 Day(date(2026, 11, 27), Decimal("19.90"), False))
+    lowest = made([*november[:22], *sale])
+    said = (f'and the line says so: "{last_low(found)}" or "{last_low(lowest)}" Said only when today\'s price is '
+            "known and some day tracked that it looks at has a day price.")
+    assert said in s6 and s6.endswith(said)
+    assert (last_low(found), last_low(lowest)) == ("Last this low before this sale: 27 November, at ₪19.90.",
+                                                  "Lowest in the 22 days tracked before this sale.")
+    assert ('When today is on sale, only the days tracked before this sale count, this sale being S7\'s (its run of '
+            "days on sale reaching the last day tracked), ") in s6
+    assert "When today is on sale and the latest run reaches the last day tracked, that run is this sale" in (
+        _rule(_rules_of(_method()), "S7 "))
+
+
+def test_the_method_page_says_when_new_prices_come(monkeypatch):
+    """When the day's prices arrive (q78), in full, right after "Scanning a barcode.": the run's start, a few minutes
+    and its limit at most, every page the day before, under that day's date, until it ends, and the header's line; each
+    from the words' constants (tests/test_shop_words.py holds them to template.yaml), so a changed constant changes the
+    page."""
+    rules = _rules_of(_method())
+    names = re.findall(r"<li><b>([^<]+)</b>", rules)
+    assert names[names.index("Scanning a barcode.") + 1] == "New prices each day." and names[-1].startswith("F11 ")
+    assert _rule(rules, "New prices each day.") == (
+        "Every page is built anew each day by a run that starts at 12:33 Israel time and takes a few minutes, 15 at "
+        "most. Until it ends, every page shows the day before, under that day's date, so each page's header says when "
+        'the new prices come: "New prices every day around 12:45."')
+    assert f'"{words_module.ARRIVAL}"' in _rule(rules, "New prices each day.")
+    monkeypatch.setattr(pages_module, "RUN_START", "07:00")
+    monkeypatch.setattr(pages_module, "RUN_LIMIT", 9)
+    monkeypatch.setattr(pages_module, "ARRIVAL", "New prices every day around 07:05.")
+    moved = _rule(_rules_of(_method()), "New prices each day.")
+    assert "starts at 07:00 Israel time" in moved and "a few minutes, 9 at most" in moved
+    assert moved.endswith('"New prices every day around 07:05."')
+
+
+def test_the_fold_outs_count_line_joins_the_headlines_m():
+    """The store page's promotions line gains a sentence joining its count of products to the headline's M, the ones
+    the page could check (the design's words), only where the headline states an M (`checked_shown`): not before the
+    store type is ready, nor with none checked; on a day not read there is no promotions line at all."""
+    page = _storepage(_front(checked=2340, promotions=808, products=2699))
+    assert ("<p>Today Shufersal Sheli lists 808 promotions carried by at least half its stores, on 2,699 products. "
+            "2,340 of those products are counted above: the ones this page could check.</p>") in page
+    for front in (_front(rows=[], checked=3, ready=False), _front(rows=[], checked=0)):
+        page = _storepage(front)
+        assert ("<p>Today Shufersal Sheli lists 1,840 promotions carried by at least half its stores, on 6,210 "
+                "products.</p>") in page and "counted above" not in page
+    assert "counted above" not in _storepage(days=_days(promo_holes={(SHELI, DAY)}))
 
 
 def test_every_rule_a_page_cites_is_one_the_method_page_names():

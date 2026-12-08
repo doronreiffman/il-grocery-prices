@@ -19,8 +19,11 @@ NEVER phrase, of "we", "our" and "us", and, F10's sentence aside, of every odds 
 Names. A column is named by `shopper.columns` ("Shufersal Deal"; a whole chain by its own name); a chain by
 `basket.words.CHAIN_NAMES`. F10's sentence names the column, P10's the chain, on each of its columns (question M (g)).
 The site's name is "Deal or No Deal" (question J, as the owner changed it on 2026-11-10), one constant, so a rename is
-one line; every page's header gives the day under it (`date_line`), and the front page's alone names the five chains
-before the day (`CHAINS_LINE`; `shopper.shell.band`).
+one line; every page's header gives the day under it, then when the day's prices arrive (`date_line`: "Prices of
+Tuesday 8 December 2026. New prices every day around 12:45.", ARRIVAL, q78: docs/honest-verdicts.md, section 3), and
+the front page's alone names the five chains before the day (`CHAINS_LINE`; `shopper.shell.band`). The time is one
+constant, NEW_PRICES, between the site run's start and its limit (RUN_START and RUN_LIMIT, which the method page
+states), all three held to template.yaml by tests/test_shop_words.py.
 
 What the words state (Task 15's review, fix round 1): never more than the figures shown and the records support. Every
 comparison a sentence states is worked on the two-place figures it shows (half up: a listed price by
@@ -73,7 +76,10 @@ design's six, the plan's "No price history yet.", and S9's two, q79: "Sold at so
 sale takes nothing off today's price"), `basket.words.too_few` on a hole, or `not_sold`: "Not sold at
 Carrefour Market today, last seen 3 November" ("today" alone with no such day). Last this low (S6, `last_low`): "Last
 this low: 12 October, at ₪9.90." or "Lowest in the 10 days tracked." ("Lowest in the 83 days with a known price." when
-the counts differ), only when today's price is known and a day before today has a day price. How often (S7,
+the counts differ), only when today's price is known and a day before today has a day price; when today is on sale,
+over the days before this sale alone, and said so (q78: docs/honest-verdicts.md, section 3): "Last this low before
+this sale: 27 November, at ₪19.90." or "Lowest in the 22 days tracked before this sale.", nothing when no day before
+this sale has a day price. How often (S7,
 `how_often`), over every tracked day, said as the days before today (the owner, 2026-11-16: today is not a tracked
 day, so beside a DEAL today "0 of the 13 days tracked" read wrong): "On sale on 12 of the 60 days before today.", then
 "The last sale before this one ended 12 October, at ₪9.90." when today is on sale, "The last sale ended …" when it is
@@ -88,12 +94,15 @@ costs, sales included, over "up to" 3 months, since the records start on 1 Novem
 fewer days until late January; the search box's label is the design's (SEARCH_LABEL). Then
 the lead line (`store_lead`), the first that applies: `basket.words.too_few` on a hole, NOT_READ_TODAY on a promotion
 hole, NONE_YET while the store type has no record on MIN_FRONT_DAYS of the RECENT_DAYS before today (the design's
-"existing lead line"), else the headline (`headline`): "At Carrefour Market today: 1,130 of 4,210 promotions are
-actually deals.", the noun always plural, the verb by N ("1 of 3 promotions is actually a deal."), and "no promotions
-to check" when M is none. The fold-out, "How a deal passes", opens with FOLD_INTRO, the design's line, then the rules in
-shopper words (STORE_RULES, with the code's own constants), one deal's story under STORY_HEADING, and the store type's
-promotions line (`store_promotions_line`): the promotions listed across it today, carried by at least half its stores
-(the final review's finding 4), never every promotion in the chain's files.
+"existing lead line"), else the headline (`headline`, q78: docs/honest-verdicts.md, section 3, the owner's question
+4): "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.", the noun
+always plural, the verb by N ("1 of 3 products on sale is actually a deal."), its days the store type's days tracked
+(one "1 day"), and "no products on sale to check" when M is none. The fold-out, "How a deal passes", opens with
+FOLD_INTRO, the design's line, then the rules in shopper words (STORE_RULES, with the code's own constants), one deal's
+story under STORY_HEADING, and the store type's promotions line (`store_promotions_line`): the promotions listed across
+it today, carried by at least half its stores (the final review's finding 4), never every promotion in the chain's
+files, and, where the headline states its M, how many of those products it counts: "2,340 of those products are
+counted above: the ones this page could check." (q78).
 
 The site's look (q36: docs/site-look.md, "Word changes", the owner's of 2026-11-15; the site-look plan's "Words"). The
 front page's headline, ROOT_TITLE, "Deal or No Deal?", set in capitals, and the line under it, ROOT_LINE; the nine
@@ -102,8 +111,8 @@ without today's price. The chart's table heads (STATS_HEADS: Lowest, Highest, To
 Usual, which the chart writes at its own height), its short dates ("16 Aug", `short_day`) and month names ("Sep",
 `month_name`), and "today" (TODAY_WORD) under today's price at the line's end (on the dates' line when today has no
 price) and as the date of a lowest or highest that is today's; sentences keep `on_day`'s long form ("ended 11
-November"). A store's label on the front page carries the M of its store page's headline ("3,086" and "promotions
-today", one "promotion today": `promotions_today`; q40).
+November"). A store's label on the front page carries the M of its store page's headline ("2,340" and "products on
+sale today", one "product on sale today": `promotions_today`; q40, in the headline's noun since q78).
 
 The front page's link preview card (q45: docs/link-preview.md, "What changes"), the design's words: its title
 (CARD_TITLE), its one line, the front page's own sentence with the five chains (CARD_DESCRIPTION), and its picture's
@@ -170,6 +179,13 @@ CREDIT_START = (f"Prices and promotions from the price and promotion files {join
 HIRING = (("Built by Doron Reiffman", "https://www.linkedin.com/in/doronreiffman"), (METHOD_TITLE, "method.html"),
           (RECORD_TITLE, "record.html"), ("Code on GitHub", "https://github.com/doronreiffman/il-grocery-prices"))
 MORNING = "as listed in the morning's files"
+# When the day's prices arrive (q78: docs/honest-verdicts.md, section 3): the site run's scheduled start and its limit
+# in minutes (template.yaml: the Basket schedule, in Israel time, and the function's Timeout), and the time the header
+# names, which tests/test_shop_words.py holds between the two, read from the template
+RUN_START = "12:33"
+RUN_LIMIT = 15
+NEW_PRICES = "12:45"
+ARRIVAL = f"New prices every day around {NEW_PRICES}."
 NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven",
                 "Twelve")
 # The product page's labels (the plan's Task 16, its controller's rulings): the design's and the brief's phrases put
@@ -236,8 +252,8 @@ def _plural(count: int, one: str, many: str) -> str:
 
 def date_line(day: date) -> str:
     """The last line of every page's header, under the site's name and the pick link, and on the front page under the
-    chains' line (`shopper.shell.band`)."""
-    return f"Prices of {day:%A %-d %B %Y}"
+    chains' line (`shopper.shell.band`): the day, then when the day's prices arrive (ARRIVAL, q78)."""
+    return f"Prices of {day:%A %-d %B %Y}. {ARRIVAL}"
 
 
 def credit(day: date, collected_by: str) -> str:
@@ -467,13 +483,17 @@ def conditions(struct: Mapping) -> list[str]:
 
 
 def last_low(found: Verdict) -> str | None:
-    """S6: the latest day at or below today's price, or that none was, over the days with a day price (`_counted`);
-    None unless today's price is known and a day before today has a day price."""
-    if found.today_price is None or not found.priced:
+    """S6: the latest day at or below today's price, or that none was, over the days S6 looks at, those before this
+    sale when today is on sale (`Verdict.days_before_sale`, q78), and said so; its count by `_counted` over those days
+    alone. None unless today's price is known and one of those days has a day price."""
+    before = found.days_before_sale
+    priced = [day for day in before if day.price is not None]
+    if found.today_price is None or not priced:
         return None
+    sale = " before this sale" if found.on_sale_today else ""
     if found.last_low is None:
-        return f"Lowest in the {_counted(len(found.priced), len(found.days))}."
-    return f"Last this low: {on_day(found.last_low.day)}, at ₪{found.last_low.price}."
+        return f"Lowest in the {_counted(len(priced), len(before))}{sale}."
+    return f"Last this low{sale}: {on_day(found.last_low.day)}, at ₪{found.last_low.price}."
 
 
 def how_often(found: Verdict) -> str | None:
@@ -505,37 +525,50 @@ def price_line(found: Verdict) -> str | None:
 
 # A store type's front page (store first, q33)
 
-def headline(column: str, deals: int, checked: int) -> str:
+def _based(days: int) -> str:
+    """The days of prices a headline rests on, the store type's days tracked (q78): "Based on 37 days of prices."."""
+    return f"Based on {days:,} {_plural(days, 'day', 'days')} of prices."
+
+
+def headline(column: str, deals: int, checked: int, days: int) -> str:
     """The headline over a store type's list (the module's docstring): N, the deals listed, of M, the products checked
-    (`shopper.verdict.checked`)."""
+    (`shopper.verdict.checked`), "products on sale" (the owner's question 4, q78), then the days of prices it rests on,
+    the store type's days tracked (`shopper.verdict.column_days_tracked`)."""
     name = BY_KEY[column].name
     if not checked:
-        return f"At {name} today: no promotions to check."
+        return f"At {name} today: no products on sale to check."
     verb = "is actually a deal" if deals == 1 else "are actually deals"
-    return f"At {name} today: {deals:,} of {checked:,} promotions {verb}."
+    return f"At {name} today: {deals:,} of {checked:,} products on sale {verb}. {_based(days)}"
 
 
 def store_lead(front: "StoreFront", today: ColumnDay) -> str:
     """The lead line of a store type's front page (`shopper.pages.StoreFront`), the first that applies: a hole today,
-    a promotion hole, the store type not yet ready, else the headline over the front's rows, all of them."""
+    a promotion hole, the store type not yet ready, else the headline over the front's rows, all of them, and its
+    days."""
     if not today.record:
         return too_few(today.with_file, today.included)
     if today.promo_hole:
         return NOT_READ_TODAY
     if not front.ready:
         return NONE_YET
-    return headline(front.column, len(front.rows), front.checked)
+    return headline(front.column, len(front.rows), front.checked, front.days)
 
 
 def promotions_today(count: int) -> tuple[str, str]:
-    """A store's label on the front page: its figure and the words after it, "3,086" and "promotions today", one
-    "promotion today"; the figure is its store page's headline's M (`shopper.pages.checked_shown`, q40)."""
-    return f"{count:,}", _plural(count, "promotion today", "promotions today")
+    """A store's label on the front page: its figure and the words after it, "2,340" and "products on sale today",
+    one "product on sale today" (the headline's noun, q78); the figure is its store page's headline's M
+    (`shopper.pages.checked_shown`, q40)."""
+    return f"{count:,}", _plural(count, "product on sale today", "products on sale today")
 
 
-def store_promotions_line(column: str, promotions: int, products: int) -> str:
+def store_promotions_line(column: str, promotions: int, products: int, checked: int | None) -> str:
     """A store page's fold-out count: the promotions listed across the store type today, distinct by id, and their
     products (`shopper.build`), said as what they are, carried by at least half its stores (the final review's finding
-    4), never every promotion in the chain's files."""
-    return (f"Today {BY_KEY[column].name} lists {promotions:,} {_plural(promotions, 'promotion', 'promotions')} "
+    4), never every promotion in the chain's files; then, where the headline states its M (`checked`, else None), a
+    sentence joining that count of products to M, the ones the page could check (q78)."""
+    said = (f"Today {BY_KEY[column].name} lists {promotions:,} {_plural(promotions, 'promotion', 'promotions')} "
             f"carried by at least half its stores, on {products:,} {_plural(products, 'product', 'products')}.")
+    if checked is None:
+        return said
+    return (f"{said} {checked:,} of those products {_plural(checked, 'is', 'are')} counted above: "
+            f"{_plural(checked, 'the one', 'the ones')} this page could check.")

@@ -89,6 +89,8 @@ Each store type's front (store first, q33: docs/store-first.md, "The front page'
 verdicts at a column with its pair, a deal passing the 20-day bar is a row of that store type's list
 (`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today that S9 judges, with the bar passed, is one
 it checked (`shopper.verdict.checked`, the headline's M): the same set, so the headline counts what the list shows.
+The headline's days are the store type's days tracked, read from the column-days alone
+(`shopper.verdict.column_days_tracked`, q78), never a product's own.
 Each front holds its own column's rows alone, all of them, in `shopper.verdict.front_list`'s order; its page shows the
 first 100 (`shopper.pages.shown_rows`). Its promotions line's numbers: the promotions listed across the column today,
 distinct by promotion id, are those of the items table's structs that run today (P3), are listed across the column and
@@ -148,7 +150,7 @@ from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_c
                            summary_path, window_history)
 from shopper.search import SCRIPT, browse_pages, pieces
 from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, write_site_day
-from shopper.verdict import DealRow, Verdict, checked, front_list, on_list, verdict
+from shopper.verdict import DealRow, Verdict, checked, column_days_tracked, front_list, on_list, verdict
 from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX
 from shopper.wordindex import files as word_files
 
@@ -304,8 +306,8 @@ class _Pages:
         return {column.key: StoreFront(
                     column=column.key, ready=column_ready(self.column_days, column.key, self.day),
                     rows=tuple(front_list(row for row in self.rows if row.column == column.key)),
-                    checked=self.checked[column.key], promotions=len(self.promotions[column.key]),
-                    products=len(self.products[column.key]))
+                    checked=self.checked[column.key], days=column_days_tracked(self.column_days, column.key, self.day),
+                    promotions=len(self.promotions[column.key]), products=len(self.products[column.key]))
                 for column in COLUMNS}
 
     def marking_none(self) -> list[str]:

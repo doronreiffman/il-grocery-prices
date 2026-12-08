@@ -80,14 +80,15 @@ def _frozen(on_time: bool = True, status: str = "frozen") -> Frozen:
 
 def _fronts(checked: int = 4, sheli: int = 2) -> dict[str, StoreFront]:
     """Each store type's front: Sheli's deals (₪3.00 off, then ₪1.50, then more at ₪3.00 when `sheli` asks for more
-    than two) of `checked`; Deal's one, with its conditions; every other store type's none; each with its own counts,
-    Universe not ready."""
+    than two) of `checked`; Deal's one, with its conditions; every other store type's none; each with its own counts
+    and its own days tracked (q78), Universe not ready."""
     more = [_deal_row(SHELI, code=str(1000 + n)) for n in range(sheli - 2)]
     rows = {SHELI: [_deal_row(SHELI, code="1"), _deal_row(SHELI, code="2", price="8.50"), *more],
             DEAL: [_deal_row(DEAL, code="3", restrictions=["club"], programmes=["מועדון"], min_spend="150")]}
     return {column.key: _front(column.key, rows=rows.get(column.key, []),
                                checked=checked if column.key == SHELI else len(rows.get(column.key, [])),
-                               ready=column.key != "shufersal-universe", promotions=100 + n, products=200 + n)
+                               ready=column.key != "shufersal-universe", promotions=100 + n, products=200 + n,
+                               days=80 + n)
             for n, column in enumerate(COLUMNS)}
 
 
@@ -228,16 +229,17 @@ def _row_cells(page: str, code: str) -> str:
 
 def test_every_number_on_each_store_page_is_in_the_site_day_file():
     """The design's "Data files": each store type's front block holds the numbers its page shows, the story's last
-    this low and how often aside: the headline's N (its deals, all of them) and M (its checked), whether it is ready,
-    the promotions line's two (null on a day not read, when the page has no such line), and each row the page shows
-    (the first 100, none on a hole or a promotion hole: `shopper.pages.shown_rows`) with today's price, the usual
-    price, the saving, the days its reason rests on, per unit or kilogram, buy N and its conditions from the fields. No
-    product name or promotion text: the numbers, which the pages show beside the chains' own words."""
+    this low and how often aside: the headline's N (its deals, all of them), M (its checked) and its days of prices
+    (the store type's days tracked, q78), whether it is ready, the promotions line's two (null on a day not read, when
+    the page has no such line), and each row the page shows (the first 100, none on a hole or a promotion hole:
+    `shopper.pages.shown_rows`) with today's price, the usual price, the saving, the days its reason rests on, per unit
+    or kilogram, buy N and its conditions from the fields. No product name or promotion text: the numbers, which the
+    pages show beside the chains' own words."""
     fronts, days = _fronts(), _days(holes={(EXPRESS, DAY)})
     found = _site_day(fronts=fronts)
     plain = {"per": "unit", "buy": "1", "restrictions": [], "programmes": [], "min_spend": None}
     assert found["columns"][SHELI]["front"] == {
-        "ready": True, "deals": 2, "checked": 4, "promotions": 106, "products": 206,
+        "ready": True, "deals": 2, "checked": 4, "days": 86, "promotions": 106, "products": 206,
         "rows": [{"barcode": "1", "today": "7.00", "usual": "10.00", "saving": "3.00", "days": 90, **plain},
                  {"barcode": "2", "today": "8.50", "usual": "10.00", "saving": "1.50", "days": 90, **plain}]}
     deal, = found["columns"][DEAL]["front"]["rows"]
@@ -246,14 +248,16 @@ def test_every_number_on_each_store_page_is_in_the_site_day_file():
     for column in COLUMNS:
         block, page = found["columns"][column.key]["front"], render_store(fronts[column.key], days, DAY, "11:48", (), None)
         assert len(re.findall(r"<tr data-column=", page)) == len(block["rows"])
+        assert block["days"] == fronts[column.key].days, column.key        # each store type's own, on any day
         if block["promotions"] is None:                      # Express, a hole: no promotions line on its page
             assert column.key == EXPRESS and "carried by at least half its stores" not in page
         else:
             assert f"lists {block['promotions']:,} promotions carried by at least half its stores, on {block['products']:,} " in page
         if block["ready"] and column.key != EXPRESS:
-            said = (f"today: <b>{block['deals']:,} of {block['checked']:,}</b> promotions" if block["checked"]
-                    else "today: no promotions to check")
+            said = (f"today: <b>{block['deals']:,} of {block['checked']:,}</b> products on sale" if block["checked"]
+                    else "today: no products on sale to check")
             assert said in page, column.key
+            assert (f"Based on {block['days']} days of prices." in page) == bool(block["checked"]), column.key
         for row in block["rows"]:
             cells = _row_cells(page, row["barcode"])
             assert all(f"₪{row[name]}" in cells for name in ("today", "usual", "saving")), cells

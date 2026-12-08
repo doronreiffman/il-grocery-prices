@@ -646,7 +646,7 @@ def test_the_facts_follow_the_history():
     found = _verdicts(pairs, _days())[DEAL]
     body = _sections(_render(_covered({DEAL: "שם"}), pairs))[DEAL]
     low, often = (f'<p class="fact">{said}</p>' for said in (words.last_low(found), words.how_often(found)))
-    assert low == '<p class="fact">Last this low: 10 November, at ₪6.90.</p>'
+    assert low == '<p class="fact">Last this low before this sale: 10 November, at ₪6.90.</p>'      # on sale today: q78
     assert often.startswith('<p class="fact">On sale on 3 of the 90 days before today.')
     history = _history(body)
     assert history.startswith('<div class="history"><div class="chart">')

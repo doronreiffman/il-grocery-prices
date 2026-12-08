@@ -68,6 +68,8 @@ FAR = DAY - timedelta(days=120)                                    # a frozen da
 DEAL = {"promotion_id": "7", "description": "PLACEHOLDER", "start": "2025-12-28", "end": "2026-01-10", "kind": "3",
         "buy": "1", "price": "3.00", "price_exact": "3", "per": "unit", "low": None, "high": None, "valid": True,
         "why": None, "restrictions": ["club"], "programmes": [], "min_spend": None, "stores": 4, "wide": True}
+# Osher Ad's headline over its 40 days of records, each with its promotions read (q78)
+OSHER_HEADLINE = "At Osher Ad today: <b>1 of 1</b> products on sale is actually a deal. Based on 40 days of prices."
 _TEMPLATES: dict[bool, Path] = {}
 _ROOT: list[Path] = []
 
@@ -242,7 +244,7 @@ def test_the_build_writes_the_root_and_nine_store_pages(tmp_path):
         assert f'<main data-store="{key}">' in page
         assert re.findall(r'<tr data-column="([^"]+)"', page) == ([OSHER] if key == OSHER else []), key
         block = columns[key]
-        lead = ("At Osher Ad today: <b>1 of 1</b> promotions is actually a deal." if key == OSHER
+        lead = (OSHER_HEADLINE if key == OSHER
                 else "too few files today: 0 of 0 stores" if not block["record"] else words.NOT_READ_TODAY)
         assert f'<p class="lede">{lead}</p>' in page, key
         leads.add(lead)
@@ -259,8 +261,8 @@ def test_the_root_counts_each_store_types_promotions(tmp_path):
     root = (site / "index.html").read_text(encoding="utf-8")
     labels = dict(re.findall(r'<li><a href="store/([^"]+)\.html">(.*?)</a></li>', root))
     columns = _site_day(site)["columns"]
-    assert labels[OSHER] == "Osher Ad <small><b>1</b> promotion today</small>"
-    assert "At Osher Ad today: <b>1 of 1</b> promotions is actually a deal." in _text(site / store_path(OSHER))
+    assert labels[OSHER] == "Osher Ad <small><b>1</b> product on sale today</small>"
+    assert OSHER_HEADLINE in _text(site / store_path(OSHER))
     assert "Today Osher Ad lists 1 promotion carried by" in _text(site / store_path(OSHER))
     assert {key: columns[key]["front"]["checked"] for key in labels} == {
         column.key: 1 if column.key == OSHER else 0 for column in COLUMNS}
@@ -299,14 +301,15 @@ def test_the_store_page_has_the_days_deal_and_headline(tmp_path):
     data, site = tree(tmp_path), tmp_path / "site"
     _build(data, site)
     front = _text(site / store_path(OSHER))
-    assert "At Osher Ad today: <b>1 of 1</b> promotions is actually a deal." in front
+    assert OSHER_HEADLINE in front
     assert '">DEAL · ₪3.15 off</span>' in front and "Club members only" in front          # the row's badge
     assert "At Osher Ad: DEAL · ₪3.15 off" in front                                      # the story's
-    assert "Today Osher Ad lists 1 promotion carried by at least half its stores, on 1 product." in front
+    assert ("Today Osher Ad lists 1 promotion carried by at least half its stores, on 1 product. 1 of those "
+            "products is counted above: the one this page could check.") in front
     found = _site_day(site)
     block = found["columns"][OSHER]["front"]
-    assert (block["ready"], block["deals"], block["checked"], block["promotions"], block["products"]) == (
-        True, 1, 1, 1, 1)
+    assert (block["ready"], block["deals"], block["checked"], block["days"], block["promotions"],
+            block["products"]) == (True, 1, 1, 40, 1, 1)
     assert [(row["barcode"], row["today"], row["usual"], row["saving"], row["days"]) for row in block["rows"]] == [
         (MILK, "3.00", "6.15", "3.15", 40)]
     assert "counts" not in found and "front_rows" not in found
@@ -321,11 +324,12 @@ def test_a_store_page_says_none_yet_before_its_store_type_has_20_days_of_records
     _history(data, 19)
     _build(data, site)
     block = _site_day(site)["columns"][OSHER]["front"]
-    assert (block["ready"], block["deals"], block["checked"], block["promotions"], block["products"]) == (
-        False, 0, 0, 1, 1)
+    assert (block["ready"], block["deals"], block["checked"], block["days"], block["promotions"],
+            block["products"]) == (False, 0, 0, 19, 1, 1)
     front = _text(site / store_path(OSHER))
     assert "None yet: a product needs 20 days of price history first." in front
-    assert "promotions are actually deals" not in front and "no promotions to check" not in front
+    assert "products on sale are actually deals" not in front and "no products on sale to check" not in front
+    assert "counted above" not in front                     # the headline states no M
 
 
 def test_the_headline_says_none_of_the_promotions_once_a_store_type_has_20_days(tmp_path):
@@ -341,7 +345,8 @@ def test_the_headline_says_none_of_the_promotions_once_a_store_type_has_20_days(
     block = _site_day(site)["columns"][OSHER]["front"]
     assert (block["deals"], block["checked"], block["promotions"], block["products"], block["rows"]) == (0, 1, 1, 1, [])
     front = _text(site / store_path(OSHER))
-    assert "At Osher Ad today: <b>0 of 1</b> promotions are actually deals." in front and "None yet" not in front
+    assert ("At Osher Ad today: <b>0 of 1</b> products on sale are actually deals. Based on 40 days of prices."
+            in front) and "None yet" not in front
 
 
 def test_the_record_page_counts_the_day_just_frozen(tmp_path):
@@ -754,6 +759,27 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
         assert f'<p class="verdict">{words.NO_VERDICT[call]}</p>' in _text(tmp_path / page_path(code)), code
     assert all(front.column == key and front.ready for key, front in fronts.items())
     assert all(not front.rows and not front.checked for key, front in fronts.items() if key not in (deal, sheli))
+
+
+def test_the_headline_rests_on_the_store_types_days_not_a_products(tmp_path):
+    """q78 (docs/honest-verdicts.md, section 3): each front's days, its headline's basis, are its store type's days
+    tracked, read from the column-days alone: at Deal, 87, its 90 days less a hole and two promotion holes, though the
+    one product on its list is listed on 30 days and tracked on 29; Sheli and Rami Levy, read on every day and with no
+    product, 90 each."""
+    deal, sheli = "shufersal-deal", "shufersal-sheli"
+    days = product._days(holes={(deal, product.back(40))},
+                         promo_holes={(deal, product.back(5)), (deal, product.back(50))})
+    pages = shop_build._Pages({"1": product._covered({deal: "שם"}, code="1")}, History(product.DAY, days, {}), "12:03",
+                              {}, {}, tmp_path)
+    pages(replace(product._pair(deal, product._listed("10.00", 0, 30), promotions=[product._struct("7.00")]),
+                  code="1"))
+    pages.finish()
+    fronts = pages.fronts()
+    [row] = fronts[deal].rows
+    assert (row.verdict.call, len(row.verdict.days), fronts[deal].days) == ("deal", 29, 87)
+    assert (fronts[sheli].days, fronts["ramilevy"].days, fronts[sheli].rows) == (90, 90, ())
+    assert words.store_lead(fronts[deal], days[(deal, product.DAY)]).endswith(
+        "1 of 1 products on sale is actually a deal. Based on 87 days of prices.")
 
 
 def test_the_one_pass_works_each_sections_verdict_once_and_the_page_says_it(tmp_path, monkeypatch):

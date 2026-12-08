@@ -118,12 +118,15 @@ A = 0, w = 74/104, p = (30/104)(1/75) = 1/260 = 0.003846. Outcome 1, its first d
 G5 that day: 0.
 
 The pages. A store type's front page lists its deals passing the bar (20 days with records in the 30 before the day),
-by saving, under a headline counting them of the products checked (a promotion counting today, the bar passed); its
-verdicts are worked under "The verdicts" below.
+by saving, under a headline counting them of the products checked (a promotion counting today, the bar passed) and
+naming the days it rests on, the store type's days tracked (of the 90 before the day, those with a record and its
+promotions read: q78); its verdicts are worked under "The verdicts" below.
 - 16 March (day 75), G3 at Sheli: ₪3.00 off its usual 10.90, the one deal on any store page, the bar passed (days 45
-  to 74, 30 days with records): "1 of 1 promotions is actually a deal.", its story its reason over 74 days, "Lowest in
-  the 74 days tracked." and "On sale on 0 of the 74 days before today."; the promotions line: one promotion
-  (Shufersal's 30) on one product at Sheli. Deal's 9.90, with no promotion, has no row.
+  to 74, 30 days with records): "1 of 1 products on sale is actually a deal. Based on 74 days of prices." (Sheli's
+  days 1 to 74, each a record with its promotions read), its story its reason over 74 days, "Lowest in the 74 days
+  tracked before this sale." (its sale starts today: every tracked day is before it) and "On sale on 0 of the 74 days
+  before today."; the promotions line: one promotion (Shufersal's 30) on one product at Sheli, "1 of those products is
+  counted above". Deal's 9.90, with no promotion, has no row.
 - 26 March (day 85), G4 at Rami Levy: 75.00/1.5 = 50.00 a kilogram, "When you buy 1.5 kilograms", 19.90 off its usual
   69.90, the bar passed (days 55 to 84, 30 days); G3 at Sheli again, its usual 10.90 over days 1 to 84 (59 at 10.90, 15
   at 11.90, 10 on sale at 7.90: the 43rd of 84, index 42, is 10.90), 3.00 off.
@@ -150,43 +153,54 @@ the listed price and the lowest promotion that counts (S1); the usual price is t
 prices (S2), and the figures are as shown, to the agora.
 - G3 at Sheli, day 75: the 90 days before reach back past day 1, so days 1 to 74 are tracked, 74: 59 at 10.90 (1-59)
   and 15 at 11.90 (60-74), none on sale. Of the 74 sorted, the 38th (index 37) is 10.90. Today 7.90 (promotion 30):
-  10.90 - 7.90 = 3.00, a deal, shade deal-2 (3.00 to 4.99). No day at or below 7.90: no "last this low". On sale on 0
-  of 74, no last sale.
+  10.90 - 7.90 = 3.00, a deal, shade deal-2 (3.00 to 4.99). Its sale starts today, so all 74 days are before this
+  sale (S6, q78): none at or below 7.90, no "last this low". On sale on 0 of 74, no last sale.
 - G3 at Sheli, day 120: days 30 to 119, 90 tracked: 30 at 10.90 (30-59), 15 at 11.90 (60-74) and 45 on sale at 7.90
   (75-119: the lower of 11.90 and 7.90). Of the 90 sorted, the 46th (index 45) is 10.90, the first 45 being 7.90: on
-  sale on exactly half the days, the higher middle holds the shelf price. Today 7.90: 3.00 off, deal-2; last this low
-  day 119 at 7.90; on sale on 45 of 90; the run of 75 to 119 runs into today, with no sale before it: no last sale.
+  sale on exactly half the days, the higher middle holds the shelf price. Today 7.90: 3.00 off, deal-2; on sale on 45
+  of 90; the run of 75 to 119 runs into today, this sale, with no sale before it: no last sale. Last this low looks at
+  the 45 days before this sale (30 to 74: 30 at 10.90, 15 at 11.90), none at or below 7.90: no last this low, "Lowest
+  in the 45 days tracked before this sale." (q78; before q78, day 119 at 7.90, inside this sale).
 - G4 at Rami Levy, day 85: days 1 to 84 but 40 and 41 (no files), 82 tracked, all 69.90; today 75.00 / 1.5 = 50.00 a
-  kilogram (promotion 40): 19.90 off, deal-3 (5.00 or more); no day at or below 50.00; on sale on 0 of 82.
+  kilogram (promotion 40): 19.90 off, deal-3 (5.00 or more); its sale starts today, so all 82 days are before it,
+  none at or below 50.00; on sale on 0 of 82.
 - G5 at Deal, day 99: days 9 to 98 but 50 and 51, 88 tracked: 15 at 4.50 (30-44) and 73 at 6.00. Of the 88 sorted, the
-  45th (index 44) is 6.00. Today 4.50 (promotion 50, store 21's alone, wide): 1.50 off, deal-1 (1.00 to 2.99); last
-  this low day 44 (13 February) at 4.50, equal to today's; on sale on 0 of 88. At Sheli that day no promotion runs on
+  45th (index 44) is 6.00. Today 4.50 (promotion 50, store 21's alone, wide): 1.50 off, deal-1 (1.00 to 2.99); its
+  sale starts today, so all 88 days are before it: last this low day 44 (13 February) at 4.50, equal to today's; on
+  sale on 0 of 88. At Sheli that day no promotion runs on
   G5: no sale, today's price the listed 6.50, 90 tracked (days 9 to 98), last this low day 98 at 6.50.
 - G1 at Osher Ad, day 120: days 30 to 119, 90 tracked, on sale on 30-32, 47-53, 68-74, 89-95 and 110-116 (31 days at
   3.90), 59 at 5.00. No promotion runs today (the next run starts on day 131): no sale, today's price the listed 5.00,
   last this low day 119 at 5.00; the latest run, 110 to 116, is the last sale: it ended on day 116 (26 April) at 3.90.
 - G1 at Osher Ad, day 50: days 1 to 49, 49 tracked, on sale on 5-11, 26-32 and 47-49 (17 days at 3.90), 32 at 5.00. Of
-  the 49 sorted, the 25th (index 24) is 5.00. Today 3.90 (promotion 12): 1.10 off, deal-1; last this low day 49 at
-  3.90; the run of 47 to 49 runs into today, so the last sale before this one is the run of 26 to 32: it ended on day 32
-  (1 February) at 3.90.
+  the 49 sorted, the 25th (index 24) is 5.00. Today 3.90 (promotion 12): 1.10 off, deal-1; the run of 47 to 49 runs
+  into today, this sale, so the last sale before this one is the run of 26 to 32: it ended on day 32 (1 February) at
+  3.90; last this low looks at days 1 to 46, the 46 before this sale: day 32 at 3.90, the last sale's own end (q78;
+  before q78, day 49, inside this sale).
 - G1 at Deal, day 50: Deal is a hole (0 of its 2 stores with a file): too few files, no verdict; its 49 tracked days
   (1 to 49) are given all the same, 17 of them on sale.
 - Universe, day 120: the 90 days before are 30 to 119; Universe's records are 92 to 119, its promotions unread on day
   110, so a product listed from day 92 has 27 tracked days (92-109 and 111-119). Today every promotion running at all
   three stores counts but U10's.
-  - U1: on sale every day at 9.90 (below 12.90): 27 at 9.90, usual 9.90, today 9.90: 0.00 off, no deal; last this low
-    day 119 at 9.90; on sale on 27 of 27, one run into today and none before it: no last sale.
+  - U1: on sale every day at 9.90 (below 12.90): 27 at 9.90, usual 9.90, today 9.90: 0.00 off, no deal; on sale on 27
+    of 27, one run into today, this sale, and none before it: no last sale, and no tracked day before this sale: no
+    last this low, and its page says none (q78; before q78, day 119 at 9.90).
   - U2: 10 days on sale at 6.90 (95-101, 117-119), 17 at 8.90; of the 27 sorted, the 14th (index 13) is 8.90. Today
-    6.90 (promotion 62): 2.00 off, deal-1; last this low day 119; on sale on 10 of 27; the run of 117 to 119 runs into
-    today, so the last sale before this one ended on day 101 (11 April) at 6.90.
+    6.90 (promotion 62): 2.00 off, deal-1; on sale on 10 of 27; the run of 117 to 119 runs into today, this sale, so
+    the last sale before this one ended on day 101 (11 April) at 6.90, and last this low, over the 24 days before this
+    sale (92-109 and 111-116), is that day at 6.90 (q78; before q78, day 119).
   - U3: listed from day 93, 26 tracked (93-109, 111-119): 13 at 9.90 (93-105) and 13 on sale at 7.90 (106-109,
     111-119, one run across day 110). Of the 26 sorted, the 14th (index 13) is 9.90: on sale on exactly half, the shelf
-    price is usual. Today 7.90: 2.00 off, deal-1; on sale on 13 of 26; no last sale before this one.
-  - U4: listed from day 115, 5 tracked (115-119) at 4.50: usual 4.50, today 3.20: 1.30 off, deal-1, resting on 5 days.
+    price is usual. Today 7.90: 2.00 off, deal-1; on sale on 13 of 26; no last sale before this one. This sale is that
+    one run, 13 days, day 110 not tracked neither ending nor extending it: the 13 days before it (93-105) at 9.90, none
+    at or below 7.90: no last this low, "Lowest in the 13 days tracked before this sale." (q78; before q78, day 119).
+  - U4: listed from day 115, 5 tracked (115-119) at 4.50: usual 4.50, today 3.20: 1.30 off, deal-1, resting on 5 days;
+    its sale starts today: the lowest in the 5 days tracked before this sale.
     Its 5 days with records in the 30 before are under the front list's 20.
   - U5: first listed today, a promotion counting: new, no verdict, no tracked day.
   - U6: 27 days at 5.00, today 4.01: 0.99 off, no deal. U7: today 4.00: 1.00 off, deal-1.
-  - U8: 27 days at 6.00, today 9.00 / 2 = 4.50, buy 2: 1.50 off, deal-1.
+  - U8: 27 days at 6.00, today 9.00 / 2 = 4.50, buy 2: 1.50 off, deal-1. U6, U7 and U8: each sale starts today, so
+    S6 looks at all 27 days, none at or below today's price: the lowest in the 27 days tracked before this sale.
   - U9: its promotion is carried by store 81 alone, 1 of 3 counted stores (1 x 2 < 3): not wide, on sale at some
     stores only, no verdict; today's price the listed 7.00, last this low day 119.
   - U10: 6.50 is not below twice 3.00 (6.00): not valid, on sale with its price unread, no verdict; no price today
@@ -194,18 +208,20 @@ prices (S2), and the figures are as shown, to the agora.
     today mark on its chart; on sale on 0 of 27 (its sale starts today), no last sale.
   - U11 (S9, q79): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the
     product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale is not judged:
-    "Sold at some stores only", no usual price; today's price 4.00, below its 27 days at 5.00: no last this low, the
-    lowest in the 27 days tracked; on sale on 0 of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
+    "Sold at some stores only", no usual price; today's price 4.00, below its 27 days at 5.00, every one before this
+    sale, which starts today: no last this low, the lowest in the 27 days tracked before this sale (q78); on sale on 0
+    of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
     it", last listed across Universe on day 119 (29 April).
   - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: "On
-    sale, but the sale takes nothing off today's price", no usual price; today's price 6.50, last this low day 119 at
-    6.50; on sale on 0 of 27, no last sale.
+    sale, but the sale takes nothing off today's price", no usual price; today's price 6.50, last this low before this
+    sale, which starts today, day 119 at 6.50 (q78); on sale on 0 of 27, no last sale.
   The front list: the deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its
   promotion hole a record; U3 27): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00); N = 4. Checked
   (a promotion counting today that S9 judges, the bar passed): U1, U2, U3, U6, U7 and U8; M = 6 (U4 and U5 under the
   bar; U11 and U12 pass the bar, 28 days, and S9 judges neither). The promotions line counts every promotion listed
   across Universe today on a product it lists, S9 or not: 60, 62 to 68 and 70 to 72, 11 on 11 products (69 at store
-  81 alone is not across).
+  81 alone is not across), "6 of those products are counted above". The headline: "4 of 6 products on sale are
+  actually deals. Based on 27 days of prices." (q78): Universe's days tracked, 92 to 119 but its promotion hole of 110.
 
 The basket. Shufersal's G6 is the median of its five stores' 7.00, 7.20, 7.60, 8.00 and 8.20: 7.60, Yesh Chesed's own,
 not Sheli's 8.10 nor Deal's 7.10, the product page's; on days 50 and 51, of the three with a file, 7.60, 8.00 and 8.20:
