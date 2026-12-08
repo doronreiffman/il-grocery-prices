@@ -1,7 +1,9 @@
 # The project's own environment, .venv (docs/operations.md, "Develop"): pytest, pytest-cov, cfn-lint, boto3, duckdb and
-# PyYAML on Python 3.13, and every package they need, each pinned exactly, so the commands below install the same 24
-# packages at the same versions each time. src/requirements.txt, read in by the line after these comments, is the
-# Lambda functions' own: empty.
+# PyYAML on Python 3.13, and every package they need: 24 pins, each exact. src/requirements.txt, read in by the line
+# after these comments, is the Lambda functions' own: empty. offline/requirements.txt, read in by the line after it, is
+# the names batch's: the Anthropic SDK and every package it pulls, 16 pins dated there and held by
+# tests/test_dependencies.py, not here; one of them, typing_extensions, is pinned in both files, at one version. So the
+# commands below install the same 39 packages at the same versions each time.
 #
 # Resolved on 2026-11-29 from the packages uploaded before 2026-10-29 (midnight UTC), a month earlier, with
 # requirements-dbt.txt's pins held where the two files share a package:
@@ -15,6 +17,7 @@
 # build one from its source package, whose build would install its own build tools, unpinned; every pin has a wheel for
 # Python 3.13 on macOS arm64 and on Linux x86_64. tests/test_dev_pins.py holds the file, CI and the runbook to this.
 -r src/requirements.txt
+-r offline/requirements.txt
 boto3==1.43.106
 botocore==1.43.121
 cfn-lint==1.57.1

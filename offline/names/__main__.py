@@ -15,6 +15,23 @@ the site run:
                                                             printed, the scoring written under names/scorings/
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data inputs <command>
+
+    grow --day <YYYY-MM-DD>                                 the day's registry and price files, as synced, into
+                                                            names/snapshot.jsonl.gz; what grew printed
+    remove <barcode> <text> --reason <text>                 the text taken from the product's inputs for good, dated
+                                                            by the Israel day, its reason kept for the run's record
+
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data batch <options>
+
+    --model opus|sonnet|haiku --products tuning|held-out|sample|all|pending --max-usd <dollars>
+        [--role shown|brands|compare] [--slice <n>] [--dry-run] [--read-all] [--last-readings <readings.jsonl>]
+                                                            the model's readings (`names.batch`), a paid step on the
+                                                            owner's go; --dry-run counts the input (free) and prints
+                                                            the three figures and the workspace that would pay
+    --collect <run folder>                                  a waiting run's batch collected, then its remaining slices
+                                                            sent under what is left of its --max-usd (the owner's go)
+
 `--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
 plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
 and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
@@ -26,6 +43,19 @@ SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 
 (compared in full, `names.score.ROW_A_SHA`) or with anything uncommitted (`git status --porcelain` not empty); and the
 scorer's own checkout, whose commit the scoring names, is refused with anything uncommitted in offline/ or src/. The
 scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
+
+`inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
+when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
+owner's removal in the snapshot itself. Each writes the snapshot whole (`names.inputs.write_whole`), so a stop
+mid-write leaves the last one, its removals with it.
+
+`batch` reads the snapshot, the freeze for "tuning", "held-out" and "sample", and the last readings file given
+(`--last-readings`, a run's readings.jsonl) for "pending" and for the mixed-run refusal; `--role` is "compare" unless
+given, and `--slice` SLICE_CAP. It refuses before the key is read: `--collect` with any other option (a waiting run
+sends under its own arguments), no `--model` or `--products`, `--read-all` with products other than "all" (it reads
+every product again), and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
+run writes under names/runs/ (`names.batch.run_folder`), and its folder is printed before anything is sent, so a run
+that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
@@ -42,12 +72,19 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
+from names.batch import (COMPARE, KINDS, MODELS, ROLES, SLICE_CAP, WAITING, WORKSPACE_HEADER, BadReadings, Refused,
+                         choose, client, collect, read_readings, refuse, run, run_folder, waiting)
+from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
+                          write_snapshot, write_whole)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -60,6 +97,8 @@ ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task
 SCORING_ID = re.compile("[0-9]{6}Z-score-[0-9a-f]{4}")   # collector.run.new_run_id(made, "score")
 SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: offline/names/ is two folders down
 SCORER_PATHS = ("offline", "src")                 # where its code is
+SNAPSHOT = Path("names") / "snapshot.jsonl.gz"     # the model's inputs, under --data
+ISRAEL = ZoneInfo("Asia/Jerusalem")
 
 
 class Stop(Exception):
@@ -68,7 +107,8 @@ class Stop(Exception):
 
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
-         AlreadyScored, FirstStepDiffers, RowAFailed, FileNotFoundError)
+         AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove, FileNotFoundError, Refused,
+         BadReadings)
 
 
 def _sha256(data: bytes) -> str:
@@ -230,8 +270,120 @@ def _score(args, environ, archive, now, head, status) -> None:
     print(f"the scoring in {out}: put it with --put {out}")
 
 
+def _values(snapshot) -> int:
+    return sum(map(len, snapshot.seen.values()))
+
+
+def _grow(args) -> None:
+    registry = covered_path(args.data / "tables", args.day)
+    if not registry.is_file():
+        raise Stop(f"{registry}: no registry for {args.day.isoformat()} (sync the day first); nothing was written")
+    covered = read_covered(registry)
+    makers, counts = makers_of_day(args.data / "raw", args.day, set(covered))
+    path = args.data / SNAPSHOT
+    before = read_snapshot(path.read_bytes()) if path.is_file() else EMPTY
+    after, grew = grow(before, covered, makers, args.day)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_whole(path, write_snapshot(after))
+    print(f"{len(grew)} of the registry's {len(covered)} products grew, {_values(after) - _values(before)} values "
+          f"added; {counts['files']} price files read ({counts['rows']} rows, {counts['placeholders']} placeholders "
+          f"dropped), {counts['unreadable']} unreadable and passed over; the snapshot in {path}")
+
+
+def _remove(args, now) -> None:
+    path = args.data / SNAPSHOT
+    snapshot = read_snapshot(path.read_bytes())
+    day = now().astimezone(ISRAEL).date()
+    write_whole(path, write_snapshot(remove(snapshot, args.barcode, args.text, args.reason, day)))
+    print(f"removed {args.text!r} from {args.barcode} on {day.isoformat()} ({args.reason}): given leaves it out and "
+          "grow never adds it back; the reason is kept for the run's record")
+
+
+def _dollars(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except ArithmeticError:
+        value = None
+    if value is None or not value.is_finite() or value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r}: --max-usd is a number of dollars above zero")
+    return value
+
+
+def _slice(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r}: --slice is a whole number above zero")
+    return int(text)
+
+
+def _batch_report(made) -> str:
+    """What a batch run printed: a dry run's three figures and the workspace that would pay, or what was sent, spent,
+    read and dropped."""
+    record = made.record
+    skipped = "; ".join(f"{count} {why}" for why, count in record["skipped"].items() if count)
+    skipped = f" ({skipped} skipped)" if skipped else ""
+    if made.figures is not None:
+        found, workspace = made.figures, record["workspace"]
+        pays = (f"the workspace that pays, as the counting endpoint names it: {workspace}" if workspace is not None
+                else f"the counting endpoint's answer names no workspace (no {WORKSPACE_HEADER} header), so a run "
+                     "that sends would stop before its first slice")
+        return (f"{found.products} products to read{skipped}, {found.tokens:,} input tokens counted: about "
+                f"${found.estimate:.2f} at the trial's cache pattern, ${found.no_cache:.2f} with no cache hit; a "
+                f"reserve of ${found.reserve:.2f}; {pays}; nothing was sent")
+    batches = len(record["batches"])
+    outcomes = ", ".join(f"{count} {status}" for status, count in record["outcomes"].items() if count) or "none yet"
+    dropped = "; ".join(f"{rule}: {count}" for rule, count in sorted(record["dropped"].items()))
+    text = (f"{record['sent']} of {record['products']} products sent in {batches} batch{'' if batches == 1 else 'es'}"
+            f"{skipped}; ${Decimal(record['spent_usd']):.2f} of ${Decimal(record['max_usd']):.2f} spent; answers: "
+            f"{outcomes}; {record['dropped_answers']} dropped{f' ({dropped})' if dropped else ''}; {made.ended}; the "
+            f"run in {made.folder}")
+    if made.ended == WAITING:
+        text += f"; when its batch ends: names batch --collect {made.folder}"
+    return text
+
+
+def _batch(args, now, head, status, connect, sleep) -> None:
+    """`names batch` (the module's docstring): the batch's checkout is the scorer's, SCORER, whose commit the record
+    names."""
+    if args.collect is not None:
+        given = (args.model, args.products, args.max_usd, args.role, args.slice, args.last_readings)
+        if any(value is not None for value in given) or args.dry_run or args.read_all:
+            raise Stop("--collect takes only the run folder: a waiting run sends under its own arguments; nothing was "
+                       "sent")
+        waited = waiting(args.collect, commit=head(SCORER), clean=not status(SCORER))
+        print(_batch_report(collect(connect(), waited, sleep=sleep)))
+        return
+    if args.model is None or args.products is None:
+        raise Stop("batch: give --model and --products, or --collect <run folder>; nothing was sent")
+    if args.read_all and args.products != "all":
+        raise Stop("--read-all reads every product again: give --products all; nothing was sent")
+    model, role, cap = MODELS[args.model], args.role or COMPARE, args.slice or SLICE_CAP
+    body = None if args.last_readings is None else args.last_readings.read_bytes()
+    last = [] if body is None else read_readings(body)
+    snapshot = read_snapshot((args.data / SNAPSHOT).read_bytes())
+    halves = {}
+    if args.products in ("tuning", "held-out", "sample"):
+        halves = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes()).halves
+    products = choose(args.products, snapshot, halves, last, role)
+    commit, clean = head(SCORER), not status(SCORER)
+    refuse(clean=clean, max_usd=args.max_usd, dry_run=args.dry_run, role=role, model=model, last=last,
+           read_all=args.read_all)
+    made = now()
+    arguments = {"model": args.model, "products": args.products,
+                 "max_usd": None if args.max_usd is None else str(args.max_usd), "role": role, "slice": cap,
+                 "dry_run": args.dry_run, "read_all": args.read_all,
+                 "last_readings": None if args.last_readings is None else str(args.last_readings),
+                 "last_readings_sha256": None if body is None else _sha256(body)}
+    folder, connected = run_folder(args.data, made), connect()
+    if not args.dry_run:          # before anything is sent: a run that ends in a traceback prints no last line
+        print(f"the run's folder: {folder}", flush=True)
+    print(_batch_report(run(connected, products, snapshot, model, role, args.max_usd, folder, lambda: made,
+                            commit=commit, clean=clean, read_all=args.read_all, dry_run=args.dry_run, last=last,
+                            sleep=sleep, cap=cap, arguments=arguments)))
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
-         now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status) -> int:
+         now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status, connect=client,
+         sleep=time.sleep) -> int:
     parser = argparse.ArgumentParser(prog="names", description="The names work on the Mac, never in the site run.")
     parser.add_argument("--data", type=Path, default=Path("data"),
                         help="the main checkout's data/; every file a command writes is under its names/")
@@ -255,11 +407,38 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                          help="tuning; held_out is refused until the plan's Task 22, which scores it once")
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
     scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
+    inputs = groups.add_parser("inputs", help="the model's inputs: the snapshot of names and manufacturer strings")
+    steps = inputs.add_subparsers(dest="command", required=True)
+    growing = steps.add_parser("grow", help="add what the day's registry and price files hold that the snapshot lacks")
+    growing.add_argument("--day", type=date.fromisoformat, required=True, metavar="YYYY-MM-DD")
+    removing = steps.add_parser("remove", help="take a text from a product's inputs for good (the owner's command)")
+    removing.add_argument("barcode")
+    removing.add_argument("text", help="the text, compared after normalising, as search compares")
+    removing.add_argument("--reason", required=True, help="why; kept beside the removal, for the run's record")
+    batching = groups.add_parser("batch", help="the model's readings, one product a request, under --max-usd (a paid "
+                                 "step, the owner's go)")
+    batching.add_argument("--model", choices=sorted(MODELS))
+    batching.add_argument("--products", choices=KINDS)
+    batching.add_argument("--max-usd", type=_dollars, metavar="DOLLARS", help="the run's ceiling on spending")
+    batching.add_argument("--role", choices=ROLES, help="shown (the names the site shows), brands (the second brand "
+                          "reader) or compare, the default: every other run, never compared with a release")
+    batching.add_argument("--slice", type=_slice, metavar="N", help=f"products a batch at most ({SLICE_CAP})")
+    batching.add_argument("--dry-run", action="store_true", help="count the input (free); send nothing")
+    batching.add_argument("--read-all", action="store_true", help="read every product again under a changed prompt, "
+                          "schema or model")
+    batching.add_argument("--last-readings", type=Path, metavar="FILE", help="the last release's readings.jsonl")
+    batching.add_argument("--collect", type=Path, metavar="RUN_FOLDER", help="take on a waiting run")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
         if args.group == "score":
             _score(args, environ, archive, now, head, status)
+        elif args.group == "batch":
+            _batch(args, now, head, status, connect, sleep)
+        elif args.command == "grow":
+            _grow(args)
+        elif args.command == "remove":
+            _remove(args, now)
         elif args.command == "draw":
             _draw(args, folder)
         elif args.command == "load":

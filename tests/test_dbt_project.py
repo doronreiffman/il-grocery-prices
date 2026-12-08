@@ -100,13 +100,14 @@ def _lines(path: Path) -> list[str]:
 
 
 def _pins(path: Path) -> dict[str, str]:
-    """The file's pins by package name, with those of any file it names with -r."""
+    """The file's pins by package name, with those of any file it names with -r; a comment after a pin is left out
+    (offline/requirements.txt, read in by requirements-dev.txt, gives each pin's upload day there)."""
     pins = {}
     for line in _lines(path):
         if line.startswith("-r "):
             pins |= _pins(path.parent / line.removeprefix("-r ").strip())
         else:
-            name, _, version = line.partition("==")
+            name, _, version = line.partition("#")[0].strip().partition("==")
             pins[_name(name)] = version
     return pins
 
@@ -147,6 +148,12 @@ def test_dbt_core_1_12_and_its_adapter_1_11():
     comments = " ".join(line.lstrip("# ") for line in REQUIREMENTS.read_text().splitlines() if line.startswith("#"))
     for words in ("dbt-core-experimental-parser", "GitHub release v2.0.8", "SHA-256"):
         assert words in comments, words
+
+
+def test_a_pin_s_version_is_read_without_the_comment_after_it(tmp_path):
+    (tmp_path / "a.txt").write_text("# a comment line\n-r b.txt\nsix==1.17.0  # uploaded 2024-12-04\n")
+    (tmp_path / "b.txt").write_text("idna==3.20  # uploaded 2026-09-17\n")
+    assert _pins(tmp_path / "a.txt") == {"six": "1.17.0", "idna": "3.20"}
 
 
 def test_both_environments_run_the_same_duckdb():

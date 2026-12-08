@@ -89,20 +89,21 @@ def _parse(name: str, body: bytes) -> list[Item]:
     for _, element in parse_events(name, body, ("end",)):
         if element.tag == "Item":
             items.append(Item(
-                code=_text(element, "ItemCode"),
-                name=_text(element, *NAME_TAGS),
-                price=_text(element, "ItemPrice"),
-                quantity=_text(element, "Quantity"),
-                unit=_text(element, "UnitQty"),
-                unit_of_measure=_text(element, "UnitOfMeasure"),
-                updated=_text(element, *UPDATED_TAGS),
+                code=field_text(element, "ItemCode"),
+                name=field_text(element, *NAME_TAGS),
+                price=field_text(element, "ItemPrice"),
+                quantity=field_text(element, "Quantity"),
+                unit=field_text(element, "UnitQty"),
+                unit_of_measure=field_text(element, "UnitOfMeasure"),
+                updated=field_text(element, *UPDATED_TAGS),
             ))
             element.clear()
     return items
 
 
-def _text(item: ET.Element, *tags: str) -> str:
-    """The stripped text of the first of `tags` the item has; "" when it has none of them."""
+def field_text(item: ET.Element, *tags: str) -> str:
+    """The stripped text of the first of `tags` the item has; "" when it has none of them. Public for the names
+    package's reader of manufacturer strings (offline/names/inputs.py), which reads the same items."""
     for tag in tags:
         element = item.find(tag)
         if element is not None:
