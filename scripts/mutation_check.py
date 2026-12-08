@@ -750,6 +750,11 @@ _SYNC_ARCHIVE = ('BUCKET=$(aws cloudformation describe-stacks --stack-name "$STA
 _SYNC_ARCHIVE_COMMENT = ("# The archive bucket from the collector stack's outputs (template.yaml), as publish.sh reads the site bucket from the\n"
                          "# site stack's: a read that fails, or a name that is not the stack's archive bucket's, stops the sync.\n")
 
+# The stricter deal row (q79: docs/honest-verdicts.md, section 4): the store pages' count must catch a product S9
+# does not judge counted in M; the golden dbt build must catch the first day's two tests lost on its U11 row.
+VERDICT_FOR_SHOP_BUILD = ("src/shopper/verdict.py", ["tests/test_shop_build.py"])
+DBT_PRODUCT_DEALS_FOR_GOLDEN = ("dbt/models/marts/product_deals.sql", ["tests/test_dbt_golden.py"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -6210,6 +6215,37 @@ MUTATIONS = {
     "the fold-out's marker taken away by its list style (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{list-style:none;padding:.85rem 0;"),
     "the fold-out's heading made a block, so its marker goes (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{display:block;padding:.85rem 0;"),
     "the fold-out's focus ring taken off (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary:focus-visible{outline:0}\nsummary{padding:.85rem 0;"),
+    # The stricter deal row (q79: docs/honest-verdicts.md, section 4): S9's two tests, their order, their calls and M;
+    # the two lines and the fold-out's rule; S4, the front page's list and the dated note; and the dbt layer's two
+    # tests from the first day, which the code's constant names
+    'a product at fewer than half the stores judged (q79 verdicts)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today)\n', ''),
+    'exactly half the stores not enough (q79 verdicts)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1', '    if not point.wide or point.listing * 2 <= today.with_file:      # S9, 1'),
+    'a sale at the listed price judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price > Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n'),
+    'a sale one agora under the listed price not judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price >= Decimal(money(point.listed)) - Decimal("0.01"):                 # S9, 2: equal is not lower, as shown\n'),
+    'the price test on the exact price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n'),
+    'the price test on the exact listed price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price >= point.listed:                 # S9, 2: equal is not lower, as shown\n'),
+    'new today said before sold at some stores only (q79 verdicts)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today)\n', '    if not any(seen < day for seen in pair.points):\n        return _judged("new", column, days, today_price, best, on_sale_today)\n    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today)\n'),
+    'a product not judged given a usual price (q79 verdicts)': (SHOP_VERDICT, '        return _judged("few_stores", column, days, today_price, best, on_sale_today)\n', '        return _judged("few_stores", column, days, today_price, best, on_sale_today, today_price, Decimal("0.00"))\n'),
+    'a sale at the listed price given a usual price (q79 verdicts)': (SHOP_VERDICT, '        return _judged("same_price", column, days, today_price, best, on_sale_today)\n', '        return _judged("same_price", column, days, today_price, best, on_sale_today, today_price, Decimal("0.00"))\n'),
+    'a product not judged counted in M (q79 verdicts)': (SHOP_VERDICT, '    return found.counting and found.call not in NOT_JUDGED and passes_bar(pair, column_days, day)\n', '    return found.counting and passes_bar(pair, column_days, day)\n'),
+    'a sale at the listed price counted in M (q79 verdicts)': (SHOP_VERDICT, 'NOT_JUDGED = ("few_stores", "same_price")', 'NOT_JUDGED = ("few_stores",)'),
+    'a product not judged counted in M on the store page (q79 verdicts)': (VERDICT_FOR_SHOP_BUILD, '    return found.counting and found.call not in NOT_JUDGED and passes_bar(pair, column_days, day)\n', '    return found.counting and passes_bar(pair, column_days, day)\n'),
+    'a product at fewer than half the stores judged, in the golden (q79 verdicts)': (VERDICT_FOR_SHOP_GOLDEN, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today)\n', ''),
+    "the few-stores line not the design's (q79 verdicts)": (SHOP_WORDS, '    "few_stores": "Sold at some stores only",\n', '    "few_stores": "Sold at a few stores only",\n'),
+    "the same-price line not the design's (q79 verdicts)": (SHOP_WORDS, '    "same_price": "On sale, but the sale takes nothing off today\'s price",\n', '    "same_price": "On sale, but the sale takes nothing off",\n'),
+    "the fold-out's first rule without the two tests (q79 verdicts)": (SHOP_WORDS, '    "sale price could be read, at least half of those stores sell the product, and its sale price is below its price "\n    "without the sale.",\n', '    "sale price could be read.",\n'),
+    'S4 without the two lines (q79 verdicts)': (SHOP_PAGES, '         f"\\"{NO_VERDICT[\'no_sale\']}\\"; with one counting, \\"{NO_VERDICT[\'few_stores\']}\\" when fewer than half the "\n         "column\'s stores with a price file list the product (P1), else "\n         f"\\"{NO_VERDICT[\'same_price\']}\\" when today\'s price is not below the listed price, each as shown; "\n', '         f"\\"{NO_VERDICT[\'no_sale\']}\\"; "\n'),
+    'S4 without the dated note (q79 verdicts)': (SHOP_PAGES, '         f"half the days tracked; \\"{NO_VERDICT[\'no_history\']}\\" when no day tracked has a day price. "\n         f"{judged_note()}"),\n', '         f"half the days tracked; \\"{NO_VERDICT[\'no_history\']}\\" when no day tracked has a day price."),\n'),
+    'M said to count the products not judged (q79 verdicts)': (SHOP_PAGES, '         "promotion counting today (S3) that passes the same bar, but for those whose plain line is "\n         f"\\"{NO_VERDICT[\'few_stores\']}\\" or \\"{NO_VERDICT[\'same_price\']}\\" (S4). {judged_note()} On a day with too "\n', '         f"promotion counting today (S3) that passes the same bar. {judged_note()} On a day with too "\n'),
+    "the front page's list without the dated note (q79 verdicts)": (SHOP_PAGES, '         "promotion counting today (S3) that passes the same bar, but for those whose plain line is "\n         f"\\"{NO_VERDICT[\'few_stores\']}\\" or \\"{NO_VERDICT[\'same_price\']}\\" (S4). {judged_note()} On a day with too "\n', '         "promotion counting today (S3) that passes the same bar, but for those whose plain line is "\n         f"\\"{NO_VERDICT[\'few_stores\']}\\" or \\"{NO_VERDICT[\'same_price\']}\\" (S4). On a day with too "\n'),
+    "the method page's note without its day (q79 verdicts)": (SHOP_PAGES, '    return (f"From {day}, a sale is judged', '    return (f"A sale is judged'),
+    "the method page's note dated by hand, not by the constant (q79 verdicts)": (SHOP_PAGES, '    day = f"{JUDGED_FROM:%-d %B %Y}"\n', '    day = "10 December 2026"\n'),
+    'a product at fewer than half the stores counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n", "        and (d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown))\n"),
+    'a sale at the listed price counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n", "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price <= d.listed_shown))\n"),
+    'the stricter rule applied before its first day (q79 verdicts)': (DBT_PRODUCT_DEALS, "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n", '        and ((d.wide and d.sale_price < d.listed_shown))\n'),
+    'the stricter rule from the day after its first (q79 verdicts)': (DBT_PRODUCT_DEALS, "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n", "        and (d.day <= date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n"),
+    'a product at fewer than half the stores counted, in the golden (q79 verdicts)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, "        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n", "        and (d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown))\n"),
+    "the first day not the code's (q79 verdicts)": (DBT_PROJECT, 'judged_from: "2026-12-10"', 'judged_from: "2026-12-11"'),
 }
 
 

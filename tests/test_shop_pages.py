@@ -41,7 +41,8 @@ from shopper.shell import ADDRESS, SCRIPT_TAG, band, head
 from shopper.items import HORIZON
 from shopper.record import scorecard
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
-from shopper.verdict import DEAL_MIN, FRONT_LIMIT, SHADES, DealRow, checked, front_list, on_list, verdict
+from shopper.verdict import (DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked, front_list, on_list,
+                             verdict)
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, CHAINS_LINE, CREDIT_START, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
                            FRONT_SUBTITLE, FRONT_TITLE, HIRING, NEVER, NO_VERDICT, NONE_YET, ROOT_LINE, ROOT_TITLE,
                            SEARCH_LABEL, SITE_NAME, STORE_RULES, badge, columns_tested, date_line, formats_note,
@@ -1025,6 +1026,42 @@ def test_the_method_page_states_the_rules_with_the_codes_constants(monkeypatch):
     front = _rule(changed, "The front page's list.")
     assert "on at least 15 of the 21 days" in front and "the top 40 are shown" in front
     assert "20 of the 30" not in front
+
+
+HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
+
+
+def _judged_note(day: str) -> str:
+    """The design's dated note (docs/honest-verdicts.md, section 4, "The method page's dated note"), its <day> given."""
+    note = re.search(r'\*\*The method page\'s dated note\*\*.*?"(From <day>, .*?)"', HONEST).group(1)
+    assert note.count("<day>") == 2
+    return note.replace("<day>", day)
+
+
+def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
+    """q79 (docs/honest-verdicts.md, section 4): S4 names S9's two plain lines, the first that applies, after the
+    lines of no promotion counting and before "New today"; "The front page's list" leaves them out of M; and both
+    carry the design's dated note, verbatim, its day the code's one constant (`shopper.verdict.JUDGED_FROM`, the first
+    page day built with the rule), so a moved day moves the note."""
+    rules = _rules_of(_method())
+    s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
+    few, same = NO_VERDICT["few_stores"], NO_VERDICT["same_price"]
+    assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, "{few}" when fewer than half the column\'s stores '
+            f'with a price file list the product (P1), else "{same}" when today\'s price is not below the listed '
+            f'price, each as shown; "{NO_VERDICT["new"]}" when') in s4
+    assert _judged_note("10 December 2026") == (
+        "From 10 December 2026, a sale is judged only when at least half the store type's stores with a price file "
+        "list the product that day, and the sale price is below the listed price that day. Before 10 December 2026, N "
+        "and M also counted the products that fail either test, so the numbers before and after are not like for "
+        "like.")
+    note = _judged_note(f"{JUDGED_FROM:%-d %B %Y}")                # the day the code holds, as the page says a day
+    assert s4.endswith(f" {note}") and s4.count(note) == 1
+    assert (f'and M every product with a promotion counting today (S3) that passes the same bar, but for those whose '
+            f'plain line is "{few}" or "{same}" (S4). {note} On a day with too few files') in front
+    monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
+    moved = _rules_of(_method())
+    assert all(_judged_note("3 January 2027") in _rule(moved, name) for name in ("S4 ", "The front page's list."))
+    assert f"{JUDGED_FROM:%-d %B %Y}" not in moved
 
 
 def test_every_rule_a_page_cites_is_one_the_method_page_names():

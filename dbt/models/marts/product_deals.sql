@@ -1,7 +1,7 @@
--- Is this promotion a deal, at this store type, today? (product_deals.yml): src/shopper/verdict.py's S2 and S4 over
--- int_day_prices, for the covered products (P1), with the front list's bar.
+-- Is this promotion a deal, at this store type, today? (product_deals.yml): src/shopper/verdict.py's S2, S4 and S9
+-- over int_day_prices, for the covered products (P1), with the front list's bar.
 with days as (
-    select store_type, barcode, day, wide, hole, tracked, on_sale, sale_price, day_price
+    select store_type, barcode, day, wide, listed_shown, hole, tracked, on_sale, sale_price, day_price
     from {{ ref('int_day_prices') }}
 ),
 
@@ -14,11 +14,14 @@ covered as (
 ),
 
 today as (
-    -- A row for each tracked day of a covered product on which a promotion counts (S0, S3).
+    -- A row for each tracked day of a covered product on which a promotion counts (S0, S3) and, from the stricter deal
+    -- row's first day (the var judged_from: S9, q79), is judged: the product's own row wide, and the sale price below
+    -- the listed price as shown, equal not lower.
     select d.store_type, d.barcode, d.day, d.sale_price as today_price
     from days as d
     join covered as c on c.barcode = d.barcode and c.since <= d.day
     where d.tracked and d.sale_price is not null
+        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))
 ),
 
 history as (

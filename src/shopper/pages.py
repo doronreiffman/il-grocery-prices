@@ -31,14 +31,14 @@ A store type's front page, `store/<key>.html` (`store_path`), one folder down (U
 and "The front page's list"; the store-first plan's Task 6). It is a function of the store type's front (`StoreFront`),
 which the build makes in its one pass: its deals, the verdicts that are Deal and pass the 20-day bar
 (`shopper.verdict.on_list`), every one, in `shopper.verdict.front_list`'s order (by saving, largest first, then by
-barcode as a number); how many products it checked (`shopper.verdict.checked`: a promotion counts today and the bar is
-passed); whether any product could pass the bar yet (`column_ready`); and its promotions line's two numbers. The page
-neither sorts nor filters by store type: it shows the first FRONT_LIMIT (100) rows, and none when today is a hole or a
-promotion hole there (`shown_rows`), whatever it is handed. Top to bottom, in the owner's plain words: the store type's
-name as a small label over the title, the owner's question (`shopper.words.FRONT_TITLE`), its last word on the green
-label (`class="yes"`); the line under it (`shopper.words.FRONT_SUBTITLE`); the search box, `<input id="q">`
-(`shopper.words.SEARCH_LABEL`), the barcode scanner's button directly under it (`shopper.shell.scan_button`, q35), and
-a link to the browse pages, which need no script; the lead line
+barcode as a number); how many products it checked (`shopper.verdict.checked`: a promotion counts today, S9 judges it
+and the bar is passed); whether any product could pass the bar yet (`column_ready`); and its promotions line's two
+numbers. The page neither sorts nor filters by store type: it shows the first FRONT_LIMIT (100) rows, and none when
+today is a hole or a promotion hole there (`shown_rows`), whatever it is handed. Top to bottom, in the owner's plain
+words: the store type's name as a small label over the title, the owner's question (`shopper.words.FRONT_TITLE`), its
+last word on the green label (`class="yes"`); the line under it (`shopper.words.FRONT_SUBTITLE`); the search box,
+`<input id="q">` (`shopper.words.SEARCH_LABEL`), the barcode scanner's button directly under it
+(`shopper.shell.scan_button`, q35), and a link to the browse pages, which need no script; the lead line
 (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet" until `column_ready`,
 else the headline, "At Carrefour Market today: 1,130 of 4,210 promotions are actually deals.", whose N is every deal of
 the front, never only those shown, its two numbers, "1,130 of 4,210", in bold); the filters, CSS only: two checkboxes,
@@ -122,7 +122,7 @@ from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, whole
 from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
 from shopper.shell import band, head, page, scan_block, scan_button, text
-from shopper.verdict import DEAL_MIN, FRONT_LIMIT, SHADES, DealRow
+from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
 from shopper.words import (ALWAYS_SENTENCE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS, FRONT_SUBTITLE,
                            FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, NO_VERDICT, NONE_YET, NUMBER_WORDS, RECORD_TITLE,
                            ROOT_LINE, ROOT_TITLE, SCAN_BUTTON, SEARCH_LABEL, SITE_NAME, STORE_RULES, STORY_HEADING,
@@ -563,13 +563,25 @@ def _bands() -> str:
     return joined([f"₪{low} to ₪{high - AGORA}" for low, high in zip(floors, floors[1:])] + [f"₪{floors[-1]} or more"])
 
 
+def judged_note() -> str:
+    """The dated note on when a sale is judged (q79: docs/honest-verdicts.md, section 4, "The method page's dated
+    note", verbatim), in S4 and in "The front page's list": its day is JUDGED_FROM, the first page day built with the
+    rule (`shopper.verdict`'s S9), read as the page is built."""
+    day = f"{JUDGED_FROM:%-d %B %Y}"
+    return (f"From {day}, a sale is judged only when at least half the store type's stores with a price file list the "
+            f"product that day, and the sale price is below the listed price that day. Before {day}, N and M also "
+            "counted the products that fail either test, so the numbers before and after are not like for like.")
+
+
 def store_rules() -> tuple[tuple[str, str], ...]:
     """S0 to S8, the front page's list, the pick (docs/store-first.md, "The rules", "The front page's list" and "Q2's
     one script"; as built: `shopper.verdict`'s docstring, the store pages' and search.js's) and the barcode scanner
     (q35: docs/barcode-scanner.md, "What the shopper sees", the method page's entry, as docs/barcode-scanner-plan.md's
     "Questions for the owner" 1 words it), in plain words. Built when the page is, from the code's constants as they
-    stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT) and the words the pages say
-    (NO_VERDICT, NONE_YET, SCAN_BUTTON), so a changed constant or word changes the page."""
+    stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT, JUDGED_FROM) and the words the pages
+    say (NO_VERDICT, NONE_YET, SCAN_BUTTON), so a changed constant or word changes the page. `shopper.verdict`'s S9 is
+    no rule of its own here: S4 states it, the first of its plain lines that applies, and "The front page's list" leaves
+    its products out of M, each with the dated note (`judged_note`)."""
     return (
         ("S0 Days tracked.",
          f"A product's days tracked at a column are the days, of the {READ_DAYS} before the page's day, on which the "
@@ -613,9 +625,13 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "half its counted stores); with no promotion counting today, "
          f"\"{NO_VERDICT['price_unread']}\" when one listed across the column runs with its price not read, "
          f"\"{NO_VERDICT['some_stores']}\" when one runs at fewer than half the stores, else "
-         f"\"{NO_VERDICT['no_sale']}\"; \"{NO_VERDICT['new']}\" when the column's files list the product on no "
+         f"\"{NO_VERDICT['no_sale']}\"; with one counting, \"{NO_VERDICT['few_stores']}\" when fewer than half the "
+         "column's stores with a price file list the product (P1), else "
+         f"\"{NO_VERDICT['same_price']}\" when today's price is not below the listed price, each as shown; "
+         f"\"{NO_VERDICT['new']}\" when the column's files list the product on no "
          f"earlier day read; \"{NO_VERDICT['mostly_unknown']}\" when the sale days of unknown price are more than "
-         f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price."),
+         f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price. "
+         f"{judged_note()}"),
         ("S5 Shade.",
          f"A Deal's badge is a shade of green by its saving, one for each band: {_bands()}; a No deal's badge is "
          "yellow. Every Deal and No deal badge writes its verdict in words, a Deal's with the shekels off "
@@ -649,7 +665,9 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          f"shown, largest first, then by barcode as a number; the top {FRONT_LIMIT} are shown, and every other "
          "product is a search away. The headline counts the same set: in \"At Carrefour Market today: N of M "
          "promotions are actually deals.\", N is every product listed, shown or not, and M every product with a "
-         "promotion counting today (S3) that passes the same bar. On a day with too few files (P2) or its "
+         "promotion counting today (S3) that passes the same bar, but for those whose plain line is "
+         f"\"{NO_VERDICT['few_stores']}\" or \"{NO_VERDICT['same_price']}\" (S4). {judged_note()} On a day with too "
+         "few files (P2) or its "
          "promotions not read, the page lists no deal and says why; until the column has a record on "
          f"{MIN_FRONT_DAYS} of the {RECENT_DAYS} days before the page's day, it says \"{NONE_YET}\""),
         ("The store you pick.",

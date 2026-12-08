@@ -35,9 +35,9 @@ The products (`PRODUCTS`, `listed`, `promotions`):
 - G6, the basket's item priced apart: Shufersal 8.00 (11), 8.20 (12), 7.00 (21), 7.20 (22), 7.60 (61); Carrefour 8.40
   (62), 8.60 (64), 7.90 (2), 8.10 (12), 8.30 (1); Rami Levy 7.40 and 7.60; Osher Ad 7.10 and 7.30; Yochananof 7.80 and
   8.00. Never on promotion.
-- U1 to U10 at Universe's three stores alone, and nothing else there, each at the same price in the three unless said
-  (`UNIVERSE`; the store-first design's "Building order" 1), each promotion a fixed price (`RewardType` 3) unless said,
-  listed in a promotion file on its days only:
+- U1 to U12 at Universe's three stores alone, and nothing else there, each at the same price in the three unless said
+  (`UNIVERSE`; the store-first design's "Building order" 1; U11 and U12, docs/honest-verdicts.md, section 4), each
+  promotion a fixed price (`RewardType` 3) unless said, listed in a promotion file on its days only:
   - U1, always on: 12.90 on days 92 to 120; 9.90 (promotion 60) on days 92 to 125.
   - U2, a monthly sale: 8.90 on days 92 to 120; 6.90 on days 95 to 101 (61) and on days 117 to 123 (62).
   - U3, on sale exactly half its days: 9.90 on days 93 to 120; 7.90 (63) on days 106 to 125.
@@ -49,6 +49,9 @@ The products (`PRODUCTS`, `listed`, `promotions`):
     days 120 to 126.
   - U9, at some stores only: 7.00 on days 92 to 120; 5.00 (69) at store 81 alone, on days 120 to 126.
   - U10, an unreadable price: 3.00 on days 92 to 120; 6.50 (70), twice the listed price or more, on days 120 to 126.
+  - U11, sold at some stores only (S9, q79): 5.00 at the three on days 92 to 119 and at store 81 alone on day 120;
+    4.00 (71) at all three stores on days 120 to 126.
+  - U12, a sale at the listed price (S9, q79): 6.50 on days 92 to 120; 6.50 (72) on days 120 to 126.
 
 The run (`run`): days 1 to 29 extracted; from day 30, the first forecast day, the site run of each day at 12:33 Israel
 time, S3's clock at 12:33:07, so every day is frozen on time. The basket is G1, G2 and G6, with at least 3 items.
@@ -189,9 +192,20 @@ prices (S2), and the figures are as shown, to the agora.
   - U10: 6.50 is not below twice 3.00 (6.00): not valid, on sale with its price unread, no verdict; no price today
     (the owner, 2026-11-11: an unread sale price is no price, never the listed 3.00), so no last this low and no
     today mark on its chart; on sale on 0 of 27 (its sale starts today), no last sale.
+  - U11 (S9, q79): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the
+    product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale is not judged:
+    "Sold at some stores only", no usual price; today's price 4.00, below its 27 days at 5.00: no last this low, the
+    lowest in the 27 days tracked; on sale on 0 of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
+    it", last listed across Universe on day 119 (29 April).
+  - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: "On
+    sale, but the sale takes nothing off today's price", no usual price; today's price 6.50, last this low day 119 at
+    6.50; on sale on 0 of 27, no last sale.
   The front list: the deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its
   promotion hole a record; U3 27): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00); N = 4. Checked
-  (a promotion counting today, the bar passed): U1, U2, U3, U6, U7 and U8; M = 6 (U4 and U5 under the bar).
+  (a promotion counting today that S9 judges, the bar passed): U1, U2, U3, U6, U7 and U8; M = 6 (U4 and U5 under the
+  bar; U11 and U12 pass the bar, 28 days, and S9 judges neither). The promotions line counts every promotion listed
+  across Universe today on a product it lists, S9 or not: 60, 62 to 68 and 70 to 72, 11 on 11 products (69 at store
+  81 alone is not across).
 
 The basket. Shufersal's G6 is the median of its five stores' 7.00, 7.20, 7.60, 8.00 and 8.20: 7.60, Yesh Chesed's own,
 not Sheli's 8.10 nor Deal's 7.10, the product page's; on days 50 and 51, of the three with a file, 7.60, 8.00 and 8.20:
@@ -256,11 +270,12 @@ UNIVERSE, UNIVERSE_SUB_CHAIN, UNIVERSE_FROM, UNIVERSE_PROMO_HOLE = ("81", "82", 
 # The products, each a synthetic GS1 barcode (the check digit is checked below)
 G1, G2, G3, G4, G5, G6 = ("2000000000077", "2000000000084", "2000000000091", "2000000000107", "2000000000114",
                           "2000000000121")
-# Universe's ten, in ascending numeric order, so a tie between them sorts as listed here
-U1, U2, U3, U4, U5, U6, U7, U8, U9, U10 = (
+# Universe's twelve, in ascending numeric order, so a tie between them sorts as listed here; U11 and U12 (q79) pass
+# over 2000000000237 and 2000000000244, which tests/test_dbt_golden.py's bad rows take
+U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12 = (
     "2000000000138", "2000000000145", "2000000000152", "2000000000169", "2000000000176", "2000000000183",
-    "2000000000190", "2000000000206", "2000000000213", "2000000000220")
-UNIVERSE_CODES = (U1, U2, U3, U4, U5, U6, U7, U8, U9, U10)
+    "2000000000190", "2000000000206", "2000000000213", "2000000000220", "2000000000268", "2000000000275")
+UNIVERSE_CODES = (U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12)
 PRODUCTS = {   # code: (name, Quantity, UnitQty), as every price file states them
     G1: ("חטיף בדיקה 500 גרם", "500", "גרם"),
     G2: ("משקה בדיקה 1 ליטר", "1", "ליטר"),
@@ -278,6 +293,8 @@ PRODUCTS = {   # code: (name, Quantity, UnitQty), as every price file states the
     U8: ("עוגיות בדיקה 300 גרם", "300", "גרם"),
     U9: ("תה בדיקה 100 גרם", "100", "גרם"),
     U10: ("מלח בדיקה 500 גרם", "500", "גרם"),
+    U11: ("שוקולד בדיקה 100 גרם", "100", "גרם"),
+    U12: ("סילאן בדיקה 350 גרם", "350", "גרם"),
 }
 assert all(is_gs1(code) for code in PRODUCTS)
 
@@ -296,9 +313,12 @@ G3_RISE, G3_PROMOTION = 60, 75        # Sheli's G3: 10.90, then 11.90 from day 6
 G4_PROMOTION = (85, 98)               # Rami Levy's G4: "2 for 100" stored as 1.5 for 75.00, weighed
 G5_PROMOTION = {"21": (99, 106), "22": (100, 106)}   # Deal's G5 at 4.50: store 21 a day before store 22
 BASKET_ITEMS = (G1, G2, G6)
-# Universe's products: code: (its listed price, its first day listed), each to day 120 (U5 on day 120 alone)
+# Universe's products: code: (its listed price, its first day listed), each to day 120 (U5 on day 120 alone), at
+# the three stores but U11 from U11_NARROW, at store 81 alone (S9, q79)
 UNIVERSE_LISTED = {U1: ("12.90", 92), U2: ("8.90", 92), U3: ("9.90", 93), U4: ("4.50", 115), U5: ("6.00", 120),
-                   U6: ("5.00", 92), U7: ("5.00", 92), U8: ("6.00", 92), U9: ("7.00", 92), U10: ("3.00", 92)}
+                   U6: ("5.00", 92), U7: ("5.00", 92), U8: ("6.00", 92), U9: ("7.00", 92), U10: ("3.00", 92),
+                   U11: ("5.00", 92), U12: ("6.50", 92)}
+U11_NARROW = 120
 # Universe's promotions: (id, code, RewardType, MinQty, DiscountedPrice, first day, last day, the stores carrying it)
 UNIVERSE_PROMOTIONS = (
     ("60", U1, "3", "1", "9.90", 92, 125, UNIVERSE),
@@ -312,6 +332,8 @@ UNIVERSE_PROMOTIONS = (
     ("68", U8, "1", "2", "9.00", 120, 126, UNIVERSE),
     ("69", U9, "3", "1", "5.00", 120, 126, ("81",)),
     ("70", U10, "3", "1", "6.50", 120, 126, UNIVERSE),
+    ("71", U11, "3", "1", "4.00", 120, 126, UNIVERSE),
+    ("72", U12, "3", "1", "6.50", 120, 126, UNIVERSE),
 )
 
 
@@ -328,6 +350,8 @@ def listed(slug: str, store: str, code: str, n: int) -> str | None:
         if code not in UNIVERSE_LISTED:
             return None
         price, first = UNIVERSE_LISTED[code]
+        if code == U11 and n >= U11_NARROW and store != "81":
+            return None
         return price if n >= first else None
     if code in UNIVERSE_LISTED:
         return None

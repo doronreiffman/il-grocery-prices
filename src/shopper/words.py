@@ -69,7 +69,8 @@ its deal price is (P4); so are a store page's price cells (`price_text`: "₪50.
 promotion judged (`conditions`): question K's phrases with a capital letter, "Club members only", "The chain's card
 holders only", "Some customers only", then "When you buy 2" ("When you buy 1.5 kilograms"), then "Minimum spend
 ₪150.00"; a programme's name is the fold-out's, in the chain's span. Without a verdict, NO_VERDICT's line by call (the
-design's six, and the plan's "No price history yet."), `basket.words.too_few` on a hole, or `not_sold`: "Not sold at
+design's six, the plan's "No price history yet.", and S9's two, q79: "Sold at some stores only" and "On sale, but the
+sale takes nothing off today's price"), `basket.words.too_few` on a hole, or `not_sold`: "Not sold at
 Carrefour Market today, last seen 3 November" ("today" alone with no such day). Last this low (S6, `last_low`): "Last
 this low: 12 October, at ₪9.90." or "Lowest in the 10 days tracked." ("Lowest in the 83 days with a known price." when
 the counts differ), only when today's price is known and a day before today has a day price. How often (S7,
@@ -195,6 +196,9 @@ NO_VERDICT = {                                   # the design's six lines by cal
     "unread_today": "Sale prices could not be read today",
     "mostly_unknown": "On sale most days; earlier sale prices could not be read",
     "no_history": "No price history yet.",
+    # S9's two (q79: docs/honest-verdicts.md, section 4, "A row that fails"), the design's words
+    "few_stores": "Sold at some stores only",
+    "same_price": "On sale, but the sale takes nothing off today's price",
 }
 SHORT = {"too_few": "too few files today", "not_sold": "not sold today"}    # the badge row's, for the two other calls
 # A store type's front page (store first, q33; the module's docstring)
@@ -204,10 +208,12 @@ FOLD_INTRO = "Promotions checked against what the product usually costs, sales i
 STORY_HEADING = "One of today's deals"
 NONE_YET = f"None yet: a product needs {MIN_FRONT_DAYS} days of price history first."
 NOT_READ_TODAY = f"{NO_VERDICT['unread_today']}."                           # a promotion hole, as its own sentence
-# the fold-out's rules (provisional): `shopper.verdict`'s S0 to S4 and the front list, in shopper words
+# the fold-out's rules (provisional): `shopper.verdict`'s S0 to S4, S9 and the front list, in shopper words; the first
+# ends with S9's two tests in the design's words (q79: docs/honest-verdicts.md, section 4)
 STORE_RULES = (
-    "A promotion is checked when at least half of the store type's stores that sent price files today carry it and "
-    "its sale price could be read.",
+    "A promotion is checked when at least half of the store type's stores that sent price files today carry it, its "
+    "sale price could be read, at least half of those stores sell the product, and its sale price is below its price "
+    "without the sale.",
     f"The product needs a listed price there on at least {MIN_FRONT_DAYS} of the {RECENT_DAYS} days before today.",
     "What it usually costs is the middle of its day prices over the days tracked in the "
     f"{READ_DAYS} days before today: each day, the lower of its listed price and its sale price that day, so sales "

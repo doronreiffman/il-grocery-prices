@@ -329,11 +329,12 @@ def test_a_store_page_says_none_yet_before_its_store_type_has_20_days_of_records
 
 
 def test_the_headline_says_none_of_the_promotions_once_a_store_type_has_20_days(tmp_path):
-    """Osher Ad's 40 days of records, milk's promotion at ₪7.00 above its usual ₪6.15: no deal, no row, and the
-    headline says none of the one promotion checked is a deal, not "None yet"."""
+    """Osher Ad's 40 days of records, milk's promotion at ₪5.90, ₪0.25 below its usual ₪6.15 (below its listed price,
+    so judged: S9, q79): no deal, no row, and the headline says none of the one promotion checked is a deal, not "None
+    yet"."""
     data, site = tree(tmp_path), tmp_path / "site"
-    above = {**DEAL, "price": "7.00", "price_exact": "7"}
-    _table(data / "tables", OSHER, DAY, rows=[_row(OSHER, MILK, "6.15", on_promotion=True, promotions=[above]),
+    small = {**DEAL, "price": "5.90", "price_exact": "59/10"}
+    _table(data / "tables", OSHER, DAY, rows=[_row(OSHER, MILK, "6.15", on_promotion=True, promotions=[small]),
                                               _row(OSHER, PASTA, "4.90"), _row(OSHER, EGGS, "11.60"),
                                               _row(OSHER, B, "9.90", wide=False), _row(OSHER, C, "2.50", wide=False)])
     _build(data, site)
@@ -726,9 +727,11 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     """The one pass hands each store type's front page its own deals, by saving (`front_list`), and its checked: a
     covered product's deal passing the bar at Deal and at Sheli is a row on each, each its own store type's (Deal and
     Sheli are one chain); a no deal is checked, never listed; a deal under the bar (19 days with records in the 30) is
-    neither; a product with no page (not covered) neither; and every store type is ready over 91 days of records."""
+    neither; a product with no page (not covered) neither; and every store type is ready over 91 days of records. S9
+    (q79): a sale that is not judged, at Deal a product 5 of its 20 stores list today (6) and one at its listed price
+    (7), each passing the bar, is neither listed nor checked, and its page says its plain line."""
     deal, sheli = "shufersal-deal", "shufersal-sheli"
-    codes = ("1", "2", "3", "4")
+    codes = ("1", "2", "3", "4", "6", "7")
     covered_now = {code: product._covered({deal: "שם", sheli: "שם"}, code=code) for code in codes}
     pages = shop_build._Pages(covered_now, History(product.DAY, product._days(), {}), "12:03", {}, {}, tmp_path)
 
@@ -739,7 +742,7 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
 
     for each in (pair("1", deal, "7.00"), pair("1", sheli, "8.50"), pair("2", sheli, "9.50"),
                  pair("3", sheli, "5.00", product._listed("10.00", 0, 19)), pair("4", sheli, "7.00"),
-                 pair("5", deal, "5.00")):
+                 pair("5", deal, "5.00"), product._narrow(pair("6", deal, "6.00")), pair("7", deal, "10.00")):
         pages(each)
     pages.finish()
     fronts = pages.fronts()
@@ -747,6 +750,8 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     assert [(row.column, row.code, str(row.verdict.saving)) for row in fronts[sheli].rows] == [
         (sheli, "4", "3.00"), (sheli, "1", "1.50")]
     assert (fronts[deal].checked, fronts[sheli].checked) == (1, 3)                   # 1; and 1, 2 and 4
+    for code, call in (("6", "few_stores"), ("7", "same_price")):
+        assert f'<p class="verdict">{words.NO_VERDICT[call]}</p>' in _text(tmp_path / page_path(code)), code
     assert all(front.column == key and front.ready for key, front in fronts.items())
     assert all(not front.rows and not front.checked for key, front in fronts.items() if key not in (deal, sheli))
 

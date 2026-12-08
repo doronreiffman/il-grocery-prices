@@ -336,7 +336,9 @@ def test_the_no_verdict_lines_and_the_plans_words():
         "some_stores": "On sale at some stores only", "price_unread": "On sale, but the sale price could not be read",
         "unread_today": "Sale prices could not be read today",
         "mostly_unknown": "On sale most days; earlier sale prices could not be read",
-        "no_history": "No price history yet."}
+        "no_history": "No price history yet.",
+        "few_stores": "Sold at some stores only",
+        "same_price": "On sale, but the sale takes nothing off today's price"}
     assert words.not_sold("ramilevy", date(2026, 11, 3)) == "Not sold at Rami Levy today, last seen 3 November"
     assert words.not_sold("ramilevy", None) == "Not sold at Rami Levy today"
     for call in ("too_few", "not_sold", *words.NO_VERDICT):
@@ -438,7 +440,9 @@ def test_the_badge_rows_words():
                     "price_unread": "Rami Levy · on sale, but the sale price could not be read",
                     "unread_today": "Rami Levy · sale prices could not be read today",
                     "mostly_unknown": "Rami Levy · on sale most days; earlier sale prices could not be read",
-                    "no_history": "Rami Levy · no price history yet"}
+                    "no_history": "Rami Levy · no price history yet",
+                    "few_stores": "Rami Levy · sold at some stores only",
+                    "same_price": "Rami Levy · on sale, but the sale takes nothing off today's price"}
 
 
 def test_a_weighed_verdict_is_a_kilograms():
@@ -523,8 +527,9 @@ def test_the_store_pages_words():
     assert NOT_READ_TODAY == words.NO_VERDICT["unread_today"] + "." == "Sale prices could not be read today."
     assert (DEAL_MIN, FRONT_LIMIT) == (Decimal("1.00"), 100)
     assert STORE_RULES == (
-        "A promotion is checked when at least half of the store type's stores that sent price files today carry it "
-        "and its sale price could be read.",
+        "A promotion is checked when at least half of the store type's stores that sent price files today carry it, "
+        "its sale price could be read, at least half of those stores sell the product, and its sale price is below "
+        "its price without the sale.",
         "The product needs a listed price there on at least 20 of the 30 days before today.",
         "What it usually costs is the middle of its day prices over the days tracked in the 90 days before today: each "
         "day, the lower of its listed price and its sale price that day, so sales are included.",
@@ -534,6 +539,30 @@ def test_the_store_pages_words():
         "out, never filled in.",
         "Deals are listed by the shekels saved, biggest first; the top 100 are shown, and every other product is a "
         "search away.")
+
+
+# The stricter deal row (q79: docs/honest-verdicts.md, section 4, "A row that fails" and "The fold-out's first rule")
+
+HONEST = (ROOT / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
+
+
+def test_the_two_lines_s9_gives_are_the_designs_verbatim():
+    """S9's two plain labels, each the design's words for its call, and, under "Elsewhere today", in lower case
+    without a full stop ("Carrefour Market · ₪109.00 · sold at some stores only" names the price q77 adds); the
+    fold-out's first rule ends with the design's two tests in shopper words."""
+    for call in ("few_stores", "same_price"):
+        assert f'- `{call}`: "{words.NO_VERDICT[call]}"' in HONEST, call
+    assert words.NO_VERDICT["few_stores"] == "Sold at some stores only"
+    assert words.NO_VERDICT["same_price"] == "On sale, but the sale takes nothing off today's price"
+    assert "· sold at some stores only\"" in HONEST
+    assert words.short_badge(_verdict("few_stores", column="carrefour-market")) == (
+        "Carrefour Market · sold at some stores only")
+    added = re.search(r'gains the two tests in shopper words: "… (.*?)"', HONEST).group(1)
+    assert added == ("at least half of those stores sell the product, and its sale price is below its price without "
+                     "the sale.")
+    assert STORE_RULES[0].endswith(f", {added}")
+    assert STORE_RULES[0].startswith("A promotion is checked when at least half of the store type's stores that sent "
+                                     "price files today carry it")
 
 
 def test_the_store_pages_lead_line():

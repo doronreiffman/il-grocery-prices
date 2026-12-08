@@ -87,13 +87,13 @@ In order:
 
 Each store type's front (store first, q33: docs/store-first.md, "The front page's list"). Of the covered products'
 verdicts at a column with its pair, a deal passing the 20-day bar is a row of that store type's list
-(`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today with the bar passed is one it checked
-(`shopper.verdict.checked`, the headline's M): the same set, so the headline counts what the list shows. Each front
-holds its own column's rows alone, all of them, in `shopper.verdict.front_list`'s order; its page shows the first 100
-(`shopper.pages.shown_rows`). Its promotions line's numbers: the promotions listed across the column today, distinct by
-promotion id, are those of the items table's structs that run today (P3), are listed across the column and have a
-kind, at a column with a record today and its promotions read; the products are their barcodes. Whether a product of a
-column could pass the bar at all, its store page's "None yet", is read from the column-days
+(`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today that S9 judges, with the bar passed, is one
+it checked (`shopper.verdict.checked`, the headline's M): the same set, so the headline counts what the list shows.
+Each front holds its own column's rows alone, all of them, in `shopper.verdict.front_list`'s order; its page shows the
+first 100 (`shopper.pages.shown_rows`). Its promotions line's numbers: the promotions listed across the column today,
+distinct by promotion id, are those of the items table's structs that run today (P3), are listed across the column and
+have a kind, at a column with a record today and its promotions read; the products are their barcodes. Whether a product
+of a column could pass the bar at all, its store page's "None yet", is read from the column-days
 (`shopper.pages.column_ready`). The fold-out names the store's chain when its files mark no restricted promotion today:
 chains with promotions read at some column today and no struct marking a restriction there (a chain whose promotions
 were not read is never said to mark none).

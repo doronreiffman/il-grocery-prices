@@ -20,6 +20,7 @@ import pytest
 import shopper_random
 from basket.check import PRONOUNS, flatten, strip_tags
 from basket.record import money
+from basket.rules import covers
 from basket.words import too_few
 from shopper import product, shell, words
 from shopper.assets import SCANNER, STYLESHEET
@@ -181,6 +182,13 @@ def _typical() -> tuple[Covered, dict[str, Pair]]:
 def _one(price="6.00", *structs, column=DEAL, **more) -> tuple[Covered, dict[str, Pair]]:
     """One column listing it at `price` every day of the 91, today's promotions `structs`."""
     return _covered({column: "שם"}), {column: _pair(column, _listed(price), promotions=structs, **more)}
+
+
+def _narrow(pair: Pair, listing: int = 5) -> Pair:
+    """`pair` with today's point listed at `listing` of the column's 20 stores with a price file (`_days`), wide as B6
+    gives it (`basket.rules.covers`, which the items table uses): 5 of 20 is not."""
+    today = pair.points[DAY]
+    return replace(pair, points={**pair.points, DAY: replace(today, listing=listing, wide=covers(listing, STORES))})
 
 
 def _largest() -> tuple[Covered, dict[str, Pair]]:
@@ -429,6 +437,11 @@ def _no_verdict_case(call: str):
         return _one("10.00", _struct(None, valid=False, why="no price in the fields"), on=[DAY]), days
     if call == "new":
         return (_covered({DEAL: "שם"}), {DEAL: _pair(DEAL, {DAY: "10.00"}, promotions=[_struct("7.90")])}), days
+    if call == "few_stores":             # S9: a sale that counts, the product at 5 of the 20 stores today
+        covered, pairs = _one("10.00", _struct("7.90"))
+        return (_covered({DEAL: "שם"}, last_wide={DEAL: back(1)}), {DEAL: _narrow(pairs[DEAL])}), days
+    if call == "same_price":             # S9: a sale at the listed price
+        return _one("10.00", _struct("10.00")), days
     if call == "mostly_unknown":
         return _one("10.00", _struct("7.90"), on=[back(n) for n in range(0, 61)]), days
     if call == "too_few":                # a hole today: files from 5 of the column's 20 stores
@@ -461,6 +474,39 @@ def test_each_line_that_is_not_a_verdict_is_a_plain_label(call):
         said = ('<th scope="col">Today</th>' in body, "today ₪" in body, "Last this low" in body)
         assert said == (known,) * 3, call
         assert known or "<circle" not in body, call
+
+
+@pytest.mark.parametrize("call, deal, last_low", [
+    ("few_stores", "7.90", "Lowest in the 90 days tracked."),
+    ("same_price", "10.00", "Last this low: 19 November, at ₪10.00.")])
+def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_low):
+    """S9 (q79: docs/honest-verdicts.md, section 4, "A row that fails"): the part's plain label in place of DEAL or NO
+    DEAL, and the rest as beside a verdict: the conditions of the promotion it judges, "Price today", the chart ending
+    at today's price, "Last this low", "How often on sale", and the fold-out with the listed price, how many stores
+    list it, and the promotion's deal price; under "Elsewhere today", its line in lower case."""
+    sale = _struct(deal, restrictions=["club"])
+    pair = _pair(DEAL, _listed("10.00"), promotions=[sale])
+    pairs = {DEAL: _narrow(pair) if call == "few_stores" else pair, RAMI: _pair(RAMI, _listed("11.50"))}
+    covered = _covered({DEAL: "שם", RAMI: "שם"}, last_wide={DEAL: back(1), RAMI: DAY})
+    found = _verdicts(pairs, _days())[DEAL]
+    assert (found.call, str(found.today_price), found.usual, found.saving) == (call, deal, None, None)
+    page = _render(covered, pairs)
+    body = _sections(page)[DEAL]
+    shekels, agorot = deal.split(".")
+    assert (f'<div class="tag none"><div class="say"><p class="verdict">{words.NO_VERDICT[call]}</p>'
+            f'<p class="conditions">Club members only</p></div><div class="pay"><p class="price">Price today: '
+            f"<b><i>₪</i>{shekels}<sup>.{agorot}</sup></b></p>{mark(CODE)}</div></div>") in body
+    assert "DEAL ·" not in body and "NO DEAL" not in body and "Usually ₪" not in body
+    assert _history(body) == render_chart(found, DAY) and f"today ₪{deal}" in body
+    assert f'<p class="fact">{last_low}</p><p class="fact">On sale on 0 of the 90 days before today.</p>' in body
+    fold = _fold(body)
+    assert "Listed price ₪10.00, before promotions" in fold and f"Deal price ₪{deal} per unit" in fold
+    narrow = call == "few_stores"
+    assert ("5 of 20 list it" in fold, "18 of 20 list it" in fold) == (narrow, not narrow)
+    assert (last_across(DEAL, back(1)) in fold) is narrow       # listed but not across the column today
+    (row,) = NAV.findall(page)
+    assert (f'<a data-column="{DEAL}" href="#c-{DEAL}" class="badge none">Shufersal Deal<i> · </i>'
+            f"<b>{words.NO_VERDICT[call][0].lower()}{words.NO_VERDICT[call][1:]}</b></a>") in row
 
 
 @pytest.mark.parametrize("call", ["too_few", "not_sold"])
@@ -823,12 +869,13 @@ def test_the_barcode_and_the_size_the_chains_state():
 
 def _shops() -> tuple[Covered, dict[str, Pair]]:
     """Seven columns: deals of ₪3.00 at Deal and at Yochananof, ₪1.00 at Rami Levy; no deals of ₪0.50 at Sheli and
-    ₪0.50 above its usual at Osher Ad; no sale at Carrefour Market; Carrefour City sold before, not today."""
-    def at(column, price, *structs):
-        return _pair(column, _listed(price), promotions=structs)
+    ₪0.50 above its usual at Osher Ad (its listed price up to ₪7.50 today, so the sale lowers today's price: S9); no
+    sale at Carrefour Market; Carrefour City sold before, not today."""
+    def at(column, price, *structs, today=None):
+        return _pair(column, {**_listed(price), **({DAY: today} if today else {})}, promotions=structs)
     pairs = {DEAL: at(DEAL, "10.00", _struct("7.00")), YOCHANANOF: at(YOCHANANOF, "10.00", _struct("7.00")),
              RAMI: at(RAMI, "8.00", _struct("7.00")), SHELI: at(SHELI, "7.50", _struct("7.00")),
-             OSHER: at(OSHER, "6.50", _struct("7.00")), MARKET: at(MARKET, "9.00"),
+             OSHER: at(OSHER, "6.50", _struct("7.00"), today="7.50"), MARKET: at(MARKET, "9.00"),
              CITY: _pair(CITY, _listed("9.00", 5, 40))}
     return _covered({column: "שם" for column in pairs}), pairs
 
