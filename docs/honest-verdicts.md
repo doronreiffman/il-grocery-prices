@@ -116,7 +116,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 **"Last this low".** Today it is the latest tracked day whose day price is at or below today's price (verdict.py:196-199). In a sale that began before today, that day is nearly always the day before. The new rule:
 - "This sale" is S7's: when today is on sale and the last tracked day is on sale, the unbroken run of tracked days on sale that ends at the last tracked day, with today (verdict.py:56-60, :177-183). A day not tracked neither breaks the run nor extends it. S6 and S7 then share one meaning of "this sale", so their two lines cannot disagree.
 - "Last this low" looks only at the tracked days before this sale's first day. With no such run, it looks at every tracked day, as now.
-- A day found: "Last this low before this sale: 27 November, at ₪19.90." None found: "Lowest in the 22 days tracked before this sale." Today not on sale: the words as now. No tracked day before this sale: nothing is said, and "On sale on 37 of the 37 days before today." stands right under.
+- A day found: "Last this low before this sale: 27 November, at ₪19.90." None found: "Lowest in the 22 days before this sale." (no "tracked": the owner, after the build; section 6) Today not on sale: the words as now. No tracked day before this sale: nothing is said, and "On sale on 37 of the 37 days before today." stands right under.
 - The count in "Lowest in the …" keeps the rule for naming days (`_counted`, words.py:391-394), over the days before this sale.
 - Worked out from the live page's own lines, not built: Merci at Shufersal Deal on 8 December says "Last this low: 7 December, at ₪19.90." and "The last sale before this one ended 27 November, at ₪19.90." It would say "Last this low before this sale: 27 November, at ₪19.90."
 
@@ -203,6 +203,13 @@ The owner answered questions 1, 2, 4 and 6 as recommended. Questions 3 and 5 wer
 4. **q78: the headline's noun.** Recommended: "products on sale". It is what a shopper would say. It counts the products the page could check, which is fewer than every product on sale; the fold-out's new sentence says so. The exact wording, "of the 2,340 products on sale that could be checked", is not a headline.
 5. **q79: is the rule switched on by the deploy, or by a date the code tests?** Recommended: by the deploy. The code then holds one rule, and the golden history can exercise it (its days are January to April 2026: tests/test_golden_90.py:1-3). The first day is a constant that the method note and the dbt var read. If the deploy moves, the constant moves first.
 6. **q77: does a badge name the conditions of its price?** Recommended: yes, as designed. Without them the row sets a club price beside an open one.
+
+**Ruled by the owner after the build, on 8 December 2026,** on the reviews' questions:
+
+- The line with no day found drops "tracked": "Lowest in the 22 days before this sale." A page then shows one number called "days tracked", as docs/site-look.md's word rules ask.
+- The method page gives the dated note in full once, under "The front page's list"; S4 keeps its first sentence.
+- The method page says that until the run ends a page may still show the day before: while the pages upload, some are new and some are not.
+- A headline resting on 0 days of prices (a store type whose promotions went unread on all 90 days before today) stays as built.
 
 Suggested, and built only on the owner's word: a notice from the script on a page whose date is before today ("These are yesterday's prices"); the badge row in the store types' fixed order.
 
