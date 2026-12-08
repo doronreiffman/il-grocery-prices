@@ -143,7 +143,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 
 **Where it sits.** In `verdict`, right after a promotion is found to count (verdict.py:223-225) and before "new" (verdict.py:228-229). Two new calls, the first that applies: `few_stores` when test 1 fails, `same_price` when test 2 fails. Each keeps today's price and the promotion, as "new" does, and has no usual price and no saving. S3's filter and the history's query do not change (verdict.py:158-161; history.py:104-115). So no past day price moves, and no usual price moves: a sale at the listed price already gives the listed price as that day's price.
 
-**A row that fails.** It keeps its page. Its part shows a plain label in place of DEAL or NO DEAL. The rest stays: the conditions, "Price today", the chart, "Last this low", "How often on sale", the fold-out. The fold-out already gives the fact behind each line: "16 of 44 list it", and the listed price beside the deal price (product.py:168-198).
+**A row that fails** (as first designed; after the build the owner replaced the plain labels with NO DEAL and its reason: section 6). It keeps its page. Its part shows a plain label in place of DEAL or NO DEAL. The rest stays: the conditions, "Price today", the chart, "Last this low", "How often on sale", the fold-out. The fold-out already gives the fact behind each line: "16 of 44 list it", and the listed price beside the deal price (product.py:168-198).
 - `few_stores`: "Sold at some stores only". It echoes the line the site has for a thin promotion, "On sale at some stores only" (words.py:193).
 - `same_price`: "On sale, but the sale takes nothing off today's price".
 - Under "Elsewhere today", with q77: "Carrefour Market · ₪109.00 · sold at some stores only".
@@ -210,6 +210,8 @@ The owner answered questions 1, 2, 4 and 6 as recommended. Questions 3 and 5 wer
 - The method page gives the dated note in full once, under "The front page's list"; S4 keeps its first sentence.
 - The method page says that until the run ends a page may still show the day before: while the pages upload, some are new and some are not.
 - A headline resting on 0 days of prices (a store type whose promotions went unread on all 90 days before today) stays as built.
+- After reading the built pages (8 December 2026, evening), the owner replaced question 1's answer and section 4's two plain labels: a sale that fails S9 shows NO DEAL, with its reason under it, "Only 20 of 74 Carrefour City stores sell it." when fewer than half the stores list the product, "The sale price is no lower than the regular price." when the sale does not lower today's price. It is a NO DEAL like any other: it counts in M and never in N, wherever a NO DEAL shows (the product page, the badges, the counts). On the rule's first day only N changes, which the dated note says.
+- The front page's label for a store says "3,659 on sale today": "products on sale today" ran past the label's box at 390 pixels.
 
 Suggested, and built only on the owner's word: a notice from the script on a page whose date is before today ("These are yesterday's prices"); the badge row in the store types' fixed order.
 
