@@ -1,7 +1,7 @@
 models:
   - name: store_type_deals
     description: >-
-      At each store type today, how many of the promotions are deals? One row for each store type and day of the
+      At each store type today, how many of the products on sale are deals? One row for each store type and day of the
       items reports: M, the products checked (product_deals' rows that pass the front list's bar), and N, the deals
       among them, the store page's headline (docs/store-first.md, "The front page's list"); beside them, how many of
       the M were on sale on every tracked day of their history, and on more than half of those days. A store type's

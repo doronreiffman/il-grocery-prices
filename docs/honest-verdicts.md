@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Nothing is built yet, and no test was run for it. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 3 and 4 are built and reviewed, with the owner's rulings after the build (section 6), and not yet live; section 2 is built and reviewed; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -122,7 +122,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 
 **When the day's prices arrive.** Measured: the site run starts at 12:33 Israel time (template.yaml:759-761). On each of the 15 days from 24 November to 8 December 2026, the day's file was stored between 12:36:35 and 12:38:53 Israel time (the published files' `Last-Modified`, read on 8 December). A browser may keep a page five minutes more (src/basket/site.py:5). The run's limit is 15 minutes (template.yaml:586).
 - The line goes in the header's date line, on every page (`date_line`, words.py:231-234; shell.py:88-96): "Prices of Tuesday 8 December 2026. New prices every day around 12:45." The site check reads the header through the same function (check.py:243-246), so it follows.
-- The method page says it in full: the start time, that a run takes a few minutes and 15 at most, and that until it ends every page shows the day before, under that day's date.
+- The method page says it in full: the start time, that a run takes a few minutes and 15 at most, and that until it ends a page may still show the day before, under that day's date (the owner, after the build; section 6).
 - The time is one constant in `shopper.words`. A test reads the schedule and the limit from template.yaml and holds the constant between the start and the start plus the limit.
 
 **Tests, then a planted bug for each** (tests/test_shop_words.py, tests/test_verdict.py, tests/test_shop_pages.py, tests/test_siteday.py, tests/test_shop_build.py):
@@ -149,11 +149,11 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 - Under "Elsewhere today", with q77: "Carrefour Market · ₪109.00 · sold at some stores only".
 - Neither is on a store page's list.
 
-**N and M, one rule.** N is the products whose call is deal and that pass the 20-day bar (verdict.py:266-268). A product that fails S9 is never a deal, so N follows with no edit. M is today every product with a promotion counting that passes the bar (verdict.py:271-273). M becomes: a promotion counts, S9 holds, and the bar is passed. `checked` reads the same two calls. So every product in M has passed each test a product in N has passed.
+**N and M, one rule.** N is the products whose call is deal and that pass the 20-day bar (verdict.py:266-268). A product that fails S9 is never a deal, so N follows with no edit. M is today every product with a promotion counting that passes the bar (verdict.py:271-273). M becomes: a promotion counts, S9 holds, and the bar is passed. `checked` reads the same two calls. So every product in M has passed each of S9's tests and the bar.
 
 **The fold-out's first rule** (words.py:209-210) gains the two tests in shopper words: "… at least half of those stores sell the product, and its sale price is below its price without the sale."
 
-**The method page's dated note**, in S4 and in "The front page's list" (pages.py:600-618, :645-654): "From <day>, a sale is judged only when at least half the store type's stores with a price file list the product that day, and the sale price is below the listed price that day. Before <day>, N and M also counted the products that fail either test, so the numbers before and after are not like for like." The day is one constant in the code: the first page day built with the rule.
+**The method page's dated note**, in full in "The front page's list", S4 giving its first sentence alone (the owner, after the build; section 6) (pages.py:600-618, :645-654): "From <day>, a sale is judged only when at least half the store type's stores with a price file list the product that day, and the sale price is below the listed price that day. Before <day>, N and M also counted the products that fail either test, so the numbers before and after are not like for like." The day is one constant in the code: the first page day built with the rule.
 
 **The dbt check.** `int_day_prices` already carries `wide`, `listed_shown` and `sale_price` (dbt/models/intermediate/int_day_prices.sql:31-35). In `product_deals`, today's rows (dbt/models/marts/product_deals.sql:16-22) take the two tests from the rule's first day on. That day is a new var beside the other constants (dbt/dbt_project.yml:28-33), held equal to the code's constant by the test that holds the others (tests/test_dbt_project.py:189-190). `store_type_deals` then gives the new N and M with no edit (dbt/models/marts/store_type_deals.sql:6-7), and the comparisons with the published pages run as they are (dbt/macros/published_differences.sql:6-20). They also guard the date: a wrong first day shows as published days that differ.
 
