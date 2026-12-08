@@ -5838,6 +5838,9 @@ MUTATIONS = {
         OFFLINE_FOR_DEV_PINS, "typing_extensions==4.16.0  # uploaded", "typing_extensions==4.15.0  # uploaded"),
     "a pin's comment read as part of its version (q50 dependencies)": (
         DBT_PINS_READER, 'line.partition("#")[0].strip().partition("==")', 'line.partition("==")'),
+    # pydantic is pinned in the dbt file and the names batch's file only: the dev pins reach it through the include alone
+    "a package the dbt environment shares only with the names batch, at another version (q50 dependencies)": (
+        DBT_PINS_SHARED, "\npydantic==2.14.1\n", "\npydantic==2.14.0\n"),
     # a model's reading: its shape, every bound and rule on it, the count beside a weight, the page rules for the model's
     # span and the names file's contract (q50, the plan's Task 11); the plan's 18, then one for each rule they leave out
     "60 characters refused (q50 readings)": (SHOP_READINGS, "EN_SHORTEST, EN_LONGEST = 3, 60\n", "EN_SHORTEST, EN_LONGEST = 3, 59\n"),
