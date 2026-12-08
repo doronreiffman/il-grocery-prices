@@ -1312,8 +1312,9 @@ def _on_a_heading(part: str) -> bool:
 
 def test_a_fold_outs_own_marker_and_focus_ring_stay():
     """The design's "F3, bold": "The fold-out's own marker and focus ring stay". No rule naming a fold-out and set on
-    its heading (`_on_a_heading`) declares a `display`, a list style or an outline (MARKER_OR_RING), so on every page
-    the heading keeps the browser's own marker and `:focus-visible`'s ink ring (the step 3 review's m1:
+    its heading (`_on_a_heading`) declares a `display`, a list style or an outline (MARKER_OR_RING), so no rule naming a
+    fold-out takes the browser's own marker or `:focus-visible`'s ink ring off its heading (a rule that names none, as
+    `main :focus-visible{outline:0}`, is not read here) (the step 3 review's m1:
     `summary{list-style:none}` and `summary{display:block}`, each of which takes the marker away, and
     `summary:focus-visible{outline:0}`, which takes the ring off every fold-out's heading, passed every test)."""
     found = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
