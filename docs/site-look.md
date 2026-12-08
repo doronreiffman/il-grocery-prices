@@ -185,7 +185,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Focus.** `:focus-visible` draws a 3-pixel ink ring 3 pixels off the element (18.88:1 on paper, 16.57:1 on the dark page).
 
-**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label, and the front page's DEAL and NO DEAL, are slapped on when first shown. On a product page up to 75.99rem, and on the front page up to 77.49rem, a label's first frames are cut at the page's main box, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
+**Motion.** Things move as a supermarket's paper things do, each once. A Deal's or No deal's label, and the front page's DEAL and NO DEAL, are slapped on when first shown. A fold-out's corner answers a press. On a product page up to 75.99rem, and on the front page up to 77.49rem, a label's first frames are cut at the page's main box, so the page never widens. Every animation and eased change is inside `@media screen and (prefers-reduced-motion:no-preference)` and changes `transform` or `opacity` only. Nothing loops; nothing lasts longer than 1.4 seconds; nothing answers hover. In print and with reduce motion nothing moves. With the script blocked every page is whole and readable, and the stylesheet's own moves still play.
 
 **Print.** The store line, the search box, the "Scan a barcode" button, the filters, a browse page's letters, the method page's row of links and the front page's "Your store" are left out. Browsers print no backgrounds by default, so a coloured label prints as its outline, which still reads.
 
@@ -564,7 +564,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first two steps (2026-12-06: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 326 pixels at the default type size its type shrinks as far as "No Deal?" needs to hold one line with 2 pixels to spare, and its lines are balanced, so in the site's font, in a browser that balances, the "?" stays beside NO DEAL, measured in Chrome at every width from 280 to 1,400): 22,792 bytes as written here, 22,836 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first three steps (2026-12-06 and 8: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; then a product's and a store's fold-outs end in a dashed seam whose corner straightens into a rule when one is opened; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 326 pixels at the default type size its type shrinks as far as "No Deal?" needs to hold one line with 2 pixels to spare, and its lines are balanced, so in the site's font, in a browser that balances, the "?" stays beside NO DEAL, measured in Chrome at every width from 280 to 1,400): 23,491 bytes as written here, 23,535 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
@@ -618,6 +618,12 @@ details ul{padding-left:1.25rem}
 details li{margin-bottom:.4rem;break-inside:avoid}
 details .note{color:var(--ink-2);font-size:.8125rem}
 details h3{margin-top:1rem}
+:is(.t-product,.t-store) details{position:relative;border-bottom:2.5px dashed var(--ink)}
+:is(.t-product,.t-store) details[open]{border-bottom-style:solid}
+:is(.t-product,.t-store) details::before{content:"";position:absolute;left:-11px;top:0;bottom:-2.5px;width:2.5px;background:var(--ink);pointer-events:none}
+:is(.t-product,.t-store) summary{position:relative}
+:is(.t-product,.t-store) summary::after{content:"";position:absolute;left:-11px;bottom:-2.5px;width:11px;height:2.5px;background:var(--ink);transform-origin:1.25px 50%;pointer-events:none}
+:is(.t-product,.t-store) details[open]>summary::after{transform:rotate(90deg)}
 .story-head{font-weight:700}
 .badge,.verdict b,.price b,.stats td{font-variant-numeric:tabular-nums}
 span.badge,nav .badge b{display:inline-block;padding:.28em .55em .22em;border:1.5px solid var(--ink);border-radius:3px;font:700 .8125rem/1.2 var(--text);white-space:nowrap}
@@ -886,6 +892,7 @@ ol.rules li{grid-template-columns:11rem minmax(0,1fr);gap:1rem}
 @keyframes slap-yes{from{transform:rotate(-5deg) scale(1.16)}}
 @keyframes slap-no{from{transform:rotate(4deg) scale(1.16)}}
 @media (max-width:22.49rem){@keyframes slap-yes{from{transform:rotate(-5deg) scale(1.06)}}@keyframes slap-no{from{transform:rotate(4deg) scale(1.06)}}}
+:is(.t-product,.t-store) summary::after{transition:transform .12s}
 @media (max-width:77.49rem){.t-front main{overflow-x:clip}}
 @media (max-width:75.99rem){.t-product main{overflow-x:clip}}
 }

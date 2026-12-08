@@ -1,7 +1,8 @@
 """The shopper site's stylesheet, `src/shopper/static/look.css` (docs/site-look.md: "Colour", its "Contrast" table, "The
 chart", "The header's name: green and yellow", "The front page stays put, with a shortcut to your store", "The shared
 stylesheet and the font files", "What the tests should pin" 1, 2, 4 and 8, and its appendix, which the file is byte for
-byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1 and 2.1).
+byte; the site-look plan's Task 1), and its motion rule (docs/site-motion.md; the motion plan's Tasks 1.1, 2.1 and
+3.1).
 
 The stylesheet is read by a small parser of its own: each rule as the @media around it, its selector and its
 declarations in order. The light tokens are the top-level `:root` block's; the dark ones the `:root` block under
@@ -336,7 +337,7 @@ def test_nothing_from_outside():
 
 
 # ---- the motion rule (q62: docs/site-motion.md, the rules at its top, "2. Press", "Constraints, and how each is
-# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1 and 2.1) ----
+# held" and "Tests and planted bugs"; the motion plan's Tasks 1.1, 2.1 and 3.1) ----
 
 MOTION = "@media screen and (prefers-reduced-motion:no-preference)"
 # The moves allowed past 1.4 s, by selector, each with its pinned end in seconds (its delay and duration together):
@@ -363,10 +364,35 @@ PRESSED = ".tag:is(.deal-1,.deal-2,.deal-3,.no-deal)"
 # The front page's DEAL and NO DEAL, slapped on (the design's "2. Press", the front page's headline): each rule by the
 # set of keyframes it names, held equal. A later step adds to it by name (Task 13.2: the guessing card's two).
 SLAPPED = {".hero .yes": "slap-yes", ".hero .no": "slap-no"}
+# A fold-out's seam and corner (the design's "F3, bold. The back of the ticket"; the motion plan's Task 3.1): on a
+# product page and a store page (their body classes, SEAM_PAGES) a fold-out ends in a dashed seam, solid once open;
+# from the top of the fold-out a rule runs down the page's gutter, 11 pixels left of its edge (GUTTER); and a small
+# corner (CORNER, the heading's own pseudo-element) lies along the seam from that rule in to the fold-out's edge while
+# it is closed and turns a quarter clockwise about its outer end into a rule down the edge, on the gutter rule, when it
+# opens (TURNED). SEAM_RULES holds every rule that draws them, as (media, selector), in the stylesheet's order. A later
+# step adds to it by name.
+SEAM_PAGES = ":is(.t-product,.t-store) "
+SEAM = SEAM_PAGES + "details"
+OPEN_SEAM = SEAM_PAGES + "details[open]"
+GUTTER = SEAM_PAGES + "details::before"
+CORNER = SEAM_PAGES + "summary::after"
+TURNED = SEAM_PAGES + "details[open]>summary::after"
+SEAM_RULES = [("", SEAM), ("", OPEN_SEAM), ("", GUTTER), ("", SEAM_PAGES + "summary"), ("", CORNER), ("", TURNED),
+              (MOTION, CORNER)]
+# A fold-out in a selector part: `details` or `summary` by its tag (inside brackets too), or a fold-out's content box.
+FOLD_OUT = re.compile(r"(?<![\w.#:-])(?i:details|summary)(?![\w-])|::details-content(?![\w-])")
+# What a rule naming a fold-out declares when it draws the seam or the corner: a place, a pseudo-element's words, a
+# turn, an eased change or an animation, a tap's way through, an edge's style (with a dashed edge in any value).
+SEAM_DRAWS = re.compile(r"position|content|transform(?:-origin)?|transition(?:-[a-z]+)?|animation(?:-[a-z]+)?"
+                        r"|pointer-events|border(?:-[a-z]+)*-style")
+# An edge that can draw a box's bottom: the shorthands and the bottom's (physical or logical), each with its longhands.
+BOTTOM_EDGE = re.compile(r"border(?:-(?:bottom|block|block-end))?(?:-(?:style|width|color))?")
+# A height a box is set to, physical or logical.
+HEIGHTS = re.compile(r"(?:(?:min|max)-)?(?:height|block-size)")
 # The selectors whose rules may set something moving (an animation, an eased change or smooth scrolling, a browser's
-# prefix or not), one entry a rule, held equal: at this step the press and the headline's slap. A later step adds to it
-# by name.
-MOVES = [PRESSED, ".hero .yes", ".hero .no"]
+# prefix or not), one entry a rule, held equal: at this step the press, the headline's slap and a fold-out's corner. A
+# later step adds to it by name.
+MOVES = [PRESSED, ".hero .yes", ".hero .no", CORNER]
 # The slap's names, and a set of keyframes of either (its media ends in it).
 SLAPS = re.compile(r"(?<![\w-])slap-(?:yes|no)(?![\w-])")
 SLAP_STAGE = re.compile(r"(?:^| )@(?:-[a-z]+-)?keyframes slap-(?:yes|no)$")
@@ -1138,6 +1164,86 @@ def test_only_the_named_rules_move():
     assert sorted(moving) == sorted(MOVES)
 
 
+def _names_a_fold_out(rule: Rule) -> bool:
+    return any(FOLD_OUT.search(part) for part in split(rule.selector, ","))
+
+
+def _draws_a_seam(rule: Rule) -> bool:
+    """Whether a rule draws a fold-out's seam or corner: it names a fold-out (FOLD_OUT) and is set on a pseudo-element
+    of it, or declares what the seam's and the corner's rules declare (SEAM_DRAWS), or a dashed edge."""
+    parts = [part for part in split(rule.selector, ",") if FOLD_OUT.search(part)]
+    return bool(parts) and (any(PSEUDO_ELEMENT.search(_outside(_compounds(part)[-1])) for part in parts)
+                            or any(SEAM_DRAWS.fullmatch(name) or re.search(r"(?<![\w-])dashed(?![\w-])", value)
+                                   for name, value in rule.declarations))
+
+
+def test_a_fold_outs_seam_is_dashed_closed_and_solid_open():
+    """The design's "F3, bold": on a product page and a store page a fold-out ends in a seam, its bottom edge drawn as
+    the page's rule is (`--rule`, 2.5 pixels of ink) but dashed while it is closed, a perforation, and solid once it is
+    open, so the two states differ with nothing moving. Every other page's fold-outs keep the plain rule. Every bottom
+    edge set on a fold-out, by any rule at any width or in print, is one of those three, so nothing redraws the seam."""
+    assert _declared(SEAM) == {"position": "relative", "border-bottom": "2.5px dashed var(--ink)"}
+    assert _declared(OPEN_SEAM) == {"border-bottom-style": "solid"}
+    assert dict(_roots()[0].declarations)["--rule"] == "2.5px solid var(--ink)"
+    edges = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed()
+             for name, value in rule.declarations if BOTTOM_EDGE.fullmatch(name)
+             if any(re.match(r"(?i:details)(?![\w-])", subject) and not PSEUDO_ELEMENT.search(_outside(subject))
+                    for subject in (_compounds(part)[-1] for part in split(rule.selector, ",")))]
+    assert edges == [("", "details", "border-bottom:var(--rule)"), ("", SEAM, "border-bottom:2.5px dashed var(--ink)"),
+                     ("", OPEN_SEAM, "border-bottom-style:solid")]
+
+
+def test_the_corner_turns_and_nothing_else_moves():
+    """The design's "F3, bold": the corner straightens into a rule down the edge in 0.12 s, the words appear at once
+    and the heading does not move. From the fold-out's top a rule runs down the page's gutter (GUTTER), 2.5 pixels wide
+    and 11 pixels left of the fold-out's edge, to the seam's foot. The corner (CORNER), placed from the heading (its
+    `position:relative`), is an 11-by-2.5-pixel bar on the seam (the heading's foot is the seam's top while the
+    fold-out is closed) from that rule in to the fold-out's edge; open, it is turned a quarter clockwise (TURNED) about
+    the middle of its first 2.5 pixels (`1.25px 50%`), so it lies on the gutter rule, running 11 pixels down from the
+    heading's foot. The only eased change or animation in a rule naming a fold-out is the corner's turn,
+    `transform .12s`, in the motion rule alone; and no rule naming a fold-out sets a height (`height`, `block-size`,
+    their least and most) but the corner's own 2.5 pixels, so the fold-out opens at once, as it does with no
+    stylesheet."""
+    assert _declared(GUTTER) == {"content": '""', "position": "absolute", "left": "-11px", "top": "0",
+                                 "bottom": "-2.5px", "width": "2.5px", "background": "var(--ink)",
+                                 "pointer-events": "none"}
+    assert _declared(SEAM_PAGES + "summary") == {"position": "relative"}
+    assert _declared(CORNER) == {"content": '""', "position": "absolute", "left": "-11px", "bottom": "-2.5px",
+                                 "width": "11px", "height": "2.5px", "background": "var(--ink)",
+                                 "transform-origin": "1.25px 50%", "pointer-events": "none"}
+    assert _declared(TURNED) == {"transform": "rotate(90deg)"}
+    fold = [rule for rule in _unprefixed() if _names_a_fold_out(rule)]
+    moving = [(rule.media, rule.selector, rule.declarations) for rule in fold if _moves(rule)]
+    assert moving == [(MOTION, CORNER, [("transition", "transform .12s")])]
+    heights = [(rule.media, rule.selector, _declaration(name, value)) for rule in fold
+               for name, value in rule.declarations if HEIGHTS.fullmatch(name)]
+    assert heights == [("", CORNER, "height:2.5px")]
+
+
+def test_the_seam_dresses_product_and_store_pages_alone():
+    """The seam and the corner dress every fold-out of a product page ("How this is worked out", in each store's
+    part) and of a store page ("How a deal passes"), and no other page's: the method page's fold-outs keep the plain
+    rule. Every rule that draws them (`_draws_a_seam`) is SEAM_RULES, and every part of each of their selectors starts
+    with the two pages' body classes (SEAM_PAGES)."""
+    drawn = [(rule.media, rule.selector) for rule in _unprefixed() if _draws_a_seam(rule)]
+    assert drawn == SEAM_RULES
+    assert [part for _, selector in drawn for part in split(selector, ",") if not part.startswith(SEAM_PAGES)] == []
+
+
+def test_the_corner_takes_no_tap():
+    """The corner and the gutter rule are drawn in the page's gutter, outside the fold-out's heading, and both let a
+    press through to what is under them, main (`pointer-events:none`); no other rule naming a fold-out sets it. The
+    corner is the heading's own pseudo-element, so a click on it would open or close the fold-out from the gutter, where
+    nothing says it would. Measured in headless Chrome 158 on this step's build of 3 December, at 320 pixels: a mouse
+    click at the corner's middle opened the fold-out when the corner took clicks and did nothing with this rule; a
+    phone's tap there opened it either way (Chrome's touch adjustment, presumably, moving it onto the heading). The
+    gutter rule is the fold-out's own, which a click does not open or close; it lets a press through as the corner
+    does."""
+    taps = [(rule.media, rule.selector, _declaration(name, value)) for rule in _unprefixed() if _names_a_fold_out(rule)
+            for name, value in rule.declarations if name == "pointer-events"]
+    assert taps == [("", GUTTER, "pointer-events:none"), ("", CORNER, "pointer-events:none")]
+
+
 def test_print_leaves_out_the_controls():
     hidden = {selector for rule in _rules() if rule.media == PRINT and ("display", "none") in rule.declarations
               for selector in split(rule.selector, ",")}
@@ -1167,8 +1273,10 @@ def test_the_shortcuts_arrow_is_not_read_aloud():
 
 VAR = re.compile(r"var\(--([\w-]+)\)")
 # The rules that set a ground and hold no words: a ticked filter's square and the barcode's plate in the dark theme,
-# each held by a test of its own below, and the key's swatch for an unread sale price (a pattern in the sale's green).
-NO_WORDS = {".deals>input:checked+label::before", ".code svg", ".key .unread"}
+# each held by a test of its own below, the key's swatch for an unread sale price (a pattern in the sale's green), and
+# a fold-out's gutter rule and corner, ink bars whose words are empty (`content:""`, held by
+# test_the_corner_turns_and_nothing_else_moves).
+NO_WORDS = {".deals>input:checked+label::before", ".code svg", ".key .unread", GUTTER, CORNER}
 # Each label, by its rule: the ground it takes, as the tokens of every label it serves, and its words' token. A Deal is
 # green in the shade of its saving, No deal yellow, both with dark words (site-look.md, "The label", "Small labels",
 # "The front page", "The header's name: green and yellow").

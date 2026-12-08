@@ -6191,6 +6191,13 @@ MUTATIONS = {
     "NO DEAL's label widened by WebKit's old logical width (q62 slap)": (LOOK, "h1 .no{margin-left:0;", "h1 .no{margin-left:0;-webkit-min-logical-width:5em;"),
     "the headline given a font width, CSS Fonts 4's name for font-stretch (q62 slap)": (LOOK, "line-height:.88;text-wrap:balance}", "line-height:.88;text-wrap:balance;font-width:75%}"),
     "the root's type set to 20 pixels, so rem is not 16 (q62 slap)": (LOOK, "html{-webkit-text-size-adjust:100%;", "html{font-size:20px;-webkit-text-size-adjust:100%;"),
+    "the corner's turn outside the motion rule (q62 seam)": (LOOK, "transform-origin:1.25px 50%;pointer-events:none}", "transform-origin:1.25px 50%;pointer-events:none;transition:transform .12s}"),
+    "the open seam left dashed (q62 seam)": (LOOK, "details[open]{border-bottom-style:solid}", "details[open]{border-bottom-style:dashed}"),
+    "the corner easing all (q62 seam)": (LOOK, "summary::after{transition:transform .12s}", "summary::after{transition:all .12s}"),
+    "the seam on every page's fold-outs (q62 seam)": (LOOK, ":is(.t-product,.t-store) details{position:relative;", "details{position:relative;"),
+    "the fold-out's corner taking taps (q62 seam)": (LOOK, "transform-origin:1.25px 50%;pointer-events:none}", "transform-origin:1.25px 50%}"),
+    "the gutter rule taking taps (q62 seam)": (LOOK, "width:2.5px;background:var(--ink);pointer-events:none}", "width:2.5px;background:var(--ink)}"),
+    "the corner eased only as it opens, so it snaps back as it closes (q62 seam)": (LOOK, ":is(.t-product,.t-store) summary::after{transition:transform .12s}", ":is(.t-product,.t-store) details[open]>summary::after{transition:transform .12s}"),
 }
 
 
