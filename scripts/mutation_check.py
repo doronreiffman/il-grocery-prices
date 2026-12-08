@@ -6198,6 +6198,18 @@ MUTATIONS = {
     "the fold-out's corner taking taps (q62 seam)": (LOOK, "transform-origin:1.25px 50%;pointer-events:none}", "transform-origin:1.25px 50%}"),
     "the gutter rule taking taps (q62 seam)": (LOOK, "width:2.5px;background:var(--ink);pointer-events:none}", "width:2.5px;background:var(--ink)}"),
     "the corner eased only as it opens, so it snaps back as it closes (q62 seam)": (LOOK, ":is(.t-product,.t-store) summary::after{transition:transform .12s}", ":is(.t-product,.t-store) details[open]>summary::after{transition:transform .12s}"),
+    # step 3's whole-step review, its fix wave: the headline's reach at the edges it was narrowed to (an :is() of
+    # other pages alone, a * under a root alone), the columns it now reads, a label, the script's class and the root's
+    # own rule; and the fold-out's own marker and focus ring
+    "the headline set larger under an :is() of the front page and a store page (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ":is(.t-front,.t-store) h1{font-size:9rem}\n.hero .lede{max-width:31rem;"),
+    "the letters of main's children spaced wider (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", "main>*{letter-spacing:.1em}\n.hero .lede{max-width:31rem;"),
+    "the headline set in two columns (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".hero{column-count:2}\n.hero .lede{max-width:31rem;"),
+    "NO DEAL spaced wider by its label's class alone (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".no{letter-spacing:.2em}\n.hero .lede{max-width:31rem;"),
+    "the page's words spaced wider from the script's class on the root (q62 slap)": (LOOK, ".hero .lede{max-width:31rem;", ".js{word-spacing:1em}\n.hero .lede{max-width:31rem;"),
+    "the page's letters spaced wider in the root's own rule (q62 slap)": (LOOK, ":root{color-scheme:light dark;", ":root{letter-spacing:.1em;color-scheme:light dark;"),
+    "the fold-out's marker taken away by its list style (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{list-style:none;padding:.85rem 0;"),
+    "the fold-out's heading made a block, so its marker goes (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{display:block;padding:.85rem 0;"),
+    "the fold-out's focus ring taken off (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary:focus-visible{outline:0}\nsummary{padding:.85rem 0;"),
 }
 
 
