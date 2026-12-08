@@ -51,6 +51,55 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  # The search files' lifetime at the edge (docs/shopper-site.md, "Build and hosting"). Every file goes up with
+  # max-age=300; under a minimum TTL, the edge keeps a file for the minimum (AWS's "Manage how long content stays in
+  # the cache"). So a search file stays at the edge for up to a day (one seldom asked for can be evicted sooner, the
+  # same page says), until a completed upload ends with its invalidation of every path, /* (src/basket/site.py,
+  # scripts/publish.sh); an upload that stops before its invalidation leaves the edges' copies from before that upload
+  # until it is run again or the next morning. Browsers are still told max-age=300, but a browser counts a copy's age
+  # from its Age or Date header (RFC 9111, 4.2.3; the Date is S3's, which CloudFront passes on), so an edge copy older
+  # than 5 minutes can arrive already past it, and the browser then asks the edge again on its next use. No browser
+  # reuses a search file past 5 minutes without asking the edge again.
+  # Otherwise the managed CachingOptimized policy that every other path keeps, as AWS's "Use managed cache policies"
+  # gives it (read 8 December 2026): there, minimum TTL 1 s (the one difference), default 86,400 s, maximum
+  # 31,536,000 s; no header, cookie or query string in the cache key; compressed objects cached, gzip and Brotli.
+  SearchCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-search"
+        Comment: Search files kept a day at the edge; otherwise as Managed-CachingOptimized
+        MinTTL: 86400
+        DefaultTTL: 86400
+        MaxTTL: 31536000
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          HeadersConfig: {HeaderBehavior: none}
+          CookiesConfig: {CookieBehavior: none}
+          QueryStringsConfig: {QueryStringBehavior: none}
+
+  # Every path's response headers, one policy on both cache behaviours so they cannot drift: the five security headers
+  # of the managed SecurityHeadersPolicy (67f7725c-6f97-4210-82d7-5512b31e9d03, every path's before), each value and
+  # origin override as AWS's "Use managed response headers policies" gives them (read 8 December 2026); and CloudFront's
+  # Server-Timing at a sampling rate of 0, so that only a response to a request carrying "Pragma: server-timing" has it
+  # (AWS's "Understand response headers policies", "Server-Timing header").
+  SiteResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-headers"
+        Comment: "Managed-SecurityHeadersPolicy's headers, and Server-Timing for a request with Pragma: server-timing"
+        SecurityHeadersConfig:
+          ReferrerPolicy: {ReferrerPolicy: strict-origin-when-cross-origin, Override: false}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, IncludeSubdomains: false, Preload: false, Override: false}
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: SAMEORIGIN, Override: false}
+          XSSProtection: {Protection: true, ModeBlock: true, Override: false}
+        ServerTimingHeadersConfig:
+          Enabled: true
+          SamplingRate: 0
+
   SiteDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -76,7 +125,17 @@ Resources:
           CachedMethods: [GET, HEAD]
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # Managed-SecurityHeadersPolicy
+          ResponseHeadersPolicyId: !Ref SiteResponseHeadersPolicy
+        # The search files (search/ and its subfolders): the default behaviour but for the cache policy.
+        CacheBehaviors:
+          - PathPattern: "search/*"
+            TargetOriginId: site-bucket
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref SearchCachePolicy
+            ResponseHeadersPolicyId: !Ref SiteResponseHeadersPolicy
 
   SiteBucketPolicy:
     Type: AWS::S3::BucketPolicy
