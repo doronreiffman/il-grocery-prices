@@ -66,7 +66,7 @@ the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one d
 2026-11-15: site-look.md, "Word changes" 3): "days tracked" is always every tracked day, which "How often" counts, so
 the reason and "Lowest in the ..." say "days tracked" only when every tracked day has a day price, and name their own
 count when a sale day's price was not read: "Usually ₪22.90, sales included (83 days with a known price).", one day "1
-day with a known price" (`_counted`); "Lowest in the ..." before this sale counts fewer days and never says "tracked"
+day with a known price" (`_counted`); "Lowest in the ..." before this sale counts the days before it and never says "tracked"
 (the owner, 2026-12-08); a page never shows two different numbers both called "days tracked". A weighed
 product's saving and usual price are a kilogram's ("DEAL · ₪19.90 off a kilogram", "Usually ₪69.90 a kilogram, …"), as
 its deal price is (P4); so are a store page's price cells (`price_text`: "₪50.00 a kilogram"). The conditions of the

@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 3 and 4 are built and reviewed, with the owner's rulings after the build (section 6), and not yet live; section 2 is built and reviewed; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 3 and 4 are built and reviewed, with the owner's rulings after the build (section 6), and not yet live; section 2 is built and reviewed on a branch of its own, not yet merged; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 

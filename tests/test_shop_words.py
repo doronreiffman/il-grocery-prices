@@ -713,8 +713,8 @@ def test_a_page_never_shows_two_numbers_called_days_tracked():
     with its promotions read, the numbers before "days tracked" (or "day tracked") in the reason, "Lowest in the ..."
     and "How often on sale" are one number; and the histories hold verdicts whose two counts differ, so the rule is
     tried. "Lowest in the 22 days before this sale." (q78, as the owner ruled on 8 December 2026) names another set,
-    the days before this sale, and never calls them tracked, so every line is tried; the histories hold such lines
-    too."""
+    the days before this sale, and never calls them tracked; test_last_this_low_before_this_sale_is_the_designs holds
+    its words."""
     import random
 
     import shopper_random
