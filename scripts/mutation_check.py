@@ -6357,6 +6357,9 @@ MUTATIONS = {
     "a badge's price line not the badge's whole width (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;', 'nav .cost{grid-column:2;'),
     "a kilogram's unit beside a badge's price (q77 badges)": (LOOK, 'nav .cost strong small{display:block}', 'nav .cost strong small{display:inline}'),
     "a badge's verdict off its first line (q77 badges)": (LOOK, 'nav .badge b{grid-area:1/2;justify-self:end}', 'nav .badge b{grid-column:2;justify-self:end}'),
+    "a badge's conditions joined otherwise than its part's (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else "; ".join(conditions(found.struct))', 'named = "" if found.struct is None else ", ".join(conditions(found.struct))'),
+    "a badge's conditions against its price (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-start;'),
+    "a badge's conditions in the first ink (q77 badges)": (LOOK, 'nav .cost small{color:var(--ink-2);font-weight:400}', 'nav .cost small{font-weight:400}'),
 }
 
 
