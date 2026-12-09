@@ -275,11 +275,13 @@ def test_more_than_half_the_stores_marking_it(tmp_path):
 
 
 def test_a_store_says_once(tmp_path):
-    priced = {"1": [_mark("0" + A, True), _mark(A, True), _mark("0" + B, True), _mark(B, False)],
-              "2": [_mark(A, False), _mark(B, True)]}
+    priced = {"1": [_mark("0" + A, True), _mark(A, True), _mark("0" + B, True), _mark(B, False),
+                    _mark("0" + C, True), _mark(C, None)],
+              "2": [_mark(A, False), _mark(B, True), _mark(C, True)]}
     _, rows = _run(tmp_path, priced)
     assert rows[(SHELI, A)]["weighed"] is False   # store 1's two marked rows are one say: 1 of 2
     assert rows[(SHELI, B)]["weighed"] is False   # store 1, split between its rows, does not mark it: 1 of 2
+    assert rows[(SHELI, C)]["weighed"] is False   # nor does it with one row marked and one saying nothing: 1 of 2
 
 
 def test_a_store_whose_rows_say_nothing_counts_against(tmp_path):

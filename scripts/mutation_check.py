@@ -6381,6 +6381,7 @@ MUTATIONS = {
     "the chain's mark given to each of its store types (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * sum(count(*) FILTER (WHERE marks)) OVER (PARTITION BY code_norm) > sum(count(*)) OVER (PARTITION BY code_norm)'),
     "a column's weighed count left out of its report (q81 items)": (SHOP_ITEMS, 'weighed=counts[key]["weighed"]', 'weighed=0'),
     "a prices table without the flag stopping the items step (q81 items)": (RULES_FOR_SHOP_ITEMS, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
+    "a row that says nothing counted as weighed by its store (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false))', 'bool_and(weighed)'),
 }
 
 
