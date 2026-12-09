@@ -20,7 +20,8 @@ select
     prices.barcode,
     prices.gs1,
     prices.price,
-    prices.file
+    prices.file,
+    prices.weighed
 from {{ ref('stg_prices') }} as prices
 anti join left_out_store
     on left_out_store.chain = prices.chain and left_out_store.store = prices.store

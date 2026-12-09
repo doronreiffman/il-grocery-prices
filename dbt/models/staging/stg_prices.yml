@@ -29,3 +29,7 @@ models:
           large for DECIMAL(12,2).
       - name: file
         description: The stored name of the file the row comes from.
+      - name: weighed
+        description: >-
+          The row's mark (rule W1, docs/weighed-prices.md): true when the file's bIsWeighted is 1, false when it is 0,
+          NULL when it says anything else or nothing; NULL on every row of a table written before the column.

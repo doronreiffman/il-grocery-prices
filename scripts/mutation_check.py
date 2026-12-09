@@ -764,6 +764,10 @@ RULES_FOR_SHOP_VERDICT = ("src/basket/rules.py", ["tests/test_verdict.py"])
 # The site build reads today's marks through the history (History.weighed_today): its tests must catch a day whose
 # tables came before the flag stopping the build (Review Focus 1).
 HISTORY_FOR_SHOP_BUILD = ("src/shopper/history.py", ["tests/test_shop_build.py"])
+# The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count, its edges proved by
+# the golden's bad rows; the sources and the staging views over tables of both layouts and of the old alone (Review
+# Focus 2), by the golden's builds over them (DBT_SOURCES_FOR_GOLDEN, DBT_STG_ITEMS_FOR_GOLDEN).
+DBT_WEIGHED = ("dbt/tests/across/weighed_is_more_than_half_the_stores_marks.sql", ["tests/test_dbt_golden.py"])
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6446,6 +6450,15 @@ MUTATIONS = {
     # W6's alert: a report written today before the count, and the store types' order (q81 alert)
     "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, 'today.weighed != 0:', 'today.weighed:'),
     "the store types out of the site's order (q81 alert)": (SHOP_HISTORY, 'for column in COLUMNS:', 'for column in reversed(COLUMNS):'),
+    # The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count (W2, W3); the
+    # sources and the staging views over tables of both layouts and of the old alone (Review Focus 2)
+    "exactly half the stores enough (q81 dbt)": (DBT_WEIGHED, '2 * count(*) filter (where marks) > count(*)', '2 * count(*) filter (where marks) >= count(*)'),
+    "a store counted once a row (q81 dbt)": (DBT_WEIGHED, "bool_and(coalesce(prices.weighed, false)) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n    group by prices.chain, prices.day, prices.barcode, prices.store\n", "coalesce(prices.weighed, false) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n"),
+    "a store with no mark left out of the count (q81 dbt)": (DBT_WEIGHED, '    where prices.gs1\n', '    where prices.gs1 and prices.weighed is not null\n'),
+    "items rows with no flag compared (q81 dbt)": (DBT_WEIGHED, '    where item.weighed is not null\n', ''),
+    "a folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
+    "the items' mark never read by the staging view (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    promotions,\n    weighed\nfrom (', '    promotions,\n    null::boolean as weighed\nfrom ('),
+    "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
 }
 
 

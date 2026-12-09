@@ -62,7 +62,7 @@ Seven sources, each read in place through dbt-duckdb's `external_location`; noth
 
 The items report is a source because rule S0 needs it: whether a store type's day is a hole or a promotion hole is in the report, not in the table ([store-first.md](store-first.md), S0: "the items report's `promo_hole`"). Only its `columns` block is read: counts and flags. Its list of store numbers is never read.
 
-Every file's column names and types are the same within each table (checked with `parquet_schema`: one layout over 60, 115 and 60 files).
+Every file's column names and types are the same within each table (checked with `parquet_schema`: one layout over 60, 115 and 60 files). From the first morning a product's weighed mark is kept ([weighed-prices.md](weighed-prices.md)), the prices and items tables have two layouts, by day: a table written from then on has `weighed` last, an earlier one has none. The sources read every file by name (`union_by_name = true`), and the staging views add `weighed` through a typed empty relation, so a folder of old tables alone still has the column, null.
 
 ## 2. The models
 
@@ -127,6 +127,7 @@ Each test is a rule the design notes give. Each was run on 2026-11-25 as a read-
 | Lowest ≤ listed ≤ highest; listed above ₪0.01; at least one store lists it | P2, B4, B5 | Holds |
 | `wide` is "at least half the store type's stores with a file list it", worked from the store count and the report | B6 per store type, P1 | Holds on all 2,991,201 rows |
 | `on_promotion` is true exactly when a promotion on the row is at half the stores, has a kind and runs that day | P3, as `shopper.items` reads it | Holds |
+| `weighed` is true exactly when more than half the store type's stores listing the product mark every row of theirs that counts weighed (`bIsWeighted` 1), worked again from the prices rows; a row of a table written before the column is not compared | W2, W3 ([weighed-prices.md](weighed-prices.md)) | Not yet measured: no table held the column before the first morning on the new code |
 | Each promotion on a row starts on or before it ends, has not ended before the day, and appears once | P3 | Holds: 1,362,118 entries |
 | A valid deal's price is above ₪0.01 and below twice the listed price, as shown | P4 | Holds: 1,317,755 valid deals |
 | A store-type day's hole and promotion hole follow its counts | B8 per store type, S0 | Holds: 207 store-type days |
@@ -331,7 +332,7 @@ The stack line gains "dbt (DuckDB adapter)". A new section, after "Engineering c
 4. **Prices stay DECIMAL.** DuckDB's `round` on a DECIMAL rounds a half up, as the Python does (1.005 gives 1.01). Through a floating-point type, 1,225 of 1,317,755 valid deal prices came out an agora off.
 5. **The folder name.** The installed dbt package extends its own search path (`pkgutil.extend_path`), so when the working directory is on Python's path (`python -c`, `python -m`, pytest), a folder named `dbt` there joins the package. The `dbt` command itself is unaffected. No Python file goes in `dbt/`.
 6. **Uniqueness over 58 million rows is the one slow test** on an 8 GB machine: hence the tag.
-7. **A layout change in a table** would break the sources' fixed readers. The schema check in section 1 is not yet a test; it is cheap to add as one.
+7. **A layout change in a table** would break the sources' fixed readers. Met when the prices and items tables gained `weighed` (section 1): the sources read by name, the staging views add the column when no file holds it, and `tests/test_dbt_golden.py` builds over tables of both layouts and of the old alone.
 
 ## Out of scope
 
