@@ -6367,6 +6367,8 @@ MUTATIONS = {
     "a row's mark lost when its code repeats (q81 prices table)": (EXTRACT, "        latest[row.code] = row", "        latest[row.code] = row if earlier is None else Row(**{**asdict(row), 'weighed': earlier.weighed})"),
     "a kilogram's unit read as weighed (q81 prices table)": (EXTRACT, "weighed=weighed_mark(item.weighed)", 'weighed=weighed_mark("1" if "קילוגרם" in item.unit else item.weighed)'),
     "the prices report given a key (q81 prices table)": (EXTRACT, '(out.parent / "report.json").write_text(json.dumps(asdict(report), sort_keys=True, indent=1))', '(out.parent / "report.json").write_text(json.dumps({**asdict(report), "weighed": 0}, sort_keys=True, indent=1))'),
+    "a day's tables joined by place (q81 day view)": (RULES, '" UNION ALL BY NAME ".join(', '" UNION ALL ".join('),
+    "a day no table of which holds the flag left without it (q81 day view)": (RULES, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
 }
 
 

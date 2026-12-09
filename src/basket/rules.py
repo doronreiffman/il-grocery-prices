@@ -1,7 +1,8 @@
 """The rules: one day's tables become each chain's price for every basket item and its basket total.
 
 Rows (B2, B4). The chains' tables for the day are read as one view, `prices`, each row marked with
-its chain's slug; a chain whose table is absent stops the day with MissingTable (an extraction that
+its chain's slug, the tables joined by column name (a table written before the column `weighed` has it NULL);
+a chain whose table is absent stops the day with MissingTable (an extraction that
 found no files writes an empty table, which is not absent). A row counts, in the view `rows`, when
 its store is one of the chain's included stores, its sub-chain is not one the chain leaves out, and
 its price is above ₪0.01. The sub-chain is the one in the row's file name, which wins over the store
@@ -131,16 +132,21 @@ class DayResult:
 def open_day(tables_dir: Path, day: date, slugs: Sequence[str]) -> duckdb.DuckDBPyConnection:
     """An in-memory connection with the view `prices`: every row of the chains' tables for `day`, with `chain`.
 
+    The tables are joined by column name, not place: a table written before the last column `weighed` (q81) has
+    none, and a day may hold both layouts. The view always has `weighed`, NULL for such a table, from the typed
+    empty relation at its end (it also types the column for a day no table of which holds it). Every reader of
+    `prices` and `rows` reads by name.
+
     Raises MissingTable naming the first chain whose table is absent."""
     paths = {slug: table_path(tables_dir, slug, day) for slug in slugs}
     for slug, path in paths.items():
         if not path.is_file():
             raise MissingTable(f"no table for chain {slug!r} on {day.isoformat()}: {path}")
     con = duck.connect()
-    union = " UNION ALL ".join(
+    union = " UNION ALL BY NAME ".join(
         f"SELECT {_literal(slug)} AS chain, * FROM read_parquet({_literal(str(path))}, hive_partitioning = false)"
         for slug, path in paths.items())
-    con.execute(f"CREATE VIEW prices AS {union}")
+    con.execute(f"CREATE VIEW prices AS {union} UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")
     return con
 
 
