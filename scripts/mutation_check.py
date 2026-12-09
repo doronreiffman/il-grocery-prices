@@ -6386,6 +6386,11 @@ MUTATIONS = {
     "today's mark read from an earlier day's table (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen == self.day - timedelta(days=1)'),
     "an earlier day's mark used today (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen <= self.day'),
     "a table without the flag stopping today's marks (q81 history)": (SHOP_HISTORY, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
+    "today's mark dropped from the verdict (q81 verdict)": (SHOP_VERDICT, '    return found if found.call == "not_sold" else replace(found, weighed=weighed)\n', '    return found\n'),
+    "a mark kept on a part not sold today (q81 verdict)": (SHOP_VERDICT, '    return found if found.call == "not_sold" else replace(found, weighed=weighed)\n', '    return replace(found, weighed=weighed)\n'),
+    "a weighed product with no sale left bare (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
+    "a judged kilogram promotion left bare when the rows say nothing (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.weighed\n'),
+    "every price called a kilogram's (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return True\n'),
 }
 
 
