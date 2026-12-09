@@ -127,7 +127,6 @@ Each test is a rule the design notes give. Each was run on 2026-11-25 as a read-
 | Lowest ≤ listed ≤ highest; listed above ₪0.01; at least one store lists it | P2, B4, B5 | Holds |
 | `wide` is "at least half the store type's stores with a file list it", worked from the store count and the report | B6 per store type, P1 | Holds on all 2,991,201 rows |
 | `on_promotion` is true exactly when a promotion on the row is at half the stores, has a kind and runs that day | P3, as `shopper.items` reads it | Holds |
-| `weighed` is true exactly when more than half the store type's stores listing the product mark every row of theirs that counts weighed (`bIsWeighted` 1), worked again from the prices rows; a row of a table written before the column is not compared | W2, W3 ([weighed-prices.md](weighed-prices.md)) | Not yet measured: no table held the column before the first morning on the new code |
 | Each promotion on a row starts on or before it ends, has not ended before the day, and appears once | P3 | Holds: 1,362,118 entries |
 | A valid deal's price is above ₪0.01 and below twice the listed price, as shown | P4 | Holds: 1,317,755 valid deals |
 | A store-type day's hole and promotion hole follow its counts | B8 per store type, S0 | Holds: 207 store-type days |
@@ -152,6 +151,7 @@ Each test is a rule the design notes give. Each was run on 2026-11-25 as a read-
 |---|---|---|
 | At Rami Levy, Osher Ad and Yochananof, each one store type, the items table's listed price, range and store count are B5 worked again from the prices table | P2, B5 | Holds: 628,641 of 628,641. 6 s as a query, 42 s in the prototype |
 | The promotions at most branches on listed products number the same from the promotions table and from the items table | P3 | Holds: 104 of 104 store-type days |
+| At Rami Levy, Osher Ad and Yochananof, each one store type, the items table's `weighed` is true exactly when more than half the store type's stores listing the product mark every row of theirs that counts weighed (`bIsWeighted` 1), worked again from the prices table; a row of a table written before the column is not compared | W2, W3 ([weighed-prices.md](weighed-prices.md)) | Not yet measured: no table held the column before the first morning on the new code |
 
 **Against the published files**
 
