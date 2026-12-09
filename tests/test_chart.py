@@ -487,9 +487,11 @@ def test_a_unit_products_chart_is_unchanged():
 
 @pytest.mark.parametrize("today", ["9.00", "9.50", "9.25", "8.60", "0.99", "9.05", "9.08"])
 def test_a_weighed_price_at_the_charts_foot_keeps_today_inside_the_column(today):
-    """Review Focus 5: "today" still stands on or above the dates' line. "9.05" and "9.08" are the cases where the
-    axis's 8% rule fires (today's price the lowest drawn, within 8% of the bottom step, so the axis starts a step
-    lower); with the rule off "today" falls below the dates' line. An axis starting at zero is not covered."""
+    """Review Focus 5: "today" still stands on or above the dates' line. The axis starts a step lower when the lowest
+    price is less than 8% of the axis's span (top - bottom) above the bottom. "9.05" is a case where that rule fires
+    and fails with it off; "9.08" is its boundary (0.08 is not less than 0.08 * (10 - 9)): the axis is the same with
+    the rule on or off and "today" lands at exactly the dates' line. "0.99" draws on an axis from zero. Not covered: a
+    price low enough on such an axis to pass the dates' line (₪0.70 puts "today" at y=219), which goes to the owner."""
     found = _verdict([_shelf(n, "10.00") for n in range(9, 0, -1)], today=today, usual=None, call="no_sale",
                      weighed=True)
     words = _now(_read(chart.render_chart(found, DAY))["now"])
