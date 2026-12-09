@@ -6398,11 +6398,14 @@ MUTATIONS = {
     "last this low's price called a kilogram's (q81 words)": (SHOP_WORDS, 'at ₪{found.last_low.price}."', 'at ₪{found.last_low.price}{_per(found)}."'),
     "the last sale's price called a kilogram's (q81 words)": (SHOP_WORDS, 'f", at ₪{sale.price}"', 'f", at ₪{sale.price}{_per(found)}"'),
     "every price of today called a kilogram's (q81 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}"'),
-    # The product page's fold-out: a kilogram after the listed price and a hole's median (q81 product, q81 siteday)
+    # The product page's fold-out: a kilogram after the listed price and a hole's median (q81 product, q81 siteday, q81 words)
     "the fold-out's listed price without its kilogram (q81 product)": (SHOP_PRODUCT, 'listed_price(point.listed, kilogram)', 'listed_price(point.listed)'),
     "a hole's median without its kilogram (q81 product)": (SHOP_PRODUCT, 'unit = f" {text(KILOGRAM)}" if kilogram else ""', 'unit = ""'),
     "a weighed part with no sale left bare on its page (q81 product)": (VERDICT_FOR_SHOP_PRODUCT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
     "the site-day file's per taken from the rows (q81 siteday)": (SHOP_SITEDAY, '"per": struct["per"]', '"per": "kg" if found.weighed else struct["per"]'),
+    "the fold-out's listed price by the rows' mark alone (q81 product)": (SHOP_PRODUCT, 'day, found.by_kilogram))', 'day, found.weighed))'),
+    "the stores' range called a kilogram's (q81 product)": (SHOP_PRODUCT, 'today.with_file))}</small>"', 'today.with_file))}{" a kilogram" if kilogram else ""}</small>"'),
+    "a unit promotion's deal price called a kilogram's (q81 product)": (SHOP_PRODUCT, '_promotion(struct, today.record) for struct in running', '_promotion({**struct, "per": "kg"} if kilogram else struct, today.record) for struct in running'),
     "every figure of the chart's text called a kilogram's (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '_per(found)'),
 }
 

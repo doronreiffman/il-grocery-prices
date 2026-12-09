@@ -298,6 +298,7 @@ def test_a_weighed_deal_is_per_kilogram():
     assert '<p class="price">Price today: <b><i>₪</i>50<sup>.00</sup></b><small> a kilogram</small></p>' in body
     assert "When you buy 1.5 kilograms" in body
     fold = _fold(body)
+    assert "Listed price ₪69.90 a kilogram, before promotions" in _read(fold)   # rows saying nothing: the promotion's
     assert fold.count("Deal price ₪50.00 per kilogram") == 1 and "buy 1.5" in fold
     assert "per unit" not in body
 

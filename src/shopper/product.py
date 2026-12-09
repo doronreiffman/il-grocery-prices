@@ -67,7 +67,8 @@ A section, in this order, on one line:
 - The fold-out, `<details>` "How this is worked out", holding in this order:
   - today's listed price (P2), with "before promotions" and "as listed in the chain's price files" (its definition),
     the stores' range beneath it labelled as the stores' (`basket.words.range_note`), never as a listed price; on a
-    hole the median as from too few files (`too_few`), never a listed-price claim. Nothing when the product has no
+    hole the median as from too few files (`too_few`), never a listed-price claim. The listed price and a hole's
+    median say "a kilogram" when the part is by the kilogram (W4, `Verdict.by_kilogram`); the stores' range stays bare. Nothing when the product has no
     point today: the verdict's line says so. On a day with records, when the product is listed but not across the
     column, the last day it was (`last_across`); a hole says nothing of it, since its few files cannot tell;
   - each promotion running today (P3: started on or before the day, ending on or after it, by the items table's
