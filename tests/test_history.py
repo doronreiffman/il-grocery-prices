@@ -41,13 +41,13 @@ def back(days: int) -> date:
 
 
 def _row(column, code, listed="10.00", wide=True, name=NAME, size=None, on_promotion=False, next_start=None,
-         promotions=(), listing=4, low=None, high=None):
-    """One row of an items table, in Task 6's columns; `on_promotion` and `promotions` None as Task 6 writes them when
-    the chain's promotions were not read."""
+         promotions=(), listing=4, low=None, high=None, weighed=False):
+    """One row of an items table, in Task 6's columns and q81's last, `weighed`; `on_promotion` and `promotions` None
+    as Task 6 writes them when the chain's promotions were not read."""
     amount, kind = (None, None) if size is None else size
     return (column, code, name, amount, kind, listed, low or listed, high or listed, listing, wide, on_promotion,
             None if next_start is None else next_start.isoformat(),
-            None if promotions is None else json.dumps(list(promotions), ensure_ascii=False))
+            None if promotions is None else json.dumps(list(promotions), ensure_ascii=False), weighed)
 
 
 def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=(), error=None):
@@ -70,7 +70,7 @@ def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=()
         reports[key] = ColumnReport(column=key, included=4, with_file=with_file, hole=key in holes, counted=with_file,
                                     promo_files=0 if promo_hole else with_file, promo_hole=promo_hole,
                                     items=len(mine), wide=sum(bool(row[9]) for row in mine), on_promotion=0,
-                                    valid_deals=0, under_floor=False)
+                                    valid_deals=0, under_floor=False, weighed=sum(bool(row[13]) for row in mine))
     report = ItemsReport(slug=slug, day=day.isoformat(), columns=reports, outside=[], promotions_error=error, texts=0,
                          promotions=None)
     out.with_name("report.json").write_text(json.dumps(asdict(report)))

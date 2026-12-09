@@ -1957,7 +1957,7 @@ MUTATIONS = {
     'store prices from another view than the one named (q22 promotions table)': (RULES_FOR_SHOP_PROMOS, 'count(*) AS codes FROM {rows}{where}', 'count(*) AS codes FROM rows{where}'),
     # shopper: the day's items table, a row per column and product, and the reader's input (q22 items, P1, P2)
     'internal codes get a row (q22 P1)': (SHOP_ITEMS, '        WHERE r.gs1\n', '        WHERE true\n'),
-    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
+    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
     'wide at a third (q22 P1)': (RULES_FOR_SHOP_ITEMS, '    return listing * 2 >= with_file', '    return listing * 3 >= with_file'),
     "the median over the chain's stores, not the column's (q22 P2)": (SHOP_ITEMS, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     'placeholders kept in the median (q22 P2)': (RULES_FOR_SHOP_ITEMS, 'p.price > 0.01', 'p.price >= 0.01'),
@@ -6369,6 +6369,18 @@ MUTATIONS = {
     "the prices report given a key (q81 prices table)": (EXTRACT, '(out.parent / "report.json").write_text(json.dumps(asdict(report), sort_keys=True, indent=1))', '(out.parent / "report.json").write_text(json.dumps({**asdict(report), "weighed": 0}, sort_keys=True, indent=1))'),
     "a day's tables joined by place (q81 day view)": (RULES, '" UNION ALL BY NAME ".join(', '" UNION ALL ".join('),
     "a day no table of which holds the flag left without it (q81 day view)": (RULES, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
+    # A store type's product weighed (q81: W2, W3, per store type) and each store type's count in its items report (W6)
+    "a store's two rows counted as two stores (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false)) AS marks\n            FROM {rows} GROUP BY chain, code_norm, store)', 'coalesce(weighed, false) AS marks\n            FROM {rows})'),
+    "a store split between its rows counted as weighed (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false))', 'bool_or(coalesce(weighed, false))'),
+    "a placeholder row's mark counted (q81 items)": (SHOP_ITEMS, '        weighed = _weighed(con)\n', '        weighed = _weighed(con, "(SELECT c.col AS chain, p.* EXCLUDE (chain) FROM prices p JOIN store_columns c ON c.store = p.store WHERE p.gs1 AND NOT EXISTS (SELECT 1 FROM excluded_sub_chains x WHERE x.chain = p.chain AND x.sub_chain = p.sub_chain))")\n'),
+    "a left-out store's mark counted (q81 items)": (SHOP_ITEMS, '        weighed = _weighed(con)\n', '        weighed = _weighed(con, "(SELECT c.col AS chain, p.* EXCLUDE (chain) FROM prices p JOIN store_columns c ON c.store = p.store WHERE p.gs1 AND p.price IS NOT NULL AND p.price > 0.01)")\n'),
+    "exactly half the stores enough (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * count(*) FILTER (WHERE marks) >= count(*)'),
+    "any one store enough (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
+    "every store needed (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) = count(*)'),
+    "a store with no mark left out of the count (q81 items)": (SHOP_ITEMS, '> count(*) FROM (\n            SELECT chain, code_norm, store, bool_and(coalesce(weighed, false)) AS marks', '> count(*) FILTER (WHERE marks IS NOT NULL) FROM (\n            SELECT chain, code_norm, store, bool_and(weighed) AS marks'),
+    "the chain's mark given to each of its store types (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * sum(count(*) FILTER (WHERE marks)) OVER (PARTITION BY code_norm) > sum(count(*)) OVER (PARTITION BY code_norm)'),
+    "a column's weighed count left out of its report (q81 items)": (SHOP_ITEMS, 'weighed=counts[key]["weighed"]', 'weighed=0'),
+    "a prices table without the flag stopping the items step (q81 items)": (RULES_FOR_SHOP_ITEMS, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
 }
 
 

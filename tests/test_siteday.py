@@ -60,7 +60,7 @@ def _reports(error: str | None = None) -> dict[str, dict]:
             columns[column.key] = ColumnReport(
                 column=column.key, included=20 + n, with_file=19 + n, hole=False, counted=18 + n, promo_files=17 + n,
                 promo_hole=False, items=1000 + n, wide=500 + n, on_promotion=100 + n, valid_deals=90 + n,
-                under_floor=column.key == "shufersal-universe")
+                under_floor=column.key == "shufersal-universe", weighed=80 + n)
         failed = error if slug == "carrefour" else None
         report = ItemsReport(slug=slug, day=DAY.isoformat(), columns=columns, outside=[], promotions_error=failed,
                              texts=0, promotions=None)
