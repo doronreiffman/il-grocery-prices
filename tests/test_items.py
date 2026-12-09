@@ -42,10 +42,10 @@ STORES = (_store("1", "1"), _store("2", "1"), _store("3", "2"), _store("4", "2")
 FILE_SUB_CHAIN = {"779": "5"}   # the sub-chain a store's price file is named under, where it is not the list's
 
 
-def _row(stores, store, code, price, name=NAME, quantity="", unit=""):
+def _row(stores, store, code, price, name=NAME, quantity="", unit="", weighed=None):
     sub_chain = FILE_SUB_CHAIN.get(store) or next(s.sub_chain for s in stores if s.id == store)
     return Row(store, sub_chain, code, normalize(code), is_gs1(code), name, Decimal(price), quantity, unit, "", "",
-               f"PriceFull-{store}")
+               f"PriceFull-{store}", weighed)
 
 
 def _prices(tables, priced, stores=STORES):

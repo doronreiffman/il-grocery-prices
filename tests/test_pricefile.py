@@ -22,13 +22,13 @@ def _xml_of_one_item(code: str) -> bytes:
 def test_reads_the_common_layout():
     items = read_items(NCR_722.name, NCR_722.read_bytes())
     assert len(items) == 3
-    assert items[0] == Item("2000000000015", "מוצר לדוגמה 1", "10.90", "100.00", "גרם", "100 גרם", "2026-07-21T13:42:46.000")
+    assert items[0] == Item("2000000000015", "מוצר לדוגמה 1", "10.90", "100.00", "גרם", "100 גרם", "2026-07-21T13:42:46.000", "0")
 
 
 def test_reads_store_039_zip():
     # Rami Levy store 039: a ZIP under a .gz name, a bare <Root>, ItemNm and PriceUpdateDate
     items = read_items(NCR_039.name, NCR_039.read_bytes())
-    assert items[0] == Item("2000000000015", "פריט בדיקה 1", "450", "1", "00000", "0000000000", "2026-10-31 07:00:00")
+    assert items[0] == Item("2000000000015", "פריט בדיקה 1", "450", "1", "00000", "0000000000", "2026-10-31 07:00:00", "0")
 
 
 def test_reads_plain_xml_with_a_utf8_bom():
@@ -41,7 +41,18 @@ def test_reads_plain_xml_without_a_bom():
 
 def test_missing_fields_are_empty():
     [item] = read_items("plain.xml", BOM_XML)
-    assert item == Item("96385074", "", "", "", "", "", "")
+    assert item == Item("96385074", "", "", "", "", "", "", "")
+
+
+def test_the_weighed_mark_is_read_as_published():
+    data = ("<Root><Items>"
+            "<Item><ItemCode>1</ItemCode><bIsWeighted>1</bIsWeighted></Item>"
+            "<Item><ItemCode>2</ItemCode><bIsWeighted>0</bIsWeighted></Item>"
+            "<Item><ItemCode>3</ItemCode><bIsWeighted> 1 </bIsWeighted></Item>"
+            "<Item><ItemCode>4</ItemCode><bIsWeighted/></Item>"
+            "<Item><ItemCode>5</ItemCode></Item>"
+            "</Items></Root>").encode()
+    assert [item.weighed for item in read_items("plain.xml", data)] == ["1", "0", "1", "", ""]
 
 
 def test_text_is_stripped():

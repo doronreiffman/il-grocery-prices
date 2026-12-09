@@ -67,7 +67,7 @@ def test_extract_and_rules_connect_through_duck(monkeypatch, tmp_path):
     """Both call sites take their connection from duck.connect, so the Lambda's settings reach both."""
     calls = []
     monkeypatch.setattr(duck, "connect", lambda env=None: calls.append("connect") or duckdb.connect())
-    row = Row("1", None, "7290000000001", "7290000000001", True, "x", Decimal("1.00"), "1", "יחידות", "", "", "f.gz")
+    row = Row("1", None, "7290000000001", "7290000000001", True, "x", Decimal("1.00"), "1", "יחידות", "", "", "f.gz", None)
     write_table([row], table_path(tmp_path, "osherad", date(2026, 1, 1)))
     with open_day(tmp_path, date(2026, 1, 1), ["osherad"]) as con:
         assert con.execute("SELECT count(*) FROM prices").fetchone()[0] == 1

@@ -2874,7 +2874,7 @@ MUTATIONS = {
     "extract price too large for the table accepted": (EXTRACT, " or abs(value) >= PRICE_LIMIT:", ":"),
     "extract NaN price accepted": (EXTRACT, "if not value.is_finite() or -value", "if -value"),
     "extract a store of no rows counted": (EXTRACT, "stores=sum(1 for c in counts if c.rows)", "stores=len(counts)"),
-    "extract None written as empty text": (EXTRACT, 'NULLABLE = ("sub_chain", "code_norm", "price")', 'NULLABLE = ("price",)'),
+    "extract None written as empty text": (EXTRACT, 'NULLABLE = ("sub_chain", "code_norm", "price", "weighed")', 'NULLABLE = ("price", "weighed")'),
     "extract empty text read as NULL": (EXTRACT, "allow_quoted_nulls = false", "allow_quoted_nulls = true"),
     "extract CSV in the system temp folder": (EXTRACT, "tempfile.TemporaryDirectory(dir=out.parent)", "tempfile.TemporaryDirectory()"),
     # basket: duck
@@ -6360,6 +6360,13 @@ MUTATIONS = {
     "a badge's conditions joined otherwise than its part's (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else "; ".join(conditions(found.struct))', 'named = "" if found.struct is None else ", ".join(conditions(found.struct))'),
     "a badge's conditions against its price (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-start;'),
     "a badge's conditions in the first ink (q77 badges)": (LOOK, 'nav .cost small{color:var(--ink-2);font-weight:400}', 'nav .cost small{font-weight:400}'),
+    # A kilogram's price says so (q81, docs/weighed-prices.md): a price row's mark, W1
+    "the weighed mark not read from a price file (q81 parser)": (PRICEFILE, 'weighed=field_text(element, "bIsWeighted")', 'weighed=""'),
+    "any mark but 0 read as weighed (q81 prices table)": (EXTRACT, '{"1": True, "0": False}.get(text)', 'text != "0"'),
+    "a missing mark read as not weighed (q81 prices table)": (EXTRACT, '{"1": True, "0": False}.get(text)', 'text == "1"'),
+    "a row's mark lost when its code repeats (q81 prices table)": (EXTRACT, "        latest[row.code] = row", "        latest[row.code] = row if earlier is None else Row(**{**asdict(row), 'weighed': earlier.weighed})"),
+    "a kilogram's unit read as weighed (q81 prices table)": (EXTRACT, "weighed=weighed_mark(item.weighed)", 'weighed=weighed_mark("1" if "קילוגרם" in item.unit else item.weighed)'),
+    "the prices report given a key (q81 prices table)": (EXTRACT, '(out.parent / "report.json").write_text(json.dumps(asdict(report), sort_keys=True, indent=1))', '(out.parent / "report.json").write_text(json.dumps({**asdict(report), "weighed": 0}, sort_keys=True, indent=1))'),
 }
 
 

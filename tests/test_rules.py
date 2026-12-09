@@ -28,7 +28,7 @@ def row(store: str, code: str, price: str | None, sub_chain: str | None = "1",
     quantity, unit = size
     return Row(store=store, sub_chain=sub_chain, code=code, code_norm=normalize(code), gs1=is_gs1(code),
                name="מוצר", price=None if price is None else Decimal(price), quantity=quantity, unit=unit,
-               unit_of_measure="", updated="2026-01-01 00:00", file=f"PriceFull-{store}.gz")
+               unit_of_measure="", updated="2026-01-01 00:00", file=f"PriceFull-{store}.gz", weighed=None)
 
 
 def day_tables(tmp_path: Path, chains: dict[str, list[Row]]) -> Path:
