@@ -12,7 +12,7 @@ the scale), and the frozen forecasts file of the day scored. The script writes a
 it made, which its marker <folder>/made.json names, or a new or empty one: any other --work (the repository's root, a
 data folder) is refused with nothing touched, and nothing is deleted through a symlink. Names and barcodes are
 synthetic: nothing from the archive is read or written. The listed price steps every 30 days; a wide item is on a
-promotion 7 days in 21; every 13th item is weighed (about 7.7%, as 9,853 of the 130,914 of 3 December 2026 were,
+promotion 7 days in 21; every 13th item is weighed (7.7%; on 3 December 2026, 9,852 of 130,914 were, 7.5%:
 docs/weighed-prices.md); no column-day is a hole.
 
 Then the build's compute, step by step as `shopper.build.build_site` runs it and through its own functions: the
