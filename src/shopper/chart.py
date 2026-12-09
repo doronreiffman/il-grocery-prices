@@ -55,7 +55,9 @@ Four SVGs in a row, and only one of them scales, so no word ever shrinks:
   past it).
 - `<svg class="now">`, today's column. With a price today: one dot at its height, the price beside it in the line's
   colour there (the sale's green when a promotion counts, `class="sale"`, else ink, `class="paid"`), and "today"
-  (TODAY_WORD) WORD_DROP pixels under the price. With none (price_unread, unread_today, not_sold, too_few): the line
+  (TODAY_WORD) WORD_DROP pixels under the price; when the part is by the kilogram (W4, `Verdict.by_kilogram`),
+  "a kilogram" (KILOGRAM) WORD_DROP under the price and "today" another WORD_DROP under that. With none
+  (price_unread, unread_today, not_sold, too_few): the line
   ends at its last day with a price and "today" stands alone on the dates' line (the owner, 2026-11-11 and
   2026-11-16: no price at today on an unread sale price or on a day whose sale prices were not read); on price_unread
   the tick under today marks a sale whose price could not be read.
@@ -66,7 +68,9 @@ and set apart by " · ", so colour is never the only signal. The plain line has 
 has no key. Then the table (`<table class="stats">`), a head over a figure in each cell, STATS_HEADS' order: Lowest
 and Highest over the tracked days' day prices and today's price (`shopper.verdict.extremes`, the design's call 3),
 each over the latest day at that price (`short_day`, or TODAY_WORD for today's), now exactly the line's lowest and
-highest points; Today with today's price. No Usual cell: the chart writes the usual price at its own height.
+highest points; Today with today's price, and "a kilogram" under it when the part is by the kilogram (the axis,
+"usually", Lowest and Highest stay bare: only today's price is by the kilogram, decision 7). No Usual cell: the
+chart writes the usual price at its own height.
 
 No `style`, `width` or `height` attribute anywhere: positions are SVG attributes, sizes are the stylesheet's (`.chart`,
 `.key` and `.stats` in look.css). "" when no tracked day has a price: there is no line to draw (`new` and `no_history`
@@ -84,7 +88,8 @@ from basket.record import money
 from shopper.measures import whole
 from shopper.shell import text
 from shopper.verdict import Verdict, extremes
-from shopper.words import CHART_KEY, STATS_HEADS, TODAY_WORD, chart_label, chart_summary, month_name, short_day
+from shopper.words import (CHART_KEY, KILOGRAM, STATS_HEADS, TODAY_WORD, chart_label, chart_summary, month_name,
+                           short_day)
 
 PLOT = 200                       # the plot's height in pixels; the SVGs beside it are 224 high with the dates
 AXIS_X, NOW_X = 40, 12           # the axis column's anchor (46 wide, less 6), the today column's text start (64 wide)
@@ -275,9 +280,12 @@ def render_chart(found: Verdict, day: date) -> str:
     if found.today_price is not None:               # one dot, its price, and "today" under the price
         mark = "sale" if found.counting else "paid"
         height = up(found.today_price)
+        unit = (f'<text x="{NOW_X}" y="{height + 5 + WORD_DROP}">{text(KILOGRAM)}</text>'
+                if found.by_kilogram else "")                                   # W4: under the price, then "today"
         now = (f'<circle class="{mark}" cy="{height}" r="4.5"/>'
-               f'<text class="{mark}" x="{NOW_X}" y="{height + 5}">₪{money(found.today_price)}</text>'
-               f'<text class="end" x="{NOW_X}" y="{height + 5 + WORD_DROP}">{text(TODAY_WORD)}</text>')
+               f'<text class="{mark}" x="{NOW_X}" y="{height + 5}">₪{money(found.today_price)}</text>{unit}'
+               f'<text class="end" x="{NOW_X}" y="{height + 5 + (2 if unit else 1) * WORD_DROP}">'
+               f'{text(TODAY_WORD)}</text>')
     else:
         now = f'<text class="end" x="{NOW_X}" y="{DATES_Y}">{text(TODAY_WORD)}</text>'
 
@@ -290,7 +298,8 @@ def render_chart(found: Verdict, day: date) -> str:
     cells = [(head, f"₪{money(price)}<small>{text(TODAY_WORD if seen is None else short_day(seen))}</small>")
              for head, (price, seen) in zip(STATS_HEADS[:2], ends, strict=True)]
     if found.today_price is not None:
-        cells.append((STATS_HEADS[2], f"₪{money(found.today_price)}"))
+        unit = f"<small>{text(KILOGRAM)}</small>" if found.by_kilogram else ""
+        cells.append((STATS_HEADS[2], f"₪{money(found.today_price)}{unit}"))
     heads = "".join(f'<th scope="col">{text(head)}</th>' for head, _ in cells)
     figures = "".join(f"<td>{figure}</td>" for _, figure in cells)
 

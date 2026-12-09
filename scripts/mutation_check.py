@@ -3668,11 +3668,11 @@ MUTATIONS = {
     "the usual words ignoring a step (q36 chart)": (SHOP_CHART, '        late += [(min(was, to), max(was, to)) for at, was, to in steps if 10 * (at + 1) > 7 * span]\n', ''),
     "the usual words kept out of the top margin (q36 chart)": (SHOP_CHART, '        above = not any(low <= level - 1', '        above = level >= 20 and not any(low <= level - 1'),
     "the usual words written on the date line (q36 chart)": (SHOP_CHART, '        below = level <= PLOT - 20 and not any(', '        below = not any('),
-    "today left on the dates' line beside a price (q36 chart)": (SHOP_CHART, 'y="{height + 5 + WORD_DROP}">', 'y="{DATES_Y}">'),
+    "today left on the dates' line beside a price (q36 chart)": (SHOP_CHART, 'y="{height + 5 + (2 if unit else 1) * WORD_DROP}">', 'y="{DATES_Y}">'),
     "a key entry for the plain line (q36 chart)": (SHOP_CHART, '    marks = [*([("sale", CHART_KEY[0])]', '    marks = [("paid", "price"), *([("sale", CHART_KEY[0])]'),
     "an empty key written (q36 chart)": (SHOP_CHART, """key = f'<p class="key">{key}</p>' if marks else \"\"""", """key = f'<p class="key">{key}</p>'"""),
     "a chart drawn with no priced day (q36 chart)": (SHOP_CHART, '    if not found.priced:\n        return ""\n', '    if not found.days:\n        return ""\n'),
-    "a Usual cell in the table (q36 chart)": (SHOP_CHART, '    if found.today_price is not None:\n        cells.append((STATS_HEADS[2]', '    if found.usual is not None:\n        cells.append(("Usual", f"₪{money(found.usual)}"))\n    if found.today_price is not None:\n        cells.append((STATS_HEADS[2]'),
+    "a Usual cell in the table (q36 chart)": (SHOP_CHART, '    if found.today_price is not None:\n        unit = f"<small>', '    if found.usual is not None:\n        cells.append(("Usual", f"₪{money(found.usual)}"))\n    if found.today_price is not None:\n        unit = f"<small>'),
     "every stroke a path of its own (q36 chart)": (SHOP_CHART, '        if start != self.at:\n', '        if True:\n'),
     '"shelf price" back in CHART_KEY (q36 chart)': (SHOP_WORDS, 'CHART_KEY = ("on sale", "on sale, price not read")', 'CHART_KEY = ("shelf price", "on sale", "on sale, price not read")'),
     "the table's heads with Usual (q36 chart)": (SHOP_WORDS, 'STATS_HEADS = ("Lowest", "Highest", "Today")', 'STATS_HEADS = ("Lowest", "Highest", "Usual", "Today")'),
@@ -6407,6 +6407,16 @@ MUTATIONS = {
     "the stores' range called a kilogram's (q81 product)": (SHOP_PRODUCT, 'today.with_file))}</small>"', 'today.with_file))}{" a kilogram" if kilogram else ""}</small>"'),
     "a unit promotion's deal price called a kilogram's (q81 product)": (SHOP_PRODUCT, '_promotion(struct, today.record) for struct in running', '_promotion({**struct, "per": "kg"} if kilogram else struct, today.record) for struct in running'),
     "every figure of the chart's text called a kilogram's (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '_per(found)'),
+    "the chart's end price without its kilogram (q81 chart)": (SHOP_CHART, '''</text>'
+                if found.by_kilogram else ""''', '''</text>'
+                if False else ""'''),
+    "today written over the kilogram (q81 chart)": (SHOP_CHART, '{height + 5 + (2 if unit else 1) * WORD_DROP}', '{height + 5 + WORD_DROP}'),
+    "the chart table's Today cell without its kilogram (q81 chart)": (SHOP_CHART, '<small>{text(KILOGRAM)}</small>" if found.by_kilogram else ""', '<small>{text(KILOGRAM)}</small>" if False else ""'),
+    "a kilogram on the chart's axis (q81 chart)": (SHOP_CHART, '''{_shekels(tick)}</text>' for tick''', '''{_shekels(tick)}{" a kilogram" if found.by_kilogram else ""}</text>' for tick'''),
+    "an earlier price called a kilogram's (q81 chart)": (SHOP_CHART, '''{text(TODAY_WORD if seen is None else short_day(seen))}</small>")''', '''{text(TODAY_WORD if seen is None else short_day(seen))}</small>{" a kilogram" if found.by_kilogram else ""}")'''),
+    "every chart's end called a kilogram's (q81 chart)": (SHOP_CHART, '''</text>'
+                if found.by_kilogram else ""''', '''</text>'
+                if found.today_price is not None else ""'''),
 }
 
 

@@ -13,6 +13,7 @@ import random
 import re
 import xml.etree.ElementTree as ElementTree
 from datetime import date, timedelta
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 
@@ -56,7 +57,7 @@ def _unknown(n: int) -> Day:
 
 
 def _verdict(days, today: str | None = "4.00", usual: str | None = "5.00", call: str = "deal",
-             column: str = COLUMN) -> Verdict:
+             column: str = COLUMN, weighed: bool = False) -> Verdict:
     """A verdict over `days` as given (in any order); `today` and `usual` None when unknown; a promotion counts today
     on the calls in COUNTING."""
     today_price = None if today is None else D(today)
@@ -64,7 +65,8 @@ def _verdict(days, today: str | None = "4.00", usual: str | None = "5.00", call:
     saving = None if today_price is None or usual_price is None else usual_price - today_price
     return Verdict(column=column, call=call, days=tuple(days), today_price=today_price,
                    struct={"per": "unit"} if call in COUNTING else None, usual=usual_price, saving=saving,
-                   last_low=None, last_sale=None, on_sale_today=call in (*COUNTING, "price_unread"))
+                   last_low=None, last_sale=None, on_sale_today=call in (*COUNTING, "price_unread"),
+                   weighed=weighed)
 
 
 def _daily(first: date, today: date, listed: str = "5.00") -> list[Day]:
@@ -431,6 +433,67 @@ def test_today_is_the_labels_price_one_dot_and_today_under_it(call):
     paths = _paths(parts["lines"])
     assert _covered(paths[mark], 9) == [100] and _covered(paths.get(other), 9) == []
     assert "unread" not in paths
+
+
+def test_a_weighed_charts_end_says_a_kilogram():
+    """W4: with a price today and the part by the kilogram, "a kilogram" stands one WORD_DROP under the price and
+    "today" one more under that; the markup is written out."""
+    found = _verdict([_shelf(n) for n in range(9, 0, -1)], today="4.00", usual=None, call="no_sale", weighed=True)
+    html = chart.render_chart(found, DAY)
+    assert _now(_read(html)["now"]) == [("circle", "paid", 100), ("text", "paid", 105, "₪4.00"),
+                                        ("text", None, 119, "a kilogram"), ("text", "end", 133, "today")]
+    assert (f'<text class="paid" x="12" y="105">₪4.00</text><text x="12" y="119">a kilogram</text>'
+            f'<text class="end" x="12" y="133">today</text></svg>') in html
+    assert chart.WORD_DROP == 14
+
+
+def test_a_promotion_priced_by_the_kilogram_says_a_kilogram_at_the_charts_end():
+    found = _verdict([_shelf(n) for n in range(9, 0, -1)], call="deal")
+    found = replace(found, struct={"per": "kg"})
+    assert not found.weighed and found.by_kilogram
+    html = chart.render_chart(found, DAY)
+    assert [entry[3] for entry in _now(_read(html)["now"]) if entry[0] == "text"] == ["₪4.00", "a kilogram", "today"]
+
+
+def test_the_today_cell_says_a_kilogram():
+    found = _verdict([_shelf(n) for n in range(9, 0, -1)], today="4.00", usual=None, call="no_sale", weighed=True)
+    html = chart.render_chart(found, DAY)
+    assert "<td>₪4.00<small>a kilogram</small></td>" in html
+    assert _table(_read(html)["table"])[2] == ("Today", "₪4.00", "a kilogram")
+
+
+def test_the_axis_and_the_earlier_figures_stay_bare():
+    """Decision 7: only today's price is by the kilogram; the axis, the usual price's words, Lowest and Highest are
+    not."""
+    found = _verdict([_shelf(2, "6.00"), _shelf(1)], today="5.00", usual="6.00", call="deal", weighed=True)
+    parts = _read(chart.render_chart(found, DAY))
+    assert "kilogram" not in "".join(parts["ax"].itertext())
+    assert "kilogram" not in "".join(parts["over"].itertext()) and "usually" in "".join(parts["over"].itertext())
+    lowest, highest, today = _table(parts["table"])
+    assert "kilogram" in str(today) and "kilogram" not in str(lowest) and "kilogram" not in str(highest)
+    assert [each[2] for each in (lowest, highest)] == ["today", short_day(back(2))]
+    cells = ["".join(cell.itertext()) for cell in list(parts["table"])[1]]
+    assert cells == ["₪5.00today", f"₪6.00{short_day(back(2))}", "₪5.00a kilogram"]
+
+
+def test_a_unit_products_chart_draws_its_end_as_before():
+    """An unweighed verdict with a unit struct: the dot, the price at the dot's height plus 5 and "today" one
+    WORD_DROP under it, as before the weighed products; no "kilogram" anywhere in the chart."""
+    html = chart.render_chart(_verdict([_shelf(n) for n in range(9, 0, -1)], today="69.90"), DAY)
+    assert ('<svg class="now" aria-hidden="true"><circle class="sale" cy="25" r="4.5"/>'
+            '<text class="sale" x="12" y="30">₪69.90</text><text class="end" x="12" y="44">today</text></svg>') in html
+    assert chart.WORD_DROP == 14 and "kilogram" not in html
+
+
+@pytest.mark.parametrize("today", ["9.00", "9.50", "9.25", "8.60", "0.99"])
+def test_a_weighed_price_at_the_charts_foot_keeps_today_inside_the_column(today):
+    """Review Focus 5: today's price the lowest drawn, at the axis's bottom step: "today" still stands on or above
+    the dates' line."""
+    found = _verdict([_shelf(n, "10.00") for n in range(9, 0, -1)], today=today, usual=None, call="no_sale",
+                     weighed=True)
+    words = _now(_read(chart.render_chart(found, DAY))["now"])
+    assert [entry[3] for entry in words[1:]] == [f"₪{today}", "a kilogram", "today"]
+    assert words[-1][2] <= chart.DATES_Y
 
 
 @pytest.mark.parametrize("call", ["price_unread", "unread_today", "not_sold", "too_few"])
