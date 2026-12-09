@@ -23,7 +23,7 @@ from shopper import words
 from shopper.columns import COLUMNS
 from shopper.history import ColumnDay
 from shopper.promotions import RESTRICTIONS
-from shopper.verdict import DEAL_MIN, FRONT_LIMIT, NO_DEAL_CALLS
+from shopper.verdict import DEAL_MIN, FAILS_S9, FRONT_LIMIT, NO_DEAL_CALLS
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, AT_SOME_STORES, CHAINS_LINE, CREDIT_START, FINE_PRINT, FROM_FIELDS,
                            FROM_TEXT, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, ODDS_WORDS,
                            PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, TARGET_PHRASES, as_listed, columns_tested, credit,
@@ -431,12 +431,12 @@ def test_an_unread_sale_price_says_no_last_this_low():
 
 
 def test_the_badge_rows_words():
-    """The plan's "Words this plan adds": each badge under "Elsewhere today" names its store type, then the verdict,
-    or the no-verdict line in lower case without its full stop."""
-    deal = _verdict(column="ramilevy", today="7.00", usual="8.90", saving="1.90", struct={"per": "unit"})
-    assert words.short_badge(deal) == "Rami Levy · DEAL · ₪1.90 off"
+    """The plan's "Words this plan adds": each badge under "Elsewhere today" names its store type, then (q77) today's
+    price when it has one, then the verdict, or the no-verdict line in lower case without its full stop."""
+    deal = _verdict(column="ramilevy", today="7.00", usual="8.90", saving="1.90", struct=_condition_struct())
+    assert words.short_badge(deal) == "Rami Levy · ₪7.00 · DEAL · ₪1.90 off"
     assert words.short_badge(_verdict("no_deal", column="ramilevy", today="8.90", usual="8.90", saving="0.00",
-                                      struct={"per": "unit"})) == "Rami Levy · NO DEAL"
+                                      struct=_condition_struct())) == "Rami Levy · ₪8.90 · NO DEAL"
     said = {call: words.short_badge(_verdict(call, column="ramilevy")) for call in ("too_few", "not_sold",
                                                                                    *words.NO_VERDICT)}
     assert said == {"too_few": "Rami Levy · too few files today", "not_sold": "Rami Levy · not sold today",
@@ -446,20 +446,21 @@ def test_the_badge_rows_words():
                     "unread_today": "Rami Levy · sale prices could not be read today",
                     "mostly_unknown": "Rami Levy · on sale most days; earlier sale prices could not be read",
                     "no_history": "Rami Levy · no price history yet"}
-    # a sale that fails S9 (q79): a NO DEAL like any other
+    # a sale that fails S9 (q79): a NO DEAL like any other, with today's price (q77), its judged promotion's
     for call in ("few_stores", "same_price"):
-        assert words.short_badge(_verdict(call, column="ramilevy", today="8.90", struct={"per": "unit"},
-                                          sold_at=(3, 60) if call == "few_stores" else None)) == "Rami Levy · NO DEAL"
+        assert words.short_badge(_verdict(call, column="ramilevy", today="8.90", struct=_condition_struct(),
+                                          sold_at=(3, 60) if call == "few_stores" else None)) == (
+            "Rami Levy · ₪8.90 · NO DEAL")
 
 
 def test_a_weighed_verdict_is_a_kilograms():
     """The plan's words for weighed products: the saving and the usual price a kilogram's, the condition in
-    kilograms."""
-    kg = {"per": "kg"}
+    kilograms; a badge's price under "Elsewhere today" a kilogram's too (q77)."""
+    kg = _condition_struct(per="kg")
     deal = _verdict(column="ramilevy", days=_days_of(*["69.90"] * 82), today="50.00", usual="69.90", saving="19.90",
                     struct=kg)
     assert words.badge(deal) == "At Rami Levy: DEAL · ₪19.90 off a kilogram"
-    assert words.short_badge(deal) == "Rami Levy · DEAL · ₪19.90 off a kilogram"
+    assert words.short_badge(deal) == "Rami Levy · ₪50.00 a kilogram · DEAL · ₪19.90 off a kilogram"
     assert words.reason(deal) == "Usually ₪69.90 a kilogram, sales included (82 days tracked)."
     assert words.reason(_verdict("no_deal", days=_days_of("9.90"), today="9.90", usual="9.90", saving="0.00",
                                  struct=kg)) == "It's been ₪9.90 a kilogram or less on 1 of the 1 day tracked."
@@ -482,15 +483,16 @@ def test_the_store_first_words_say_no_never_phrase_or_we():
     """Every new word, over the calls and forms above: no NEVER phrase, no "we", "our" or "us", no odds word."""
     from shopper.verdict import Day
     sale = Day(date(2026, 10, 12), Decimal("9.90"), True)
+    every = _condition_struct(restrictions=list(TARGET_PHRASES), buy=Decimal("2"), min_spend=Decimal("150"))
     verdicts = [_verdict(days=_days_of("11.90", None), today="9.90", usual="11.90", saving="2.00",
-                         struct={"per": per}, low=sale, sale=sale, on_sale=on_sale)
+                         struct=_condition_struct(per=per), low=sale, sale=sale, on_sale=on_sale)
                 for per in ("unit", "kg") for on_sale in (True, False)]
     verdicts += [_verdict("no_deal", days=_days_of("9.90"), today=today, usual="9.90", saving=saving,
-                          struct={"per": "unit"}) for today, saving in (("9.90", "0.00"), ("9.50", "0.40"))]
+                          struct=every) for today, saving in (("9.90", "0.00"), ("9.50", "0.40"))]
     verdicts += [_verdict(call, days=_days_of("9.90"), today="9.90") for call in ("too_few", "not_sold",
                                                                                    *words.NO_VERDICT)]
-    verdicts += [_verdict("few_stores", days=_days_of("9.90"), today="8.90", struct={"per": "unit"}, sold_at=(1, 3)),
-                 _verdict("same_price", days=_days_of("9.90"), today="9.90", struct={"per": "unit"})]
+    verdicts += [_verdict("few_stores", days=_days_of("9.90"), today="8.90", struct=every, sold_at=(1, 3)),
+                 _verdict("same_price", days=_days_of("9.90"), today="9.90", struct=every)]
     said = [words.ELSEWHERE, words.WORKED_OUT, *words.NO_VERDICT.values(), words.on_day(FRIDAY),
             words.not_sold("osherad", FRIDAY), words.not_sold("osherad", None), words.coming_sale(FRIDAY),
             *words.conditions(_condition_struct(restrictions=list(TARGET_PHRASES), buy=Decimal("2"),
@@ -564,7 +566,8 @@ RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          #
 
 def test_a_sale_that_fails_s9_is_a_no_deal_with_its_reason():
     """S9 (q79), the owner's ruling: a sale that fails either test is a NO DEAL wherever one shows (the part's
-    verdict, its badge, the badge row), its reason under it in the owner's words, the first test's before the second's:
+    verdict, its badge, the badge row, there with today's price, q77), its reason under it in the owner's words, the
+    first test's before the second's:
     "Only 20 of 74 Carrefour City stores sell it." (the stores listing it today, of the store type's stores with a price
     file; one store "sells"), else "The sale price is no lower than the regular price."; it has no saving, so neither
     reason names a day. The two plain labels it replaces are gone from every word list."""
@@ -573,19 +576,19 @@ def test_a_sale_that_fails_s9_is_a_no_deal_with_its_reason():
     assert words.sold_at("carrefour-city", 20, 74) == "Only 20 of 74 Carrefour City stores sell it."
     assert words.sold_at("carrefour-city", 1, 74) == "Only 1 of 74 Carrefour City stores sells it."
     assert words.sold_at("shufersal-deal", 1_234, 2_000) == "Only 1,234 of 2,000 Shufersal Deal stores sell it."
-    few = _verdict("few_stores", column="carrefour-city", days=_days_of("9.90"), today="8.90", struct={"per": "unit"},
-                   sold_at=(20, 74))
+    few = _verdict("few_stores", column="carrefour-city", days=_days_of("9.90"), today="8.90",
+                   struct=_condition_struct(), sold_at=(20, 74))
     same = _verdict("same_price", column="carrefour-city", days=_days_of("9.90"), today="9.90",
-                    struct={"per": "unit"})
+                    struct=_condition_struct())
     assert words.reason(few) == "Only 20 of 74 Carrefour City stores sell it."
     assert words.reason(_verdict("few_stores", column="ramilevy", sold_at=(1, 3))) == (
         "Only 1 of 3 Rami Levy stores sells it.")
     assert words.reason(same) == words.NO_LOWER
-    for found in (few, same):
+    for found, price in ((few, "₪8.90"), (same, "₪9.90")):
         assert words.verdict_words(found) == "NO DEAL"
         assert words.badge(found) == "At Carrefour City: NO DEAL"
         assert words.short_verdict(found) == "NO DEAL"
-        assert words.short_badge(found) == "Carrefour City · NO DEAL"
+        assert words.short_badge(found) == f"Carrefour City · {price} · NO DEAL"          # with today's price (q77)
     assert NO_DEAL_CALLS == ("no_deal", "few_stores", "same_price")
     every = " ".join([*words.NO_VERDICT.values(), *words.SHORT.values(), *STORE_RULES]).lower()
     assert "sold at some stores only" not in every and "takes nothing off" not in every
@@ -813,18 +816,21 @@ def test_the_charts_words():
 
 def test_the_verdict_alone_and_the_badge_rows_words():
     """A store row's badge is the verdict alone, without "At <store>:" (site-look.md, "Word changes" 8); a badge under
-    "Elsewhere today" is the store type's name, then what follows it (`short_verdict`)."""
+    "Elsewhere today" is the store type's name, then (q77) today's price when it has one, then what follows it
+    (`short_verdict`)."""
     from shopper.columns import BY_KEY
-    deal = _verdict(column="ramilevy", today="7.00", usual="8.90", saving="1.90", struct={"per": "unit"})
-    no_deal = _verdict("no_deal", column="ramilevy", today="8.90", usual="8.90", saving="0.00", struct={"per": "unit"})
+    deal = _verdict(column="ramilevy", today="7.00", usual="8.90", saving="1.90", struct=_condition_struct())
+    no_deal = _verdict("no_deal", column="ramilevy", today="8.90", usual="8.90", saving="0.00",
+                       struct=_condition_struct())
     assert (words.verdict_words(deal), words.verdict_words(no_deal)) == ("DEAL · ₪1.90 off", "NO DEAL")
     with pytest.raises(ValueError, match="no_sale"):
         words.verdict_words(_verdict("no_sale"))
     assert words.short_verdict(deal) == "DEAL · ₪1.90 off"
     assert [words.short_verdict(_verdict(call)) for call in ("no_sale", "too_few", "not_sold")] == [
         "no sale today", "too few files today", "not sold today"]
-    for found in (deal, no_deal, *(_verdict(call, column="ramilevy") for call in ("too_few", "not_sold",
-                                                                                   *words.NO_VERDICT))):
+    assert (words.short_badge(deal), words.short_badge(no_deal)) == ("Rami Levy · ₪7.00 · DEAL · ₪1.90 off",
+                                                                      "Rami Levy · ₪8.90 · NO DEAL")
+    for found in (_verdict(call, column="ramilevy") for call in ("too_few", "not_sold", *words.NO_VERDICT)):
         assert words.short_badge(found) == f"{BY_KEY[found.column].name} · {words.short_verdict(found)}"
 
 
@@ -852,6 +858,101 @@ def test_the_summary_counts_today():
     assert f'aria-label="{words.chart_summary(deal)}"' in SITE_LOOK
     dearer = _verdict("no_sale", days=days, today="11.50")
     assert words.chart_summary(dearer) == "Price chart: lowest ₪9.90, highest ₪11.50, today ₪11.50."
+
+
+# q77: today's price in each "Elsewhere today" badge (docs/honest-verdicts.md, section 2, and section 6's question 6;
+# the design is HONEST, read above for q79)
+
+def _badge_examples() -> list[str]:
+    """The quoted words of the design's "What each badge shows", in its order."""
+    return _quoted(HONEST.split("**What each badge shows.**", 1)[1].split("\n\n", 1)[0])
+
+
+def test_a_badge_says_todays_price_in_the_designs_words():
+    """Section 2's examples verbatim: a badge is the store type's name, then today's price, its part's own "Price
+    today" in `price_text`'s words (a weighed product's a kilogram's), then the verdict or the plain line as before;
+    the conditions that price needs in the part's own words."""
+    price_today, city, shufersal_deal, rami, weighed, buy_2, club = _badge_examples()
+    assert f"{price_today}:" == words.PRICE_TODAY
+    plain = _condition_struct()
+    assert words.short_badge(_verdict(column="carrefour-city", today="23.90", usual="32.90", saving="9.00",
+                                      struct=plain)) == city
+    assert words.short_badge(_verdict("no_deal", column="shufersal-deal", today="19.90", usual="19.90",
+                                      saving="0.00", struct=plain)) == shufersal_deal
+    assert words.short_badge(_verdict("no_sale", column="ramilevy", today="26.80")) == rami
+    kilogram = _verdict(column="ramilevy", today="50.00", usual="69.90", saving="19.90",
+                        struct=_condition_struct(per="kg"))
+    assert words.short_parts(kilogram)[1] == weighed
+    two = _verdict(column="ramilevy", today="5.00", usual="8.90", saving="3.90",
+                   struct=_condition_struct(buy=Decimal("2")))
+    members = _verdict("no_deal", column="ramilevy", today="8.50", usual="8.90", saving="0.40",
+                       struct=_condition_struct(restrictions=["club"]))
+    assert [words.short_parts(two)[2], words.short_parts(members)[2]] == [buy_2, club]
+    assert words.short_badge(members) == "Rami Levy · ₪8.50 · Club members only · NO DEAL"
+
+
+def test_a_badges_price_is_its_parts_price_today_for_every_call():
+    """Section 2: a badge's price is its part's own "Price today" (`price_line`'s figure), today's price and never the
+    usual price, for every call that has one, a sale that fails S9 (q79) among them, its price the sale's; no price
+    where the part has none (too few files, not sold, sale prices not read today, a sale whose price was not read), and
+    such a badge reads as before, the name then its line. The verdicts are `shopper.verdict`'s own, over test_verdict's
+    cases: a sale at ₪3.00 against a listed ₪5.00 (at ₪5.00, the listed price, for same_price)."""
+    from test_verdict import _cases, _history, _judge, _struct, _today
+    found = {case: _judge(points, **days) for case, (points, days) in _cases().items()}
+    found["no_deal"] = _judge([*_history(), _today("5.00", _struct("4.50"))])
+    expected = {"too_few": None, "not_sold": None, "unread_today": None, "price_unread": None, "no_sale": "₪5.00",
+                "some_stores": "₪5.00", "few_stores": "₪3.00", "same_price": "₪5.00", "new": "₪3.00",
+                "no_history": "₪3.00", "mostly_unknown": "₪3.00", "13 of 27": "₪3.00", "13 of 26": "₪3.00",
+                "no_deal": "₪4.50"}
+    assert {case: words.short_parts(verdict)[1] for case, verdict in found.items()} == expected
+    assert (found["13 of 27"].call, found["13 of 27"].usual, found["no_deal"].call) == ("deal", Decimal("5.00"),
+                                                                                        "no_deal")
+    assert [found[call].call for call in FAILS_S9] == list(FAILS_S9)
+    for case, verdict in found.items():
+        line = words.price_line(verdict)
+        assert (None if line is None else line.removeprefix(f"{words.PRICE_TODAY} ")) == expected[case], case
+        price = "" if expected[case] is None else f" · {expected[case]}"
+        assert words.short_badge(verdict) == f"Shufersal Deal{price} · {words.short_verdict(verdict)}", case
+
+
+def test_a_badge_names_the_conditions_its_price_needs():
+    """Section 2 and section 6's question 6: when the promotion judged has conditions, the badge names them after its
+    price, in the part's own words (`conditions`, joined as the label joins them), so a price that needs a card never
+    sits bare beside one that does not; a badge whose promotion has none, or with no promotion judged (its price the
+    listed price), names none and has no empty part."""
+    every = _condition_struct(restrictions=["club"], buy=Decimal("2"), min_spend=Decimal("150"))
+    deal = _verdict(column="carrefour-city", today="23.90", usual="32.90", saving="9.00", struct=every)
+    named = "; ".join(words.conditions(every))
+    assert words.short_parts(deal) == ("Carrefour City", "₪23.90", named, "DEAL · ₪9.00 off")
+    assert named == "Club members only; When you buy 2; Minimum spend ₪150.00"
+    assert words.short_badge(deal) == f"Carrefour City · ₪23.90 · {named} · DEAL · ₪9.00 off"
+    unknown = _verdict("mostly_unknown", column="osherad", today="3.00", struct=_condition_struct(restrictions=["club"]))
+    assert words.short_badge(unknown) == ("Osher Ad · ₪3.00 · Club members only · on sale most days; earlier sale "
+                                          "prices could not be read")
+    plain = _verdict(column="carrefour-city", today="23.90", usual="32.90", saving="9.00", struct=_condition_struct())
+    shelf = _verdict("no_sale", column="carrefour-city", today="23.90")
+    assert [words.short_parts(found)[2] for found in (plain, shelf)] == [None, None]
+    assert [words.short_badge(found) for found in (plain, shelf)] == ["Carrefour City · ₪23.90 · DEAL · ₪9.00 off",
+                                                                      "Carrefour City · ₪23.90 · no sale today"]
+
+
+@pytest.mark.parametrize("call", FAILS_S9)
+def test_a_badge_of_a_sale_that_fails_s9_gives_its_price_and_conditions(call):
+    """Section 2, with section 6's ruling after the build: a sale that fails S9 (q79) is a NO DEAL like any other
+    wherever a NO DEAL shows, the badges included, so its badge too gives its part's own "Price today" (`price_line`'s
+    figure) and the conditions that price needs, in section 2's order: the name, the price, the conditions, then NO
+    DEAL; a weighed product's price a kilogram's; with no conditions, none, and no empty part."""
+    every = _condition_struct(restrictions=["club"], buy=Decimal("2"))
+    sold_at = (20, 74) if call == "few_stores" else None
+    found = _verdict(call, column="carrefour-city", today="8.90", struct=every, sold_at=sold_at)
+    named = "; ".join(words.conditions(every))
+    assert named == "Club members only; When you buy 2"
+    assert words.price_line(found) == f"{words.PRICE_TODAY} ₪8.90"
+    assert words.short_parts(found) == ("Carrefour City", "₪8.90", named, "NO DEAL")
+    assert words.short_badge(found) == f"Carrefour City · ₪8.90 · {named} · NO DEAL"
+    weighed = _verdict(call, column="carrefour-city", today="50.00", struct=_condition_struct(per="kg"),
+                       sold_at=sold_at)
+    assert words.short_badge(weighed) == "Carrefour City · ₪50.00 a kilogram · NO DEAL"
 
 
 # The front page's link preview card (q45: docs/link-preview.md, "What changes")

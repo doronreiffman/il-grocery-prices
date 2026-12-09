@@ -3599,7 +3599,7 @@ MUTATIONS = {
     "the barcode's drawing after the badge row (q36 product)": (SHOP_PRODUCT, '                      *([bars] if bars else []),\n                      *_row(pairs, verdicts, day),\n', '                      *_row(pairs, verdicts, day),\n                      *([bars] if bars else []),\n'),
     "the barcode's drawing on a page with no mark (q36 product)": (SHOP_PRODUCT, '    bars = drawing(covered.code) if marked else ""\n', '    bars = drawing(covered.code)\n'),
     "no drawing on a page with a part without a label (q36 product)": (SHOP_PRODUCT, '    marked = any(verdicts[key].call not in NO_LABEL', '    marked = all(verdicts[key].call not in NO_LABEL'),
-    "a badge's name and verdict run together (q36 product)": (SHOP_PRODUCT, 'f"{text(name)}<i>{sep}</i><b>{text(said)}</b></a>"', 'f"{text(name)}<b>{text(said)}</b></a>"'),
+    "a badge's name and verdict run together (q36 product)": (SHOP_PRODUCT, '{"<i> · </i>".join(parts)}</a>', '{"".join(parts)}</a>'),
     "the facts as plain paragraphs (q36 product)": (SHOP_PRODUCT, """    parts += [f'<p class="fact">{text(line)}</p>' for line""", """    parts += [f'<p>{text(line)}</p>' for line"""),
     "the facts before the chart (q36 product)": (SHOP_PRODUCT, """    parts.append(render_chart(found, day))\n    parts += [f'<p class="fact">{text(line)}</p>' for line in (last_low(found), how_often(found)) if line is not None]\n""", """    parts += [f'<p class="fact">{text(line)}</p>' for line in (last_low(found), how_often(found)) if line is not None]\n    parts.append(render_chart(found, day))\n"""),
     # store first (q33): the verdict's words (shopper.words)
@@ -3623,7 +3623,7 @@ MUTATIONS = {
     "a short date with its year (q36 words)": (SHOP_WORDS, '    return f"{day:%-d %b}"\n', '    return f"{day:%-d %b %Y}"\n'),
     "a month's full name (q36 words)": (SHOP_WORDS, '    return f"{day:%b}"\n', '    return f"{day:%B}"\n'),
     "the price line without a kilogram (q36 words)": (SHOP_WORDS, 'return f"{PRICE_TODAY} {price_text(found, found.today_price)}"', 'return f"{PRICE_TODAY} ₪{found.today_price}"'),
-    "the badge row's name and verdict run together (q36 words)": (SHOP_WORDS, 'return f"{BY_KEY[found.column].name} · {short_verdict(found)}"', 'return f"{BY_KEY[found.column].name} {short_verdict(found)}"'),
+    "the badge row's name and verdict run together (q36 words)": (SHOP_WORDS, '    return " · ".join(part for part in short_parts(found) if part is not None)\n', '    return " ".join(part for part in short_parts(found) if part is not None)\n'),
     "the lowest leaving today out (q36 words)": (SHOP_VERDICT, '    lowest = min(prices)\n', '    lowest = min(day.price for day in found.priced)\n'),
     "the highest leaving today out (q36 words)": (SHOP_VERDICT, '    highest = max(prices)\n', '    highest = max(day.price for day in found.priced)\n'),
     "a lowest of today dated by an earlier day (q36 words)": (SHOP_VERDICT, '(lowest, _latest(found, lowest))', '(lowest, max((day.day for day in found.priced if day.price == lowest), default=None))'),
@@ -6329,6 +6329,37 @@ MUTATIONS = {
     'a row that fails S9 given no verdict first (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n", "            when days_priced = 0 or 2 * days_unknown > days_tracked then 'no verdict'\n            when not judged then 'no deal'\n"),
     'the few-stores reason without thousands separators (q79 no deal)': (SHOP_WORDS, 'return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "', 'return (f"Only {listing} of {with_file} {BY_KEY[column].name} stores "'),
     'S8 without its sentence on a No deal with no saving (q79 no deal)': (SHOP_PAGES, ' A No deal with no "\n         "saving (S4) names the test its sale fails instead.', ''),
+    # today's price in each "Elsewhere today" badge (q77: docs/honest-verdicts.md, section 2): the badge's words
+    # (shopper.words), its markup and its order (shopper.product), the method page's example (shopper.pages)
+    "a badge without its price (q77 badges)": (SHOP_WORDS, '    price = None if found.today_price is None else price_text(found, found.today_price)\n', '    price = None\n'),
+    "a badge's price the usual price (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else price_text(found, found.today_price)', 'price = None if found.today_price is None else price_text(found, found.usual)'),
+    "a price on a badge with no price today (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else price_text(found, found.today_price)', 'price = price_text(found, found.today_price)'),
+    "a weighed badge's price without its kilogram (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else price_text(found, found.today_price)', 'price = None if found.today_price is None else f"₪{found.today_price}"'),
+    "a badge's conditions left off (q77 badges)": (SHOP_WORDS, '    named = "" if found.struct is None else "; ".join(conditions(found.struct))\n', '    named = ""\n'),
+    "conditions named on a badge with none (q77 badges)": (SHOP_WORDS, 'named or None, short_verdict(found)', 'named, short_verdict(found)'),
+    "a badge's price not in its own element (q77 badges)": (SHOP_PRODUCT, 'line.append(f"<strong>{text(figure)}{unit}</strong>")', 'line.append(f"{text(figure)}{unit}")'),
+    "a badge's price left out of its markup (q77 badges)": (SHOP_PRODUCT, '        line.append(f"<strong>{text(figure)}{unit}</strong>")\n', ''),
+    "a weighed badge's unit left out of its markup (q77 badges)": (SHOP_PRODUCT, '        unit = f"<small>{text(per)}</small>" if per else ""\n', '        unit = ""\n'),
+    "a badge's conditions left out of its markup (q77 badges)": (SHOP_PRODUCT, '    if named is not None:\n', '    if False:\n'),
+    "the badge row sorted by price (q77 badges)": (SHOP_PRODUCT, '    if found.saving is not None:\n        return (0, -found.saving, place)\n    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (found.today_price is None, found.today_price or 0, place)\n'),
+    # ... the hidden separators the page reads by (the review's M1: q36's "name and verdict run together" in
+    # shopper.words breaks short_badge, which no page calls), and a sale that fails S9 (q79), a NO DEAL like any other
+    # in its badge
+    "a badge's price and conditions run together (q77 badges)": (SHOP_PRODUCT, '<span class="cost">{"<i> · </i>".join(line)}</span>', '<span class="cost">{"".join(line)}</span>'),
+    "an empty price line on a badge with no price (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if True:\n'),
+    "a badge's parts read as one, its hidden separators without their dots (q77 badges)": (SHOP_PRODUCT, '{"<i> · </i>".join(parts)}</a>', '{"<i> </i>".join(parts)}</a>'),
+    "a badge of a sale that fails S9 without its price (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else', 'price = None if found.today_price is None or found.call in ("few_stores", "same_price") else'),
+    "a badge of a sale that fails S9 without its conditions (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else', 'named = "" if found.struct is None or found.call in ("few_stores", "same_price") else'),
+    "a badge of a sale that fails S9 without its price's line (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if line and found.call not in ("few_stores", "same_price"):\n'),
+    "the method page's badge without its price (q77 badges)": (SHOP_PAGES, r'needs, if any: \"Rami Levy · ₪7.00 · DEAL · ₪1.90 off\")', r'needs, if any: \"Rami Levy · DEAL · ₪1.90 off\")'),
+    # ... and the stylesheet's badge (look.css): the prices in one column at the row's right edge, points in line
+    "a badge's price at the left of its line (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row;'),
+    "a badge's price line not the badge's whole width (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;', 'nav .cost{grid-column:2;'),
+    "a kilogram's unit beside a badge's price (q77 badges)": (LOOK, 'nav .cost strong small{display:block}', 'nav .cost strong small{display:inline}'),
+    "a badge's verdict off its first line (q77 badges)": (LOOK, 'nav .badge b{grid-area:1/2;justify-self:end}', 'nav .badge b{grid-column:2;justify-self:end}'),
+    "a badge's conditions joined otherwise than its part's (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else "; ".join(conditions(found.struct))', 'named = "" if found.struct is None else ", ".join(conditions(found.struct))'),
+    "a badge's conditions against its price (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-start;'),
+    "a badge's conditions in the first ink (q77 badges)": (LOOK, 'nav .cost small{color:var(--ink-2);font-weight:400}', 'nav .cost small{font-weight:400}'),
 }
 
 

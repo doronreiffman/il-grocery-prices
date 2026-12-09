@@ -631,8 +631,9 @@ def store_rules() -> tuple[tuple[str, str], ...]:
         ("S4 Verdict.",
          "Deal when the saving, the usual price less today's price, "
          f"is ₪{DEAL_MIN} or more, worked on the figures as shown (\"3 for ₪10.00\" is ₪3.33 a unit, P4); No deal "
-         "otherwise. A product page's badge names the store type (\"At Carrefour Market: DEAL · ₪1.90 off\", and "
-         "under \"Elsewhere today\" \"Rami Levy · DEAL · ₪1.90 off\"), as does a store page's \"One of today's "
+         "otherwise. A product page's badge names the store type (\"At Carrefour Market: DEAL · ₪1.90 off\"; under "
+         "\"Elsewhere today\" each badge also gives that store type's price today, and the conditions that price "
+         "needs, if any: \"Rami Levy · ₪7.00 · DEAL · ₪1.90 off\"), as does a store page's \"One of today's "
          "deals\"; a store page's rows leave it out (\"DEAL · ₪1.90 off\"), the page being that store type's. A No "
          "deal's reason, when it has a saving, "
          "says on how many days it was at today's price or less when that is at or above the usual price (\"It's been "

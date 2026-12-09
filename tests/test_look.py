@@ -1532,6 +1532,28 @@ def test_a_products_name_breaks_rather_than_run_off_the_screen():
     assert _declared(".t-product h1").get("overflow-wrap") == "anywhere"
 
 
+def test_the_badges_prices_stand_in_one_column_their_points_in_line():
+    """q77 (docs/honest-verdicts.md, section 2, "The look"): each badge under "Elsewhere today" keeps its first line,
+    the name at the left and the verdict at the right (a grid of two columns set at the row's two edges, the verdict in
+    the first row's right-hand one); when the part has a price today, the price's line (`.cost`) runs the badge's
+    whole width under it, the price (`strong`) at its right end, its first element laid out last, and the conditions
+    at its left in small print in the second ink, beside the price they belong to and with the line's width to wrap
+    in. Every price so ends at the row's right edge and, written to the agora in tabular figures (`.badge`), has its
+    point in line with the others'. A kilogram's unit drops under its figure, so the figure stays in line."""
+    badge = _declared("nav .badge")
+    assert (badge["display"], badge["grid-template-columns"], badge["justify-content"]) == (
+        "grid", "auto auto", "space-between")
+    assert _declared("nav .badge b") == {"grid-area": "1/2", "justify-self": "end"}
+    line = _declared("nav .cost")
+    assert (line["grid-column"], line["display"], line["flex-direction"], line["justify-content"]) == (
+        "1/-1", "flex", "row-reverse", "space-between")
+    price = _declared("nav .cost strong")
+    assert (price["flex"], price["text-align"]) == ("none", "right")
+    assert _declared("nav .cost strong small") == {"display": "block"}
+    assert _declared("nav .cost small")["color"] == "var(--ink-2)"
+    assert ("font-variant-numeric", "tabular-nums") in _declared(".badge,.verdict b,.price b,.stats td").items()
+
+
 def test_the_dark_plate_leaves_the_bars_quiet_zones():
     """In the dark theme the white plate is all the light ground the bars have, so its padding holds the quiet zones
     (QUIET) at each width the label is drawn: a module is 1.5 pixels on a phone (95 modules in 8.90625rem, EAN-8's 67

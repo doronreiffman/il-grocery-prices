@@ -189,8 +189,13 @@ section[data-column]>details{margin-top:0}
 .elsewhere{margin-top:2.5rem;padding-top:.7rem;border-top:var(--rule)}
 nav.badges{display:grid;margin-top:1.5rem;border-top:1px solid var(--line)}
 .elsewhere:not([hidden])+nav.badges{margin-top:.6rem;border-top:0}
-nav .badge{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:3rem;border-bottom:1px solid var(--line);font-weight:600;text-decoration:none}
+nav .badge{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:center;gap:.2rem .75rem;min-height:3rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-weight:600;text-decoration:none}
 nav .badge i{display:none}
+nav .badge b{grid-area:1/2;justify-self:end}
+nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;gap:.75rem}
+nav .cost strong{flex:none;font-weight:700;text-align:right}
+nav .cost small{color:var(--ink-2);font-weight:400}
+nav .cost strong small{display:block}
 nav .none b{padding-right:0;border-color:transparent;color:var(--ink-2);font-size:.875rem;font-weight:400;white-space:normal;text-align:right}
 .t-product main>.lede{margin-top:2rem;color:var(--ink-2);font-size:.8125rem;line-height:1.5}
 .letters{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.25rem;padding:0;list-style:none}

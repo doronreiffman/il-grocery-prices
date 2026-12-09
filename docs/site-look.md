@@ -179,7 +179,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Fold-outs** (`details`): the title in bold over a hairline, a 2.5-pixel rule under the whole, the browser's own triangle. On a product page and a store page the rule under is a dashed seam while closed and solid once open, with a rule down the gutter and a small corner that turns down into it when one is opened.
 
-**"Elsewhere today".** The heading in the narrow cut under a 2.5-pixel rule; each other store type a row 48 pixels high: its name in bold at the left, its small label at the right. With no store picked the same rows stand first, as the picker, with no heading (store-first's rule).
+**"Elsewhere today".** The heading in the narrow cut under a 2.5-pixel rule; each other store type a row 48 pixels high: its name in bold at the left, its small label at the right. When that store type's part has a price today, the row gains a second line (67 pixels in all): the price in bold at the right, under the small label, so the prices stand in one column, their points in line (a weighed product's "a kilogram" in small print under the figure); at the left of that line, in small print in the second ink, the conditions that price needs ("Club members only"). With no store picked the same rows stand first, as the picker, with no heading (store-first's rule).
 
 **Footer.** A 2.5-pixel rule, then the credit line in small print in the second ink; its links in ink, bold.
 
@@ -565,7 +565,7 @@ The one line's, after the owner's read of 2026-11-16 ("The chart"):
 
 ## Appendix: the stylesheet
 
-`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first three steps (2026-12-06 and 8: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; then a product's and a store's fold-outs end in a dashed seam whose corner straightens into a rule when one is opened; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 326 pixels at the default type size its type shrinks as far as "No Deal?" needs to hold one line with 2 pixels to spare, and its lines are balanced, so in the site's font, in a browser that balances, the "?" stays beside NO DEAL, measured in Chrome at every width from 280 to 1,400): 23,491 bytes as written here, 23,535 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
+`src/shopper/static/look.css` as built, written with the yellow NO DEAL's three tokens, the one line's chart rules, the rules of the owner's read of 2026-11-16 for the header's name and the front page's "Your store", and those of the whole-branch review (2026-11-17: a long product name breaks; the dark theme's plate keeps the bars' quiet zones; a ticked filter shows in forced colours; the warning's bar on the warning lines alone), the barcode scanner's button (2026-11-29 and 30: its place on three pages, then dimmed while off), and the site's motion's first three steps (2026-12-06 and 8: the one motion rule, a Deal's or No deal's label slapped on, and its first frames cut at a product page's edge; then the front page's DEAL and NO DEAL slapped on, a smaller slap below 22.5rem, their first frames cut at the front page's main box up to 77.49rem; then a product's and a store's fold-outs end in a dashed seam whose corner straightens into a rule when one is opened; `docs/site-motion.md`), and the front page's headline kept whole (the owner's look in Safari, 2026-12-06: "the question mark is on a new line"; below 326 pixels at the default type size its type shrinks as far as "No Deal?" needs to hold one line with 2 pixels to spare, and its lines are balanced, so in the site's font, in a browser that balances, the "?" stays beside NO DEAL, measured in Chrome at every width from 280 to 1,400), and each "Elsewhere today" row's price and the conditions it needs on a line of their own (2026-12-08; `docs/honest-verdicts.md`): 23,872 bytes as written here, 23,916 once the build has written the fonts' hashed names into its four `url(...)` (20,884 and 20,928 as approved).
 
 ```css
 @font-face{font-family:Shelf;src:url(archivo-text.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190,U+2192,U+2212}
@@ -759,8 +759,13 @@ section[data-column]>details{margin-top:0}
 .elsewhere{margin-top:2.5rem;padding-top:.7rem;border-top:var(--rule)}
 nav.badges{display:grid;margin-top:1.5rem;border-top:1px solid var(--line)}
 .elsewhere:not([hidden])+nav.badges{margin-top:.6rem;border-top:0}
-nav .badge{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:3rem;border-bottom:1px solid var(--line);font-weight:600;text-decoration:none}
+nav .badge{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:center;gap:.2rem .75rem;min-height:3rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-weight:600;text-decoration:none}
 nav .badge i{display:none}
+nav .badge b{grid-area:1/2;justify-self:end}
+nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;gap:.75rem}
+nav .cost strong{flex:none;font-weight:700;text-align:right}
+nav .cost small{color:var(--ink-2);font-weight:400}
+nav .cost strong small{display:block}
 nav .none b{padding-right:0;border-color:transparent;color:var(--ink-2);font-size:.875rem;font-weight:400;white-space:normal;text-align:right}
 .t-product main>.lede{margin-top:2rem;color:var(--ink-2);font-size:.8125rem;line-height:1.5}
 .letters{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.25rem;padding:0;list-style:none}

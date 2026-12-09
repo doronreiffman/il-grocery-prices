@@ -481,7 +481,9 @@ def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_lo
     counting as the fold-out's "5 of 20 list it" does), and the rest as beside a verdict: the conditions of the
     promotion it judges, "Price today", the chart ending at today's price, "Last this low" (before this sale: today is
     on promotion, as the items table marks a day its counting promotion runs), "How often on sale", and the fold-out
-    with the listed price, how many stores list it, and the promotion's deal price; under "Elsewhere today", NO DEAL."""
+    with the listed price, how many stores list it, and the promotion's deal price; under "Elsewhere today", NO DEAL,
+    its badge like any NO DEAL's (q77: section 2): the name, the part's own "Price today", the conditions that price
+    needs, then NO DEAL."""
     sale = _struct(deal, restrictions=["club"])
     pair = _pair(DEAL, _listed("10.00"), promotions=[sale], on=[DAY])
     pairs = {DEAL: _narrow(pair) if call == "few_stores" else pair, RAMI: _pair(RAMI, _listed("11.50"))}
@@ -506,7 +508,11 @@ def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_lo
     assert (last_across(DEAL, back(1)) in fold) is narrow       # listed but not across the column today
     (row,) = NAV.findall(page)
     assert (f'<a data-column="{DEAL}" href="#c-{DEAL}" class="badge no-deal">Shufersal Deal<i> · </i>'
-            "<b>NO DEAL</b></a>") in row
+            f'<span class="cost"><strong>₪{deal}</strong><i> · </i><small>Club members only</small></span>'
+            "<i> · </i><b>NO DEAL</b></a>") in row
+    shown = _badge_of(page, DEAL)
+    assert _prices(shown) == [_price_today(body)] == [f"₪{deal}"]
+    assert _read(shown) == words.short_badge(found) == f"Shufersal Deal · ₪{deal} · Club members only · NO DEAL"
 
 
 def test_a_no_deal_that_fails_s9_sits_after_the_savings_and_before_the_lines():
@@ -910,9 +916,9 @@ def test_elsewhere_today_has_a_badge_per_store_type_selling_it_by_saving():
     badges = BADGE.findall(row)
     assert [key for key, _, _, _ in badges] == [DEAL, YOCHANANOF, RAMI, SHELI, OSHER, MARKET]
     assert [(shade, _read(said)) for _, _, shade, said in badges] == [
-        ("deal-2", "Shufersal Deal · DEAL · ₪3.00 off"), ("deal-2", "Yochananof · DEAL · ₪3.00 off"),
-        ("deal-1", "Rami Levy · DEAL · ₪1.00 off"), ("no-deal", "Shufersal Sheli · NO DEAL"),
-        ("no-deal", "Osher Ad · NO DEAL"), ("none", "Carrefour Market · no sale today")]
+        ("deal-2", "Shufersal Deal · ₪7.00 · DEAL · ₪3.00 off"), ("deal-2", "Yochananof · ₪7.00 · DEAL · ₪3.00 off"),
+        ("deal-1", "Rami Levy · ₪7.00 · DEAL · ₪1.00 off"), ("no-deal", "Shufersal Sheli · ₪7.00 · NO DEAL"),
+        ("no-deal", "Osher Ad · ₪7.00 · NO DEAL"), ("none", "Carrefour Market · ₪9.00 · no sale today")]
     ids = set(re.findall(r'\sid="([^"]+)"', page))
     assert all(key == target and f"c-{target}" in ids for key, target, _, _ in badges)
     assert len(badges) == row.count("<a ")
@@ -949,9 +955,10 @@ def test_the_markup_search_js_reads():
 
 
 def test_elsewhere_badges_read_as_their_words():
-    """The site look's small labels: each badge is the store type's name, a separator the stylesheet hides, and the
-    verdict, or the line of a call without one, in bold; read as text it is `short_badge`, so the name and the verdict
-    never run together."""
+    """The site look's small labels: each badge is the store type's name; the price's line (q77:
+    docs/honest-verdicts.md, section 2, "The look"), `<span class="cost">`, today's price in its own element,
+    `<strong>`, inside it; and the verdict, or the line of a call without one, in bold; a separator the stylesheet
+    hides between each two, so read as text it is `short_badge` and no two parts run together."""
     covered, pairs = _shops()
     verdicts = _verdicts(pairs, _days())
     (row,) = NAV.findall(_render(covered, pairs))
@@ -960,10 +967,104 @@ def test_elsewhere_badges_read_as_their_words():
     for key, markup in zip(badges, re.findall(r'<a data-column=".*?</a>', row)):
         found = verdicts[key]
         assert markup == (f'<a data-column="{key}" href="#c-{key}" class="badge {product.badge_class(found)}">'
-                          f'{BY_KEY[key].name}<i> · </i><b>{words.short_verdict(found)}</b></a>'), key
+                          f'{BY_KEY[key].name}<i> · </i><span class="cost"><strong>₪{found.today_price}</strong>'
+                          f'</span><i> · </i><b>{words.short_verdict(found)}</b></a>'), key
         assert _read(markup) == words.short_badge(found), key
     assert ('<a data-column="carrefour-market" href="#c-carrefour-market" class="badge none">Carrefour Market<i> · </i>'
-            '<b>no sale today</b></a>') in row
+            '<span class="cost"><strong>₪9.00</strong></span><i> · </i><b>no sale today</b></a>') in row
+
+
+# q77: today's price in each badge (docs/honest-verdicts.md, section 2, and section 6's question 6)
+
+def _badge_of(page: str, key: str) -> str | None:
+    """The row's badge for `key`, its markup inside `<a>`; None when the row has none."""
+    (row,) = NAV.findall(page)
+    found = re.findall(rf'<a data-column="{key}" href="#c-{key}" class="badge [^"]+">(.*?)</a>', row)
+    return found[0] if found else None
+
+
+def _price_today(body: str) -> str | None:
+    """A part's own "Price today" as read, without the words before the price; None with no price line."""
+    found = re.findall(r'<p class="price">(.*?)</p>', body)
+    return _read(found[0]).removeprefix(f"{words.PRICE_TODAY} ") if found else None
+
+
+def _prices(badge: str) -> list[str]:
+    """A badge's prices, each its own element's (`<strong>`) as read."""
+    return [_read(price) for price in re.findall(r"<strong>(.*?)</strong>", badge)]
+
+
+@pytest.mark.parametrize("call", ["deal", "no_deal", "too_few", "not_sold", *words.NO_VERDICT])
+def test_a_badges_price_is_its_parts_price_today(call):
+    """Section 2: a badge's price is its part's own "Price today", read from the part itself, for every call that has
+    one, never the usual price; no price where the part has none (too few files, sale prices not read today, a sale
+    whose price was not read), and such a badge reads as before: the name, then its line. Not sold today has no
+    badge."""
+    if call in ("deal", "no_deal"):
+        (covered, pairs), days = _one("10.00" if call == "deal" else "7.50", _struct("7.00")), _days()
+    else:
+        (covered, pairs), days = _no_verdict_case(call)
+    found = _verdicts(pairs, days)[DEAL]
+    assert found.call == call
+    page = _render(covered, pairs, column_days=days)
+    badge = _badge_of(page, DEAL)
+    if call == "not_sold":
+        assert badge is None
+        return
+    price = _price_today(_sections(page)[DEAL])
+    assert _prices(badge) == ([] if price is None else [price]), call
+    assert badge.count('<span class="cost">') == (price is not None), call
+    assert (price is None) is (call in ("too_few", "unread_today", "price_unread")), call
+    if price is None:
+        assert badge == f"Shufersal Deal<i> · </i><b>{words.short_verdict(found)}</b>", call
+    if call == "deal":
+        assert (price, found.usual) == ("₪7.00", Decimal("10.00"))
+
+
+def test_a_weighed_badges_price_is_a_kilograms():
+    """Section 2: a weighed product's badge says its price as its part does, "₪50.00 a kilogram", the unit in small
+    print inside the price's element, which the stylesheet sets under the figure, so the figure stands alone where the
+    prices line up."""
+    covered, pairs = _one("69.90", _struct("50.00", per="kg", kind="n_for_m", buy="1.5"))
+    page = _render(covered, pairs)
+    assert _badge_of(page, DEAL) == ('Shufersal Deal<i> · </i><span class="cost"><strong>₪50.00<small> a kilogram'
+                                     '</small></strong><i> · </i><small>When you buy 1.5 kilograms</small></span>'
+                                     '<i> · </i><b>DEAL · ₪19.90 off a kilogram</b>')
+    assert _prices(_badge_of(page, DEAL)) == ["₪50.00 a kilogram"]
+    assert _read(_badge_of(page, DEAL)) == words.short_badge(_verdicts(pairs, _days())[DEAL]) == (
+        "Shufersal Deal · ₪50.00 a kilogram · When you buy 1.5 kilograms · DEAL · ₪19.90 off a kilogram")
+    assert _price_today(_sections(page)[DEAL]) == "₪50.00 a kilogram"
+
+
+def test_a_badge_names_its_parts_conditions_in_small_print():
+    """Section 2 and section 6's question 6: when the promotion judged has conditions, its badge names them in small
+    print on the price's line, after the price, in the words of its part's label; a badge whose judged promotion has
+    none names none, though another promotion running that day has some (the fold-out lists it), and so does one with
+    no promotion judged."""
+    club = _struct("3.00", kind="n_for_m", buy="2", restrictions=["club"])
+    page = _render(*_one("6.00", club))
+    named = re.findall(r'<p class="conditions">(.*?)</p>', _sections(page)[DEAL])
+    assert named == ["Club members only; When you buy 2"]
+    assert _badge_of(page, DEAL) == (f'Shufersal Deal<i> · </i><span class="cost"><strong>₪3.00</strong><i> · </i>'
+                                     f'<small>{named[0]}</small></span><i> · </i><b>DEAL · ₪3.00 off</b>')
+    either = _render(*_one("10.00", _struct("8.00", restrictions=["club"], promotion_id="2"), _struct("7.00")))
+    assert words.TARGET_PHRASES["club"] in _fold(_sections(either)[DEAL])           # "club members only"
+    assert 'class="conditions"' not in _sections(either)[DEAL]
+    for shown in (either, _render(*_one("10.00"))):
+        assert "<small>" not in _badge_of(shown, DEAL)
+        assert "<i> · </i><i> · </i>" not in _badge_of(shown, DEAL)
+
+
+def test_the_badge_row_is_ordered_by_saving_never_by_price():
+    """Section 2: the order stays, the deals and no deals by saving as shown, largest first, then the rest in COLUMNS
+    order; sorted by price the row would rank the stores without saying so. Here the cheapest today comes last."""
+    pairs = {RAMI: _pair(RAMI, _listed("12.00"), promotions=[_struct("9.00")]),       # a deal of ₪3.00 at ₪9.00
+             MARKET: _pair(MARKET, _listed("6.00"), promotions=[_struct("5.00")]),     # a deal of ₪1.00 at ₪5.00
+             OSHER: _pair(OSHER, _listed("6.50"), promotions=[_struct("6.00")]),       # no deal, ₪0.50 off, at ₪6.00
+             CITY: _pair(CITY, _listed("4.00"))}                                         # no sale, at ₪4.00
+    page = _render(_covered({column: "שם" for column in pairs}), pairs)
+    assert [(key, _prices(_badge_of(page, key))) for key, _, _, _ in BADGE.findall(NAV.findall(page)[0])] == [
+        (RAMI, ["₪9.00"]), (MARKET, ["₪5.00"]), (OSHER, ["₪6.00"]), (CITY, ["₪4.00"])]
 
 
 def test_with_the_script_blocked_every_store_types_part_is_in_the_html():
