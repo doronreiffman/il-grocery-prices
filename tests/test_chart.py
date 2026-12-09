@@ -476,7 +476,7 @@ def test_the_axis_and_the_earlier_figures_stay_bare():
     assert cells == ["₪5.00today", f"₪6.00{short_day(back(2))}", "₪5.00a kilogram"]
 
 
-def test_a_unit_products_chart_draws_its_end_as_before():
+def test_a_unit_products_chart_is_unchanged():
     """An unweighed verdict with a unit struct: the dot, the price at the dot's height plus 5 and "today" one
     WORD_DROP under it, as before the weighed products; no "kilogram" anywhere in the chart."""
     html = chart.render_chart(_verdict([_shelf(n) for n in range(9, 0, -1)], today="69.90"), DAY)
@@ -485,10 +485,11 @@ def test_a_unit_products_chart_draws_its_end_as_before():
     assert chart.WORD_DROP == 14 and "kilogram" not in html
 
 
-@pytest.mark.parametrize("today", ["9.00", "9.50", "9.25", "8.60", "0.99"])
+@pytest.mark.parametrize("today", ["9.00", "9.50", "9.25", "8.60", "0.99", "9.05", "9.08"])
 def test_a_weighed_price_at_the_charts_foot_keeps_today_inside_the_column(today):
-    """Review Focus 5: today's price the lowest drawn, at the axis's bottom step: "today" still stands on or above
-    the dates' line."""
+    """Review Focus 5: "today" still stands on or above the dates' line. "9.05" and "9.08" are the cases where the
+    axis's 8% rule fires (today's price the lowest drawn, within 8% of the bottom step, so the axis starts a step
+    lower); with the rule off "today" falls below the dates' line. An axis starting at zero is not covered."""
     found = _verdict([_shelf(n, "10.00") for n in range(9, 0, -1)], today=today, usual=None, call="no_sale",
                      weighed=True)
     words = _now(_read(chart.render_chart(found, DAY))["now"])
