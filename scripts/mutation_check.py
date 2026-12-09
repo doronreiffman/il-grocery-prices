@@ -2485,7 +2485,7 @@ MUTATIONS = {
     "a footer link from the page's own folder (q22 product)": (SHOP_SHELL, '<a href="{up}{escape(path)}">', '<a href="{escape(path)}">'),
     "the basket's style out of its old order (q22 product)": (PAGE, 'STYLE = ("\\n" + _TOP + _TILES_AND_BARS + _TABLES +', 'STYLE = ("\\n" + _TOP + _TABLES + _TILES_AND_BARS +'),
     'a weighed deal per unit in the words (q22 words)': (SHOP_WORDS, '"kg": "per kilogram"}', '"kg": "per unit"}'),
-    'a listed price without before promotions (q22 words)': (SHOP_WORDS, 'return f"Listed price ₪{money(price)}, before promotions, as listed', 'return f"Listed price ₪{money(price)}, as listed'),
+    'a listed price without before promotions (q22 words)': (SHOP_WORDS, 'return f"Listed price ₪{money(price)}{unit}, before promotions, as listed', 'return f"Listed price ₪{money(price)}{unit}, as listed'),
     "the stores' range labelled a listed price (q22 words)": (SHOP_WORDS, 'return f"stores\' deal prices ₪{money(low)}', 'return f"listed price ₪{money(low)}'),
     "the stores' deal prices labelled as the listed price's range (q22 words)": (SHOP_WORDS, 'return f"stores\' deal prices ₪{money(low)}', 'return f"stores ₪{money(low)}'),
     # shopper: the front, method, record and basket pages, and the basket's frame, parts and build (q22 pages)
@@ -3608,7 +3608,7 @@ MUTATIONS = {
     "'before this one' with no sale today (q33 words)": (SHOP_WORDS, 'before = " before this one" if found.on_sale_today else ""', 'before = " before this one"'),
     "the day count from every tracked day in the reason (q33 words)": (SHOP_WORDS, '    days = _counted(len(found.priced), len(found.days))\n', '    days = _counted(len(found.days), len(found.days))\n'),
     "the badge without the store type's name (q33 words)": (SHOP_WORDS, 'return f"At {BY_KEY[found.column].name}: {verdict_words(found)}"', 'return verdict_words(found)'),
-    "a weighed saving without its kilogram (q33 words)": (SHOP_WORDS, 'return " a kilogram" if found.struct is not None and found.struct["per"] == "kg" else ""', 'return ""'),
+    "a weighed saving without its kilogram (q33 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return ""'),
     "the badge row's line not in lower case (q33 words)": (SHOP_WORDS, 'return (line[0].lower() + line[1:]).removesuffix(".")', 'return line.removesuffix(".")'),
     "the not-sold line without its last-seen day (q33 words)": (SHOP_WORDS, 'seen = "" if last is None else f", last seen {on_day(last)}"', 'seen = ""'),
     "the conditions without their capital (q33 words)": (SHOP_WORDS, 'found = [phrase[0].upper() + phrase[1:] for code', 'found = [phrase for code'),
@@ -6391,6 +6391,13 @@ MUTATIONS = {
     "a weighed product with no sale left bare (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
     "a judged kilogram promotion left bare when the rows say nothing (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.weighed\n'),
     "every price called a kilogram's (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return True\n'),
+    # The words: every price of today by W4, earlier prices bare (q81 words)
+    'a weighed product with no sale left bare (q81 words)': (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}" if found.struct is not None and found.struct["per"] == "kg" else ""'),
+    "the listed price's words without their kilogram (q81 words)": (SHOP_WORDS, 'unit = f" {KILOGRAM}" if kilogram else ""', 'unit = ""'),
+    "the chart's text without its kilogram (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '""'),
+    "last this low's price called a kilogram's (q81 words)": (SHOP_WORDS, 'at ₪{found.last_low.price}."', 'at ₪{found.last_low.price}{_per(found)}."'),
+    "the last sale's price called a kilogram's (q81 words)": (SHOP_WORDS, 'f", at ₪{sale.price}"', 'f", at ₪{sale.price}{_per(found)}"'),
+    "every price of today called a kilogram's (q81 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}"'),
 }
 
 

@@ -159,7 +159,7 @@ The chart's two line colours were also put through the dataviz palette validator
 **The label** (`div.tag`): the picked store's answer on a product page. A 2.5-pixel edge, corners of 5 pixels, two parts:
 
 - **the saying part**, at the left (on top on a phone): the small label "AT CARREFOUR MARKET:", the verdict in the narrow cut, the reason, then the conditions in bold ("When you buy 2", "Club members only") and a coming sale's line. Green, in the shade of its saving, with dark words for a Deal; yellow, with dark words, for No deal; paper for every line that is not a verdict.
-- **the price part**, at the right (below on a phone), always paper: "PRICE TODAY:" over the price, then the barcode with its digits under it. A weighed product's "a kilogram" follows the price in small print when the promotion judged today prices it by the kilogram. With no price known today the part holds the barcode alone.
+- **the price part**, at the right (below on a phone), always paper: "PRICE TODAY:" over the price, then the barcode with its digits under it. A weighed product's "a kilogram" follows the price in small print when the product is sold by weight there. With no price known today the part holds the barcode alone.
 
 A line that is not a verdict ("No sale today", "On sale at some stores only", "Sale prices could not be read today" and the rest of `NO_VERDICT`) is set in the narrow cut at the smaller size on a white label; the store's name then shows as a small label above it (it is the section's heading, hidden only where the label itself says "At <store>:").
 
