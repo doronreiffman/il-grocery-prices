@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 3 and 4 are built and reviewed, with the owner's rulings after the build (section 6), and not yet live; section 2 is built and reviewed on a branch of its own, not yet merged; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are built, reviewed and merged, with the owner's rulings after the build (section 6), and not yet live; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -212,6 +212,12 @@ The owner answered questions 1, 2, 4 and 6 as recommended. Questions 3 and 5 wer
 - A headline resting on 0 days of prices (a store type whose promotions went unread on all 90 days before today) stays as built.
 - After reading the built pages (8 December 2026, evening), the owner replaced question 1's answer and section 4's two plain labels: a sale that fails S9 shows NO DEAL, with its reason under it, "Only 20 of 74 Carrefour City stores sell it." when fewer than half the stores list the product, "The sale price is no lower than the regular price." when the sale does not lower today's price. It is a NO DEAL like any other: it counts in M and never in N, wherever a NO DEAL shows (the product page, the badges, the counts). On the rule's first day only N changes, which the dated note says.
 - The front page's label for a store says "3,659 on sale today": "products on sale today" ran past the label's box at 390 pixels.
+
+**Ruled by the owner on 9 December 2026,** on q77's review after its rebase onto sections 3 and 4:
+
+- A sale that fails S9's second test keeps its sale price and its conditions as today's price, in its badge as in its part, as built, even where the shelf's listed price is the same or lower ("2 for ₪20" shown as ₪10.00 beside a listed ₪9.90); the part's reason says the sale is no lower.
+- The badge row as built, read at 390 pixels on 3 December's prices: the name and verdict on the first line, the conditions and the price under them.
+- A weighed product's price says "a kilogram" only where a promotion is judged (`_per`, words.py), so a badge and a part with no sale judged show a kilogram's price bare. Queued as its own change.
 
 Suggested, and built only on the owner's word: a notice from the script on a page whose date is before today ("These are yesterday's prices"); the badge row in the store types' fixed order.
 
