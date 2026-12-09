@@ -146,7 +146,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 **A row that fails** (as first designed; after the build the owner replaced the plain labels with NO DEAL and its reason: section 6). It keeps its page. Its part shows a plain label in place of DEAL or NO DEAL. The rest stays: the conditions, "Price today", the chart, "Last this low", "How often on sale", the fold-out. The fold-out already gives the fact behind each line: "16 of 44 list it", and the listed price beside the deal price (product.py:168-198).
 - `few_stores`: "Sold at some stores only". It echoes the line the site has for a thin promotion, "On sale at some stores only" (words.py:193).
 - `same_price`: "On sale, but the sale takes nothing off today's price".
-- Under "Elsewhere today", with q77: "Carrefour Market · ₪109.00 · sold at some stores only".
+- Under "Elsewhere today", with q77: "Carrefour Market · ₪109.00 · sold at some stores only". As built after section 6, a NO DEAL like any other, its price and any conditions before it: "Carrefour Market · ₪109.00 · NO DEAL".
 - Neither is on a store page's list.
 
 **N and M, one rule.** N is the products whose call is deal and that pass the 20-day bar (verdict.py:266-268). A product that fails S9 is never a deal, so N follows with no edit. M is every product with a promotion counting that passes the bar (verdict.py:326-329), and it stays so: a sale that fails S9 is a NO DEAL like any other (the owner, after the build; section 6), in M and never in N. So on the rule's first day only N changes.
