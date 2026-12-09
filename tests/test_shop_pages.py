@@ -1058,6 +1058,21 @@ def test_the_method_page_states_the_rules_with_the_codes_constants(monkeypatch):
     assert "20 of the 30" not in front
 
 
+WEIGHED_RULE = ("A product is sold by weight at a column when more than half the column's stores listing it that day "
+                "mark it weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there "
+                "are then a kilogram's and say so. The mark alone is read, never the unit beside it. Shufersal's, Rami "
+                "Levy's and Yochananof's files name a kilogram on such rows. Osher Ad's name a unit and some Carrefour "
+                "stores' a litre or a metre: there, that the price is a kilogram's is this site's reading, checked "
+                "against the other chains' kilogram prices on 3 December 2026.")
+
+
+def test_the_method_page_states_the_weighed_rule():
+    """q81 (docs/weighed-prices.md, section 3, "The method page's sentence"): the rule, after P2 and before P3."""
+    rules = _rules_of(_method())
+    assert unescape(_rule(rules, "Sold by weight.")) == WEIGHED_RULE
+    assert rules.index("<b>P2 ") < rules.index("<b>Sold by weight.</b>") < rules.index("<b>P3 ")
+
+
 HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
 RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 

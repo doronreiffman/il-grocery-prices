@@ -6438,6 +6438,14 @@ MUTATIONS = {
     "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day))', 'stopped={})'),
     "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
     "a store type that stops marking left out of the alerts (q81 alert)": (BASKET_HANDLER, '    if outcome.stopped:\n', '    if False:\n'),
+    # The golden's marks (q81 golden: G4 weighed at both Rami Levy stores, U6 at 1 of 3 and G5 at 1 of 2 not) and
+    # the method page's rule (q81 method)
+    "exactly half the stores enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * count(*) FILTER (WHERE marks) >= count(*)'),
+    "any one store enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
+    "the method page without the weighed rule (q81 method)": (SHOP_PAGES, '    ("Sold by weight.",                                     # q81: docs/weighed-prices.md, section 3\n     "A product is sold by weight at a column when more than half the column\'s stores listing it that day mark it "\n     "weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there are then a "\n     "kilogram\'s and say so. The mark alone is read, never the unit beside it. Shufersal\'s, Rami Levy\'s and "\n     "Yochananof\'s files name a kilogram on such rows. Osher Ad\'s name a unit and some Carrefour stores\' a litre or a "\n     "metre: there, that the price is a kilogram\'s is this site\'s reading, checked against the other chains\' "\n     "kilogram prices on 3 December 2026."),\n', ''),
+    # W6's alert: a report written today before the count, and the store types' order (q81 alert)
+    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, 'today.weighed != 0:', 'today.weighed:'),
+    "the store types out of the site's order (q81 alert)": (SHOP_HISTORY, 'for column in COLUMNS:', 'for column in reversed(COLUMNS):'),
 }
 
 

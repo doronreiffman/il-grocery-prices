@@ -96,8 +96,9 @@ and the summary: each chain whose promotions could not be read, by the extractio
 the days that went out of the read's reach this morning (Task 19's ruling); a word manifest over its cap, the empty one
 published in its place ("words: the manifest is 151,204 bytes, over 150,000: today's search only", the product-names
 plan's call 28); the store types whose count of weighed products fell to none today after the latest earlier day of
-the read with a count had one or more, in one line, each with that count and its day ("weighed: none marked today at
-Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md). When anything fails it
+the read with a record and a count had one or more, in one line, each with that count and its day ("weighed: none
+marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md). When
+anything fails it
 pings `/fail` with the error's name and text, MorningNotChecked included. A /fail body is cut to its first 100,000
 bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a character the cut would split is dropped.
 An event refused as bad (ValueError) sends no ping. A ping that fails is
