@@ -481,7 +481,9 @@ def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_lo
     counting as the fold-out's "5 of 20 list it" does), and the rest as beside a verdict: the conditions of the
     promotion it judges, "Price today", the chart ending at today's price, "Last this low" (before this sale: today is
     on promotion, as the items table marks a day its counting promotion runs), "How often on sale", and the fold-out
-    with the listed price, how many stores list it, and the promotion's deal price; under "Elsewhere today", NO DEAL."""
+    with the listed price, how many stores list it, and the promotion's deal price; under "Elsewhere today", NO DEAL,
+    its badge like any NO DEAL's (q77: section 2): the name, the part's own "Price today", the conditions that price
+    needs, then NO DEAL."""
     sale = _struct(deal, restrictions=["club"])
     pair = _pair(DEAL, _listed("10.00"), promotions=[sale], on=[DAY])
     pairs = {DEAL: _narrow(pair) if call == "few_stores" else pair, RAMI: _pair(RAMI, _listed("11.50"))}
@@ -506,7 +508,11 @@ def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_lo
     assert (last_across(DEAL, back(1)) in fold) is narrow       # listed but not across the column today
     (row,) = NAV.findall(page)
     assert (f'<a data-column="{DEAL}" href="#c-{DEAL}" class="badge no-deal">Shufersal Deal<i> · </i>'
-            "<b>NO DEAL</b></a>") in row
+            f'<span class="cost"><strong>₪{deal}</strong><i> · </i><small>Club members only</small></span>'
+            "<i> · </i><b>NO DEAL</b></a>") in row
+    shown = _badge_of(page, DEAL)
+    assert _prices(shown) == [_price_today(body)] == [f"₪{deal}"]
+    assert _read(shown) == words.short_badge(found) == f"Shufersal Deal · ₪{deal} · Club members only · NO DEAL"
 
 
 def test_a_no_deal_that_fails_s9_sits_after_the_savings_and_before_the_lines():

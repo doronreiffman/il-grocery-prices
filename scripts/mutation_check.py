@@ -6341,7 +6341,16 @@ MUTATIONS = {
     "a badge's price left out of its markup (q77 badges)": (SHOP_PRODUCT, '        line.append(f"<strong>{text(figure)}{unit}</strong>")\n', ''),
     "a weighed badge's unit left out of its markup (q77 badges)": (SHOP_PRODUCT, '        unit = f"<small>{text(per)}</small>" if per else ""\n', '        unit = ""\n'),
     "a badge's conditions left out of its markup (q77 badges)": (SHOP_PRODUCT, '    if named is not None:\n', '    if False:\n'),
-    "the badge row sorted by price (q77 badges)": (SHOP_PRODUCT, '    return (1, 0, place) if found.saving is None else (0, -found.saving, place)\n', '    return (found.today_price is None, found.today_price or 0, place)\n'),
+    "the badge row sorted by price (q77 badges)": (SHOP_PRODUCT, '    if found.saving is not None:\n        return (0, -found.saving, place)\n    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (found.today_price is None, found.today_price or 0, place)\n'),
+    # ... the hidden separators the page reads by (the review's M1: q36's "name and verdict run together" in
+    # shopper.words breaks short_badge, which no page calls), and a sale that fails S9 (q79), a NO DEAL like any other
+    # in its badge
+    "a badge's price and conditions run together (q77 badges)": (SHOP_PRODUCT, '<span class="cost">{"<i> · </i>".join(line)}</span>', '<span class="cost">{"".join(line)}</span>'),
+    "an empty price line on a badge with no price (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if True:\n'),
+    "a badge's parts read as one, its hidden separators without their dots (q77 badges)": (SHOP_PRODUCT, '{"<i> · </i>".join(parts)}</a>', '{"<i> </i>".join(parts)}</a>'),
+    "a badge of a sale that fails S9 without its price (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else', 'price = None if found.today_price is None or found.call in ("few_stores", "same_price") else'),
+    "a badge of a sale that fails S9 without its conditions (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else', 'named = "" if found.struct is None or found.call in ("few_stores", "same_price") else'),
+    "a badge of a sale that fails S9 without its price's line (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if line and found.call not in ("few_stores", "same_price"):\n'),
     "the method page's badge without its price (q77 badges)": (SHOP_PAGES, r'needs, if any: \"Rami Levy · ₪7.00 · DEAL · ₪1.90 off\")', r'needs, if any: \"Rami Levy · DEAL · ₪1.90 off\")'),
     # ... and the stylesheet's badge (look.css): the prices in one column at the row's right edge, points in line
     "a badge's price at the left of its line (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row;'),

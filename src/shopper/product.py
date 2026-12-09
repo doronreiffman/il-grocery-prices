@@ -22,14 +22,18 @@ title is the barcode, never a chain's name, which no span can hold there. Then:
   page carries no drawing nothing uses;
 - the badge row: its heading, `<h2 class="elsewhere" hidden>` "Elsewhere today", then `<nav class="badges">`, a badge
   `<a data-column="<key>" href="#c-<key>" class="badge <class>">` per store type with a point today (on a hole too:
-  its few files list it), each the store type's name; today's price, its part's own "Price today", in
-  `<span class="cost">` (a kilogram's unit in `<small>` inside it), where its part has one (q77:
-  docs/honest-verdicts.md, section 2); the conditions that price needs, in `<small>`, when the promotion judged has any;
-  and, in `<b>`, its verdict or its no-verdict line; a separator the stylesheet hides (`<i> · </i>`) between each two,
-  so it reads as text in `short_badge`'s words. The deals and no deals first, by saving as shown, largest first, a tie
-  in COLUMNS order, then the NO DEALs of a sale that fails S9, which have no saving, then the rest, each in COLUMNS
-  order; never by price, which would rank the store types without saying so. The row is there, empty, when nothing sells
-  the product today;
+  its few files list it), each the store type's name; then, where its part has a price today (q77:
+  docs/honest-verdicts.md, section 2), the price's line, `<span class="cost">`, holding today's price, its part's own
+  "Price today", in `<strong>` (a kilogram's unit in `<small>` inside the `<strong>`), and after it, inside the same
+  span, the conditions that price needs in `<small>`, when the promotion judged has any; then, in `<b>`, its verdict
+  or its no-verdict line, a NO DEAL of a sale that fails S9 with its price and conditions like any other; a separator
+  the stylesheet hides (`<i> · </i>`) between each two parts, and between the price and the conditions inside the
+  span, so it reads as text in `short_badge`'s words. A weighed product's NO DEAL with a condition, inside its `<a>`:
+  `Rami Levy<i> · </i><span class="cost"><strong>₪50.00<small> a kilogram</small></strong><i> · </i><small>Club
+  members only</small></span><i> · </i><b>NO DEAL</b>`. The deals and no deals first, by saving as shown, largest
+  first, a tie in COLUMNS order, then the NO DEALs of a sale that fails S9, which have no saving, then the rest, each
+  in COLUMNS order; never by price, which would rank the store types without saying so. The row is there, empty, when
+  nothing sells the product today;
 - a section per column that lists the product or has its history, in name order (`shopper.columns.COLUMNS`),
   `<section data-column="<key>" id="c-<key>" data-chain="<chain>">`, headed with the column's name (the parts below);
 - ALWAYS_SENTENCE, once, which carries the four ALWAYS phrases whatever the product's day (S7).
@@ -277,10 +281,11 @@ def _rank(found: Verdict, place: int) -> tuple:
 
 def _badge(key: str, found: Verdict) -> str:
     """A badge of the row (the module's docstring): its parts (`short_parts`), each two parted by a separator the
-    stylesheet hides, so read as text it is `short_badge`: the store type's name; the price's line, `<span
-    class="cost">`, when the part has a price today: the price in its own element, `<strong>`, so the stylesheet sets
-    the prices in one column (a kilogram's unit in small print inside it), then the conditions that price needs in
-    small print; and, in bold, the verdict or the line."""
+    stylesheet hides, `<i> · </i>`, so read as text it is `short_badge`: the store type's name; the price's line,
+    `<span class="cost">`, when the part has a price today (conditions come only with one: `shopper.verdict` sets the
+    promotion judged only beside today's price): the price in its own element, `<strong>`, so the stylesheet sets the
+    prices in one column, a kilogram's unit in `<small>` inside the `<strong>`, then, after a hidden separator inside
+    the span, the conditions that price needs in `<small>`; and, in `<b>`, the verdict or the line."""
     name, price, named, said = short_parts(found)
     parts, line = [text(name)], []
     if price is not None:
