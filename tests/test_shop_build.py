@@ -22,12 +22,14 @@ from fractions import Fraction
 from html import unescape
 from pathlib import Path
 
+import duckdb
 import pytest
 
+import collector.run
 from basket.archive import MemoryArchive
 from basket.build import RevisionNeeded
 from basket.chains import SLUGS
-from basket.extract import table_path
+from basket.extract import sql_text, table_path
 from basket.rules import MissingTable
 from basket.site import ASSET_FOLDER
 from shopper import build as shop_build
@@ -791,9 +793,9 @@ def test_the_one_pass_works_each_sections_verdict_once_and_the_page_says_it(tmp_
     sold at Osher Ad today, last seen 200 days back."""
     real, calls = shop_build.verdict, []
 
-    def counted(pair, column, column_days, day):
+    def counted(pair, column, column_days, day, weighed=False):
         calls.append((column, None if pair is None else pair.code, pair))
-        return real(pair, column, column_days, day)
+        return real(pair, column, column_days, day, weighed=weighed)
     monkeypatch.setattr(shop_build, "verdict", counted)
     data, site = tree(tmp_path), tmp_path / "site"
     _build(data, site)
@@ -809,6 +811,73 @@ def test_the_one_pass_works_each_sections_verdict_once_and_the_page_says_it(tmp_
     assert "Usually ₪6.15, sales included (40 days tracked)." in milk
     beyond = _text(site / page_path(A))
     assert f"Not sold at Osher Ad today, last seen {words.on_day(DAY - timedelta(days=200))}" in beyond
+
+
+# ---- a kilogram's price says so (q81: docs/weighed-prices.md) ----
+
+def _files(site: Path) -> dict[str, bytes]:
+    """Every file under the site folder, by key."""
+    return {path.relative_to(site).as_posix(): path.read_bytes() for path in sorted(site.rglob("*")) if path.is_file()}
+
+
+def _before_the_flag(data: Path) -> None:
+    """DAY's tables as a run before the flag wrote them: each chain's prices and items table without the column
+    `weighed`, and each items report without its count."""
+    tables = data / "tables"
+    for slug in SLUGS:
+        for path in (table_path(tables, slug, DAY), items_path(tables, slug, DAY)):
+            old = path.with_name("old.parquet")
+            with duckdb.connect() as con:
+                con.execute(f"COPY (SELECT * EXCLUDE (weighed) FROM read_parquet({sql_text(str(path))}, "
+                            f"hive_partitioning = false)) TO {sql_text(str(old))} (FORMAT parquet)")
+            old.replace(path)
+        report = items_path(tables, slug, DAY).with_name("report.json")
+        found = json.loads(report.read_text())
+        for column in found["columns"].values():
+            del column["weighed"]
+        report.write_text(json.dumps(found))
+
+
+def _but_its_run(outcome, data: Path):
+    """The outcome with its run set aside: its seconds, and the basket record's path read from its data folder."""
+    return replace(outcome, seconds={},
+                   basket=replace(outcome.basket, record_path=outcome.basket.record_path.relative_to(data)))
+
+
+def test_a_weighed_product_says_a_kilogram_at_its_own_store_type_alone(tmp_path):
+    """Per store type (decision 3): the one pass gives each section's verdict its own store type's mark of today. DAY's
+    Shufersal items table by hand: X, on no promotion, weighed at Sheli and not at Deal, one chain's two store types;
+    Sheli's part and badge say its price is a kilogram's, Deal's say no kilogram."""
+    sheli, deal, x = "shufersal-sheli", "shufersal-deal", "2000000000077"   # x: a synthetic GS1 code
+    data, site = tree(tmp_path), tmp_path / "site"
+    _table(data / "tables", "shufersal", DAY, rows=[_row(sheli, x, "7.00", weighed=True), _row(deal, x, "7.00")])
+    _build(data, site)
+    page = (site / page_path(x)).read_text(encoding="utf-8")
+    parts = product._sections(page)
+    assert sorted(parts) == [deal, sheli]
+    assert "Price today: ₪7.00 a kilogram" in product._read(parts[sheli]) and "kilogram" not in parts[deal]
+    assert (product._prices(product._badge_of(page, sheli)), product._prices(product._badge_of(page, deal))) == (
+        ["₪7.00 a kilogram"], ["₪7.00"])
+
+
+def test_a_day_whose_items_tables_came_before_the_flag_builds_its_pages_as_before(tmp_path, monkeypatch):
+    """Review Focus 1, a deploy between the 12:03 extractions and the 12:33 site run: the same day built twice, from
+    DAY's tables with every mark false, then from DAY's prices and items tables written without the column and its
+    items reports without their count. The build finishes, every file it writes is as before, byte for byte, and the
+    outcomes are alike but for the run: its seconds, and the basket record's path read from its own data folder. The
+    run id's random part is fixed (as tests/test_build.py fixes it), so the two runs share an id."""
+    monkeypatch.setattr(collector.run.secrets, "token_hex", lambda nbytes: "abcd")
+    first, second = tmp_path / "first", tmp_path / "second"
+    flagged, unflagged = tree(first), tree(second)
+    with duckdb.connect() as con:
+        marks = {mark for slug in SLUGS for (mark,) in con.execute(
+            f"SELECT DISTINCT weighed FROM read_parquet({sql_text(str(items_path(flagged / 'tables', slug, DAY)))}, "
+            "hive_partitioning = false)").fetchall()}
+    assert marks == {False}
+    _before_the_flag(unflagged)
+    before, after = _build(flagged, first / "site"), _build(unflagged, second / "site")
+    assert _files(first / "site") == _files(second / "site")
+    assert _but_its_run(before, flagged) == _but_its_run(after, unflagged)
 
 
 def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, capsys):

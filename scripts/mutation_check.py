@@ -760,6 +760,11 @@ DBT_PRODUCT_DEALS_FOR_GOLDEN = ("dbt/models/marts/product_deals.sql", ["tests/te
 # `>=` where it lives, as S9's first test reads it.
 RULES_FOR_SHOP_VERDICT = ("src/basket/rules.py", ["tests/test_verdict.py"])
 
+# A kilogram's price says so (q81: docs/weighed-prices.md)
+# The site build reads today's marks through the history (History.weighed_today): its tests must catch a day whose
+# tables came before the flag stopping the build (Review Focus 1).
+HISTORY_FOR_SHOP_BUILD = ("src/shopper/history.py", ["tests/test_shop_build.py"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -3582,7 +3587,7 @@ MUTATIONS = {
     "the conditions left out (q33 product)": (SHOP_PRODUCT, '    if named:\n', '    if False:\n'),
     "the chart left out (q33 product)": (SHOP_PRODUCT, '    parts.append(render_chart(found, day))\n', ''),
     "how often left out (q33 product)": (SHOP_PRODUCT, '(last_low(found), how_often(found))', '(last_low(found),)'),
-    "a section's verdict worked from no pair (q33 product)": (SHOP_BUILD, 'verdict(pairs.get(key), key, self.column_days, self.day)', 'verdict(None, key, self.column_days, self.day)'),
+    "a section's verdict worked from no pair (q33 product)": (SHOP_BUILD, 'verdict(pairs.get(key), key, self.column_days, self.day, weighed=', 'verdict(None, key, self.column_days, self.day, weighed='),
     'the badges without a verdict out of COLUMNS order (q33 product)': (SHOP_PRODUCT, 'else (2, 0, place)', 'else (2, 0, -place)'),
     # the site's look (q36): the product page's shelf label, its price part and barcode, the chart through today, the
     # facts and the badges (shopper.product)
@@ -6417,6 +6422,11 @@ MUTATIONS = {
     "every chart's end called a kilogram's (q81 chart)": (SHOP_CHART, '''</text>'
                 if found.by_kilogram else ""''', '''</text>'
                 if found.today_price is not None else ""'''),
+    # The build: each section's verdict takes its own store type's mark of today; a day of tables written before the
+    # flag builds as before (q81 build)
+    "a section's verdict worked without today's mark (q81 build)": (SHOP_BUILD, ', weighed=(key, found.code) in self.weighed)', ')'),
+    "one store type's mark given to the whole page (q81 build)": (SHOP_BUILD, 'weighed=(key, found.code) in self.weighed', 'weighed=any(code == found.code for _, code in self.weighed)'),
+    "a table without the flag stopping the build (q81 build)": (HISTORY_FOR_SHOP_BUILD, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
 }
 
 

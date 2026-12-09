@@ -48,7 +48,11 @@ In order:
    and, beside them, every covered product's page (`render_product`) with a verdict (`shopper.verdict.verdict`) worked
    once for each column the page has a section for (`section_keys`; no pair, None, at a column the read holds none
    of), each store type's front (`StoreFront`: the same verdicts' deals and checked, and the promotions line's
-   numbers) and the chains whose files mark a restricted promotion. The one pass carries each point's promotions on
+   numbers) and the chains whose files mark a restricted promotion. Each verdict carries its own store type's mark of
+   today (q81: docs/weighed-prices.md, W5 and decision 3): whether the product is sold by weight at that store type,
+   from today's items tables alone, read once as the pass starts (`History.weighed_today`), inside the pass's seconds.
+   A table written before the flag gives no mark: a day whose tables came before a deploy builds its pages as with
+   every mark false (the design's section 4, the deploy's hour). The one pass carries each point's promotions on
    the day alone: the verdict reads each day's price, the forecasts each day's sale flag, and no past day's promotions
    are read (docs/past-day-prices.md, section 2). A covered product the read no longer holds gets its
    page after the pass, with no pair (Call 10: once covered, always a page, rebuilt daily). The pages are
@@ -229,13 +233,15 @@ class _Watched(History):
 
 class _Pages:
     """What the one pass gathers beside the forecasts, a product (its pairs, by code) at a time: each covered product's
-    page, drawn into `out` with its verdicts; each store type's deals and checked from the same verdicts, and its
-    promotions and products today; the chains marking a restricted promotion today (the module's docstring)."""
+    page, drawn into `out` with its verdicts, each given its store type's mark of today (`weighed`, read once here);
+    each store type's deals and checked from the same verdicts, and its promotions and products today; the chains
+    marking a restricted promotion today (the module's docstring)."""
 
     def __init__(self, covered_now: Mapping[str, Covered], history: History, collected_by: str,
                  gates: Mapping[str, Gate], errors: Mapping[str, str], out: Path):
         self.covered, self.column_days, self.day = covered_now, history.column_days, history.day
         self.collected_by, self.gates, self.errors, self.out = collected_by, gates, errors, out
+        self.weighed = history.weighed_today()      # q81 W5: (column, code) weighed in today's rows, read once a pass
         self.code: str | None = None
         self.pairs: dict[str, Pair] = {}
         self.seen: set[str] = set()
@@ -287,9 +293,11 @@ class _Pages:
                 self.rows.append(DealRow(column=key, code=self.code, title=found.title, verdict=judged))
 
     def _page(self, found: Covered, pairs: Mapping[str, Pair]) -> dict[str, Verdict]:
-        """The product's page, a verdict worked once for each of its sections' columns; the verdicts."""
+        """The product's page, a verdict worked once for each of its sections' columns, with that column's own mark of
+        today (decision 3: per store type); the verdicts."""
         path = page_path(found.code)
-        verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day) for key in section_keys(found, pairs)}
+        verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day, weighed=(key, found.code) in self.weighed)
+                    for key in section_keys(found, pairs)}
         (self.out / path).write_text(render_product(found, pairs, verdicts, self.column_days, self.day,
                                                     self.collected_by, self.gates, self.errors), encoding="utf-8")
         self.written.append(path)
