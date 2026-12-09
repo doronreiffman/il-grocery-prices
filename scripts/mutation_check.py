@@ -760,6 +760,15 @@ DBT_PRODUCT_DEALS_FOR_GOLDEN = ("dbt/models/marts/product_deals.sql", ["tests/te
 # `>=` where it lives, as S9's first test reads it.
 RULES_FOR_SHOP_VERDICT = ("src/basket/rules.py", ["tests/test_verdict.py"])
 
+# A kilogram's price says so (q81: docs/weighed-prices.md)
+# The site build reads today's marks through the history (History.weighed_today): its tests must catch a day whose
+# tables came before the flag stopping the build (Review Focus 1).
+HISTORY_FOR_SHOP_BUILD = ("src/shopper/history.py", ["tests/test_shop_build.py"])
+# The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count, its edges proved by
+# the golden's bad rows; the sources and the staging views over tables of both layouts and of the old alone (Review
+# Focus 2), by the golden's builds over them (DBT_SOURCES_FOR_GOLDEN, DBT_STG_ITEMS_FOR_GOLDEN).
+DBT_WEIGHED = ("dbt/tests/across/weighed_is_more_than_half_the_stores_marks.sql", ["tests/test_dbt_golden.py"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -1957,7 +1966,7 @@ MUTATIONS = {
     'store prices from another view than the one named (q22 promotions table)': (RULES_FOR_SHOP_PROMOS, 'count(*) AS codes FROM {rows}{where}', 'count(*) AS codes FROM rows{where}'),
     # shopper: the day's items table, a row per column and product, and the reader's input (q22 items, P1, P2)
     'internal codes get a row (q22 P1)': (SHOP_ITEMS, '        WHERE r.gs1\n', '        WHERE true\n'),
-    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
+    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
     'wide at a third (q22 P1)': (RULES_FOR_SHOP_ITEMS, '    return listing * 2 >= with_file', '    return listing * 3 >= with_file'),
     "the median over the chain's stores, not the column's (q22 P2)": (SHOP_ITEMS, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     'placeholders kept in the median (q22 P2)': (RULES_FOR_SHOP_ITEMS, 'p.price > 0.01', 'p.price >= 0.01'),
@@ -2453,7 +2462,7 @@ MUTATIONS = {
     "P1 on the method page saying last listed, not last seen (q22 pages)": (SHOP_PAGES, '"when it was last seen listed across each column."', '"when it was last listed across each column."'),
     "P2's hole not said to give no start date (q22 pages)": (SHOP_PAGES, '"verdict (S4), no promotion is said to be listed to start, and the day', '"verdict (S4), and the day'),
     "a chain's name in the tab's title (q22 product)": (SHOP_PRODUCT, 'page(f"{covered.code} - {SITE_NAME}"', 'page(f"{covered.title} - {SITE_NAME}"'),
-    "a hole's price claimed as listed (q22 product)": (SHOP_PRODUCT, '    if today.record:\n        shown = text(listed_price(point.listed)) + stores', '    if True:\n        shown = text(listed_price(point.listed)) + stores'),
+    "a hole's price claimed as listed (q22 product)": (SHOP_PRODUCT, '    if today.record:\n        shown = text(listed_price(point.listed, kilogram)) + stores', '    if True:\n        shown = text(listed_price(point.listed, kilogram)) + stores'),
     'not listed today said on a hole (q22 product)': (SHOP_PRODUCT, "            return f'<p class=\"few\">{text(too_few(today.with_file, today.included))}</p>'\n", "            return f'<p class=\"not-sold\">{text(not_sold(key, None))}</p>'\n"),
     'an invalid deal priced (q22 product)': (SHOP_PRODUCT, '    return deal if deal.valid and deal.price is not None else None', '    return deal if deal.price is not None else None'),
     'a promotion at some stores not said so (q22 product)': (SHOP_PRODUCT, '    listed = text(MORNING) if across else f"{text(MORNING)}; {text(AT_SOME_STORES)}"', '    listed = text(MORNING)'),
@@ -2468,7 +2477,7 @@ MUTATIONS = {
     'sections out of name order (q22 product)': (SHOP_PRODUCT, 'return [column.key for column in COLUMNS if', 'return [column.key for column in sorted(COLUMNS, key=lambda c: c.key, reverse=True) if'),
     'last listed across said when listed across today (q22 product)': (SHOP_PRODUCT, '    if today.record and not point.wide and last is not None:   # a hole cannot tell\n', '    if today.record and last is not None:   # a hole cannot tell\n'),
     'an open gate shown (q22 product)': (SHOP_PRODUCT, '    if opened:\n        raise', '    if False:\n        raise'),
-    "the stores' range left off a listed price (q22 product)": (SHOP_PRODUCT, 'text(listed_price(point.listed)) + stores', 'text(listed_price(point.listed))'),
+    "the stores' range left off a listed price (q22 product)": (SHOP_PRODUCT, 'text(listed_price(point.listed, kilogram)) + stores', 'text(listed_price(point.listed, kilogram))'),
     'the percent-off range left off (q22 product)': (SHOP_PRODUCT, '        if deal.low is not None and deal.high is not None:\n            head +=', '        if False:\n            head +='),
     'buy N left off a promotion (q22 product)': (SHOP_PRODUCT, '        if deal.buy != 1:\n            head +=', '        if False:\n            head +='),
     'a condition without its source (q22 product)': (SHOP_PRODUCT, 'if part)}, {text(FROM_FIELDS)}")', 'if part)}")'),
@@ -2485,7 +2494,7 @@ MUTATIONS = {
     "a footer link from the page's own folder (q22 product)": (SHOP_SHELL, '<a href="{up}{escape(path)}">', '<a href="{escape(path)}">'),
     "the basket's style out of its old order (q22 product)": (PAGE, 'STYLE = ("\\n" + _TOP + _TILES_AND_BARS + _TABLES +', 'STYLE = ("\\n" + _TOP + _TABLES + _TILES_AND_BARS +'),
     'a weighed deal per unit in the words (q22 words)': (SHOP_WORDS, '"kg": "per kilogram"}', '"kg": "per unit"}'),
-    'a listed price without before promotions (q22 words)': (SHOP_WORDS, 'return f"Listed price ₪{money(price)}, before promotions, as listed', 'return f"Listed price ₪{money(price)}, as listed'),
+    'a listed price without before promotions (q22 words)': (SHOP_WORDS, 'return f"Listed price ₪{money(price)}{unit}, before promotions, as listed', 'return f"Listed price ₪{money(price)}{unit}, as listed'),
     "the stores' range labelled a listed price (q22 words)": (SHOP_WORDS, 'return f"stores\' deal prices ₪{money(low)}', 'return f"listed price ₪{money(low)}'),
     "the stores' deal prices labelled as the listed price's range (q22 words)": (SHOP_WORDS, 'return f"stores\' deal prices ₪{money(low)}', 'return f"stores ₪{money(low)}'),
     # shopper: the front, method, record and basket pages, and the basket's frame, parts and build (q22 pages)
@@ -2874,7 +2883,7 @@ MUTATIONS = {
     "extract price too large for the table accepted": (EXTRACT, " or abs(value) >= PRICE_LIMIT:", ":"),
     "extract NaN price accepted": (EXTRACT, "if not value.is_finite() or -value", "if -value"),
     "extract a store of no rows counted": (EXTRACT, "stores=sum(1 for c in counts if c.rows)", "stores=len(counts)"),
-    "extract None written as empty text": (EXTRACT, 'NULLABLE = ("sub_chain", "code_norm", "price")', 'NULLABLE = ("price",)'),
+    "extract None written as empty text": (EXTRACT, 'NULLABLE = ("sub_chain", "code_norm", "price", "weighed")', 'NULLABLE = ("price", "weighed")'),
     "extract empty text read as NULL": (EXTRACT, "allow_quoted_nulls = false", "allow_quoted_nulls = true"),
     "extract CSV in the system temp folder": (EXTRACT, "tempfile.TemporaryDirectory(dir=out.parent)", "tempfile.TemporaryDirectory()"),
     # basket: duck
@@ -3582,7 +3591,7 @@ MUTATIONS = {
     "the conditions left out (q33 product)": (SHOP_PRODUCT, '    if named:\n', '    if False:\n'),
     "the chart left out (q33 product)": (SHOP_PRODUCT, '    parts.append(render_chart(found, day))\n', ''),
     "how often left out (q33 product)": (SHOP_PRODUCT, '(last_low(found), how_often(found))', '(last_low(found),)'),
-    "a section's verdict worked from no pair (q33 product)": (SHOP_BUILD, 'verdict(pairs.get(key), key, self.column_days, self.day)', 'verdict(None, key, self.column_days, self.day)'),
+    "a section's verdict worked from no pair (q33 product)": (SHOP_BUILD, 'verdict(pairs.get(key), key, self.column_days, self.day, weighed=', 'verdict(None, key, self.column_days, self.day, weighed='),
     'the badges without a verdict out of COLUMNS order (q33 product)': (SHOP_PRODUCT, 'else (2, 0, place)', 'else (2, 0, -place)'),
     # the site's look (q36): the product page's shelf label, its price part and barcode, the chart through today, the
     # facts and the badges (shopper.product)
@@ -3608,7 +3617,7 @@ MUTATIONS = {
     "'before this one' with no sale today (q33 words)": (SHOP_WORDS, 'before = " before this one" if found.on_sale_today else ""', 'before = " before this one"'),
     "the day count from every tracked day in the reason (q33 words)": (SHOP_WORDS, '    days = _counted(len(found.priced), len(found.days))\n', '    days = _counted(len(found.days), len(found.days))\n'),
     "the badge without the store type's name (q33 words)": (SHOP_WORDS, 'return f"At {BY_KEY[found.column].name}: {verdict_words(found)}"', 'return verdict_words(found)'),
-    "a weighed saving without its kilogram (q33 words)": (SHOP_WORDS, 'return " a kilogram" if found.struct is not None and found.struct["per"] == "kg" else ""', 'return ""'),
+    "a weighed saving without its kilogram (q33 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return ""'),
     "the badge row's line not in lower case (q33 words)": (SHOP_WORDS, 'return (line[0].lower() + line[1:]).removesuffix(".")', 'return line.removesuffix(".")'),
     "the not-sold line without its last-seen day (q33 words)": (SHOP_WORDS, 'seen = "" if last is None else f", last seen {on_day(last)}"', 'seen = ""'),
     "the conditions without their capital (q33 words)": (SHOP_WORDS, 'found = [phrase[0].upper() + phrase[1:] for code', 'found = [phrase for code'),
@@ -3668,11 +3677,11 @@ MUTATIONS = {
     "the usual words ignoring a step (q36 chart)": (SHOP_CHART, '        late += [(min(was, to), max(was, to)) for at, was, to in steps if 10 * (at + 1) > 7 * span]\n', ''),
     "the usual words kept out of the top margin (q36 chart)": (SHOP_CHART, '        above = not any(low <= level - 1', '        above = level >= 20 and not any(low <= level - 1'),
     "the usual words written on the date line (q36 chart)": (SHOP_CHART, '        below = level <= PLOT - 20 and not any(', '        below = not any('),
-    "today left on the dates' line beside a price (q36 chart)": (SHOP_CHART, 'y="{height + 5 + WORD_DROP}">', 'y="{DATES_Y}">'),
+    "today left on the dates' line beside a price (q36 chart)": (SHOP_CHART, 'y="{height + 5 + (2 if unit else 1) * WORD_DROP}">', 'y="{DATES_Y}">'),
     "a key entry for the plain line (q36 chart)": (SHOP_CHART, '    marks = [*([("sale", CHART_KEY[0])]', '    marks = [("paid", "price"), *([("sale", CHART_KEY[0])]'),
     "an empty key written (q36 chart)": (SHOP_CHART, """key = f'<p class="key">{key}</p>' if marks else \"\"""", """key = f'<p class="key">{key}</p>'"""),
     "a chart drawn with no priced day (q36 chart)": (SHOP_CHART, '    if not found.priced:\n        return ""\n', '    if not found.days:\n        return ""\n'),
-    "a Usual cell in the table (q36 chart)": (SHOP_CHART, '    if found.today_price is not None:\n        cells.append((STATS_HEADS[2]', '    if found.usual is not None:\n        cells.append(("Usual", f"₪{money(found.usual)}"))\n    if found.today_price is not None:\n        cells.append((STATS_HEADS[2]'),
+    "a Usual cell in the table (q36 chart)": (SHOP_CHART, '    if found.today_price is not None:\n        unit = f"<small>', '    if found.usual is not None:\n        cells.append(("Usual", f"₪{money(found.usual)}"))\n    if found.today_price is not None:\n        unit = f"<small>'),
     "every stroke a path of its own (q36 chart)": (SHOP_CHART, '        if start != self.at:\n', '        if True:\n'),
     '"shelf price" back in CHART_KEY (q36 chart)': (SHOP_WORDS, 'CHART_KEY = ("on sale", "on sale, price not read")', 'CHART_KEY = ("shelf price", "on sale", "on sale, price not read")'),
     "the table's heads with Usual (q36 chart)": (SHOP_WORDS, 'STATS_HEADS = ("Lowest", "Highest", "Today")', 'STATS_HEADS = ("Lowest", "Highest", "Usual", "Today")'),
@@ -6360,6 +6369,99 @@ MUTATIONS = {
     "a badge's conditions joined otherwise than its part's (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else "; ".join(conditions(found.struct))', 'named = "" if found.struct is None else ", ".join(conditions(found.struct))'),
     "a badge's conditions against its price (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:space-between;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-start;'),
     "a badge's conditions in the first ink (q77 badges)": (LOOK, 'nav .cost small{color:var(--ink-2);font-weight:400}', 'nav .cost small{font-weight:400}'),
+    # A kilogram's price says so (q81, docs/weighed-prices.md): a price row's mark, W1
+    "the weighed mark not read from a price file (q81 parser)": (PRICEFILE, 'weighed=field_text(element, "bIsWeighted")', 'weighed=""'),
+    "any mark but 0 read as weighed (q81 prices table)": (EXTRACT, '{"1": True, "0": False}.get(text)', 'text != "0"'),
+    "a missing mark read as not weighed (q81 prices table)": (EXTRACT, '{"1": True, "0": False}.get(text)', 'text == "1"'),
+    "a row's mark lost when its code repeats (q81 prices table)": (EXTRACT, "        latest[row.code] = row", "        latest[row.code] = row if earlier is None else Row(**{**asdict(row), 'weighed': earlier.weighed})"),
+    "a kilogram's unit read as weighed (q81 prices table)": (EXTRACT, "weighed=weighed_mark(item.weighed)", 'weighed=weighed_mark("1" if "קילוגרם" in item.unit else item.weighed)'),
+    "the prices report given a key (q81 prices table)": (EXTRACT, '(out.parent / "report.json").write_text(json.dumps(asdict(report), sort_keys=True, indent=1))', '(out.parent / "report.json").write_text(json.dumps({**asdict(report), "weighed": 0}, sort_keys=True, indent=1))'),
+    "a day's tables joined by place (q81 day view)": (RULES, '" UNION ALL BY NAME ".join(', '" UNION ALL ".join('),
+    "a day no table of which holds the flag left without it (q81 day view)": (RULES, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
+    # A store type's product weighed (q81: W2, W3, per store type) and each store type's count in its items report (W6)
+    "a store's two rows counted as two stores (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false)) AS marks\n            FROM {rows} GROUP BY chain, code_norm, store)', 'coalesce(weighed, false) AS marks\n            FROM {rows})'),
+    "a store split between its rows counted as weighed (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false))', 'bool_or(coalesce(weighed, false))'),
+    "a placeholder row's mark counted (q81 items)": (SHOP_ITEMS, '        weighed = _weighed(con)\n', '        weighed = _weighed(con, "(SELECT c.col AS chain, p.* EXCLUDE (chain) FROM prices p JOIN store_columns c ON c.store = p.store WHERE p.gs1 AND NOT EXISTS (SELECT 1 FROM excluded_sub_chains x WHERE x.chain = p.chain AND x.sub_chain = p.sub_chain))")\n'),
+    "a left-out store's mark counted (q81 items)": (SHOP_ITEMS, '        weighed = _weighed(con)\n', '        weighed = _weighed(con, "(SELECT c.col AS chain, p.* EXCLUDE (chain) FROM prices p JOIN store_columns c ON c.store = p.store WHERE p.gs1 AND p.price IS NOT NULL AND p.price > 0.01)")\n'),
+    "exactly half the stores enough (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * count(*) FILTER (WHERE marks) >= count(*)'),
+    "any one store enough (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
+    "every store needed (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) = count(*)'),
+    "a store with no mark left out of the count (q81 items)": (SHOP_ITEMS, '> count(*) FROM (\n            SELECT chain, code_norm, store, bool_and(coalesce(weighed, false)) AS marks', '> count(*) FILTER (WHERE marks IS NOT NULL) FROM (\n            SELECT chain, code_norm, store, bool_and(weighed) AS marks'),
+    "the chain's mark given to each of its store types (q81 items)": (SHOP_ITEMS, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * sum(count(*) FILTER (WHERE marks)) OVER (PARTITION BY code_norm) > sum(count(*)) OVER (PARTITION BY code_norm)'),
+    "a column's weighed count left out of its report (q81 items)": (SHOP_ITEMS, 'weighed=counts[key]["weighed"]', 'weighed=0'),
+    "a prices table without the flag stopping the items step (q81 items)": (RULES_FOR_SHOP_ITEMS, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
+    "a row that says nothing counted as weighed by its store (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false))', 'bool_and(weighed)'),
+    "the history's read takes every column (q81 history)": (SHOP_HISTORY, '            SELECT t.day, i."column", i.code, i.name, i.size_amount, i.size_kind, i.listed, i.low, i.high, i.listing,\n                   i.wide, i.on_promotion, i.next_start, i.promotions\n', '            SELECT t.day, i.* EXCLUDE (filename)\n'),
+    "today's mark read from an earlier day's table (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen == self.day - timedelta(days=1)'),
+    "an earlier day's mark used today (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen <= self.day'),
+    "a table without the flag stopping today's marks (q81 history)": (SHOP_HISTORY, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
+    "today's mark dropped from the verdict (q81 verdict)": (SHOP_VERDICT, '    return found if found.call == "not_sold" else replace(found, weighed=weighed)\n', '    return found\n'),
+    "a mark kept on a part not sold today (q81 verdict)": (SHOP_VERDICT, '    return found if found.call == "not_sold" else replace(found, weighed=weighed)\n', '    return replace(found, weighed=weighed)\n'),
+    "a weighed product with no sale left bare (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
+    "a judged kilogram promotion left bare when the rows say nothing (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.weighed\n'),
+    "every price called a kilogram's (q81 verdict)": (SHOP_VERDICT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return True\n'),
+    # The words: every price of today by W4, earlier prices bare (q81 words)
+    'a weighed product with no sale left bare (q81 words)': (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}" if found.struct is not None and found.struct["per"] == "kg" else ""'),
+    "the listed price's words without their kilogram (q81 words)": (SHOP_WORDS, 'unit = f" {KILOGRAM}" if kilogram else ""', 'unit = ""'),
+    "the chart's text without its kilogram (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '""'),
+    "last this low's price called a kilogram's (q81 words)": (SHOP_WORDS, 'at ₪{found.last_low.price}."', 'at ₪{found.last_low.price}{_per(found)}."'),
+    "the last sale's price called a kilogram's (q81 words)": (SHOP_WORDS, 'f", at ₪{sale.price}"', 'f", at ₪{sale.price}{_per(found)}"'),
+    "every price of today called a kilogram's (q81 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}"'),
+    # The product page's fold-out: a kilogram after the listed price and a hole's median (q81 product, q81 siteday, q81 words)
+    "the fold-out's listed price without its kilogram (q81 product)": (SHOP_PRODUCT, 'listed_price(point.listed, kilogram)', 'listed_price(point.listed)'),
+    "a hole's median without its kilogram (q81 product)": (SHOP_PRODUCT, 'unit = f" {text(KILOGRAM)}" if kilogram else ""', 'unit = ""'),
+    "a weighed part with no sale left bare on its page (q81 product)": (VERDICT_FOR_SHOP_PRODUCT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
+    "the site-day file's per taken from the rows (q81 siteday)": (SHOP_SITEDAY, '"per": struct["per"]', '"per": "kg" if found.weighed else struct["per"]'),
+    "the fold-out's listed price by the rows' mark alone (q81 product)": (SHOP_PRODUCT, 'day, found.by_kilogram))', 'day, found.weighed))'),
+    "the stores' range called a kilogram's (q81 product)": (SHOP_PRODUCT, 'today.with_file))}</small>"', 'today.with_file))}{" a kilogram" if kilogram else ""}</small>"'),
+    "a unit promotion's deal price called a kilogram's (q81 product)": (SHOP_PRODUCT, '_promotion(struct, today.record) for struct in running', '_promotion({**struct, "per": "kg"} if kilogram else struct, today.record) for struct in running'),
+    "every figure of the chart's text called a kilogram's (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '_per(found)'),
+    "the chart's end price without its kilogram (q81 chart)": (SHOP_CHART, '''</text>'
+                if found.by_kilogram else ""''', '''</text>'
+                if False else ""'''),
+    "today written over the kilogram (q81 chart)": (SHOP_CHART, '{height + 5 + (2 if unit else 1) * WORD_DROP}', '{height + 5 + WORD_DROP}'),
+    "the chart table's Today cell without its kilogram (q81 chart)": (SHOP_CHART, '<small>{text(KILOGRAM)}</small>" if found.by_kilogram else ""', '<small>{text(KILOGRAM)}</small>" if False else ""'),
+    "a kilogram on the chart's axis (q81 chart)": (SHOP_CHART, '''{_shekels(tick)}</text>' for tick''', '''{_shekels(tick)}{" a kilogram" if found.by_kilogram else ""}</text>' for tick'''),
+    "an earlier price called a kilogram's (q81 chart)": (SHOP_CHART, '''{text(TODAY_WORD if seen is None else short_day(seen))}</small>")''', '''{text(TODAY_WORD if seen is None else short_day(seen))}</small>{" a kilogram" if found.by_kilogram else ""}")'''),
+    "every chart's end called a kilogram's (q81 chart)": (SHOP_CHART, '''</text>'
+                if found.by_kilogram else ""''', '''</text>'
+                if found.today_price is not None else ""'''),
+    # The build: each section's verdict takes its own store type's mark of today; a day of tables written before the
+    # flag builds as before (q81 build)
+    "a section's verdict worked without today's mark (q81 build)": (SHOP_BUILD, ', weighed=(key, found.code) in self.weighed)', ')'),
+    "one store type's mark given to the whole page (q81 build)": (SHOP_BUILD, 'weighed=(key, found.code) in self.weighed', 'weighed=any(code == found.code for _, code in self.weighed)'),
+    "a table without the flag stopping the build (q81 build)": (HISTORY_FOR_SHOP_BUILD, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
+    # W6: each store type's count of weighed products in the site run's summary, and one alert when a count falls to
+    # none after the latest earlier day with a count had some (q81 alert)
+    "an old report's missing count read as zero (q81 alert)": (SHOP_HISTORY, 'weighed=found.get("weighed"))', 'weighed=found.get("weighed", 0))'),
+    "no alert when a count falls to none (q81 alert)": (SHOP_HISTORY, '            break\n    return stopped\n', '            break\n    return {}\n'),
+    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if found.weighed >= 1:', 'if found.weighed >= 0:'),
+    "the day before read through a hole (q81 alert)": (SHOP_HISTORY, 'if found is None or not found.record or found.weighed is None:', 'if found is None or found.weighed is None:'),
+    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed != 0:', 'if today is None or today.weighed != 0:'),
+    "the outcome's counts read from the day before (q81 alert)": (SHOP_BUILD, 'history.column_days[(column.key, day)].weighed', 'history.column_days[(column.key, day - timedelta(days=1))].weighed'),
+    "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day))', 'stopped={})'),
+    "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
+    "a store type that stops marking left out of the alerts (q81 alert)": (BASKET_HANDLER, '    if outcome.stopped:\n', '    if False:\n'),
+    # The golden's marks (q81 golden: G4 weighed at both Rami Levy stores, U6 at 1 of 3 and G5 at 1 of 2 not) and
+    # the method page's rule (q81 method)
+    "exactly half the stores enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', '2 * count(*) FILTER (WHERE marks) >= count(*)'),
+    "any one store enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
+    "the method page without the weighed rule (q81 method)": (SHOP_PAGES, '    ("Sold by weight.",                                     # q81: docs/weighed-prices.md, section 3\n     "A product is sold by weight at a column when more than half the column\'s stores listing it that day mark it "\n     "weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there are then a "\n     "kilogram\'s and say so. The mark alone is read, never the unit beside it. Shufersal\'s, Rami Levy\'s and "\n     "Yochananof\'s files name a kilogram on such rows. Osher Ad\'s name a unit and some Carrefour stores\' a litre or a "\n     "metre: there, that the price is a kilogram\'s is this site\'s reading, checked against the other chains\' "\n     "kilogram prices on 3 December 2026."),\n', ''),
+    # W6's alert: a report written today before the count, and the store types' order (q81 alert)
+    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, 'today.weighed != 0:', 'today.weighed:'),
+    "the store types out of the site's order (q81 alert)": (SHOP_HISTORY, 'for column in COLUMNS:', 'for column in reversed(COLUMNS):'),
+    # The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count (W2, W3); the
+    # sources and the staging views over tables of both layouts and of the old alone (Review Focus 2)
+    "exactly half the stores enough (q81 dbt)": (DBT_WEIGHED, '2 * count(*) filter (where marks) > count(*)', '2 * count(*) filter (where marks) >= count(*)'),
+    "a store counted once a row (q81 dbt)": (DBT_WEIGHED, "bool_and(coalesce(prices.weighed, false)) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n    group by prices.chain, prices.day, prices.barcode, prices.store\n", "coalesce(prices.weighed, false) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n"),
+    "a store with no mark left out of the count (q81 dbt)": (DBT_WEIGHED, '    where prices.gs1\n', '    where prices.gs1 and prices.weighed is not null\n'),
+    "items rows with no flag compared (q81 dbt)": (DBT_WEIGHED, '    where item.weighed is not null\n', ''),
+    "a day with no prices table compared (q81 dbt)": (DBT_WEIGHED, '    semi join (select distinct chain, day from worked) as priced\n        on priced.chain = item.chain\n        and priced.day = item.day\n', ''),
+    "a folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
+    "the items' mark never read by the staging view (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    promotions,\n    weighed\nfrom (', '    promotions,\n    null::boolean as weighed\nfrom ('),
+    "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
+    "a prices folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_PRICES_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
+    "the prices source read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)", "prices/*/*/prices.parquet', hive_partitioning = true)"),
 }
 
 

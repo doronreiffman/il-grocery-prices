@@ -67,7 +67,8 @@ A section, in this order, on one line:
 - The fold-out, `<details>` "How this is worked out", holding in this order:
   - today's listed price (P2), with "before promotions" and "as listed in the chain's price files" (its definition),
     the stores' range beneath it labelled as the stores' (`basket.words.range_note`), never as a listed price; on a
-    hole the median as from too few files (`too_few`), never a listed-price claim. Nothing when the product has no
+    hole the median as from too few files (`too_few`), never a listed-price claim. The listed price and a hole's
+    median say "a kilogram" when the part is by the kilogram (W4, `Verdict.by_kilogram`); the stores' range stays bare. Nothing when the product has no
     point today: the verdict's line says so. On a day with records, when the product is listed but not across the
     column, the last day it was (`last_across`); a hole says nothing of it, since its few files cannot tell;
   - each promotion running today (P3: started on or before the day, ending on or after it, by the items table's
@@ -109,7 +110,7 @@ from shopper.search import CHAIN_SPAN, browse_path
 from shopper.shell import page, scan_block, text
 from shopper.verdict import NO_DEAL_CALLS, Verdict
 from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FROM_FIELDS,
-                           METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
+                           KILOGRAM, METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
                            as_listed, badge, buy, coming_sale, conditions, deal_price, how_often, last_across, last_low,
                            listed_price, minimum_spend, no_odds_yet, not_sold, price_line, reason, short_parts,
                            stores_range, targets, unreadable, verdict_words)
@@ -192,26 +193,28 @@ def _promotion(struct: Mapping, record: bool) -> str:
     return f"<li>{head}<small>{labels}</small><small>{listed}</small></li>"
 
 
-def _today(key: str, today: ColumnDay, point: Point | None, covered: Covered) -> str:
+def _today(key: str, today: ColumnDay, point: Point | None, covered: Covered, kilogram: bool) -> str:
     """The fold-out's today: the listed price and its range, or a hole's median from too few files; and, on a day with
-    records when the product is listed but not across the column, the last day it was; "" with no point today."""
+    records when the product is listed but not across the column, the last day it was; "" with no point today. A part by
+    the kilogram (W4, `kilogram`) says so after the listed price and after a hole's median, the range bare."""
     if point is None:
         return ""                      # the verdict's line says it: not sold today, or a hole's too few files
     stores = f"<small>{text(range_note(money(point.low), money(point.high), point.listing, today.with_file))}</small>"
     if today.record:
-        shown = text(listed_price(point.listed)) + stores
+        shown = text(listed_price(point.listed, kilogram)) + stores
     else:
         few = f'<span class="few">{text(too_few(today.with_file, today.included))}</span>'
-        shown = f"{few} ₪{money(point.listed)}{stores}"
+        unit = f" {text(KILOGRAM)}" if kilogram else ""
+        shown = f"{few} ₪{money(point.listed)}{unit}{stores}"
     last = covered.last_wide.get(key)
     if today.record and not point.wide and last is not None:   # a hole cannot tell
         shown += f"<small>{text(last_across(key, last))}</small>"
     return f'<p class="today">{shown}</p>'
 
 
-def _worked_out(key: str, today: ColumnDay, point: Point | None, covered: Covered, day: date) -> str:
+def _worked_out(key: str, today: ColumnDay, point: Point | None, covered: Covered, day: date, kilogram: bool) -> str:
     """The fold-out "How this is worked out" (the module's docstring)."""
-    parts = [_today(key, today, point, covered)]
+    parts = [_today(key, today, point, covered, kilogram)]
     running = running_today(point, day)
     if running:
         parts.append(f'<ul class="deals">{"".join(_promotion(struct, today.record) for struct in running)}</ul>')
@@ -267,7 +270,7 @@ def _section(key: str, covered: Covered, pair: Pair | None, found: Verdict,
     parts.append(_label(key, found, today, point, covered))
     parts.append(render_chart(found, day))
     parts += [f'<p class="fact">{text(line)}</p>' for line in (last_low(found), how_often(found)) if line is not None]
-    parts.append(_worked_out(key, today, point, covered, day))
+    parts.append(_worked_out(key, today, point, covered, day, found.by_kilogram))
     return f'<section data-column="{key}" id="c-{key}" data-chain="{column.slug}">{"".join(parts)}</section>'
 
 

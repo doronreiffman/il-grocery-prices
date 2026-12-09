@@ -38,3 +38,8 @@ models:
         description: >-
           One struct per promotion on the product, by start, then by id as a number, as the table writes them; NULL
           when the chain's promotions were not read.
+      - name: weighed
+        description: >-
+          Whether the store type's product is weighed that day (rules W2 and W3, docs/weighed-prices.md): the stores
+          marking it, each when every row of its that counts says weighed, doubled, are more than the stores listing
+          it; exactly half is not. NULL on every row of a table written before the column.

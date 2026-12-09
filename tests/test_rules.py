@@ -1,4 +1,5 @@
 """The rules: the day's tables become each chain's price for every basket item and its basket total."""
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -8,7 +9,8 @@ import pytest
 
 from basket.barcode import is_gs1, normalize
 from basket.basket_file import load_basket
-from basket.extract import COLUMNS, Row, table_path, write_table
+from basket import duck
+from basket.extract import COLUMNS, Row, copy_sql, table_path, write_csv, write_table
 from basket.rules import (ChainDay, ChainPrice, ChainResult, Headline, LeftOut, MissingTable, apply_filters,
                           chain_day, chain_prices, chain_sizes, gap_percent, open_day, price_basket,
                           stores_with_file, stores_with_file_keys)
@@ -28,7 +30,7 @@ def row(store: str, code: str, price: str | None, sub_chain: str | None = "1",
     quantity, unit = size
     return Row(store=store, sub_chain=sub_chain, code=code, code_norm=normalize(code), gs1=is_gs1(code),
                name="מוצר", price=None if price is None else Decimal(price), quantity=quantity, unit=unit,
-               unit_of_measure="", updated="2026-01-01 00:00", file=f"PriceFull-{store}.gz")
+               unit_of_measure="", updated="2026-01-01 00:00", file=f"PriceFull-{store}.gz", weighed=None)
 
 
 def day_tables(tmp_path: Path, chains: dict[str, list[Row]]) -> Path:
@@ -310,3 +312,68 @@ def test_per_chain_keys_follow_the_slugs_not_the_days_order():
         (MILK, list(CHAINS)), (PASTA, list(CHAINS))]
     assert [(slug, chain.rank) for slug, chain in result.chains.items()] == [
         ("a", 5), ("b", 4), ("c", 3), ("d", 2), ("e", 1)]
+
+
+OLD = tuple(c for c in COLUMNS if c[0] != "weighed")  # the prices table's layout before its last column
+OLD_NULLABLE = ("sub_chain", "code_norm", "price")
+
+
+def write_layout(tables: Path, slug: str, columns: tuple[tuple[str, str], ...], rows: list[Row]) -> None:
+    """One chain's table for DAY written with exactly `columns` (in that order), each row's field by column name."""
+    out = table_path(tables, slug, DAY)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    csv_path = out.parent / "layout.csv"
+    write_csv(([getattr(r, name) for name, _ in columns] for r in rows), csv_path, columns)
+    con = duck.connect()
+    con.execute(copy_sql(csv_path, out, columns, [n for n, _ in columns if n in OLD_NULLABLE + ("weighed",)]))
+    con.close()
+    csv_path.unlink()
+
+
+def marked(store: str, code: str, price_text: str, weighed: bool | None) -> Row:
+    """A row with its weighed mark."""
+    return replace(row(store, code, price_text), weighed=weighed)
+
+
+def test_a_day_of_both_layouts_reads_by_name(tmp_path):
+    tables = tmp_path / "tables"
+    write_layout(tables, "ramilevy", OLD, [row("1", MILK, "6.00")])
+    write_layout(tables, "osherad", COLUMNS, [marked("1", MILK, "5.00", True)])
+    con = open_day(tables, DAY, ["ramilevy", "osherad"])
+    assert con.execute("SELECT chain, store, code, price, weighed FROM prices ORDER BY chain").fetchall() == [
+        ("osherad", "1", MILK, Decimal("5.00"), True), ("ramilevy", "1", MILK, Decimal("6.00"), None)]
+
+
+def test_a_table_whose_columns_stand_in_another_order_reads_by_name(tmp_path):
+    tables = tmp_path / "tables"
+    named_last = tuple(c for c in COLUMNS if c[0] not in ("name", "price")) + (("price", "DECIMAL(12,2)"), ("name", "VARCHAR"))
+    write_layout(tables, "a", named_last, [row("1", MILK, "5.00")])
+    write_layout(tables, "b", COLUMNS, [row("1", MILK, "6.00")])
+    con = open_day(tables, DAY, ["a", "b"])
+    assert con.execute("SELECT chain, name, price FROM prices ORDER BY chain").fetchall() == [
+        ("a", "מוצר", Decimal("5.00")), ("b", "מוצר", Decimal("6.00"))]
+
+
+def test_a_day_no_table_of_which_holds_the_flag_still_has_it(tmp_path):
+    tables = tmp_path / "tables"
+    write_layout(tables, "a", OLD, [row("1", MILK, "5.00")])
+    write_layout(tables, "b", OLD, [row("1", MILK, "6.00")])
+    con = open_day(tables, DAY, ["a", "b"])
+    assert ("weighed", "BOOLEAN") in [(n, k) for n, k, *_ in con.execute("DESCRIBE prices").fetchall()]
+    assert con.execute("SELECT DISTINCT weighed FROM prices").fetchall() == [(None,)]
+
+
+def test_the_basket_prices_a_day_of_both_layouts_as_one(tmp_path):
+    included = {"ramilevy": {"1"}, "osherad": {"1"}}
+    none_excluded = {slug: frozenset() for slug in included}
+    mixed, all_new = tmp_path / "mixed", tmp_path / "new"
+    write_layout(mixed / "tables", "ramilevy", OLD, [row("1", MILK, "6.00")])
+    write_layout(mixed / "tables", "osherad", COLUMNS, [row("1", MILK, "5.00")])
+    write_layout(all_new / "tables", "ramilevy", COLUMNS, [row("1", MILK, "6.00")])
+    write_layout(all_new / "tables", "osherad", COLUMNS, [row("1", MILK, "5.00")])
+    results = []
+    for tables in (mixed / "tables", all_new / "tables"):
+        con = open_day(tables, DAY, ["ramilevy", "osherad"])
+        apply_filters(con, included, none_excluded)
+        results.append(chain_prices(con, None))
+    assert results[0] == results[1] and len(results[0]) == 2

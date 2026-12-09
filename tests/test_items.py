@@ -11,13 +11,14 @@ import pytest
 
 from basket.barcode import is_gs1, normalize
 from basket.chains import EXCLUDED
-from basket.extract import Row, extract, table_path, write_table
+from basket.extract import (COLUMNS as PRICE_COLUMNS, NULLABLE as PRICE_NULLABLE, Row, copy_sql, extract, table_path,
+                            write_csv, write_table)
 from basket.rules import apply_filters, chain_day, chain_prices, chain_sizes, open_day, stores_with_file_keys
 from basket.stores import Store, chain_stores, included
 from basket.units import Size
 from shopper.columns import members, outside
 from shopper.deals import StorePrices, deal, deal_from_row
-from shopper.items import HORIZON, items_path, texts_path, write_items
+from shopper.items import HORIZON, NULLABLE, items_path, texts_path, write_items
 from shopper.promofile import PromotionFormatChanged
 from shopper.promos import extract_promotions, promotions_path
 from test_build import DAY as GOLDEN_DAY, EGGS, MILK, PASTA, golden_tree
@@ -37,22 +38,39 @@ def _store(store_id, sub_chain):
 
 # The synthetic Shufersal day: Sheli (sub-chain 1) stores 1 and 2, Deal (2) stores 3 and 4, store 6 in sub-chain 6
 # (Yesh Chesed, in no column), and store 779, on the list in Express (7) with its price file named under Be's 005, as
-# store 779 was on 2026-11-02. Universe (8) has no store.
+# store 779 was on 2026-11-02. Universe (8) has no store. Store 12, added by a test on the list in Sheli (1), has its
+# price file named under Be's 005 too.
 STORES = (_store("1", "1"), _store("2", "1"), _store("3", "2"), _store("4", "2"), _store("6", "6"), _store("779", "7"))
-FILE_SUB_CHAIN = {"779": "5"}   # the sub-chain a store's price file is named under, where it is not the list's
+FILE_SUB_CHAIN = {"779": "5", "12": "5"}   # the sub-chain a store's price file is named under, if not the list's
+BEFORE_THE_FLAG = tuple(column for column in PRICE_COLUMNS if column[0] != "weighed")   # the prices table before q81
 
 
-def _row(stores, store, code, price, name=NAME, quantity="", unit=""):
+def _row(stores, store, code, price, name=NAME, quantity="", unit="", weighed=None):
     sub_chain = FILE_SUB_CHAIN.get(store) or next(s.sub_chain for s in stores if s.id == store)
     return Row(store, sub_chain, code, normalize(code), is_gs1(code), name, Decimal(price), quantity, unit, "", "",
-               f"PriceFull-{store}")
+               f"PriceFull-{store}", weighed)
 
 
-def _prices(tables, priced, stores=STORES):
+def _mark(code, weighed, price="5.00"):
+    """A listing for `_prices` with its row's weighed mark: True, False or None (the row says nothing)."""
+    return code, price, NAME, "", "", weighed
+
+
+def _prices(tables, priced, stores=STORES, flag=True):
     """The day's prices table, written with basket.extract's writer: `priced` maps a store to its rows, each (code,
-    price) or (code, price, name)."""
-    write_table([_row(stores, store, *listed) for store, rows in priced.items() for listed in rows],
-                table_path(tables, SLUG, DAY))
+    price), (code, price, name), or `_row`'s fields after the price up to the weighed mark (`_mark`). Without `flag`,
+    the table as written before its last column `weighed` (q81): the same rows, no such column."""
+    rows = [_row(stores, store, *listed) for store, rows in priced.items() for listed in rows]
+    out = table_path(tables, SLUG, DAY)
+    if flag:
+        write_table(rows, out)
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    csv_path = out.with_name("rows.csv")
+    write_csv(([getattr(row, name) for name, _ in BEFORE_THE_FLAG] for row in rows), csv_path, BEFORE_THE_FLAG)
+    with duckdb.connect() as con:
+        con.execute(copy_sql(csv_path, out, BEFORE_THE_FLAG, [name for name in PRICE_NULLABLE if name != "weighed"]))
+    csv_path.unlink()
 
 
 def _promotions(raw, tables, stores, ids, files):
@@ -76,11 +94,11 @@ def _read(path, order='"column", code'):
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def _run(tmp_path, priced, promotions=None, stores=STORES, error=None):
+def _run(tmp_path, priced, promotions=None, stores=STORES, error=None, flag=True):
     """Write the day's prices (and with `promotions`, its promotions) table, then the items table; the report and the
-    rows by (column, code)."""
+    rows by (column, code). Without `flag`, the prices table as written before its column `weighed` (`_prices`)."""
     raw, tables = tmp_path / "raw", tmp_path / "tables"
-    _prices(tables, priced, stores)
+    _prices(tables, priced, stores, flag)
     ids = included(list(stores), SLUG)
     promo = None if promotions is None else _promotions(raw, tables, stores, ids, promotions)
     report = write_items(tables, SLUG, DAY, stores, ids, EXCLUDED[SLUG].sub_chains, promo, error)
@@ -234,6 +252,65 @@ def test_the_name_is_the_most_common_then_the_longest(tmp_path):
     assert rows[(SHELI, A)]["name"] == NAME      # the most common, though shorter
     assert rows[(SHELI, B)]["name"] == longer    # a tie: the longest
     assert rows[(SHELI, C)]["name"] == first     # a tie of one length: the first in code-point order
+
+
+# Weighed (q81, docs/weighed-prices.md W2 and W3): one say a store over the rows that count; weighed when more than half
+# the column's stores listing the product mark it
+
+def test_more_than_half_the_stores_marking_it(tmp_path):
+    stores = STORES + (_store("7", "1"),)   # Sheli: stores 1, 2 and 7
+    priced = {"1": [_mark(A, True), _mark(B, True), _mark(C, True), _mark(D, True)],
+              "2": [_mark(A, True), _mark(B, False), _mark(C, False), _mark(D, True)],
+              "7": [_mark(A, False), _mark(C, False)]}
+    _, rows = _run(tmp_path, priced, stores=stores)
+    assert {code: rows[(SHELI, code)]["weighed"] for code in (A, B, C, D)} == {
+        A: True,    # 2 of 3
+        B: False,   # 1 of 2: exactly half is not
+        C: False,   # 1 of 3
+        D: True}    # 2 of 2
+    path = items_path(tmp_path / "tables", SLUG, DAY)
+    with duckdb.connect() as con:
+        described = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{path}', hive_partitioning = false)").fetchall()
+    assert (described[-1][:2], "weighed" in NULLABLE) == (("weighed", "BOOLEAN"), False)   # last, never NULL
+
+
+def test_a_store_says_once(tmp_path):
+    priced = {"1": [_mark("0" + A, True), _mark(A, True), _mark("0" + B, True), _mark(B, False),
+                    _mark("0" + C, True), _mark(C, None)],
+              "2": [_mark(A, False), _mark(B, True), _mark(C, True)]}
+    _, rows = _run(tmp_path, priced)
+    assert rows[(SHELI, A)]["weighed"] is False   # store 1's two marked rows are one say: 1 of 2
+    assert rows[(SHELI, B)]["weighed"] is False   # store 1, split between its rows, does not mark it: 1 of 2
+    assert rows[(SHELI, C)]["weighed"] is False   # nor does it with one row marked and one saying nothing: 1 of 2
+
+
+def test_a_store_whose_rows_say_nothing_counts_against(tmp_path):
+    _, rows = _run(tmp_path, {"1": [_mark(A, True)], "2": [_mark(A, None)]})
+    assert rows[(SHELI, A)]["weighed"] is False   # 1 of the 2 stores listing it
+
+
+def test_only_the_rows_that_count_have_a_say(tmp_path):
+    stores = STORES + (_store("12", "1"),)   # a Sheli member whose price file is named under Be's 005, left out
+    priced = {"1": [_mark("0" + A, False, "0.01"), _mark(A, True), _mark(B, True)], "2": [_mark(A, True)],
+              "12": [_mark(B, False)]}
+    _, rows = _run(tmp_path, priced, stores=stores)
+    assert rows[(SHELI, A)]["weighed"] is True   # a placeholder at ₪0.01 has no say: 2 of 2
+    assert rows[(SHELI, B)]["weighed"] is True   # nor has a row of a file named under a left-out sub-chain: 1 of 1
+
+
+def test_each_store_type_has_its_own_mark(tmp_path):
+    _, rows = _run(tmp_path, {**_at(("1", "2"), _mark(A, True)), **_at(("3", "4"), _mark(A, False))})
+    assert (rows[(SHELI, A)]["weighed"], rows[(DEAL, A)]["weighed"]) == (True, False)
+
+
+def test_each_columns_count_is_in_its_report(tmp_path):
+    report, _ = _run(tmp_path, {**_at(("1", "2"), _mark(A, True), _mark(B, False)), **_at(("3", "4"), _mark(A, False))})
+    assert (report.columns[SHELI].weighed, report.columns[DEAL].weighed) == (1, 0)
+
+
+def test_an_items_table_over_a_prices_table_written_before_the_flag_marks_nothing(tmp_path):
+    report, rows = _run(tmp_path, {**_at(("1", "2"), (A, "5.00"), (B, "6.00")), "3": [(A, "4.00")]}, flag=False)
+    assert {row["weighed"] for row in rows.values()} == {False} and report.columns[SHELI].weighed == 0
 
 
 # The day's promotions

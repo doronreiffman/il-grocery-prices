@@ -74,9 +74,9 @@ chosen and how many the day's store list includes; the stores left out by rule, 
 the store list, and store 779 (Task 15's carry: ALWAYS_SENTENCE says this page gives the rules); Carrefour's table,
 store by store, and how it was drawn; the included stores in no column, chain by chain, each by id and its listed name
 (with its sub-chain where the columns go by sub-chain); any column under the floor that day; the rules in plain words
-with the code's own constants: P1 to P6 and P10 (RULES), then store first's S0 to S8, the front page's list, the pick,
-the barcode scanner and when the day's new prices come (`store_rules`, in place of P7, P8 and P9: built with the page,
-from the constants as they
+with the code's own constants: P1 to P6 and P10, with what sold by weight means after P2 (RULES, q81), then store
+first's S0 to S8, the front page's list, the pick, the barcode scanner and when the day's new prices come
+(`store_rules`, in place of P7, P8 and P9: built with the page, from the constants as they
 stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11
 (FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is measured and
 what is inferred; the law; how to reproduce a page; and the headline basket's method, `basket.page.method_parts` byte
@@ -457,6 +457,13 @@ RULES = (
      "from too few files, no listed price is claimed, every promotion that day is shown \"at some stores\", with no "
      "verdict (S4), no promotion is said to be listed to start, and the day counts in no window, front page or "
      "forecast."),
+    ("Sold by weight.",                                     # q81: docs/weighed-prices.md, section 3
+     "A product is sold by weight at a column when more than half the column's stores listing it that day mark it "
+     "weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there are then a "
+     "kilogram's and say so. The mark alone is read, never the unit beside it. Shufersal's, Rami Levy's and "
+     "Yochananof's files name a kilogram on such rows. Osher Ad's name a unit and some Carrefour stores' a litre or a "
+     "metre: there, that the price is a kilogram's is this site's reading, checked against the other chains' "
+     "kilogram prices on 3 December 2026."),
     ("P3 A promotion.",
      "A promotion in a chain's full promotion files of the day (each counted store's latest), linked to the product's "
      "barcode through its groups' items, whose start is on or before the day and whose end is on or after it. A "

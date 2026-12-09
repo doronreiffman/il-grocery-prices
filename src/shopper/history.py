@@ -9,6 +9,9 @@ later day is never read, whatever the folder holds. A table is its `items.parque
 the other is none. The day's own is required (MissingTable, naming the chain and the path, as a missing prices table
 stops the basket run); a missing earlier one means no items table that day: the chain's extraction did not run, or
 stopped before its items table (no store list, say, after its prices table went up, or any other failure).
+The columns are read by name, so a table written before a column was added reads beside one written after, in any
+order; `weighed` (q81 W5) is not in the view: `History.weighed_today` reads it from the tables of the history's own
+day alone, none from a table written before the flag.
 
 Column-days. Every column of each chain read (`shopper.columns.columns_of`) has a `ColumnDay` for each of the 91
 days, from its chain's report of that day: whether the table was there (`present`), whether the column is a hole that
@@ -18,6 +21,9 @@ its table was there and the column is no hole; a hole is the column's own, so Ex
 chain's other columns have records. A chain's table missing for a past day is a hole for each of its columns that day,
 and a promotion hole too: nothing is known of its promotions, which is not the same as none. `ColumnDay` is named
 apart from `basket.rules.ChainDay` (the first pre-flight's N13).
+A column-day also carries its report's count of the products weighed there that day (q81 W6, `weighed`): None from a
+report written before the count, or for a day with no table. `stopped_marking` gives the columns whose count fell to
+none today after the latest earlier day of the read with a record and a count had one or more: the site run's alert.
 
 Pairs and points. A pair is a (column, product) with a point for each day read on which the column's table has a row
 for the product (a row per column and GS1 barcode listed above ₪0.01, Task 6): the listed price, the stores' range,
@@ -68,7 +74,7 @@ from basket import duck
 from basket.extract import copy_sql, sql_text, write_csv
 from basket.rules import MissingTable, most_common_size
 from basket.units import Size, plain
-from shopper.columns import columns_of
+from shopper.columns import COLUMNS, columns_of
 from shopper.items import items_path
 
 READ_DAYS = 90                  # the days read before the page's day: P6's 90-day window
@@ -165,6 +171,7 @@ class ColumnDay:
     with_file: int
     counted: int
     promo_files: int
+    weighed: int | None = None   # the report's count (W6); None for a report written before it, or no table
 
     @property
     def record(self) -> bool:
@@ -257,6 +264,22 @@ class History:
         return sum(1 for (key, day), found in self.column_days.items()
                    if key == column and day <= self.day and found.record)
 
+    def weighed_today(self) -> frozenset[tuple[str, str]]:
+        """The (column, code) pairs whose row says weighed in the items tables of the history's own day (q81 W5):
+        today's prices only, so no earlier day's table counts; a table written before the flag has no column, and
+        adds none."""
+        today = [str(path) for path, seen in self.tables.items() if seen == self.day]
+        if not today:
+            return frozenset()
+        paths = "[" + ", ".join(sql_text(path) for path in today) + "]"
+        with duck.connect() as con:
+            found = con.execute(f"""
+                SELECT "column", code FROM (
+                    SELECT * FROM read_parquet({paths}, hive_partitioning = false, union_by_name = true)
+                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)
+                WHERE weighed""").fetchall()
+        return frozenset(found)
+
     def _connect(self) -> duckdb.DuckDBPyConnection:
         """A connection with the view `items`: every row of the tables read, with its table's day."""
         con = duck.connect()
@@ -265,7 +288,8 @@ class History:
         paths = "[" + ", ".join(sql_text(path) for path in self.tables) + "]"
         con.execute(f"""
             CREATE VIEW items AS
-            SELECT t.day, i.* EXCLUDE (filename)
+            SELECT t.day, i."column", i.code, i.name, i.size_amount, i.size_kind, i.listed, i.low, i.high, i.listing,
+                   i.wide, i.on_promotion, i.next_start, i.promotions
             FROM read_parquet({paths}, filename = true, hive_partitioning = false) i
             JOIN item_tables t ON t.path = i.filename
         """)
@@ -286,7 +310,7 @@ def _column_day(column: str, slug: str, day: date, report: Mapping) -> ColumnDay
     return ColumnDay(column=column, slug=slug, day=day, present=True, hole=found["hole"],
                      promo_hole=found["promo_hole"], promotions_error=report["promotions_error"],
                      included=found["included"], with_file=found["with_file"], counted=found["counted"],
-                     promo_files=found["promo_files"])
+                     promo_files=found["promo_files"], weighed=found.get("weighed"))
 
 
 def _missing(column: str, slug: str, day: date) -> ColumnDay:
@@ -315,6 +339,26 @@ def load(tables_dir: Path, day: date, slugs: Sequence[str]) -> History:
             for column in columns_of(slug):
                 column_days[(column.key, read_day)] = _column_day(column.key, slug, read_day, report)
     return History(day, dict(sorted(column_days.items())), dict(sorted(tables.items(), key=lambda item: item[1])))
+
+
+def stopped_marking(column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> dict[str, tuple[int, date]]:
+    """The columns that stopped marking their weighed products (q81 W6), in COLUMNS order: a column with a record on
+    `day` and a count of 0, whose latest earlier day of the read with a record and a count had 1 or more; by column,
+    that count and that day. A hole, a missing table or a report written before the count is passed over."""
+    stopped: dict[str, tuple[int, date]] = {}
+    for column in COLUMNS:
+        today = column_days.get((column.key, day))
+        if today is None or not today.record or today.weighed != 0:
+            continue
+        for back in range(1, READ_DAYS + 1):
+            seen = day - timedelta(days=back)
+            found = column_days.get((column.key, seen))
+            if found is None or not found.record or found.weighed is None:
+                continue
+            if found.weighed >= 1:
+                stopped[column.key] = (found.weighed, seen)
+            break
+    return stopped
 
 
 def _size(amount: str | None, kind: str | None) -> Size | None:

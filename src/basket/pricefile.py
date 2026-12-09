@@ -6,7 +6,8 @@ which names an item's name `ItemName` and its update time `PriceUpdateTime`, and
 is a gzip (one body), a ZIP (every file in it, in archive order, folders skipped), or plain XML with
 or without a UTF-8 BOM, told apart by their first bytes as the collector's payload check tells them.
 Each body must start like XML and parse whole. Each field is the element's text with the whitespace
-around it stripped, and "" when the element is missing or empty.
+around it stripped, and "" when the element is missing or empty. `bIsWeighted`, the chain's own mark that a
+row is sold by weight (the same tag in both layouts), is kept as published.
 
 An empty file, an HTML page, a bad gzip or ZIP, or a body that does not start like XML or does not
 parse is refused with BadPriceFile, its message starting with the file's name. Items are read one at
@@ -33,7 +34,8 @@ class BadPriceFile(Exception):
 
 @dataclass(frozen=True)
 class Item:
-    """One `<Item>`: `ItemCode`, the name, `ItemPrice`, `Quantity`, `UnitQty`, `UnitOfMeasure`, the update time."""
+    """One `<Item>`: `ItemCode`, the name, `ItemPrice`, `Quantity`, `UnitQty`, `UnitOfMeasure`, the update time and
+    `bIsWeighted` as published, "" when missing."""
     code: str
     name: str
     price: str
@@ -41,6 +43,7 @@ class Item:
     unit: str
     unit_of_measure: str
     updated: str
+    weighed: str
 
 
 def read_items(name: str, data: bytes) -> list[Item]:
@@ -96,6 +99,7 @@ def _parse(name: str, body: bytes) -> list[Item]:
                 unit=field_text(element, "UnitQty"),
                 unit_of_measure=field_text(element, "UnitOfMeasure"),
                 updated=field_text(element, *UPDATED_TAGS),
+                weighed=field_text(element, "bIsWeighted"),
             ))
             element.clear()
     return items

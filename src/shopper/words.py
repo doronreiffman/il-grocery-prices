@@ -75,9 +75,12 @@ the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one d
 the reason and "Lowest in the ..." say "days tracked" only when every tracked day has a day price, and name their own
 count when a sale day's price was not read: "Usually ₪22.90, sales included (83 days with a known price).", one day "1
 day with a known price" (`_counted`); "Lowest in the ..." before this sale counts the days before it and never says "tracked"
-(the owner, 2026-12-08); a page never shows two different numbers both called "days tracked". A weighed
-product's saving and usual price are a kilogram's ("DEAL · ₪19.90 off a kilogram", "Usually ₪69.90 a kilogram, …"), as
-its deal price is (P4); so are a store page's price cells (`price_text`: "₪50.00 a kilogram"). The conditions of the
+(the owner, 2026-12-08); a page never shows two different numbers both called "days tracked". A product
+sold by weight there, or whose promotion judged today is priced by the kilogram (W4, `Verdict.by_kilogram`), says "a
+kilogram" after every price of today: its saving and usual price ("DEAL · ₪19.90 off a kilogram", "Usually ₪69.90 a
+kilogram, …"), a store page's price cells (`price_text`: "₪50.00 a kilogram"), the listed price (`listed_price`) and the
+chart's text (`chart_summary`); a judged promotion's deal price keeps its own unit (P4). Earlier prices stay bare ("Last
+this low … at ₪65.00", "The last sale ended … at ₪50.00", W5). The conditions of the
 promotion judged (`conditions`): question K's phrases with a capital letter, "Club members only", "The chain's card
 holders only", "Some customers only", then "When you buy 2" ("When you buy 1.5 kilograms"), then "Minimum spend
 ₪150.00"; a programme's name is the fold-out's, in the chain's span. Without a verdict, NO_VERDICT's line by call (the
@@ -201,6 +204,7 @@ NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "
 # The product page's labels (the plan's Task 16, its controller's rulings): the design's and the brief's phrases put
 # together, never a sentence of their own
 BARCODE = "Barcode"
+KILOGRAM = "a kilogram"                                             # W4: after each price of today by the kilogram
 PER = {"unit": "per unit", "kg": "per kilogram"}             # P4: a weighed deal's price is a kilogram's
 BROWSE_LINK = "Browse by first letter"                       # search.js's own "browse by first letter"
 # The price chart (store first, q33; the module's docstring). The key's words for the marks that need them (the site's
@@ -294,9 +298,11 @@ def as_listed(columns: Sequence[str]) -> str:
     return f"(as {joined(names)} {_plural(len(names), 'lists', 'list')} it)"
 
 
-def listed_price(price: Decimal) -> str:
-    """Today's listed price (P2) as shown (`basket.record.money`), with the ALWAYS phrases a listed price takes."""
-    return f"Listed price ₪{money(price)}, before promotions, as listed in the chain's price files"
+def listed_price(price: Decimal, kilogram: bool = False) -> str:
+    """Today's listed price (P2) as shown (`basket.record.money`), with the ALWAYS phrases a listed price takes, a
+    kilogram's price saying so when W4 does (`kilogram`)."""
+    unit = f" {KILOGRAM}" if kilogram else ""
+    return f"Listed price ₪{money(price)}{unit}, before promotions, as listed in the chain's price files"
 
 
 def deal_price(price: Fraction, per: str) -> str:
@@ -334,7 +340,8 @@ def chart_summary(found: Verdict) -> str:
     low, high = (None, None) if ends is None else (ends[0][0], ends[1][0])
     prices = {"usually": found.usual, "lowest": low, "highest": high,
               "today": found.today_price}
-    said = [chart_label(kind, prices[kind]) for kind in CHART_KINDS if prices[kind] is not None]
+    said = [chart_label(kind, prices[kind]) + (_per(found) if kind == "today" else "")
+            for kind in CHART_KINDS if prices[kind] is not None]
     return f"Price chart: {', '.join(said)}." if said else "Price chart."
 
 
@@ -433,8 +440,9 @@ def _counted(priced: int, tracked: int, equal=_tracked) -> str:
 
 
 def _per(found: Verdict) -> str:
-    """" a kilogram" after a weighed product's prices, whose deal price is a kilogram's (P4); else ""."""
-    return " a kilogram" if found.struct is not None and found.struct["per"] == "kg" else ""
+    """" a kilogram" after each of today's prices when W4 says so (`Verdict.by_kilogram`: the product weighed, or the
+    promotion judged today priced by the kilogram, P4); else ""."""
+    return f" {KILOGRAM}" if found.by_kilogram else ""
 
 
 def verdict_words(found: Verdict) -> str:

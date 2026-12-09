@@ -29,6 +29,10 @@ models:
           says nothing (rule B4).
       - name: file
         description: The stored name of the file the row comes from.
+      - name: weighed
+        description: >-
+          The row's mark (rule W1): true for bIsWeighted 1, false for 0, NULL when it says nothing or the table was
+          written before the column.
 
 unit_tests:
   - name: left_out_by_number_at_their_own_chain_only
@@ -39,22 +43,22 @@ unit_tests:
         rows: |
           select * from (values
               ('shufersal', date '2026-04-30', '300', '5', '2000000000121', '2000000000121', true,
-               cast(5.00 as decimal(12, 2)), 'PriceFull-300.gz'),
+               cast(5.00 as decimal(12, 2)), 'PriceFull-300.gz', cast(true as boolean)),
               ('shufersal', date '2026-04-30', '413', '1', '2000000000121', '2000000000121', true, 5.00,
-               'PriceFull-413.gz'),
+               'PriceFull-413.gz', true),
               ('ramilevy', date '2026-04-30', '39', null, '2000000000121', '2000000000121', true, 5.00,
-               'PriceFull-39.gz'),
+               'PriceFull-39.gz', true),
               ('carrefour', date '2026-04-30', '471', null, '2000000000121', '2000000000121', true, 5.00,
-               'PriceFull-471.gz'),
+               'PriceFull-471.gz', true),
               ('shufersal', date '2026-04-30', '39', '1', '2000000000121', '2000000000121', true, 5.10,
-               'PriceFull-39.gz'),
+               'PriceFull-39.gz', true),
               ('ramilevy', date '2026-04-30', '413', null, '2000000000121', '2000000000121', true, 5.20,
-               'PriceFull-413.gz'),
+               'PriceFull-413.gz', false),
               ('shufersal', date '2026-04-30', '301', null, '2000000000121', '2000000000121', true, 5.30,
-               'PriceFull-301.gz'),
+               'PriceFull-301.gz', null),
               ('ramilevy', date '2026-04-30', '50', '5', '2000000000121', '2000000000121', true, 5.40,
-               'PriceFull-50.gz')
-          ) as prices (chain, day, store, sub_chain, code, barcode, gs1, price, file)
+               'PriceFull-50.gz', true)
+          ) as prices (chain, day, store, sub_chain, code, barcode, gs1, price, file, weighed)
       - input: ref('left_out_stores')
         format: sql
         rows: |
@@ -67,13 +71,13 @@ unit_tests:
     expect:
       rows:
         - {chain: shufersal, day: "2026-04-30", store: "39", sub_chain: "1", code: "2000000000121",
-           barcode: "2000000000121", gs1: true, price: "5.10", file: PriceFull-39.gz}
+           barcode: "2000000000121", gs1: true, price: "5.10", file: PriceFull-39.gz, weighed: true}
         - {chain: ramilevy, day: "2026-04-30", store: "413", sub_chain: null, code: "2000000000121",
-           barcode: "2000000000121", gs1: true, price: "5.20", file: PriceFull-413.gz}
+           barcode: "2000000000121", gs1: true, price: "5.20", file: PriceFull-413.gz, weighed: false}
         - {chain: shufersal, day: "2026-04-30", store: "301", sub_chain: null, code: "2000000000121",
-           barcode: "2000000000121", gs1: true, price: "5.30", file: PriceFull-301.gz}
+           barcode: "2000000000121", gs1: true, price: "5.30", file: PriceFull-301.gz, weighed: null}
         - {chain: ramilevy, day: "2026-04-30", store: "50", sub_chain: "5", code: "2000000000121",
-           barcode: "2000000000121", gs1: true, price: "5.40", file: PriceFull-50.gz}
+           barcode: "2000000000121", gs1: true, price: "5.40", file: PriceFull-50.gz, weighed: true}
 
   - name: a_price_of_one_agora_or_less_does_not_count
     model: int_counted_prices
@@ -83,14 +87,14 @@ unit_tests:
         rows: |
           select * from (values
               ('osherad', date '2026-04-30', '1', cast(null as varchar), '2000000000077', '2000000000077', true,
-               cast(0.00 as decimal(12, 2)), 'PriceFull-1.gz'),
+               cast(0.00 as decimal(12, 2)), 'PriceFull-1.gz', cast(false as boolean)),
               ('osherad', date '2026-04-30', '1', null, '2000000000084', '2000000000084', true, 0.01,
-               'PriceFull-1.gz'),
+               'PriceFull-1.gz', false),
               ('osherad', date '2026-04-30', '1', null, '2000000000091', '2000000000091', true, null,
-               'PriceFull-1.gz'),
+               'PriceFull-1.gz', false),
               ('osherad', date '2026-04-30', '1', null, '2000000000107', '2000000000107', true, 0.02,
-               'PriceFull-1.gz')
-          ) as prices (chain, day, store, sub_chain, code, barcode, gs1, price, file)
+               'PriceFull-1.gz', false)
+          ) as prices (chain, day, store, sub_chain, code, barcode, gs1, price, file, weighed)
       - input: ref('left_out_stores')
         format: sql
         rows: |
@@ -103,4 +107,4 @@ unit_tests:
     expect:
       rows:
         - {chain: osherad, day: "2026-04-30", store: "1", sub_chain: null, code: "2000000000107",
-           barcode: "2000000000107", gs1: true, price: "0.02", file: PriceFull-1.gz}
+           barcode: "2000000000107", gs1: true, price: "0.02", file: PriceFull-1.gz, weighed: false}

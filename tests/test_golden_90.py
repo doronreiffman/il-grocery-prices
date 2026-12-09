@@ -291,6 +291,34 @@ def test_the_golden_pages_windows_and_gaps(golden):
         ("deal-1", "DEAL · ₪1.00 off")]
 
 
+def _drawn(page: str, column: str) -> str:
+    """A column's section of a page whole, its chart's drawings kept (its end, its text alternative)."""
+    found = re.search(rf'<section data-column="{column}"[^>]*>.*?</section>', page, re.S)
+    assert found, column
+    return found.group(0)
+
+
+def test_the_golden_weighed_marks(golden):
+    """q81 (docs/weighed-prices.md, section 4), worked in tests/shopper_golden.py ("30 April (day 120)" and "The
+    verdicts"): G4, marked weighed at both Rami Levy stores, says a kilogram after each price of today on 30 April, a
+    day with no sale; its earlier prices stay bare (decision 7). U6, marked at 1 of Universe's 3 stores, and G5, at 1
+    of Deal's 2 (exactly half), are not sold by weight; nor are U2 and U7, 1 kg packs marked 0."""
+    page = golden.page(DAYS, f"p/{G4}.html")
+    rami, drawn = _section(page, "ramilevy"), _drawn(page, "ramilevy")
+    assert '<p class="price">Price today: <b><i>₪</i>69<sup>.90</sup></b><small> a kilogram</small></p>' in rami
+    assert "Listed price ₪69.90 a kilogram, before promotions, as listed in the chain's price files" in _text(rami)
+    badge = re.search(r'<a data-column="ramilevy"[^>]*>(.*?)</a>', page).group(1)
+    assert "Rami Levy · ₪69.90 a kilogram · no sale today" == _text(badge)
+    assert re.search(r'>₪69\.90</text><text x="12" y="\d+">a kilogram</text><text class="end"', drawn)
+    assert "<td>₪69.90<small>a kilogram</small></td>" in rami
+    assert 'aria-label="Price chart: lowest ₪50.00, highest ₪69.90, today ₪69.90 a kilogram."' in drawn
+    assert "Last this low: 29 April, at ₪69.90." in _text(rami)                                   # decision 7
+    assert "On sale on 14 of the 88 days before today. The last sale ended 8 April, at ₪50.00." in _text(rami)
+    for code, column in ((U6, "shufersal-universe"), (U2, "shufersal-universe"), (U7, "shufersal-universe"),
+                         (G5, "shufersal-deal")):
+        assert "kilogram" not in _drawn(golden.page(DAYS, f"p/{code}.html"), column), code  # 1 of 3; 1 kg packs; 1 of 2
+
+
 def test_the_golden_root_is_the_picker(golden):
     """Store first (q33): on every day kept and on the last, `index.html` is the picker, its nine links each to a store
     type's front page the day's build wrote, and lists no deal; every page carries the one script. Each label carries

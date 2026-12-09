@@ -21,6 +21,11 @@ row's first day (S9, q79) at the golden's first page day, as the golden's pages 
 The data tests (docs/dbt-layer.md, section 3) pass on the clean build, and each is proved to fail on bad rows of its
 own: `plant_bad_rows` breaks a copy of the golden's tables, each bad row one clause of one test, and the bad-rows build
 (`bad`) must give each data test exactly its count (`EXPECTED_BAD`), so a weakened rule shows as a count that moved.
+
+The two layouts (q81, docs/weighed-prices.md, section 7): the prices and items tables gained `weighed`, last, and a
+table written before it has none. Every golden table is written with it. The build also runs over a copy of the
+golden's tables with the column dropped from every one, and over a copy with it dropped from every one but 30 April's
+(`test_the_dbt_build_reads_tables_of_both_layouts_and_of_the_old_alone`).
 """
 import json
 import shutil
@@ -265,6 +270,16 @@ def test_promotion_reach_at_universe_on_its_last_day(clean):
         (12, 11, 1, 0, 0)]
 
 
+def test_the_items_tables_weighed_is_the_golden_s_marks(clean):
+    """The golden's marks (q81, docs/weighed-prices.md, section 4) as the items tables carry them: G4 marked at both
+    Rami Levy stores, so weighed at Rami Levy on 30 April; U6 marked at 1 of Universe's 3 stores and G5 at 1 of Deal's
+    2, exactly half, so neither weighed; no other row weighed, and no row without the flag, every golden table written
+    with it."""
+    assert query(clean.database, "select chain, store_type, day, barcode from stg_items where weighed") == [
+        ("ramilevy", "ramilevy", day_of(LAST), G4)]
+    assert query(clean.database, "select count(*) from stg_items where weighed is null") == [(0,)]
+
+
 def test_the_owner_s_four_known_differences_render_as_written(tmp_path):
     """known_differences built from the project's own list, with no list given in its place: its anchor and alias,
     its folded text, the ₪ sign and each apostrophe, doubled in the SQL, give the owner's four rows, each reason
@@ -312,6 +327,7 @@ EXPECTED_BAD: dict[str, tuple[str, int]] = {
     # across tables
     "listed_price_is_the_median_of_the_prices_table": ("fail", 7),
     "promotions_at_most_branches_agree_across_tables": ("fail", 1),
+    "weighed_is_more_than_half_the_stores_marks": ("fail", 1),
     # against the published files
     "store_type_deals_match_published": ("fail", 4),
     "product_deals_match_published_rows": ("fail", 6),
@@ -356,6 +372,11 @@ assert all(is_gs1(code) for code in (LOW_ABOVE, HIGH_BELOW, ONE_AGORA, AT_NO_STO
 PRICED_ONLY, LEFT_OUT_ONLY, DOUBLE, NO_PRICES = ("2000000000442", "2000000000459", "2000000000466", "2000000000473")
 INTERNAL = "12345"
 assert all(is_gs1(code) for code in (PRICED_ONLY, LEFT_OUT_ONLY, DOUBLE, NO_PRICES)) and not is_gs1(INTERNAL)
+# The weighed check's code at Osher Ad (q81), a synthetic GS1 barcode that no golden file lists. Not G2: every product
+# Osher Ad lists in the golden is a basket product, and G2 under two codes there would make a double-coded basket store,
+# which the basket's comparison reads (its published G2 double-coded at 1 store, below, differs on purpose).
+MARKED_TWICE = "2000000000480"
+assert is_gs1(MARKED_TWICE) and is_gs1("0" + MARKED_TWICE)
 # Rami Levy store 39's full price file of 30 April, a store B2 leaves out by number; its sub-chain is Rami Levy's.
 STORE_39_FILE = f"PriceFull{CHAIN_IDS['ramilevy']}-001-039-20260430-080000.gz"
 # The days with a day price of Sheli's G3 on 30 April in the bad-rows build: its 28 days of records before it, 2 to 29
@@ -532,6 +553,15 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
       no promotions row. And, right, Task 9's U1 under shufersal-deal in Carrefour's table carries 984, wide, a fixed
       price running (its on_promotion left false, a row meeting no report): read by store type and day without the
       chain, it would count at Shufersal Deal.
+    - The items' weighed against the prices table's marks (q81: W2, W3): Rami Levy's G4 not weighed in its items row,
+      where both its stores mark it (its report's weighed count moved with it, though no dbt source reads that count).
+      Right, so each fails only a check without one of its rules, its items row not weighed: Rami Levy's G2 marked at
+      store 1 alone, 1 of its 2 stores, exactly half; Osher Ad's MARKED_TWICE (`_item`'s row) at store 1 under its code
+      and under "0" and its code, both marked, and at store 2 under its code, not marked: one say a store, so 1 of 2,
+      where its rows give 2 of 3; Yochananof's G2 marked at store 1 and saying nothing at store 2 (NULL), a store
+      that still counts among those listing: 1 of 2, where the stores that say something give 1 of 1; and Osher Ad's G6
+      weighed in its items table of 29 April, a chain-day with no prices table (its report's weighed count moved with
+      it), so it fails only a check that compares a chain-day the prices side lacks.
 
     Against the published files (Task 10). Shufersal Sheli's report of 28 April is a promotion hole (no promotion file of
     its 2 counted stores) and of 29 April a hole (no included store): neither day has a product_deals row at Sheli, and
@@ -674,19 +704,29 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
                                                                                     (INTERNAL, "false"))),
              *(f"insert into staged select * replace ('39' as store, '{STORE_39_FILE}' as file, '{code}' as code, "
                f"'{code}' as code_norm, {price} as price) from staged where store = '1' and code = '{source}'"
-               for code, price, source in ((G4, "68.90", G4), (LEFT_OUT_ONLY, "2.50", G2))))
+               for code, price, source in ((G4, "68.90", G4), (LEFT_OUT_ONLY, "2.50", G2))),
+             f"update staged set weighed = true where store = '1' and code = '{G2}'")
     _rewrite(tables / "prices" / "chain=osherad" / day / "prices.parquet",
-             f"update staged set price = 7.19 where store = '2' and code = '{G6}'")
+             f"update staged set price = 7.19 where store = '2' and code = '{G6}'",
+             *(f"insert into staged select * replace ('{code}' as code, '{MARKED_TWICE}' as code_norm, "
+               f"{mark} as weighed) from staged where store = '{store}' and code = '{G2}'"
+               for store, code, mark in (("1", MARKED_TWICE, "true"), ("1", "0" + MARKED_TWICE, "true"),
+                                         ("2", MARKED_TWICE, "false"))))
     _rewrite(tables / "prices" / "chain=yochananof" / day / "prices.parquet",
              *(f"insert into staged select * replace ('{code}' as code, '{DOUBLE}' as code_norm, {price} as price) "
                f"from staged where store = '1' and code = '{G2}'" for code, price in ((DOUBLE, "3.00"),
-                                                                                     ("0" + DOUBLE, "3.10"))))
+                                                                                     ("0" + DOUBLE, "3.10"))),
+             f"update staged set weighed = true where store = '1' and code = '{G2}'",
+             f"update staged set weighed = null where store = '2' and code = '{G2}'")
     # The items tables and their reports, each count moved with its rows.
     _rewrite(items / "chain=osherad" / day / "items.parquet",
              f"update staged set listed = 7.145, high = 7.19 where code = '{G6}'",
              f"update staged set listing = 3 where code = '{G1}'",
-             _item(NO_PRICES, "osherad"))
-    _report(items / "chain=osherad" / day, {"osherad": {"items": 4, "wide": 4}})
+             _item(NO_PRICES, "osherad"), _item(MARKED_TWICE, "osherad"))
+    _report(items / "chain=osherad" / day, {"osherad": {"items": 5, "wide": 5}})
+    osherad_29 = items / "chain=osherad" / f"date={day_of(LAST - 1).isoformat()}"
+    _rewrite(osherad_29 / "items.parquet", f"update staged set weighed = true where code = '{G6}'")
+    _report(osherad_29, {"osherad": {"weighed": 1}})
     _rewrite(items / "chain=yochananof" / day / "items.parquet",
              f"update staged set listed = 7.950 where code = '{G6}'",
              f"update staged set low = 2.40 where code = '{G2}'",
@@ -695,8 +735,9 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
     _report(items / "chain=yochananof" / day, {"yochananof": {"items": 4, "wide": 4}})
     _rewrite(items / "chain=ramilevy" / day / "items.parquet",
              f"update staged set on_promotion = true, promotions = [{_promotion('981')}] "
-             f"where code in ('{G1}', '{G2}')")
-    _report(items / "chain=ramilevy" / day, {"ramilevy": {"on_promotion": 2, "valid_deals": 2}})
+             f"where code in ('{G1}', '{G2}')",
+             f"update staged set weighed = false where code = '{G4}'")
+    _report(items / "chain=ramilevy" / day, {"ramilevy": {"on_promotion": 2, "valid_deals": 2, "weighed": 0}})
     on_29 = items / "chain=yochananof" / f"date={day_of(LAST - 1).isoformat()}"
     from_29 = _promotion("983", {"start": "date '2026-04-29'"})
     _rewrite(on_29 / "items.parquet",
@@ -831,3 +872,47 @@ def test_dbt_tags_the_prices_uniqueness_alone_slow(clean):
     files (`test_the_one_slow_test_is_the_prices_uniqueness`): the one node tagged slow is the prices' uniqueness."""
     assert {node["name"] for node in clean.manifest["nodes"].values() if "slow" in node.get("tags", [])} == {
         "prices_one_row_per_chain_day_store_and_code"}
+
+
+def _drop_weighed(tables: Path, keep: str | None = None) -> None:
+    """Write every prices and items table under `tables` again without its column weighed, as a table written before
+    the column began has none (q81), but the tables of the day `keep`, which keep it."""
+    with duckdb.connect() as con:
+        for path in sorted([*tables.glob("prices/*/*/prices.parquet"), *tables.glob("items/*/*/items.parquet")]):
+            if path.parent.name == f"date={keep}":
+                continue
+            written = path.with_suffix(".old")
+            con.execute(f"copy (select * exclude (weighed) from read_parquet('{path}', hive_partitioning = false)) "
+                        f"to '{written}' (format parquet)")
+            written.replace(path)
+
+
+def test_the_dbt_build_reads_tables_of_both_layouts_and_of_the_old_alone(golden, GOLDEN_VARS, tmp_path):
+    """Review Focus 2 (q81): the dbt layer over a folder no table of which holds the flag (the Mac's synced tables
+    before the first morning on the new code), and over one holding both layouts. On a copy of the golden's tables
+    with the column dropped from every prices and items table, and on a copy with it dropped from every one but 30
+    April's, `dbt build` passes, every model built and every data test passed, the weighed check among them reading
+    only the items rows with the flag. Over the old tables alone, the staging views still have the column, NULL on
+    every row. Over both, each table is read by its column names: every day before 30 April NULL, 30 April's flags as
+    written, G4 weighed at Rami Levy."""
+    runs = {}
+    for name, keep in (("old", None), ("both", day_of(LAST).isoformat())):
+        tables = tmp_path / name / "tables"
+        shutil.copytree(golden.tables, tables)
+        _drop_weighed(tables, keep)
+        runs[name] = run_dbt(["build", "--exclude", "test_type:unit"], tmp_path / name / "work",
+                             {**GOLDEN_VARS, "tables": str(tables)})
+    for name, run in runs.items():
+        assert run.code == 0, (name, run.output)
+        models, data_tests = _nodes(run, "model"), _nodes(run, "test")
+        status = {node: run.results.get(node, ("not run", None))[0] for node in models | data_tests}
+        assert status == dict.fromkeys(models, "success") | dict.fromkeys(data_tests, "pass"), name
+        assert "weighed_is_more_than_half_the_stores_marks" in data_tests
+    old, both = runs["old"].database, runs["both"].database
+    last = f"date '{day_of(LAST).isoformat()}'"
+    for view in ("stg_prices", "stg_items"):
+        assert query(old, f"select count(*) > 0, count(weighed) from {view}") == [(True, 0)], view
+        assert query(both, f"select bool_and(weighed is null) filter (where day < {last}), "
+                           f"bool_and(weighed is not null) filter (where day = {last}) from {view}") == [
+            (True, True)], view
+    assert query(both, "select chain, day, barcode from stg_items where weighed") == [("ramilevy", day_of(LAST), G4)]

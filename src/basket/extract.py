@@ -24,9 +24,13 @@ The table holds every row, not only a basket's, at
 `tables/prices/chain=<slug>/date=<day>/prices.parquet`, overwritten by each run, with `report.json`
 beside it. The rows go through a CSV in a temporary folder inside the table's own folder, every field
 quoted, and DuckDB copies that CSV into Parquet; so in Lambda the CSV is inside the run's work folder,
-and never in the system temp folder. The CSV writes None as "", and the three columns that may be None (sub-chain,
-normalized code, price) never hold "" otherwise, so "" there is read back as NULL; elsewhere "" stays
+and never in the system temp folder. The CSV writes None as "", and the four columns that may be None (sub-chain,
+normalized code, price, weighed) never hold "" otherwise, so "" there is read back as NULL; elsewhere "" stays
 "".
+
+The last column, `weighed` (W1), is the row's `<bIsWeighted>`: True when it is exactly "1", False when "0", and
+None (NULL) for anything else, a missing element among them. No other field is read for it, never the unit, the
+unit of measure, a name or a price.
 
     python -m basket.extract --raw data/raw --tables data/tables --day 2026-11-02 --chain ramilevy
 """
@@ -53,8 +57,9 @@ COLUMNS = (
     ("store", "VARCHAR"), ("sub_chain", "VARCHAR"), ("code", "VARCHAR"), ("code_norm", "VARCHAR"),
     ("gs1", "BOOLEAN"), ("name", "VARCHAR"), ("price", "DECIMAL(12,2)"), ("quantity", "VARCHAR"),
     ("unit", "VARCHAR"), ("unit_of_measure", "VARCHAR"), ("updated", "VARCHAR"), ("file", "VARCHAR"),
+    ("weighed", "BOOLEAN"),
 )
-NULLABLE = ("sub_chain", "code_norm", "price")
+NULLABLE = ("sub_chain", "code_norm", "price", "weighed")
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,7 @@ class Row:
     unit_of_measure: str
     updated: str
     file: str
+    weighed: bool | None  # W1: the row's bIsWeighted, "1" True, "0" False, anything else None
 
 
 @dataclass(frozen=True)
@@ -141,6 +147,11 @@ def _price(text: str) -> Decimal | None:
     return value.quantize(CENT)
 
 
+def weighed_mark(text: str) -> bool | None:
+    """W1: True for "1", False for "0", None for anything else (a missing element reads as "")."""
+    return {"1": True, "0": False}.get(text)
+
+
 def rows_from(day_file: DayFile) -> tuple[list[Row], RowCounts]:
     """The file's rows, one per code as published, the last of a code's rows winning; and their counts."""
     latest: dict[str, Row] = {}
@@ -162,7 +173,8 @@ def rows_from(day_file: DayFile) -> tuple[list[Row], RowCounts]:
 def _row(day_file: DayFile, item: Item) -> Row:
     return Row(store=day_file.store, sub_chain=day_file.sub_chain, code=item.code, code_norm=normalize(item.code),
                gs1=is_gs1(item.code), name=item.name, price=_price(item.price), quantity=item.quantity,
-               unit=item.unit, unit_of_measure=item.unit_of_measure, updated=item.updated, file=day_file.name)
+               unit=item.unit, unit_of_measure=item.unit_of_measure, updated=item.updated, file=day_file.name,
+               weighed=weighed_mark(item.weighed))
 
 
 def write_table(rows: Iterable[Row], out: Path) -> int:
@@ -178,7 +190,7 @@ def write_table(rows: Iterable[Row], out: Path) -> int:
 
 def _write_csv(rows: Iterable[Row], path: Path) -> int:
     return write_csv(((row.store, row.sub_chain, row.code, row.code_norm, row.gs1, row.name, row.price, row.quantity,
-                       row.unit, row.unit_of_measure, row.updated, row.file) for row in rows), path, COLUMNS)
+                       row.unit, row.unit_of_measure, row.updated, row.file, row.weighed) for row in rows), path, COLUMNS)
 
 
 def write_csv(rows: Iterable[Sequence[object]], path: Path, columns: Sequence[tuple[str, str]]) -> int:

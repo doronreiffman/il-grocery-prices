@@ -78,10 +78,12 @@ The summary gives the day, the basket's run id and headline, whether its day fil
 unchanged, whether the pages went up, the data files uploaded (by key) and the pages (by count: the pages and the
 assets put, the word index's files and manifest left out), the invalidation's id,
 the record's key, the day's forecasts file as the freezer gave it (its status, "frozen", "late", "same" or "none", its
-SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, the word index's figures
-(`words`: `shopper.build.WordFigures`, its node files, their bytes, the largest's, the manifest's bytes and nodes, and
-whether the manifest went in), and the seconds of each step: the fetch, the build and, within it, the
-scoring, the one pass and the word index (`words`), the check, the guard, the upload and, within it, each of its calls
+SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, each store type's count of
+products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
+count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
+largest's, the manifest's bytes and nodes, and whether the manifest went in), and the seconds of each step: the fetch,
+the build and, within it, the scoring, the one pass and the word index (`words`), the check, the guard, the upload
+and, within it, each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
 tuned: the plan's Task 25a speeds the run up). Each step's seconds also go to the log as the step ends, a line a step
 (`shopper.build.STEP_LINE`, "step fetch: 12.3 s"), each upload call's as the upload sets it, so a run refused, or
@@ -93,9 +95,13 @@ and the summary: each chain whose promotions could not be read, by the extractio
 (a)); each stored scores file whose rows differ from this run's, kept and published as the record, with both SHA-256s;
 the days that went out of the read's reach this morning (Task 19's ruling); a word manifest over its cap, the empty one
 published in its place ("words: the manifest is 151,204 bytes, over 150,000: today's search only", the product-names
-plan's call 28). When anything fails it pings `/fail` with the error's name and text, MorningNotChecked included. A
-/fail body is cut to its first 100,000 bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a
-character the cut would split is dropped. An event refused as bad (ValueError) sends no ping. A ping that fails is
+plan's call 28); the store types whose count of weighed products fell to none today after the latest earlier day of
+the read with a record and a count had one or more, in one line, each with that count and its day ("weighed: none
+marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md). When
+anything fails it
+pings `/fail` with the error's name and text, MorningNotChecked included. A /fail body is cut to its first 100,000
+bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a character the cut would split is dropped.
+An event refused as bad (ValueError) sends no ping. A ping that fails is
 logged as a warning naming its kind (start, success or fail) and the run goes on: its outcome never hangs on
 healthchecks.io. The ping URL is a secret: no part of it reaches the log, the error's text included.
 
@@ -143,6 +149,7 @@ from collector.run import new_run_id
 from collector.store import RETENTION_DAYS
 from shopper.build import LEDGER, STEP_LINE, build_site
 from shopper.check import check_site
+from shopper.columns import BY_KEY
 from shopper.extract import extract_chain_day
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, scores_site_key, site_key
 from shopper.guard import guard_site
@@ -438,6 +445,9 @@ def _alerts(outcome) -> list[str]:
     if not outcome.words.published:
         alerts.append(f"words: the manifest is {outcome.words.manifest:,} bytes, over {MANIFEST_MAX:,}: today's search "
                       "only")
+    if outcome.stopped:
+        alerts.append("weighed: none marked today at " + "; ".join(
+            f"{BY_KEY[key].name}, {count} on {seen.isoformat()}" for key, (count, seen) in outcome.stopped.items()))
     return alerts
 
 
@@ -524,7 +534,8 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
             "forecasts": {"status": "none", "sha256": None, "on_time": None} if frozen is None else {
                 "status": frozen.status, "sha256": frozen.sha256, "on_time": frozen.on_time},
             "scored": [t.isoformat() for t in outcome.scored], "promotions_errors": dict(outcome.promotions_errors),
-            "alerts": _alerts(outcome), "words": asdict(outcome.words), "seconds": seconds}
+            "alerts": _alerts(outcome), "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
+            "seconds": seconds}
 
 
 def handler(event, context):

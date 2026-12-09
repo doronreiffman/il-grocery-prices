@@ -1,6 +1,8 @@
 # The seven sources (docs/dbt-layer.md, section 1), each read in place through dbt-duckdb's external_location; nothing
 # is copied. The paths come from the project's vars. Each read_json takes formatter: oldstyle, since a column list's
-# braces break the default formatting (the design's trap 2).
+# braces break the default formatting (the design's trap 2). The prices and items tables have two layouts, by day (a
+# table written before the column weighed has none, q81): both are read by name (union_by_name), a file without the
+# column giving it NULL.
 sources:
   - name: tables
     description: The tables the morning's extraction writes, one folder per chain and day, read in place.
@@ -9,7 +11,7 @@ sources:
         description: The prices tables, prices/chain=<chain>/date=<day>/prices.parquet.
         config:
           meta: {label: prices}
-          external_location: "read_parquet('{{ var(\"tables\") }}/prices/*/*/prices.parquet', hive_partitioning = true)"
+          external_location: "read_parquet('{{ var(\"tables\") }}/prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)"
         data_tests:
           - unique_together:
               name: prices_one_row_per_chain_day_store_and_code
@@ -25,7 +27,7 @@ sources:
         description: The items tables, items/chain=<chain>/date=<day>/items.parquet.
         config:
           meta: {label: items}
-          external_location: "read_parquet('{{ var(\"tables\") }}/items/*/*/items.parquet', hive_partitioning = true)"
+          external_location: "read_parquet('{{ var(\"tables\") }}/items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)"
         data_tests:
           - unique_together:
               name: items_one_row_per_day_store_type_and_product

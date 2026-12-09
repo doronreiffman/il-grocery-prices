@@ -17,3 +17,15 @@ data_tests:
       store-type day of the items reports whose chain has a promotions row that day: the promotions on the items rows of
       the store type at its chain that are wide, have a kind and run that day, each counted once however many rows
       carry it. A side with none counts 0. Fails with one row for each store-type day whose two counts differ.
+  - name: weighed_is_more_than_half_the_stores_marks
+    description: >-
+      Rules W2 and W3 (docs/weighed-prices.md): at each chain of one store type (the var store_types), an items row's
+      weighed is worked again from the prices table's rows that count (int_counted_prices), GS1 codes alone: a store
+      marks the product when every row of its says weighed (a row that says nothing, NULL, is no yes), and the
+      product is weighed when the stores marking it, doubled, are more than the stores listing it; exactly half is not,
+      and a store whose rows say nothing still counts among those listing. Compared on the chain-days both tables have,
+      as the Mac's sync brings every day's items tables but the named day's prices tables alone; in such a chain-day a
+      product with no row that counts is not weighed. Only the items rows with the flag are compared, so a table
+      written before the column is not, and the test needs no first day. It can fail on correct rows when a store
+      publishes a price file the day's store list does not name, as the listed price's test can. Fails with one row
+      for each items row whose flag differs.

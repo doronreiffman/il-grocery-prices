@@ -105,11 +105,16 @@ N moves. `front_list` sorts the listed rows by saving, largest first, then by ba
 READ_DAYS before the day, today excluded, on which the column has a record and its promotions were read, S0 without
 the product's own listing, so the most days any verdict on the store page rests on.
 
+W4 and W5 (q81: docs/weighed-prices.md). A verdict carries `weighed`, today's mark for the store type's product (W3,
+passed by the build from `shopper.history`), and `by_kilogram` answers W4: the mark, or the judged promotion priced by
+the kilogram (`struct["per"] == "kg"`). The mark is today's rows' only (W5): a part not sold today (`not_sold`) never
+has it, and no price or call moves.
+
 This module imports nothing from `shopper.words`, `shopper.product`, `shopper.pages` or `shopper.chart`, which import
 it.
 """
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -152,6 +157,7 @@ class Verdict:
     last_sale: Day | None        # S7: the last day of the last sale before this one
     on_sale_today: bool
     sold_at: tuple[int, int] | None = None   # S9, few_stores: the stores listing it today, of those with a price file
+    weighed: bool = False        # W3 today, W5: the store type's product weighed in today's rows; False with no row today
 
     @property
     def priced(self) -> tuple[Day, ...]:
@@ -175,6 +181,12 @@ class Verdict:
     def counting(self) -> bool:
         """Whether a promotion counts today."""
         return self.struct is not None
+
+    @property
+    def by_kilogram(self) -> bool:
+        """W4: the part is by the kilogram when today's rows are weighed or the judged promotion is priced by the
+        kilogram."""
+        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")
 
 
 @dataclass(frozen=True)
@@ -250,7 +262,15 @@ def _judged(call: str, column: str, days: tuple[Day, ...], today_price: Decimal 
                    on_sale_today=on_sale_today, sold_at=sold_at)
 
 
-def verdict(pair: Pair | None, column: str, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> Verdict:
+def verdict(pair: Pair | None, column: str, column_days: Mapping[tuple[str, date], ColumnDay], day: date,
+            weighed: bool = False) -> Verdict:
+    """W5: the pair's verdict (`_verdict`) carrying `weighed`, today's mark for the store type's product; the mark is
+    today's rows', so a part not sold today never has it."""
+    found = _verdict(pair, column, column_days, day)
+    return found if found.call == "not_sold" else replace(found, weighed=weighed)
+
+
+def _verdict(pair: Pair | None, column: str, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> Verdict:
     """The pair's verdict at `column` on `day` (the module's docstring); `pair` None when the column never listed the
     product in the days read."""
     today = column_days[(column, day)]

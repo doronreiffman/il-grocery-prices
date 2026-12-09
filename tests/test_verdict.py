@@ -636,3 +636,28 @@ def test_random_histories_keep_the_rules():
             assert found.sold_at == ((point.listing, column_days[(COLUMN, DAY)].with_file)
                                      if found.call == "few_stores" else None)
     assert calls >= {"deal", "no_deal", "no_sale", "not_sold", *FAILS_S9}, calls
+
+
+# ---- q81: today's weighed mark, and W4's answer ----
+
+@pytest.mark.parametrize("call", [name for name in _cases() if name in CALLS])
+def test_the_verdict_carries_todays_mark_on_every_call(call):
+    """W5: the mark is today's rows', given on every call but not_sold, which has no row today."""
+    points, days = _cases()[call]
+    pair, column_days = _pair(points), _column_days(**days)
+    assert verdict(pair, COLUMN, column_days, DAY, weighed=True).weighed is (call != "not_sold")
+    assert verdict(pair, COLUMN, column_days, DAY, weighed=False).weighed is False
+    assert verdict(pair, COLUMN, column_days, DAY).weighed is False
+
+
+def test_a_part_with_no_row_today_is_never_weighed():
+    assert verdict(_pair(_history()), COLUMN, _column_days(), DAY, weighed=True).weighed is False
+    assert verdict(None, COLUMN, _column_days(), DAY, weighed=True).weighed is False
+
+
+@pytest.mark.parametrize("weighed, per, by_kilogram", [(True, None, True), (False, "kg", True), (False, "unit", False),
+                                                       (True, "unit", True), (False, None, False)])
+def test_by_the_kilogram_is_the_mark_or_the_judged_promotion(weighed, per, by_kilogram):
+    struct = None if per is None else {**_struct(), "per": per}
+    found = replace(_verdict("deal", "2.00", struct), weighed=weighed)
+    assert found.by_kilogram is by_kilogram

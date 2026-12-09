@@ -21,6 +21,15 @@ whatever its places) and `size_kind`, or NULL for none. `name` is the name most 
 tie going to the longest, then to the first in code-point order. `wide` is B6 per column (`basket.rules.covers`):
 `listing` is at least half the column's stores with a file. That is P1's day test.
 
+Weighed (W2, W3; docs/weighed-prices.md). `weighed` says whether the column's product is weighed today, worked over
+`column_rows` beside the name (`_weighed`), so only the rows that count have a say. A store says once: it marks the
+product when every row of its for the code says weighed (a row whose mark says nothing, NULL, is no yes), as the
+listed price takes one price a store. The product is weighed when the stores marking it, doubled, are more than the
+stores listing it (`listing`): exactly half is not, and a store whose rows say nothing still counts among those listing.
+It is per column, never per chain; true or false, never NULL, so false over a prices table written before its column
+`weighed` (`basket.rules.open_day` gives that table NULL). The report counts each column's weighed products
+(`ColumnReport.weighed`, W6's count).
+
 Holes (B8 per column; the second pre-flight's B1). A column is a hole when `basket.rules.chain_day` over its included
 stores and its stores with a file leaves it out of the ranking: it has no included store, or fewer than half of them
 have a file. A hole's rows are written all the same; the pages show them as from too few files. A column is a promotion
@@ -103,7 +112,7 @@ _STRUCT = ('STRUCT(promotion_id VARCHAR, description VARCHAR, "start" DATE, "end
 COLUMNS = (("column", "VARCHAR"), ("code", "VARCHAR"), ("name", "VARCHAR"), ("size_amount", "VARCHAR"),
            ("size_kind", "VARCHAR"), ("listed", "DECIMAL(13,3)"), ("low", "DECIMAL(12,2)"), ("high", "DECIMAL(12,2)"),
            ("listing", "INTEGER"), ("wide", "BOOLEAN"), ("on_promotion", "BOOLEAN"), ("next_start", "DATE"),
-           ("promotions", _STRUCT))
+           ("promotions", _STRUCT), ("weighed", "BOOLEAN"))
 NULLABLE = ("size_amount", "size_kind", "on_promotion", "next_start", "promotions")
 TEXT_COLUMNS = (("chain", "VARCHAR"), ("promotion_id", "VARCHAR"), ("description", "VARCHAR"), ("start_at", "VARCHAR"),
                 ("end_at", "VARCHAR"), ("update_time", "VARCHAR"), ("fields", "VARCHAR"), ("listed", "VARCHAR"),
@@ -132,6 +141,7 @@ class ColumnReport:
     on_promotion: int
     valid_deals: int
     under_floor: bool
+    weighed: int        # its products weighed today (W3): W6's count
 
 
 @dataclass(frozen=True)
@@ -211,6 +221,18 @@ def _names(con: duckdb.DuckDBPyConnection) -> dict[tuple[str, str], str]:
     return {key: min(names, key=lambda name: (-names[name], -len(name), name)) for key, names in counted.items()}
 
 
+def _weighed(con: duckdb.DuckDBPyConnection, rows: str = "column_rows") -> dict[tuple[str, str], bool]:
+    """Per (column, code) in the view `rows`: whether the column's product is weighed today (W2, W3: the module's
+    docstring). A store says yes when every row of its says weighed; the column, when more than half the stores
+    listing the code say yes."""
+    return {(column, code): marked for column, code, marked in con.execute(f"""
+        SELECT chain, code_norm, 2 * count(*) FILTER (WHERE marks) > count(*) FROM (
+            SELECT chain, code_norm, store, bool_and(coalesce(weighed, false)) AS marks
+            FROM {rows} GROUP BY chain, code_norm, store)
+        GROUP BY chain, code_norm
+    """).fetchall()}
+
+
 def _link_groups(result: duckdb.DuckDBPyConnection) -> Iterator[tuple[tuple[str, str], list[dict[str, Any]]]]:
     """The promotions table's links, a (column, code) at a time, in that order."""
     names = [column[0] for column in result.description]
@@ -273,7 +295,8 @@ def _on_item(slug: str, day: date, links: list[dict[str, Any]], listed: Decimal)
 
 def _rows(slug: str, day: date, prices: Mapping[tuple[str, str], ChainPrice],
           sizes: Mapping[tuple[str, str], Size | None], names: Mapping[tuple[str, str], str],
-          with_file: Mapping[str, int], links: Iterator | None, counts: dict[str, Counter]) -> Iterator[tuple]:
+          weighed: Mapping[tuple[str, str], bool], with_file: Mapping[str, int], links: Iterator | None,
+          counts: dict[str, Counter]) -> Iterator[tuple]:
     """The table's rows in (column, code) order, the links joined as they come; each column's counts kept."""
     pending = None if links is None else next(links, None)
     for key in sorted(prices):
@@ -290,10 +313,11 @@ def _rows(slug: str, day: date, prices: Mapping[tuple[str, str], ChainPrice],
             counts[column]["valid_deals"] += valid
         counts[column]["items"] += 1
         counts[column]["wide"] += wide
+        counts[column]["weighed"] += weighed[key]
         yield (column, code, names[key], None if size is None else plain(size.amount),
                None if size is None else size.kind, _text(price.median), _text(price.low), _text(price.high),
                price.listing, wide, on, None if next_start is None else next_start.isoformat(),
-               None if structs is None else json.dumps(structs, ensure_ascii=False))
+               None if structs is None else json.dumps(structs, ensure_ascii=False), weighed[key])
 
 
 def _texts(slug: str, texts: Sequence[PromoText], columns: Mapping[str, Set[str]],
@@ -343,10 +367,11 @@ def write_items(tables_dir: Path, slug: str, day: date, stores: Sequence[Store],
         prices = chain_prices(con, None, rows="column_rows")
         sizes = chain_sizes(con, None, rows="column_rows")
         names = _names(con)
+        weighed = _weighed(con)
         links = None
         if promo is not None:
             links = _link_groups(con.execute(_LINKS.format(path=sql_text(promotions_path(tables_dir, slug, day)))))
-        _write(con, _rows(slug, day, prices, sizes, names, with_file, links, counts), out, COLUMNS, NULLABLE)
+        _write(con, _rows(slug, day, prices, sizes, names, weighed, with_file, links, counts), out, COLUMNS, NULLABLE)
         if promo is not None:
             _write(con, _texts(slug, promo.texts, columns, prices), texts_path(tables_dir, slug, day), TEXT_COLUMNS, ())
     floor = set(under_floor(columns))
@@ -358,7 +383,8 @@ def write_items(tables_dir: Path, slug: str, day: date, stores: Sequence[Store],
             column=key, included=len(ids), with_file=with_file[key],
             hole=not chain_day(key, len(ids), with_file[key]).in_ranking, counted=counted, promo_files=promo_files,
             promo_hole=promo is None or promo_files * 2 < counted, items=counts[key]["items"], wide=counts[key]["wide"],
-            on_promotion=counts[key]["on_promotion"], valid_deals=counts[key]["valid_deals"], under_floor=key in floor)
+            on_promotion=counts[key]["on_promotion"], valid_deals=counts[key]["valid_deals"],
+            weighed=counts[key]["weighed"], under_floor=key in floor)
     report = ItemsReport(slug=slug, day=day.isoformat(), columns=reports, outside=in_no_column,
                          promotions_error=promotions_error, texts=0 if promo is None else len(promo.texts),
                          promotions=None if promo is None else promo.summary())

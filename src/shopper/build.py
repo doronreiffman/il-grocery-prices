@@ -48,7 +48,11 @@ In order:
    and, beside them, every covered product's page (`render_product`) with a verdict (`shopper.verdict.verdict`) worked
    once for each column the page has a section for (`section_keys`; no pair, None, at a column the read holds none
    of), each store type's front (`StoreFront`: the same verdicts' deals and checked, and the promotions line's
-   numbers) and the chains whose files mark a restricted promotion. The one pass carries each point's promotions on
+   numbers) and the chains whose files mark a restricted promotion. Each verdict carries its own store type's mark of
+   today (q81: docs/weighed-prices.md, W5 and decision 3): whether the product is sold by weight at that store type,
+   from today's items tables alone, read once as the pass starts (`History.weighed_today`), inside the pass's seconds.
+   A table written before the flag gives no mark: a day whose tables came before a deploy builds its pages as with
+   every mark false (the design's section 4, the deploy's hour). The one pass carries each point's promotions on
    the day alone: the verdict reads each day's price, the forecasts each day's sale flag, and no past day's promotions
    are read (docs/past-day-prices.md, section 2). A covered product the read no longer holds gets its
    page after the pass, with no pair (Call 10: once covered, always a page, rebuilt daily). The pages are
@@ -141,7 +145,7 @@ from shopper.extract import extract_chain_day
 from shopper.forecast import forecasts, forecasts_csv
 from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiffer, cutoff, days_with, ledger,
                             scores_site_key, site_key)
-from shopper.history import Covered, History, Pair, covered, covered_path, load
+from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
 from shopper.items import HORIZON, items_path
 from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket, render_method, render_record,
                            render_root, render_store, store_path)
@@ -193,7 +197,10 @@ class SiteOutcome:
     file did not list (the only ones the site run alerts for); the pages written and the data files new to the
     site, as site paths; each chain's promotions error, by slug; each ScoresDiffer's message; each chain's extraction
     seconds (None for tables kept); the site-day file as the pages show it, and whether this run revised it; the
-    seconds of the scoring, of the one pass and of the word index; the word index's figures."""
+    seconds of the scoring, of the one pass and of the word index; the word index's figures; each store type's count of
+    weighed products today, from its items report, in COLUMNS order (None for a report written before the count), and
+    the store types that stopped marking them (`shopper.history.stopped_marking`: by column, the latest earlier count
+    and its day), for the site run's summary and its alert (q81 W6)."""
     day: date
     run_id: str
     unchanged: bool
@@ -212,6 +219,8 @@ class SiteOutcome:
     revised: bool
     seconds: dict[str, float]
     words: WordFigures
+    weighed: dict[str, int | None]
+    stopped: dict[str, tuple[int, date]]
 
 
 class _Watched(History):
@@ -229,13 +238,15 @@ class _Watched(History):
 
 class _Pages:
     """What the one pass gathers beside the forecasts, a product (its pairs, by code) at a time: each covered product's
-    page, drawn into `out` with its verdicts; each store type's deals and checked from the same verdicts, and its
-    promotions and products today; the chains marking a restricted promotion today (the module's docstring)."""
+    page, drawn into `out` with its verdicts, each given its store type's mark of today (`weighed`, read once here);
+    each store type's deals and checked from the same verdicts, and its promotions and products today; the chains
+    marking a restricted promotion today (the module's docstring)."""
 
     def __init__(self, covered_now: Mapping[str, Covered], history: History, collected_by: str,
                  gates: Mapping[str, Gate], errors: Mapping[str, str], out: Path):
         self.covered, self.column_days, self.day = covered_now, history.column_days, history.day
         self.collected_by, self.gates, self.errors, self.out = collected_by, gates, errors, out
+        self.weighed = history.weighed_today()      # q81 W5: (column, code) weighed in today's rows, read once a pass
         self.code: str | None = None
         self.pairs: dict[str, Pair] = {}
         self.seen: set[str] = set()
@@ -287,9 +298,11 @@ class _Pages:
                 self.rows.append(DealRow(column=key, code=self.code, title=found.title, verdict=judged))
 
     def _page(self, found: Covered, pairs: Mapping[str, Pair]) -> dict[str, Verdict]:
-        """The product's page, a verdict worked once for each of its sections' columns; the verdicts."""
+        """The product's page, a verdict worked once for each of its sections' columns, with that column's own mark of
+        today (decision 3: per store type); the verdicts."""
         path = page_path(found.code)
-        verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day) for key in section_keys(found, pairs)}
+        verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day, weighed=(key, found.code) in self.weighed)
+                    for key in section_keys(found, pairs)}
         (self.out / path).write_text(render_product(found, pairs, verdicts, self.column_days, self.day,
                                                     self.collected_by, self.gates, self.errors), encoding="utf-8")
         self.written.append(path)
@@ -607,7 +620,9 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     return SiteOutcome(day=day, run_id=run_id, unchanged=unchanged, basket=basket_outcome, frozen=frozen,
                        scored=sorted(scores), pages=written, data=data, promotions_errors=errors, due=due_days,
                        out_of_reach=far, newly_out_of_reach=_newly(far, site_dir, day), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
-                       revised=revised, seconds=seconds, words=words)
+                       revised=revised, seconds=seconds, words=words,
+                       weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
+                       stopped=stopped_marking(history.column_days, day))
 
 
 def _days(days) -> str:

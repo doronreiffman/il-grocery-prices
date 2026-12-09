@@ -31,7 +31,7 @@ def row(store: str, code: str, price: str, size: tuple[str, str], name: str = "×
     quantity, unit = size
     return Row(store=store, sub_chain="1", code=code, code_norm=normalize(code), gs1=is_gs1(code), name=name,
                price=Decimal(price), quantity=quantity, unit=unit, unit_of_measure="", updated="2026-11-02 08:00",
-               file=f"PriceFull-{store}.gz")
+               file=f"PriceFull-{store}.gz", weighed=None)
 
 
 def listed(code: str, size: tuple[str, str], stores: list[str] = STORES, base: str = "5.00",

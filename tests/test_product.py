@@ -114,14 +114,18 @@ def _covered(names: dict[str, str], size=None, last_wide=None, code=CODE) -> Cov
                    last_wide={column: DAY for column in names} if last_wide is None else last_wide)
 
 
-def _verdicts(pairs, column_days) -> dict:
-    """Every column's verdict on the page's day, as the build works each section's."""
-    return {column.key: verdict(pairs.get(column.key), column.key, column_days, DAY) for column in COLUMNS}
+def _verdicts(pairs, column_days, weighed: frozenset = frozenset()) -> dict:
+    """Every column's verdict on the page's day, as the build works each section's; `weighed` holds the (column,
+    barcode) pairs whose store type's product is weighed today (W3)."""
+    return {column.key: verdict(pairs.get(column.key), column.key, column_days, DAY,
+                                weighed=(column.key, getattr(pairs.get(column.key), "code", None)) in weighed)
+            for column in COLUMNS}
 
 
-def _render(covered, pairs, column_days=None, gates=None, errors=None) -> str:
+def _render(covered, pairs, column_days=None, gates=None, errors=None, weighed: frozenset = frozenset()) -> str:
     days = _days() if column_days is None else column_days
-    return render_product(covered, pairs, _verdicts(pairs, days), days, DAY, "12:03", gates or {}, errors or {})
+    return render_product(covered, pairs, _verdicts(pairs, days, weighed), days, DAY, "12:03", gates or {},
+                          errors or {})
 
 
 def _sections(page: str) -> dict[str, str]:
@@ -294,6 +298,7 @@ def test_a_weighed_deal_is_per_kilogram():
     assert '<p class="price">Price today: <b><i>₪</i>50<sup>.00</sup></b><small> a kilogram</small></p>' in body
     assert "When you buy 1.5 kilograms" in body
     fold = _fold(body)
+    assert "Listed price ₪69.90 a kilogram, before promotions" in _read(fold)   # rows saying nothing: the promotion's
     assert fold.count("Deal price ₪50.00 per kilogram") == 1 and "buy 1.5" in fold
     assert "per unit" not in body
 
@@ -1302,3 +1307,37 @@ def test_elsewhere_today_starts_level_with_the_label():
     (row,) = [dict(rule.declarations) for rule in _rules() if rule.media == WIDE
               and rule.selector == ".js .t-product main>.elsewhere,.js .t-product main>nav.badges"]
     assert row["grid-row"] == f"{len(placed) + 1}/span 20" == "5/span 20"
+
+
+def test_a_weighed_part_with_no_sale_says_a_kilogram_wherever_todays_price_stands():
+    """W4: a product weighed today with no promotion judged says a kilogram on its label, its badge and the fold-out's
+    listed price; the stores' range under the listed price stays bare."""
+    body = _sections(_render(*_one("69.90"), weighed={(DEAL, CODE)}))[DEAL]
+    assert '<p class="price">Price today: <b><i>₪</i>69<sup>.90</sup></b><small> a kilogram</small></p>' in body
+    assert ("Listed price ₪69.90 a kilogram, before promotions, as listed in the chain's price files"
+            in _read(_fold(body)))
+    (today,) = re.findall(r'<p class="today">(.*?)</p>', _fold(body))
+    assert re.fullmatch(r"Listed price ₪69\.90 a kilogram, before promotions, as listed in the chain's price files"
+                        r"stores ₪69\.90 to ₪70\.90, \d+ of \d+ list it", _read(today))
+    page = _render(*_one("69.90"), weighed={(DEAL, CODE)})
+    assert '<strong>₪69.90<small> a kilogram</small></strong>' in _badge_of(page, DEAL)
+    bare = _sections(_render(*_one("69.90")))[DEAL]
+    assert "kilogram" not in bare
+
+
+def test_a_holes_median_says_a_kilogram():
+    """W4: a hole's median, from too few files, says a kilogram when the product is weighed today."""
+    days = _days(holes={(DEAL, DAY)})
+    body = _sections(_render(*_one("69.90"), column_days=days, weighed={(DEAL, CODE)}))[DEAL]
+    assert '</span> ₪69.90 a kilogram<small>' in _fold(body)
+    bare = _sections(_render(*_one("69.90"), column_days=days))[DEAL]
+    assert '</span> ₪69.90<small>' in _fold(bare)
+
+
+def test_rows_weighed_beside_a_unit_promotion():
+    """Review Focus 4: a weighed product whose judged promotion is priced a unit: today's price and the listed price
+    say a kilogram, the promotion keeps its own unit."""
+    body = _sections(_render(*_one("69.90", _struct("50.00")), weighed={(DEAL, CODE)}))[DEAL]
+    assert "Price today: ₪50.00 a kilogram" in _read(body)
+    assert "Deal price ₪50.00 per unit" in _read(_fold(body))
+    assert "Listed price ₪69.90 a kilogram" in _read(_fold(body))

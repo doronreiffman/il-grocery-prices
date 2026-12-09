@@ -53,6 +53,13 @@ The products (`PRODUCTS`, `listed`, `promotions`):
     4.00 (71) at all three stores on days 120 to 126.
   - U12, a sale at the listed price (S9, q79): 6.50 on days 92 to 120; 6.50 (72) on days 120 to 126.
 
+The marks (`WEIGHED`; q81, docs/weighed-prices.md, section 4): every item of every price file says `<bIsWeighted>`, 1
+for G4 at both Rami Levy stores, U6 at Universe's store 81 alone and G5 at Deal's store 21 alone, 0 for every other. A
+store type's product is sold by weight when the stores marking it, doubled, are more than the stores listing it (W3):
+G4 at Rami Levy, 2 of 2, on every day with its files; not U6 at Universe, 1 of 3, nor G5 at Deal, 1 of 2, an exact
+half, nor U2 and U7, 1 kg packs marked 0. Only prices of today say a kilogram (W4; decision 7). The marks move no
+price, so no forecast, score, site-day or basket file.
+
 The run (`run`): days 1 to 29 extracted; from day 30, the first forecast day, the site run of each day at 12:33 Israel
 time, S3's clock at 12:33:07, so every day is frozen on time. The basket is G1, G2 and G6, with at least 3 items.
 
@@ -146,6 +153,7 @@ promotions read: q78); its verdicts are worked under "The verdicts" below.
   and 41), on promotion on 31; days 40 and 41 lie between the runs of 26-32 and 47-53, where a one-day run could hide:
   "Runs seen", "at most 14". G4 at Rami Levy: on promotion on 14 of its 88 days (85 to 98), the run "seen" (40 and 41
   outside it), ended on day 98, 22 days ago; its listed price "did not change on the 88 days with records of the 90".
+  G4's page says a kilogram after each of its prices of today, with no sale (the marks, above; "The verdicts").
 
 The verdicts (docs/store-first.md, S0 to S8; `shopper.verdict`). The tracked days are those of the 90 before the day
 with records at the column, its promotions read and the product listed (S0, per product); a day price is the lower of
@@ -164,6 +172,12 @@ prices (S2), and the figures are as shown, to the agora.
 - G4 at Rami Levy, day 85: days 1 to 84 but 40 and 41 (no files), 82 tracked, all 69.90; today 75.00 / 1.5 = 50.00 a
   kilogram (promotion 40): 19.90 off, deal-3 (5.00 or more); its sale starts today, so all 82 days are before it,
   none at or below 50.00; on sale on 0 of 82.
+- G4 at Rami Levy, day 120: days 30 to 119 but 40 and 41, 88 tracked: 74 at 69.90 and 14 on sale at 50.00 a kilogram
+  (85-98). No promotion runs today: no sale, today's price the listed 69.90, a kilogram's (the marks, above): "Price
+  today: ₪69.90 a kilogram", and the same in its badge ("Rami Levy · ₪69.90 a kilogram · no sale today"), its
+  fold-out's listed price, its chart's end, its chart table's Today cell and its chart's text ("lowest ₪50.00, highest
+  ₪69.90, today ₪69.90 a kilogram."). Its earlier prices stay bare (decision 7): last this low day 119 (29 April) at
+  69.90; on sale on 14 of 88, the last sale ended on day 98 (8 April) at 50.00.
 - G5 at Deal, day 99: days 9 to 98 but 50 and 51, 88 tracked: 15 at 4.50 (30-44) and 73 at 6.00. Of the 88 sorted, the
   45th (index 44) is 6.00. Today 4.50 (promotion 50, store 21's alone, wide): 1.50 off, deal-1 (1.00 to 2.99); its
   sale starts today, so all 88 days are before it: last this low day 44 (13 February) at 4.50, equal to today's; on
@@ -315,6 +329,10 @@ PRODUCTS = {   # code: (name, Quantity, UnitQty), as every price file states the
     U12: ("סילאן בדיקה 350 גרם", "350", "גרם"),
 }
 assert all(is_gs1(code) for code in PRODUCTS)
+# The items each price file marks weighed (`<bIsWeighted>1`), by chain, store and code; every other item says 0 (q81:
+# docs/weighed-prices.md, section 4): G4 at both Rami Levy stores, weighed; U6 at Universe's store 81 alone, 1 of 3,
+# and G5 at Deal's store 21 alone, 1 of 2, an exact half: neither weighed
+WEIGHED = {("ramilevy", "1", G4), ("ramilevy", "2", G4), ("shufersal", "81", U6), ("shufersal", "21", G5)}
 
 # Whose files are missing: Rami Levy's every store on days 40 and 41 (9 and 10 February); Deal's two stores on days 50
 # and 51 (19 and 20 February), while Sheli's and Yesh Chesed's are there.
@@ -444,10 +462,12 @@ def _name(kind: str, slug: str, store: str, sub_chain: str, n: int) -> str:
 
 
 def price_file(slug: str, store: str, n: int) -> bytes:
-    """The store's gzipped full price file of day n, in the common layout."""
+    """The store's gzipped full price file of day n, in the common layout, each item's `bIsWeighted` 1 when `WEIGHED`
+    names it at the store, else 0."""
     items = "".join(
         f"<Item><ItemCode>{code}</ItemCode><ItemName>{name}</ItemName><ItemPrice>{price}</ItemPrice>"
         f"<Quantity>{quantity}</Quantity><UnitQty>{unit}</UnitQty>"
+        f"<bIsWeighted>{1 if (slug, store, code) in WEIGHED else 0}</bIsWeighted>"
         f"<PriceUpdateTime>2025-12-31 08:00:00</PriceUpdateTime></Item>"
         for code, (name, quantity, unit) in PRODUCTS.items()
         if (price := listed(slug, store, code, n)) is not None)

@@ -68,7 +68,7 @@ def _write_day(tmp_path, files, priced=None, slug="shufersal", day=DAY):
     folder.mkdir(parents=True, exist_ok=True)
     for name, data in files.items():
         (folder / name).write_bytes(data)
-    rows = [Row(store, "1", code, normalize(code), is_gs1(code), "מוצר", Decimal(price), "", "", "", "", "PriceFull")
+    rows = [Row(store, "1", code, normalize(code), is_gs1(code), "מוצר", Decimal(price), "", "", "", "", "PriceFull", None)
             for store, items in (priced or {}).items() for code, price in items]
     write_table(rows, table_path(tables, slug, day))
     return raw, tables

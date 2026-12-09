@@ -12,7 +12,8 @@ the scale), and the frozen forecasts file of the day scored. The script writes a
 it made, which its marker <folder>/made.json names, or a new or empty one: any other --work (the repository's root, a
 data folder) is refused with nothing touched, and nothing is deleted through a symlink. Names and barcodes are
 synthetic: nothing from the archive is read or written. The listed price steps every 30 days; a wide item is on a
-promotion 7 days in 21; no column-day is a hole.
+promotion 7 days in 21; every 13th item is weighed (7.7%; on 3 December 2026, 9,852 of 130,914 were, 7.5%:
+docs/weighed-prices-plan.md, Deviations); no column-day is a hole.
 
 Then the build's compute, step by step as `shopper.build.build_site` runs it and through its own functions: the
 history (`load`), the covered registry, the scoring of the one due day (`build._score`, through a freezer that holds
@@ -115,7 +116,8 @@ def _column_rows(key: str, index: int, step: int, pool: int, counts: tuple[int, 
                    price_exact := CAST(300 + (i * 31) % 4000 AS VARCHAR) || '/100', per := 'unit',
                    low := NULL::DECIMAL(12,3), high := NULL::DECIMAL(12,3), valid := true, why := NULL::VARCHAR,
                    restrictions := ['club'], programmes := []::VARCHAR[], min_spend := NULL::DECIMAL(12,2),
-                   stores := 10, wide := true)] ELSE [] END AS {struct}) AS promotions
+                   stores := 10, wide := true)] ELSE [] END AS {struct}) AS promotions,
+               (i % 13 = 0) AS weighed
         FROM range({items}) t(i)"""
 
 
@@ -181,7 +183,7 @@ def make(work: Path, scale: float, days: int) -> None:
                     reports[column.key] = ColumnReport(
                         column=column.key, included=20, with_file=20, hole=False, counted=20, promo_files=20,
                         promo_hole=False, items=counts[0], wide=counts[1], on_promotion=counts[2],
-                        valid_deals=counts[2], under_floor=False)
+                        valid_deals=counts[2], under_floor=False, weighed=(counts[0] + 12) // 13)
                 out = items_path(tables, slug, day)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 con.execute(f"COPY (SELECT {names} FROM ({' UNION ALL '.join(selects)}) ORDER BY \"column\", code) "

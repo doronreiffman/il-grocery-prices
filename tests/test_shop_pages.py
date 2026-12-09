@@ -243,13 +243,14 @@ def test_the_hiring_links_stand_alone():
 TITLE = "גבינה צהובה 200 גרם"
 
 
-def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE, first=0, **struct) -> DealRow:
+def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE, first=0, weighed=False,
+              **struct) -> DealRow:
     """A row of `column`'s front list as the build makes it: the product listed at `listed` from `first` days back to
     90 (every day of the 91 by default), today's promotion at `price` a unit, today on promotion as the items table
     marks a day a counting promotion runs (the whole-branch review's n1), its verdict worked by `shopper.verdict` over
     every column's 91 days. 10.00 against 7.00 is ₪3.00 off, shade deal-2."""
     pair = replace(_pair(column, _listed(listed, first), promotions=[_struct(price, **struct)], on=[DAY]), code=code)
-    return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY))
+    return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY, weighed=weighed))
 
 
 def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210, days=90) -> StoreFront:
@@ -465,6 +466,13 @@ def test_a_row_shows_the_badge_its_condition_todays_price_and_the_usual_price():
             '</td><td role="cell">₪50.00 a kilogram</td><td role="cell">₪69.90 a kilogram</td>') in cells
     plain = re.search(r"<tr data-column[^>]*>(.*?)</tr>", _storepage()).group(1)
     assert '<span class="badge deal-2">DEAL · ₪3.00 off</span></td>' in plain     # no condition
+
+
+def test_a_weighed_rows_cells_say_a_kilogram_beside_a_unit_promotion():
+    """W4: a weighed product's row says a kilogram in both price cells, though its promotion is priced a unit."""
+    row = _deal_row(RAMI, listed="69.90", price="50.00", weighed=True)
+    cells = re.search(r"<tr data-column[^>]*>(.*?)</tr>", _storepage(_front(RAMI, rows=[row]))).group(1)
+    assert re.findall(r'<td role="cell">([^<]*)</td>', cells) == ["₪50.00 a kilogram", "₪69.90 a kilogram"]
 
 
 def test_the_filters_need_no_script():
@@ -1048,6 +1056,21 @@ def test_the_method_page_states_the_rules_with_the_codes_constants(monkeypatch):
     front = _rule(changed, "The front page's list.")
     assert "on at least 15 of the 21 days" in front and "the top 40 are shown" in front
     assert "20 of the 30" not in front
+
+
+WEIGHED_RULE = ("A product is sold by weight at a column when more than half the column's stores listing it that day "
+                "mark it weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there "
+                "are then a kilogram's and say so. The mark alone is read, never the unit beside it. Shufersal's, Rami "
+                "Levy's and Yochananof's files name a kilogram on such rows. Osher Ad's name a unit and some Carrefour "
+                "stores' a litre or a metre: there, that the price is a kilogram's is this site's reading, checked "
+                "against the other chains' kilogram prices on 3 December 2026.")
+
+
+def test_the_method_page_states_the_weighed_rule():
+    """q81 (docs/weighed-prices.md, section 3, "The method page's sentence"): the rule, after P2 and before P3."""
+    rules = _rules_of(_method())
+    assert unescape(_rule(rules, "Sold by weight.")) == WEIGHED_RULE
+    assert rules.index("<b>P2 ") < rules.index("<b>Sold by weight.</b>") < rules.index("<b>P3 ")
 
 
 HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")

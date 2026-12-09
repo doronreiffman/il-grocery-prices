@@ -277,12 +277,12 @@ def _days_of(*prices, on=()):
 
 
 def _verdict(call="deal", column="carrefour-market", days=(), today=None, usual=None, saving=None, struct=None,
-             low=None, sale=None, on_sale=False, sold_at=None):
+             low=None, sale=None, on_sale=False, sold_at=None, weighed=False):
     from shopper.verdict import Verdict
     return Verdict(column=column, call=call, days=days, today_price=None if today is None else Decimal(today),
                    struct=struct, usual=None if usual is None else Decimal(usual),
                    saving=None if saving is None else Decimal(saving), last_low=low, last_sale=sale,
-                   on_sale_today=on_sale, sold_at=sold_at)
+                   on_sale_today=on_sale, sold_at=sold_at, weighed=weighed)
 
 
 def _condition_struct(**more) -> dict:
@@ -975,3 +975,54 @@ def test_the_cards_words_say_no_never_phrase_or_we():
     for text in (words.CARD_TITLE, words.CARD_DESCRIPTION, words.CARD_ALT):
         assert not [phrase for phrase in NEVER if flatten(phrase) in flatten(text)], text
         assert not PRONOUNS.search(flatten(text)), text
+
+
+WITH_PRICE = ("no_sale", "some_stores", "new", "no_history", "mostly_unknown", "deal", "no_deal", "few_stores",
+              "same_price")
+
+
+@pytest.mark.parametrize("call", WITH_PRICE)
+def test_a_weighed_products_price_today_says_a_kilogram_on_every_call_with_one(call):
+    """W4: a weighed product's price today says a kilogram, whatever the call and whether or not a promotion is judged."""
+    for struct in (None, _condition_struct()):
+        found = _verdict(call, today="69.90", weighed=True, struct=struct)
+        assert words.price_line(found) == "Price today: ₪69.90 a kilogram"
+        assert words.short_parts(found)[1] == "₪69.90 a kilogram"
+
+
+def test_the_designs_badge():
+    found = _verdict("some_stores", column="ramilevy", today="110.00", weighed=True)
+    assert words.short_badge(found) == "Rami Levy · ₪110.00 a kilogram · on sale at some stores only"
+
+
+def test_a_judged_kilogram_promotion_labels_its_part_when_the_rows_say_nothing():
+    found = _verdict("deal", today="50.00", struct=_condition_struct(per="kg"))
+    assert words.price_line(found) == "Price today: ₪50.00 a kilogram"
+
+
+def test_a_unit_product_stays_bare():
+    assert words.price_line(_verdict("no_sale", today="14.00", struct=None)) == "Price today: ₪14.00"
+    assert words.price_line(_verdict("deal", today="14.00", struct=_condition_struct())) == "Price today: ₪14.00"
+
+
+def test_the_listed_price_says_a_kilogram_when_asked():
+    assert words.listed_price(Decimal("69.90"), kilogram=True) == \
+        "Listed price ₪69.90 a kilogram, before promotions, as listed in the chain's price files"
+    assert words.listed_price(Decimal("69.90")) == \
+        "Listed price ₪69.90, before promotions, as listed in the chain's price files"
+
+
+def test_the_charts_text_says_todays_kilogram_alone():
+    found = _verdict("no_sale", days=_days_of("69.90", "69.90", "50.00"), today="50.00", usual="69.90", weighed=True)
+    assert words.chart_summary(found) == \
+        "Price chart: usually ₪69.90, lowest ₪50.00, highest ₪69.90, today ₪50.00 a kilogram."
+    bare = _verdict("no_sale", days=_days_of("69.90", "69.90", "50.00"), today="50.00", usual="69.90")
+    assert words.chart_summary(bare).endswith("today ₪50.00.")
+
+
+def test_earlier_prices_stay_bare_beside_a_kilogram():
+    """Decision 7: only today's prices say a kilogram."""
+    days = _days_of("65.00", "69.90", "50.00", "69.90", "69.90", on=(2,))
+    found = _verdict("no_sale", days=days, today="69.90", weighed=True, low=days[0], sale=days[2])
+    assert words.last_low(found) == "Last this low: 1 October, at ₪65.00."
+    assert words.how_often(found).endswith("The last sale ended 3 October, at ₪50.00.")

@@ -30,6 +30,7 @@ TABLE_COLUMNS = [
     ("store", "VARCHAR"), ("sub_chain", "VARCHAR"), ("code", "VARCHAR"), ("code_norm", "VARCHAR"),
     ("gs1", "BOOLEAN"), ("name", "VARCHAR"), ("price", "DECIMAL(12,2)"), ("quantity", "VARCHAR"),
     ("unit", "VARCHAR"), ("unit_of_measure", "VARCHAR"), ("updated", "VARCHAR"), ("file", "VARCHAR"),
+    ("weighed", "BOOLEAN"),
 ]
 
 
@@ -270,3 +271,46 @@ def test_main_prints_the_report_and_the_seconds(tmp_path, capsys):
     report_text, seconds = capsys.readouterr().out.rstrip("\n").rsplit("\n", 1)
     assert json.loads(report_text) == json.loads((table_path(tmp_path / "tables", SLUG, DAY).parent / "report.json").read_text())
     assert seconds.startswith("extracted in ") and seconds.endswith(" seconds")
+
+
+def _marked_file(*items: tuple[str, str | None], unit: str = "", quantity: str = "", measure: str = "") -> bytes:
+    """A gzipped price file; each item is (code, the bIsWeighted text, or None for no element)."""
+    body = "".join(
+        f"<Item><ItemCode>{code}</ItemCode><ItemName>מוצר</ItemName><ItemPrice>5.00</ItemPrice>"
+        f"<Quantity>{quantity}</Quantity><UnitQty>{unit}</UnitQty><UnitOfMeasure>{measure}</UnitOfMeasure>"
+        + ("" if mark is None else f"<bIsWeighted>{mark}</bIsWeighted>") + "</Item>" for code, mark in items)
+    return gzip.compress(f"<Root><Items>{body}</Items></Root>".encode(), mtime=0)
+
+
+def test_a_rows_mark_is_true_false_or_nothing(tmp_path):
+    marks = ["1", "0", "", "2", "true", "1.0", None]
+    data = _marked_file(*((f"729000000000{i}", mark) for i, mark in enumerate(marks)))
+    day_file = _day_file(tmp_path, EARLY_722, data)
+    rows, _ = rows_from(day_file)
+    assert [row.weighed for row in rows] == [True, False, None, None, None, None, None]
+    out = tmp_path / "t" / "prices.parquet"
+    write_table(rows, out)
+    assert [r[12] for r in _read_table(out)] == [True, False, None, None, None, None, None]  # NULL, never ""
+
+
+def test_the_unit_never_decides_weighed(tmp_path):
+    day_file = _day_file(tmp_path, EARLY_722, _marked_file(("7290000000001", "1"), unit="יחידות"))
+    kilo = _day_file(tmp_path, LATE_722, _marked_file(("7290000000002", "0"), quantity="1", unit="קילוגרם",
+                                                     measure="1 קילוגרם"))
+    assert [row.weighed for row in rows_from(day_file)[0] + rows_from(kilo)[0]] == [True, False]
+
+
+def test_a_repeated_codes_last_mark_wins(tmp_path):
+    a, b = "7290000000001", "7290000000002"
+    day_file = _day_file(tmp_path, EARLY_722, _marked_file((a, "0"), (b, "1"), (a, "1"), (b, "0")))
+    rows, _ = rows_from(day_file)
+    assert {row.code: row.weighed for row in rows} == {a: True, b: False}
+
+
+def test_the_prices_report_gains_no_key(tmp_path):
+    raw = raw_tree(tmp_path, {LATE_722: NCR_722.read_bytes()})
+    report = extract(raw, SLUG, DAY, tmp_path / "tables")
+    report_path = table_path(tmp_path / "tables", SLUG, DAY).parent / "report.json"
+    assert set(json.loads(report_path.read_text())) == {"slug", "day", "files", "skipped", "stores", "rows",
+                                                        "unreadable_prices", "repeated", "conflicting"}
+    assert report.rows == 3
