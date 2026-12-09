@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge.
 
-**Status:** approved by the owner on 9 December 2026, with the answers to its questions (decisions 7 to 9; section 8); its plan [weighed-prices-plan.md](weighed-prices-plan.md); not yet built. Sections 1 to 3 rest on the owner's decisions of that day. The calls this document adds are listed in section 8, and the owner can overturn any. It changes one sentence of [site-look.md](site-look.md) ("The label", line 162: when "a kilogram" follows the price) and the rule behind those words in [honest-verdicts.md](honest-verdicts.md), section 2. No price, verdict, count or forecast changes.
+**Status:** approved by the owner on 9 December 2026, with the answers to its questions (decisions 7 to 9; section 8); its plan [weighed-prices-plan.md](weighed-prices-plan.md); built on 9 December 2026, not yet deployed. Sections 1 to 3 rest on the owner's decisions of that day. The calls this document adds are listed in section 8, and the owner can overturn any. It changes one sentence of [site-look.md](site-look.md) ("The label", line 162: when "a kilogram" follows the price) and the rule behind those words in [honest-verdicts.md](honest-verdicts.md), section 2. No price, verdict, count or forecast changes.
 
 ## Why
 
