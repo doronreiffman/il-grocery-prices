@@ -864,8 +864,11 @@ def test_a_day_whose_items_tables_came_before_the_flag_builds_its_pages_as_befor
     """Review Focus 1, a deploy between the 12:03 extractions and the 12:33 site run: the same day built twice, from
     DAY's tables with every mark false, then from DAY's prices and items tables written without the column and its
     items reports without their count. The build finishes, every file it writes is as before, byte for byte, and the
-    outcomes are alike but for the run: its seconds, and the basket record's path read from its own data folder. The
-    run id's random part is fixed (as tests/test_build.py fixes it), so the two runs share an id."""
+    outcomes are alike but for the run (its seconds, and the basket record's path read from its own data folder) and
+    the counts of weighed products (W6): none for each store type, and no store type stopped marking, where the
+    reports came before the count; 0 for each where they did not. The second build reads DAY's tables as they were
+    written, with no extraction of its own. The run id's random part is fixed (as tests/test_build.py fixes it), so
+    the two runs share an id."""
     monkeypatch.setattr(collector.run.secrets, "token_hex", lambda nbytes: "abcd")
     first, second = tmp_path / "first", tmp_path / "second"
     flagged, unflagged = tree(first), tree(second)
@@ -877,7 +880,45 @@ def test_a_day_whose_items_tables_came_before_the_flag_builds_its_pages_as_befor
     _before_the_flag(unflagged)
     before, after = _build(flagged, first / "site"), _build(unflagged, second / "site")
     assert _files(first / "site") == _files(second / "site")
-    assert _but_its_run(before, flagged) == _but_its_run(after, unflagged)
+    assert (replace(_but_its_run(before, flagged), weighed={}, stopped={})
+            == replace(_but_its_run(after, unflagged), weighed={}, stopped={}))
+    assert before.weighed == {column.key: 0 for column in COLUMNS}
+    assert after.weighed == {column.key: None for column in COLUMNS}
+    assert before.stopped == after.stopped == {}
+    with duckdb.connect() as con:
+        for slug in SLUGS:
+            names = [name for name, *_ in con.execute(
+                f"DESCRIBE SELECT * FROM read_parquet({sql_text(str(items_path(unflagged / 'tables', slug, DAY)))}, "
+                "hive_partitioning = false)").fetchall()]
+            assert "weighed" not in names and "code" in names, slug
+
+
+def test_the_outcome_gives_each_store_types_count_today(tmp_path):
+    """W6: the outcome gives each store type's count of weighed products today, its items report's, in the site's
+    order. DAY's Shufersal items table by hand, two weighed at Sheli and one at Deal, and the day before's with other
+    counts; the other chains' tables of DAY, extracted or Osher Ad's by hand, mark none."""
+    sheli, deal = "shufersal-sheli", "shufersal-deal"
+    x, y = "2000000000077", "2000000000084"   # synthetic GS1 codes
+    data, site = tree(tmp_path), tmp_path / "site"
+    _table(data / "tables", "shufersal", DAY, rows=[_row(sheli, x, "7.00", weighed=True),
+                                                    _row(sheli, y, "3.00", weighed=True),
+                                                    _row(deal, x, "7.00", weighed=True), _row(deal, y, "3.00")])
+    _table(data / "tables", "shufersal", DAY - timedelta(days=1), rows=[_row(sheli, x, "7.00", weighed=True),
+                                                                        _row(deal, x, "7.00")])
+    outcome = _build(data, site)
+    assert outcome.weighed == {column.key: {sheli: 2, deal: 1}.get(column.key, 0) for column in COLUMNS}
+    assert list(outcome.weighed) == [column.key for column in COLUMNS]
+
+
+def test_a_store_type_that_stops_marking_is_in_the_outcome(tmp_path):
+    """W6: Osher Ad marks milk weighed the day before DAY and nothing on DAY; the outcome names it, with the day
+    before's count and that day. The other store types, with no earlier day of records or none marked, are not named."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    _table(data / "tables", OSHER, DAY - timedelta(days=1),
+           rows=[_row(OSHER, MILK, "6.15", weighed=True), _row(OSHER, PASTA, "4.90"), _row(OSHER, EGGS, "11.60"),
+                 _row(OSHER, B, "9.90"), _row(OSHER, C, "2.50", wide=False)])
+    outcome = _build(data, site)
+    assert outcome.stopped == {OSHER: (1, DAY - timedelta(days=1))}
 
 
 def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, capsys):

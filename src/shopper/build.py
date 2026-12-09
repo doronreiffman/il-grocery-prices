@@ -145,7 +145,7 @@ from shopper.extract import extract_chain_day
 from shopper.forecast import forecasts, forecasts_csv
 from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiffer, cutoff, days_with, ledger,
                             scores_site_key, site_key)
-from shopper.history import Covered, History, Pair, covered, covered_path, load
+from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
 from shopper.items import HORIZON, items_path
 from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket, render_method, render_record,
                            render_root, render_store, store_path)
@@ -197,7 +197,10 @@ class SiteOutcome:
     file did not list (the only ones the site run alerts for); the pages written and the data files new to the
     site, as site paths; each chain's promotions error, by slug; each ScoresDiffer's message; each chain's extraction
     seconds (None for tables kept); the site-day file as the pages show it, and whether this run revised it; the
-    seconds of the scoring, of the one pass and of the word index; the word index's figures."""
+    seconds of the scoring, of the one pass and of the word index; the word index's figures; each store type's count of
+    weighed products today, from its items report, in COLUMNS order (None for a report written before the count), and
+    the store types that stopped marking them (`shopper.history.stopped_marking`: by column, the latest earlier count
+    and its day), for the site run's summary and its alert (q81 W6)."""
     day: date
     run_id: str
     unchanged: bool
@@ -216,6 +219,8 @@ class SiteOutcome:
     revised: bool
     seconds: dict[str, float]
     words: WordFigures
+    weighed: dict[str, int | None]
+    stopped: dict[str, tuple[int, date]]
 
 
 class _Watched(History):
@@ -615,7 +620,9 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     return SiteOutcome(day=day, run_id=run_id, unchanged=unchanged, basket=basket_outcome, frozen=frozen,
                        scored=sorted(scores), pages=written, data=data, promotions_errors=errors, due=due_days,
                        out_of_reach=far, newly_out_of_reach=_newly(far, site_dir, day), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
-                       revised=revised, seconds=seconds, words=words)
+                       revised=revised, seconds=seconds, words=words,
+                       weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
+                       stopped=stopped_marking(history.column_days, day))
 
 
 def _days(days) -> str:

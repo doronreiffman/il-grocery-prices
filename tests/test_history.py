@@ -7,7 +7,7 @@ The items tables here are written with Task 6's own columns and report (`shopper
 import json
 import os
 import random
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -20,7 +20,7 @@ from basket.record import money
 from basket.rules import MissingTable
 from shopper.columns import columns_of
 from shopper.history import (BATCH, READ_DAYS, ColumnDay, Covered, History, Pair, Point, Window, counted, covered,
-                             covered_path, load, read_covered, window)
+                             covered_path, load, read_covered, stopped_marking, window)
 from shopper.items import COLUMNS as ITEM_COLUMNS, NULLABLE, ColumnReport, ItemsReport, items_path
 import shopper_random
 
@@ -54,7 +54,8 @@ def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=()
     """The chain's items table of the day and its report: every column of the chain, 4 included stores each, a hole
     (1 of 4 with a file) for the columns in `holes`, a promotion hole for those in `promo_holes` (every column when
     the chain's promotions were not read, `error`). `columns` is the table's layout: a shorter one writes only the
-    first values of each row, as a table written before a column was added."""
+    first values of each row, as a table written before a column was added; one without `weighed` writes a report
+    without its count, as a run before the flag did (q81 W6)."""
     out = items_path(tables, slug, day)
     out.parent.mkdir(parents=True, exist_ok=True)
     csv_path = out.with_name("rows.csv")
@@ -72,9 +73,12 @@ def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=()
                                     promo_files=0 if promo_hole else with_file, promo_hole=promo_hole,
                                     items=len(mine), wide=sum(bool(row[9]) for row in mine), on_promotion=0,
                                     valid_deals=0, under_floor=False, weighed=sum(bool(row[13]) for row in mine))
-    report = ItemsReport(slug=slug, day=day.isoformat(), columns=reports, outside=[], promotions_error=error, texts=0,
-                         promotions=None)
-    out.with_name("report.json").write_text(json.dumps(asdict(report)))
+    report = asdict(ItemsReport(slug=slug, day=day.isoformat(), columns=reports, outside=[], promotions_error=error,
+                                texts=0, promotions=None))
+    if "weighed" not in (name for name, _ in columns):
+        for found in report["columns"].values():
+            del found["weighed"]
+    out.with_name("report.json").write_text(json.dumps(report))
 
 
 def _registry(path: Path) -> list[dict]:
@@ -701,3 +705,40 @@ def test_the_view_names_its_columns_and_never_reads_the_flag(tmp_path):
     with load(tmp_path, DAY, [RAMI])._connect() as con:
         names = [column[0] for column in con.execute("SELECT * FROM items").description]
     assert names == ["day", *(name for name, _ in ITEM_COLUMNS[:-1])]
+
+
+# Each store type's count of weighed products, and the store types that stopped marking (q81 W6)
+
+def test_a_column_days_count_is_its_reports(tmp_path):
+    _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True), _row(SHELI, B, weighed=True), _row(SHELI, C),
+                                 _row(DEAL, A)])
+    _table(tmp_path, SHUF, back(1), [_row(SHELI, A, weighed=True)], columns=WITHOUT_WEIGHED)
+    _table(tmp_path, SHUF, back(2), [_row(SHELI, A)])
+    history = load(tmp_path, DAY, [SHUF])
+    assert history.column_days[(SHELI, DAY)].weighed == 2
+    assert history.column_days[(DEAL, DAY)].weighed == 0
+    assert history.column_days[(SHELI, back(1))].weighed is None     # a report written before the count
+    assert history.column_days[(SHELI, back(2))].weighed == 0
+    assert history.column_days[(SHELI, back(3))].weighed is None     # no table
+
+
+def _marking(today, before=(), hole_today=False, hole_before=False, earlier=(), column=SHELI):
+    """A column's days and their counts: today's, then each day before it in turn, latest first, `before`'s (each a
+    hole with `hole_before`) and then `earlier`'s; a count None as a report written before the count gives it."""
+    counts = {DAY: today, **{back(n): count for n, count in enumerate((*before, *earlier), 1)}}
+    holes = {DAY} if hole_today else set()
+    if hole_before:
+        holes |= {back(n) for n in range(1, len(before) + 1)}
+    return {key: replace(found, weighed=counts[key[1]]) for key, found in _days(column, counts, holes).items()}
+
+
+def test_stopped_marking():
+    assert stopped_marking(_marking(today=0, before=[5]), DAY) == {SHELI: (5, back(1))}
+    assert stopped_marking(_marking(today=0, before=[0, 5]), DAY) == {}                   # none the day before too
+    assert stopped_marking(_marking(today=0, before=[None, 5]), DAY) == {SHELI: (5, back(2))}   # an old report skipped
+    assert stopped_marking(_marking(today=0, before=[0], hole_before=True, earlier=[5]), DAY) == {SHELI: (5, back(2))}
+    assert stopped_marking(_marking(today=0, hole_today=True, before=[5]), DAY) == {}      # a hole today
+    assert stopped_marking(_marking(today=3, before=[5]), DAY) == {}
+    assert stopped_marking(_marking(today=None, before=[5]), DAY) == {}                    # today's report before it
+    both = {**_marking(today=0, before=[5]), **_marking(today=0, before=[None, 1], column=DEAL)}
+    assert list(stopped_marking(both, DAY).items()) == [(DEAL, (1, back(2))), (SHELI, (5, back(1)))]  # the site's order

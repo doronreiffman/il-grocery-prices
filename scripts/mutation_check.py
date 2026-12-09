@@ -6427,6 +6427,17 @@ MUTATIONS = {
     "a section's verdict worked without today's mark (q81 build)": (SHOP_BUILD, ', weighed=(key, found.code) in self.weighed)', ')'),
     "one store type's mark given to the whole page (q81 build)": (SHOP_BUILD, 'weighed=(key, found.code) in self.weighed', 'weighed=any(code == found.code for _, code in self.weighed)'),
     "a table without the flag stopping the build (q81 build)": (HISTORY_FOR_SHOP_BUILD, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
+    # W6: each store type's count of weighed products in the site run's summary, and one alert when a count falls to
+    # none after the latest earlier day with a count had some (q81 alert)
+    "an old report's missing count read as zero (q81 alert)": (SHOP_HISTORY, 'weighed=found.get("weighed"))', 'weighed=found.get("weighed", 0))'),
+    "no alert when a count falls to none (q81 alert)": (SHOP_HISTORY, '            break\n    return stopped\n', '            break\n    return {}\n'),
+    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if found.weighed >= 1:', 'if found.weighed >= 0:'),
+    "the day before read through a hole (q81 alert)": (SHOP_HISTORY, 'if found is None or not found.record or found.weighed is None:', 'if found is None or found.weighed is None:'),
+    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed != 0:', 'if today is None or today.weighed != 0:'),
+    "the outcome's counts read from the day before (q81 alert)": (SHOP_BUILD, 'history.column_days[(column.key, day)].weighed', 'history.column_days[(column.key, day - timedelta(days=1))].weighed'),
+    "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day))', 'stopped={})'),
+    "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
+    "a store type that stops marking left out of the alerts (q81 alert)": (BASKET_HANDLER, '    if outcome.stopped:\n', '    if False:\n'),
 }
 
 

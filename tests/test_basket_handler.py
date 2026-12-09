@@ -50,6 +50,7 @@ from shopper import extract as shop_extract
 from shopper import guard as shop_guard
 from shopper.assets import asset_files
 from shopper.build import LEDGER, STEP_LINE
+from shopper.columns import COLUMNS
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, archive_key, ledger, scores_archive_key, scores_site_key, site_key
 from shopper.history import load as shop_load
 from shopper.product import page_path
@@ -699,8 +700,8 @@ def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
                        "unchanged": False, "site_day_unchanged": False, "pages": True, "uploaded": PUBLISHED,
                        "pages_uploaded": pages_put(outcome), "invalidation": "memory-1",
                        "record": record_key(DAY, run_id), "forecasts": NO_FORECASTS, "scored": [],
-                       "promotions_errors": {}, "alerts": [], "words": asdict(outcome.words),
-                       "seconds": summary["seconds"]}
+                       "promotions_errors": {}, "alerts": [], "weighed": dict(outcome.weighed),
+                       "words": asdict(outcome.words), "seconds": summary["seconds"]}
     assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published"]   # no probe
     assert summary["words"]["published"]
     assert list(summary["seconds"]) == list(STEPS)
@@ -1530,6 +1531,24 @@ def test_a_manifest_over_its_cap_raises_one_alert(site_morning, tmp_root, monkey
 def test_the_alert_names_the_cap_in_full():
     """The manifest's alert in the plan's words, the cap MANIFEST_MAX (150,000 bytes) written with its commas."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
-                              words=SimpleNamespace(published=False, manifest=151_204))
+                              words=SimpleNamespace(published=False, manifest=151_204), stopped={})
     assert handler_module._alerts(outcome) == [
         "words: the manifest is 151,204 bytes, over 150,000: today's search only"]
+
+
+def test_the_summary_gives_each_store_types_weighed_count(site_morning, tmp_root, outcomes):
+    """W6 (q81: docs/weighed-prices.md): the summary gives each store type's count of weighed products today, as the
+    build's outcome has it, in the site's order."""
+    summary = run(CFG, BASKET_EVENT, site_deps(site_morning), RUN_AT, tmp_root)
+    [outcome] = outcomes
+    assert summary["weighed"] == dict(outcome.weighed) and list(summary["weighed"]) == [c.key for c in COLUMNS]
+
+
+def test_a_store_type_that_stops_marking_raises_one_alert():
+    """W6: the store types whose count of weighed products fell to none today, after the latest earlier day with a
+    count had one or more, in one alert line: each by its name on the site, with that count and that day."""
+    outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
+                              words=SimpleNamespace(published=True, manifest=0),
+                              stopped={"osherad": (98, date(2026, 12, 7)), "ramilevy": (412, date(2026, 12, 8))})
+    assert handler_module._alerts(outcome) == [
+        "weighed: none marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08"]
