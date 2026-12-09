@@ -675,6 +675,8 @@ def test_a_new_table_and_an_old_one_read_in_either_order(tmp_path, new_first):
     history = load(tmp_path, DAY, [RAMI])
     assert [sorted(pair.points) for pair in history.pairs()] == [[back(2), back(1), DAY]]
     covered(history, None, tmp_path / "covered.parquet")   # the listings' read too
+    with history._connect() as con:   # and a read of every column of the view
+        assert len(con.execute("SELECT * FROM items").fetchall()) == 3
 
 
 def test_todays_marks_come_from_todays_tables_alone(tmp_path):
@@ -682,12 +684,14 @@ def test_todays_marks_come_from_todays_tables_alone(tmp_path):
     _table(tmp_path, SHUF, back(1), [_row(SHELI, B, weighed=True)])
     _table(tmp_path, SHUF, back(10), [_row(DEAL, C, weighed=True)])
     assert load(tmp_path, DAY, [SHUF]).weighed_today() == frozenset({(SHELI, A)})
+    assert History(DAY, {}, {}).weighed_today() == frozenset()   # no table of the day at all
 
 
 def test_a_table_written_before_the_flag_adds_no_marks_and_no_error(tmp_path):
     _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True)])
     _table(tmp_path, RAMI, DAY, [_row(RAMI, A, weighed=True)], columns=WITHOUT_WEIGHED)
     assert load(tmp_path, DAY, [SHUF, RAMI]).weighed_today() == frozenset({(SHELI, A)})
+    assert load(tmp_path, DAY, [RAMI, SHUF]).weighed_today() == frozenset({(SHELI, A)})
     _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True)], columns=WITHOUT_WEIGHED)
     assert load(tmp_path, DAY, [SHUF, RAMI]).weighed_today() == frozenset()
 

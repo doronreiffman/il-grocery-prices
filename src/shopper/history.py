@@ -286,7 +286,7 @@ class History:
             CREATE VIEW items AS
             SELECT t.day, i."column", i.code, i.name, i.size_amount, i.size_kind, i.listed, i.low, i.high, i.listing,
                    i.wide, i.on_promotion, i.next_start, i.promotions
-            FROM read_parquet({paths}, filename = true, hive_partitioning = false, union_by_name = true) i
+            FROM read_parquet({paths}, filename = true, hive_partitioning = false) i
             JOIN item_tables t ON t.path = i.filename
         """)
         return con
