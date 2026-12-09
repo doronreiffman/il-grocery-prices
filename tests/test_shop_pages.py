@@ -243,13 +243,14 @@ def test_the_hiring_links_stand_alone():
 TITLE = "גבינה צהובה 200 גרם"
 
 
-def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE, first=0, **struct) -> DealRow:
+def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE, first=0, weighed=False,
+              **struct) -> DealRow:
     """A row of `column`'s front list as the build makes it: the product listed at `listed` from `first` days back to
     90 (every day of the 91 by default), today's promotion at `price` a unit, today on promotion as the items table
     marks a day a counting promotion runs (the whole-branch review's n1), its verdict worked by `shopper.verdict` over
     every column's 91 days. 10.00 against 7.00 is ₪3.00 off, shade deal-2."""
     pair = replace(_pair(column, _listed(listed, first), promotions=[_struct(price, **struct)], on=[DAY]), code=code)
-    return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY))
+    return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY, weighed=weighed))
 
 
 def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210, days=90) -> StoreFront:
@@ -465,6 +466,13 @@ def test_a_row_shows_the_badge_its_condition_todays_price_and_the_usual_price():
             '</td><td role="cell">₪50.00 a kilogram</td><td role="cell">₪69.90 a kilogram</td>') in cells
     plain = re.search(r"<tr data-column[^>]*>(.*?)</tr>", _storepage()).group(1)
     assert '<span class="badge deal-2">DEAL · ₪3.00 off</span></td>' in plain     # no condition
+
+
+def test_a_weighed_rows_cells_say_a_kilogram_beside_a_unit_promotion():
+    """W4: a weighed product's row says a kilogram in both price cells, though its promotion is priced a unit."""
+    row = _deal_row(RAMI, listed="69.90", price="50.00", weighed=True)
+    cells = re.search(r"<tr data-column[^>]*>(.*?)</tr>", _storepage(_front(RAMI, rows=[row]))).group(1)
+    assert re.findall(r'<td role="cell">([^<]*)</td>', cells) == ["₪50.00 a kilogram", "₪69.90 a kilogram"]
 
 
 def test_the_filters_need_no_script():

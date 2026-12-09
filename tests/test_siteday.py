@@ -28,7 +28,7 @@ from shopper.pages import StoreFront, render_root, render_store
 from shopper.promofile import PromotionFormatChanged
 from shopper.promotions import _reward_type
 from shopper.record import scorecard
-from shopper.siteday import (NOT_COMPARED, Inputs, public_error, publish_site_day, site_day, site_day_path,
+from shopper.siteday import (_row, NOT_COMPARED, Inputs, public_error, publish_site_day, site_day, site_day_path,
                              write_site_day)
 from shopper.verdict import DealRow, verdict
 from shopper.words import reason
@@ -435,3 +435,10 @@ def test_a_revision_of_a_day_published_before_the_store_pages_keeps_its_counts(t
     assert shown["revisions"] == [{"run_id": old["run_id"], "code_sha": old["code_sha"], "built_at": old["built_at"],
                                    "revised": None, "counts": {"promotions": 3, "products": 2, "below": 1}}]
     assert "counts" not in shown and all("front" in block for block in shown["columns"].values())
+
+
+def test_the_site_day_files_per_stays_the_judged_promotions():
+    """W4: a weighed product's row is a kilogram's on the page, and the file's `per` is still the judged promotion's:
+    a unit's promotion on a weighed product is "unit"."""
+    row = _deal_row(DEAL, listed="69.90", price="50.00", weighed=True)
+    assert _row(row)["per"] == "unit"

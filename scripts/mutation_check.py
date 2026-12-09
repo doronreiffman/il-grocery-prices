@@ -2453,7 +2453,7 @@ MUTATIONS = {
     "P1 on the method page saying last listed, not last seen (q22 pages)": (SHOP_PAGES, '"when it was last seen listed across each column."', '"when it was last listed across each column."'),
     "P2's hole not said to give no start date (q22 pages)": (SHOP_PAGES, '"verdict (S4), no promotion is said to be listed to start, and the day', '"verdict (S4), and the day'),
     "a chain's name in the tab's title (q22 product)": (SHOP_PRODUCT, 'page(f"{covered.code} - {SITE_NAME}"', 'page(f"{covered.title} - {SITE_NAME}"'),
-    "a hole's price claimed as listed (q22 product)": (SHOP_PRODUCT, '    if today.record:\n        shown = text(listed_price(point.listed)) + stores', '    if True:\n        shown = text(listed_price(point.listed)) + stores'),
+    "a hole's price claimed as listed (q22 product)": (SHOP_PRODUCT, '    if today.record:\n        shown = text(listed_price(point.listed, kilogram)) + stores', '    if True:\n        shown = text(listed_price(point.listed, kilogram)) + stores'),
     'not listed today said on a hole (q22 product)': (SHOP_PRODUCT, "            return f'<p class=\"few\">{text(too_few(today.with_file, today.included))}</p>'\n", "            return f'<p class=\"not-sold\">{text(not_sold(key, None))}</p>'\n"),
     'an invalid deal priced (q22 product)': (SHOP_PRODUCT, '    return deal if deal.valid and deal.price is not None else None', '    return deal if deal.price is not None else None'),
     'a promotion at some stores not said so (q22 product)': (SHOP_PRODUCT, '    listed = text(MORNING) if across else f"{text(MORNING)}; {text(AT_SOME_STORES)}"', '    listed = text(MORNING)'),
@@ -2468,7 +2468,7 @@ MUTATIONS = {
     'sections out of name order (q22 product)': (SHOP_PRODUCT, 'return [column.key for column in COLUMNS if', 'return [column.key for column in sorted(COLUMNS, key=lambda c: c.key, reverse=True) if'),
     'last listed across said when listed across today (q22 product)': (SHOP_PRODUCT, '    if today.record and not point.wide and last is not None:   # a hole cannot tell\n', '    if today.record and last is not None:   # a hole cannot tell\n'),
     'an open gate shown (q22 product)': (SHOP_PRODUCT, '    if opened:\n        raise', '    if False:\n        raise'),
-    "the stores' range left off a listed price (q22 product)": (SHOP_PRODUCT, 'text(listed_price(point.listed)) + stores', 'text(listed_price(point.listed))'),
+    "the stores' range left off a listed price (q22 product)": (SHOP_PRODUCT, 'text(listed_price(point.listed, kilogram)) + stores', 'text(listed_price(point.listed, kilogram))'),
     'the percent-off range left off (q22 product)': (SHOP_PRODUCT, '        if deal.low is not None and deal.high is not None:\n            head +=', '        if False:\n            head +='),
     'buy N left off a promotion (q22 product)': (SHOP_PRODUCT, '        if deal.buy != 1:\n            head +=', '        if False:\n            head +='),
     'a condition without its source (q22 product)': (SHOP_PRODUCT, 'if part)}, {text(FROM_FIELDS)}")', 'if part)}")'),
@@ -6398,6 +6398,12 @@ MUTATIONS = {
     "last this low's price called a kilogram's (q81 words)": (SHOP_WORDS, 'at ₪{found.last_low.price}."', 'at ₪{found.last_low.price}{_per(found)}."'),
     "the last sale's price called a kilogram's (q81 words)": (SHOP_WORDS, 'f", at ₪{sale.price}"', 'f", at ₪{sale.price}{_per(found)}"'),
     "every price of today called a kilogram's (q81 words)": (SHOP_WORDS, 'return f" {KILOGRAM}" if found.by_kilogram else ""', 'return f" {KILOGRAM}"'),
+    # The product page's fold-out: a kilogram after the listed price and a hole's median (q81 product, q81 siteday)
+    "the fold-out's listed price without its kilogram (q81 product)": (SHOP_PRODUCT, 'listed_price(point.listed, kilogram)', 'listed_price(point.listed)'),
+    "a hole's median without its kilogram (q81 product)": (SHOP_PRODUCT, 'unit = f" {text(KILOGRAM)}" if kilogram else ""', 'unit = ""'),
+    "a weighed part with no sale left bare on its page (q81 product)": (VERDICT_FOR_SHOP_PRODUCT, '        return self.weighed or (self.struct is not None and self.struct["per"] == "kg")\n', '        return self.struct is not None and self.struct["per"] == "kg"\n'),
+    "the site-day file's per taken from the rows (q81 siteday)": (SHOP_SITEDAY, '"per": struct["per"]', '"per": "kg" if found.weighed else struct["per"]'),
+    "every figure of the chart's text called a kilogram's (q81 words)": (SHOP_WORDS, '(_per(found) if kind == "today" else "")', '_per(found)'),
 }
 
 
