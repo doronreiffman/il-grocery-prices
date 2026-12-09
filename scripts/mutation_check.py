@@ -6456,9 +6456,12 @@ MUTATIONS = {
     "a store counted once a row (q81 dbt)": (DBT_WEIGHED, "bool_and(coalesce(prices.weighed, false)) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n    group by prices.chain, prices.day, prices.barcode, prices.store\n", "coalesce(prices.weighed, false) as marks\n    from {{ ref('int_counted_prices') }} as prices\n    semi join one_store_type on one_store_type.chain = prices.chain\n    where prices.gs1\n"),
     "a store with no mark left out of the count (q81 dbt)": (DBT_WEIGHED, '    where prices.gs1\n', '    where prices.gs1 and prices.weighed is not null\n'),
     "items rows with no flag compared (q81 dbt)": (DBT_WEIGHED, '    where item.weighed is not null\n', ''),
+    "a day with no prices table compared (q81 dbt)": (DBT_WEIGHED, '    semi join (select distinct chain, day from worked) as priced\n        on priced.chain = item.chain\n        and priced.day = item.day\n', ''),
     "a folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
     "the items' mark never read by the staging view (q81 dbt)": (DBT_STG_ITEMS_FOR_GOLDEN, '    promotions,\n    weighed\nfrom (', '    promotions,\n    null::boolean as weighed\nfrom ('),
     "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
+    "a prices folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_PRICES_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
+    "the prices source read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)", "prices/*/*/prices.parquet', hive_partitioning = true)"),
 }
 
 

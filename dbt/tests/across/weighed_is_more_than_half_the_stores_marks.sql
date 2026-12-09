@@ -2,9 +2,10 @@
 -- prices table's rows that count (int_counted_prices), GS1 codes alone, as src/shopper/items.py works them over the
 -- store type's stores (_across.yml): a store marks the product when every row of its says weighed (a row that says
 -- nothing, NULL, is no yes); the product is weighed when the stores marking it, doubled, are more than the stores
--- listing it, a store whose rows say nothing among them. Only the items rows with the flag are compared, so a table
--- written before the column is not; a product with no row that counts is not weighed. One row an items row whose flag
--- differs.
+-- listing it, a store whose rows say nothing among them. Compared on the chain-days both tables have (the Mac's sync
+-- brings every day's items tables and the named day's prices tables alone), and only the items rows with the flag, so
+-- a table written before the column is not; in a chain-day both tables have, a product with no row that counts is not
+-- weighed. One row an items row whose flag differs.
 with one_store_type as (
     select chain
     from (values
@@ -34,6 +35,9 @@ items as (
     select item.chain, item.day, item.barcode, item.weighed
     from {{ ref('stg_items') }} as item
     semi join one_store_type on one_store_type.chain = item.chain
+    semi join (select distinct chain, day from worked) as priced
+        on priced.chain = item.chain
+        and priced.day = item.day
     where item.weighed is not null
 )
 

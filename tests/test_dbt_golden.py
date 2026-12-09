@@ -558,8 +558,10 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
       Right, so each fails only a check without one of its rules, its items row not weighed: Rami Levy's G2 marked at
       store 1 alone, 1 of its 2 stores, exactly half; Osher Ad's MARKED_TWICE (`_item`'s row) at store 1 under its code
       and under "0" and its code, both marked, and at store 2 under its code, not marked: one say a store, so 1 of 2,
-      where its rows give 2 of 3; and Yochananof's G2 marked at store 1 and saying nothing at store 2 (NULL), a store
-      that still counts among those listing: 1 of 2, where the stores that say something give 1 of 1.
+      where its rows give 2 of 3; Yochananof's G2 marked at store 1 and saying nothing at store 2 (NULL), a store
+      that still counts among those listing: 1 of 2, where the stores that say something give 1 of 1; and Osher Ad's G6
+      weighed in its items table of 29 April, a chain-day with no prices table (its report's weighed count moved with
+      it), so it fails only a check that compares a chain-day the prices side lacks.
 
     Against the published files (Task 10). Shufersal Sheli's report of 28 April is a promotion hole (no promotion file of
     its 2 counted stores) and of 29 April a hole (no included store): neither day has a product_deals row at Sheli, and
@@ -722,6 +724,9 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
              f"update staged set listing = 3 where code = '{G1}'",
              _item(NO_PRICES, "osherad"), _item(MARKED_TWICE, "osherad"))
     _report(items / "chain=osherad" / day, {"osherad": {"items": 5, "wide": 5}})
+    osherad_29 = items / "chain=osherad" / f"date={day_of(LAST - 1).isoformat()}"
+    _rewrite(osherad_29 / "items.parquet", f"update staged set weighed = true where code = '{G6}'")
+    _report(osherad_29, {"osherad": {"weighed": 1}})
     _rewrite(items / "chain=yochananof" / day / "items.parquet",
              f"update staged set listed = 7.950 where code = '{G6}'",
              f"update staged set low = 2.40 where code = '{G2}'",
