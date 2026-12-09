@@ -9,6 +9,9 @@ later day is never read, whatever the folder holds. A table is its `items.parque
 the other is none. The day's own is required (MissingTable, naming the chain and the path, as a missing prices table
 stops the basket run); a missing earlier one means no items table that day: the chain's extraction did not run, or
 stopped before its items table (no store list, say, after its prices table went up, or any other failure).
+The columns are read by name, so a table written before a column was added reads beside one written after, in any
+order; `weighed` (q81 W5) is not in the view: `History.weighed_today` reads it from the tables of the history's own
+day alone, none from a table written before the flag.
 
 Column-days. Every column of each chain read (`shopper.columns.columns_of`) has a `ColumnDay` for each of the 91
 days, from its chain's report of that day: whether the table was there (`present`), whether the column is a hole that
@@ -257,6 +260,22 @@ class History:
         return sum(1 for (key, day), found in self.column_days.items()
                    if key == column and day <= self.day and found.record)
 
+    def weighed_today(self) -> frozenset[tuple[str, str]]:
+        """The (column, code) pairs whose row says weighed in the items tables of the history's own day (q81 W5):
+        today's prices only, so no earlier day's table counts; a table written before the flag has no column, and
+        adds none."""
+        today = [str(path) for path, seen in self.tables.items() if seen == self.day]
+        if not today:
+            return frozenset()
+        paths = "[" + ", ".join(sql_text(path) for path in today) + "]"
+        with duck.connect() as con:
+            found = con.execute(f"""
+                SELECT "column", code FROM (
+                    SELECT * FROM read_parquet({paths}, hive_partitioning = false, union_by_name = true)
+                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)
+                WHERE weighed""").fetchall()
+        return frozenset(found)
+
     def _connect(self) -> duckdb.DuckDBPyConnection:
         """A connection with the view `items`: every row of the tables read, with its table's day."""
         con = duck.connect()
@@ -265,8 +284,9 @@ class History:
         paths = "[" + ", ".join(sql_text(path) for path in self.tables) + "]"
         con.execute(f"""
             CREATE VIEW items AS
-            SELECT t.day, i.* EXCLUDE (filename)
-            FROM read_parquet({paths}, filename = true, hive_partitioning = false) i
+            SELECT t.day, i."column", i.code, i.name, i.size_amount, i.size_kind, i.listed, i.low, i.high, i.listing,
+                   i.wide, i.on_promotion, i.next_start, i.promotions
+            FROM read_parquet({paths}, filename = true, hive_partitioning = false, union_by_name = true) i
             JOIN item_tables t ON t.path = i.filename
         """)
         return con

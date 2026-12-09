@@ -6382,6 +6382,10 @@ MUTATIONS = {
     "a column's weighed count left out of its report (q81 items)": (SHOP_ITEMS, 'weighed=counts[key]["weighed"]', 'weighed=0'),
     "a prices table without the flag stopping the items step (q81 items)": (RULES_FOR_SHOP_ITEMS, ' UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false")', '")'),
     "a row that says nothing counted as weighed by its store (q81 items)": (SHOP_ITEMS, 'bool_and(coalesce(weighed, false))', 'bool_and(weighed)'),
+    "the history's read takes every column (q81 history)": (SHOP_HISTORY, '            SELECT t.day, i."column", i.code, i.name, i.size_amount, i.size_kind, i.listed, i.low, i.high, i.listing,\n                   i.wide, i.on_promotion, i.next_start, i.promotions\n', '            SELECT t.day, i.* EXCLUDE (filename)\n'),
+    "today's mark read from an earlier day's table (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen == self.day - timedelta(days=1)'),
+    "an earlier day's mark used today (q81 history)": (SHOP_HISTORY, 'seen == self.day', 'seen <= self.day'),
+    "a table without the flag stopping today's marks (q81 history)": (SHOP_HISTORY, '\n                    UNION ALL BY NAME SELECT NULL::BOOLEAN AS weighed WHERE false)', ')'),
 }
 
 

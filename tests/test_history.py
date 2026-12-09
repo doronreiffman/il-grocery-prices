@@ -50,16 +50,17 @@ def _row(column, code, listed="10.00", wide=True, name=NAME, size=None, on_promo
             None if promotions is None else json.dumps(list(promotions), ensure_ascii=False), weighed)
 
 
-def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=(), error=None):
+def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=(), error=None, columns=ITEM_COLUMNS):
     """The chain's items table of the day and its report: every column of the chain, 4 included stores each, a hole
     (1 of 4 with a file) for the columns in `holes`, a promotion hole for those in `promo_holes` (every column when
-    the chain's promotions were not read, `error`)."""
+    the chain's promotions were not read, `error`). `columns` is the table's layout: a shorter one writes only the
+    first values of each row, as a table written before a column was added."""
     out = items_path(tables, slug, day)
     out.parent.mkdir(parents=True, exist_ok=True)
     csv_path = out.with_name("rows.csv")
-    write_csv(rows, csv_path, ITEM_COLUMNS)
+    write_csv([row[:len(columns)] for row in rows], csv_path, columns)
     with duckdb.connect() as con:
-        con.execute(copy_sql(csv_path, out, ITEM_COLUMNS, NULLABLE))
+        con.execute(copy_sql(csv_path, out, columns, NULLABLE))
     csv_path.unlink()
     reports = {}
     for column in columns_of(slug):
@@ -658,3 +659,41 @@ def test_a_windows_points_as_before():
         for day in (DAY, back(1), back(3) + timedelta(days=n % 7)):
             for length in (1, 30, READ_DAYS):
                 assert counted(pair, column_days, day, length) == _counted_before(pair, column_days, day, length)
+
+
+# The columns read by name (q81 W5): tables of both layouts, in any order
+
+WITHOUT_WEIGHED = ITEM_COLUMNS[:-1]
+
+
+@pytest.mark.parametrize("new_first", [True, False])
+def test_a_new_table_and_an_old_one_read_in_either_order(tmp_path, new_first):
+    layouts = {back(2): ITEM_COLUMNS if new_first else WITHOUT_WEIGHED, back(1): WITHOUT_WEIGHED if new_first else ITEM_COLUMNS,
+               DAY: WITHOUT_WEIGHED}
+    for day, columns in layouts.items():
+        _table(tmp_path, RAMI, day, [_row(RAMI, A, weighed=columns is ITEM_COLUMNS)], columns=columns)
+    history = load(tmp_path, DAY, [RAMI])
+    assert [sorted(pair.points) for pair in history.pairs()] == [[back(2), back(1), DAY]]
+    covered(history, None, tmp_path / "covered.parquet")   # the listings' read too
+
+
+def test_todays_marks_come_from_todays_tables_alone(tmp_path):
+    _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True), _row(SHELI, B)])
+    _table(tmp_path, SHUF, back(1), [_row(SHELI, B, weighed=True)])
+    _table(tmp_path, SHUF, back(10), [_row(DEAL, C, weighed=True)])
+    assert load(tmp_path, DAY, [SHUF]).weighed_today() == frozenset({(SHELI, A)})
+
+
+def test_a_table_written_before_the_flag_adds_no_marks_and_no_error(tmp_path):
+    _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True)])
+    _table(tmp_path, RAMI, DAY, [_row(RAMI, A, weighed=True)], columns=WITHOUT_WEIGHED)
+    assert load(tmp_path, DAY, [SHUF, RAMI]).weighed_today() == frozenset({(SHELI, A)})
+    _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True)], columns=WITHOUT_WEIGHED)
+    assert load(tmp_path, DAY, [SHUF, RAMI]).weighed_today() == frozenset()
+
+
+def test_the_view_names_its_columns_and_never_reads_the_flag(tmp_path):
+    _table(tmp_path, RAMI, DAY, [_row(RAMI, A, weighed=True)])
+    with load(tmp_path, DAY, [RAMI])._connect() as con:
+        names = [column[0] for column in con.execute("SELECT * FROM items").description]
+    assert names == ["day", *(name for name, _ in ITEM_COLUMNS[:-1])]
