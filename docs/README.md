@@ -5,6 +5,7 @@ Written while building the project: each note says what was decided and why, the
 - [collector.md](collector.md): the collector's design: which chains and files, how a morning runs, the write-once archive, identification, alerts and cost.
 - [portals.md](portals.md): how each chain's portal serves its files, as observed, and what the code must handle because of it.
 - [update-files.md](update-files.md): the update files through the day: the polls, Shufersal's passes, and the update day the next morning's check judges.
+- [rami-levy-morning.md](rami-levy-morning.md): Rami Levy's morning: its runs take only the store list and the full files, in four main runs, since its portal's downloads slowed in the morning; the update files are left to the polls (approved 2026-12-10, not built).
 - [unreached-names.md](unreached-names.md): a poll that stops on time: the names it had not reached, listed and emailed.
 - [operations.md](operations.md): deploying the collector, running it by hand, reading what it wrote and a day of update files, clearing a stopped chain, dropping a chain and what it costs; then building and publishing the shopper site by hand, the headline basket among it, the site run every morning, and deploying step one; then running the dbt layer on the Mac.
 - [headline-basket.md](headline-basket.md): the headline basket's design: the basket, the number rules, the pipeline, and the words the page may and may not use.

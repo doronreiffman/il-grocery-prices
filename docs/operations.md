@@ -229,6 +229,21 @@ aws lambda invoke --function-name "$FN" --payload '{"mode": "unblock", "chain": 
 
 `/tmp/il-grocery-unblock.json` shows the state it cleared (`was`). The chain's next scheduled run collects again; or start one by hand as in step 6; with the polls on, start an NCR chain's or Carrefour's at least 15 minutes after that host's last scheduled poll started and at least 15 minutes before its next (ruling R30).
 
+## A slow morning at Rami Levy
+
+Until [rami-levy-morning.md](rami-levy-morning.md) ships. The sign: the 06:33 run and the 09:33 retry both end `"error": "stopped: under 90 s left"`, and neither lists a `PromoFull` name. The promotion files and the store list are then not collected, and the day's site has a hole.
+
+Start two runs by hand, one at a time, between 10:18 and 11:03 Israel time. That is the one stretch of the morning when no other chain uses the portal's host: Yochananof's retry (10:03) has ended by 10:18, and Osher Ad's (11:18) has not begun. Use the command of "Deploy", step 6, with these events, the second when the first's manifest is written:
+
+1. `{"mode": "main", "chain": "ramilevy", "kinds": ["PriceFull"]}`
+2. `{"mode": "main", "chain": "ramilevy", "kinds": ["Stores", "PromoFull"]}`
+
+The kinds are named because a plain main run takes the `Price` update files first and runs out of time on them. A good run ends `"error": null`. One that stops on time is started again while the stretch lasts; a run started by 11:03 has ended by 11:18.
+
+On 10 December 2026 the two runs stored 82 and 176 files and both ended clean. The check still emails that morning, naming the retry that stopped; it no longer says `no run listed a PromoFull`.
+
+A run after 12:03 comes too late for the day's site. From 13:05 to 14:05 the host is free again, and a run then saves the files for the archive.
+
 ## Reading an update day
 
 The update files a chain published through a day are judged the next morning: while `PollScheduleState` is on (or when a manual check asks, step 7), each morning's 11:48 check also judges the day before for the chains that poll (today Rami Levy, Osher Ad, Carrefour and Yochananof), from every manifest of that day, polls and morning runs alike, and the files stored that day. It writes the result into that morning's check record under `update_day`, so a reader of a day's update files opens the next day's record (step 8 lists and prints them). `update_day` holds `day`, the day judged, and `chains`, one section per chain:
