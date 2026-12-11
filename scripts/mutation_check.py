@@ -769,6 +769,14 @@ HISTORY_FOR_SHOP_BUILD = ("src/shopper/history.py", ["tests/test_shop_build.py"]
 # Focus 2), by the golden's builds over them (DBT_SOURCES_FOR_GOLDEN, DBT_STG_ITEMS_FOR_GOLDEN).
 DBT_WEIGHED = ("dbt/tests/across/weighed_is_more_than_half_the_stores_marks.sql", ["tests/test_dbt_golden.py"])
 
+# Rami Levy's morning (q84: docs/rami-levy-morning.md)
+# Its third main run (08:48): the template holds its main Input four times, so a text to break names its cron line.
+_RL_0848 = '"cron(48 8 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "main", "chain": "ramilevy"}\''
+# The runbook's two hand runs of Shufersal's full price files (Deploy, step 6), one line each.
+_SHUFERSAL_PRICES_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
+                             "\"shufersal\", \"kinds\": [\"PriceFull\"]}' --cli-binary-format raw-in-base64-out /dev/null --profile "
+                             "flights-sam --region il-central-1\n")
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -1699,7 +1707,7 @@ MUTATIONS = {
     "check with no margin after the last retry run": (CHECK_LAST, '"cron(48 11 * * ? *)"', '"cron(33 11 * * ? *)"'),
     "Shufersal's retries short of a kind (R4)": (ALL_KINDS, "Input: '{\"mode\": \"retry\", \"chain\": \"shufersal\", \"kinds\": [\"PromoFull\"]}'", "Input: '{\"mode\": \"retry\", \"chain\": \"shufersal\", \"kinds\": [\"PriceFull\"]}'"),
     "Shufersal's store-list run also fetching full prices": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"shufersal\", \"kinds\": [\"Stores\"]}'", "Input: '{\"mode\": \"main\", \"chain\": \"shufersal\", \"kinds\": [\"Stores\", \"PriceFull\"]}'"),
-    "another chain narrowed to some kinds": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\", \"kinds\": [\"PriceFull\"]}'"),
+    "another chain narrowed to some kinds": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"osherad\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"osherad\", \"kinds\": [\"PriceFull\"]}'"),
     "a chain without a retry run": (ALL_KINDS, "Input: '{\"mode\": \"retry\", \"chain\": \"yochananof\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"yochananof\"}'"),
     "a chain with no main run": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"yochananof\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"osherad\"}'"),
     "a chain the code does not know": (HANDLER_EVENTS, "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"victory\"}'"),
@@ -1716,8 +1724,8 @@ MUTATIONS = {
     "a poll on the morning's switch (q23 template)": (
         POLL_SWITCH, '"cron(20 14 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "ramilevy", "kinds": ["Price", "Promo"]}\'\n            State: !Ref PollScheduleState',
         '"cron(20 14 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "ramilevy", "kinds": ["Price", "Promo"]}\'\n            State: !Ref ScheduleState'),
-    "a morning run on the poll switch (q23 template)": (POLL_SWITCH, "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'\n            State: !Ref ScheduleState",
-                                                        "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'\n            State: !Ref PollScheduleState"),
+    "a morning run on the poll switch (q23 template)": (POLL_SWITCH, "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'\n            State: !Ref ScheduleState",
+                                                        "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'\n            State: !Ref PollScheduleState"),
     "a poll of a full kind (q23 template)": (
         HANDLER_EVENTS, '"cron(5 13 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "carrefour", "kinds": ["Price", "Promo"]}\'',
         '"cron(5 13 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "carrefour", "kinds": ["PriceFull", "Promo"]}\''),
@@ -6469,6 +6477,16 @@ MUTATIONS = {
     "Rami Levy's morning without its store list (q84 chains)": (
         CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),',
         'username="RamiLevi", kinds=("PriceFull", "PromoFull"),'),
+    # Its four main runs, 06:33, 07:33, 08:48 and 10:33 (q84 template); each moved run lands 7 minutes after one of
+    # Yochananof's (07:03, its 10:03 retry), which the R7 table catches too. The runbook shows Rami Levy's main event
+    # once, Shufersal's paired runs both.
+    "Rami Levy's second run moved to 07:10 (q84 template)": (ONE_HOST_AT_A_TIME, '"cron(33 7 * * ? *)"', '"cron(10 7 * * ? *)"'),
+    "Rami Levy's 10:33 run moved to 10:10 (q84 template)": (ONE_HOST_AT_A_TIME, '"cron(33 10 * * ? *)"', '"cron(10 10 * * ? *)"'),
+    "Rami Levy's third run narrowed to one kind (q84 template)": (
+        R7_TABLE, _RL_0848, _RL_0848.replace('"ramilevy"}', '"ramilevy", "kinds": ["PriceFull"]}')),
+    "Rami Levy's third run a retry (q84 template)": (ALL_KINDS, _RL_0848, _RL_0848.replace('"mode": "main"', '"mode": "retry"')),
+    "the hand-run test needs Shufersal's paired lines (q84 template)": (
+        OPERATIONS, _SHUFERSAL_PRICES_BY_HAND * 2, _SHUFERSAL_PRICES_BY_HAND),
 }
 
 

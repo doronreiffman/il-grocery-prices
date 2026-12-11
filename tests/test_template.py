@@ -9,6 +9,7 @@ which understands the CloudFormation tags (!Ref, !Sub, !GetAtt).
 import json
 import re
 import urllib.parse
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -35,9 +36,12 @@ DAILY = re.compile(r"cron\((?P<minute>[0-9]{1,2}) (?P<hour>[0-9]{1,2}) \* \* \? 
 # once; the three NCR chains', which share one portal host, start at least 15 minutes apart, so their
 # sessions never overlap (R30).
 # Shufersal collects its store list and full files only, one kind an invocation, each full kind twice in
-# the morning (the second run carries on where the first stopped) and once at the retry. A retry run
-# starts three hours after the first main run of its kinds; the check starts 15 minutes after the last
-# retry run can have finished (11:18 + 15 + 15 min). The four other chains fetch all five kinds in one run.
+# the morning (the second run carries on where the first stopped) and once at the retry. Rami Levy collects its
+# store list and full files only too, all three in each of four main runs (06:33, 07:33, 08:48 and 10:33), each
+# carrying on where the one before stopped, since a slow morning needs the time (docs/rami-levy-morning.md,
+# section 2). A retry run starts three hours after the first main run of its kinds; the check starts 15 minutes
+# after the last retry run can have finished (11:18 + 15 + 15 min). The three other chains fetch all five kinds in
+# one run.
 # Then the update-file polls (docs/update-files.md, section 2): Rami Levy, Yochananof, Osher Ad and Carrefour read
 # their update kinds every two hours from 12:20 and once more at 23:20, the three NCR chains 15 minutes apart on
 # their shared host and Carrefour after them, none while the basket's extractions run, on a switch of their own
@@ -45,6 +49,9 @@ DAILY = re.compile(r"cron\((?P<minute>[0-9]{1,2}) (?P<hour>[0-9]{1,2}) \* \* \? 
 SCHEDULES = {
     "MainShufersalStores": ("06:30", {"mode": "main", "chain": "shufersal", "kinds": ["Stores"]}),
     "MainRamiLevy": ("06:33", {"mode": "main", "chain": "ramilevy"}),
+    "MainRamiLevyAgain0733": ("07:33", {"mode": "main", "chain": "ramilevy"}),
+    "MainRamiLevyAgain0848": ("08:48", {"mode": "main", "chain": "ramilevy"}),
+    "MainRamiLevyAgain1033": ("10:33", {"mode": "main", "chain": "ramilevy"}),
     "MainCarrefour": ("06:39", {"mode": "main", "chain": "carrefour"}),
     "MainShufersalPrices": ("06:45", {"mode": "main", "chain": "shufersal", "kinds": ["PriceFull"]}),
     "MainOsherAd": ("08:18", {"mode": "main", "chain": "osherad"}),
@@ -91,6 +98,11 @@ SCHEDULES = {
 CHECK_MARGIN = 15  # minutes after the last retry run can have finished
 SHUFERSAL_RUNS = {"main": [["Stores"], ["PriceFull"], ["PriceFull"], ["PromoFull"], ["PromoFull"]],
                   "retry": [["Stores"], ["PriceFull"], ["PromoFull"]]}
+# Each chain's morning runs by mode, each run as the kinds its event names, None meaning no kinds: the chain's.
+MORNING_RUNS = {"main": {"shufersal": SHUFERSAL_RUNS["main"], "ramilevy": [None] * 4,
+                         "osherad": [None], "carrefour": [None], "yochananof": [None]},
+                "retry": {"shufersal": SHUFERSAL_RUNS["retry"], "ramilevy": [None],
+                          "osherad": [None], "carrefour": [None], "yochananof": [None]}}
 
 
 @pytest.fixture(scope="module")
@@ -410,21 +422,27 @@ def test_every_event_is_one_the_handler_takes(schedules):
             assert set(event.get("kinds", chain.kinds)) <= set(chain.kinds), name
 
 
+def _runs(kinds: list) -> Counter:
+    """A chain's runs in any order, each as the kinds its event names (None: none named): counted, not sorted, since
+    sorted() cannot order None against None."""
+    return Counter(None if group is None else tuple(group) for group in kinds)
+
+
 @pytest.mark.parametrize("mode", ["main", "retry"])
 def test_each_chain_has_runs_of_each_mode_over_the_kinds_it_collects(schedules, mode):
     """Ruling R4: the check fails a chain whose retry runs do not together cover the kinds it collects.
-    Shufersal runs one kind an invocation, each full kind twice in the morning; the others run once,
-    with no kinds, so the handler takes the chain's."""
+    Shufersal runs one kind an invocation, each full kind twice in the morning; Rami Levy runs four times in the
+    morning and once at the retry, with no kinds (docs/rami-levy-morning.md, section 2); the others run once each,
+    with no kinds. A run with no kinds takes the chain's (the handler's default)."""
+    assert set(MORNING_RUNS[mode]) == set(CHAINS)
     groups = {slug: [] for slug in CHAINS}
     for _, event in schedules.values():
         if event["mode"] == mode:
             groups[event["chain"]].append(event.get("kinds"))
     for slug, kinds in groups.items():
-        if slug == "shufersal":
-            assert sorted(kinds) == sorted(SHUFERSAL_RUNS[mode])
-            assert {kind for group in kinds for kind in group} == set(CHAINS[slug].kinds)
-        else:
-            assert kinds == [None], slug
+        assert _runs(kinds) == _runs(MORNING_RUNS[mode][slug]), slug
+        chain = CHAINS[slug].kinds
+        assert {kind for group in kinds for kind in (chain if group is None else group)} == set(chain), slug
 
 
 def test_retry_runs_start_three_hours_after_the_first_main_run_of_their_kinds(schedules):
@@ -594,11 +612,16 @@ def test_the_docs_events_are_ones_the_handler_takes(operations):
 
 
 def test_the_doc_runs_each_main_invocation_by_hand(operations, schedules):
-    """A manual run per chain, the Shufersal ones by kinds group, as the schedule runs them."""
+    """A manual run per chain, the Shufersal ones by kinds group, as the schedule runs them: Shufersal's two runs of
+    each full kind both, but Rami Levy's main event once, though the schedule runs it four times
+    (docs/rami-levy-morning.md, section 9)."""
     payloads = _payloads(operations)
     by_hand = sorted(json.dumps(event, sort_keys=True) for event in payloads if event["mode"] == "main")
-    scheduled = sorted(json.dumps(event, sort_keys=True) for _, event in schedules.values() if event["mode"] == "main")
-    assert by_hand == scheduled
+    mains = [json.dumps(event, sort_keys=True) for _, event in schedules.values()
+             if event["mode"] == "main" and event["chain"] != "ramilevy"]
+    rami_levy = {json.dumps(event, sort_keys=True) for _, event in schedules.values()
+                 if event["mode"] == "main" and event["chain"] == "ramilevy"}
+    assert by_hand == sorted(mains + list(rami_levy))
 
 
 def test_the_doc_runs_one_poll_per_chain_by_hand(operations, schedules):
