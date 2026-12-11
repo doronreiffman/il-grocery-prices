@@ -877,7 +877,7 @@ MUTATIONS = {
     "a username on a portal with no login": (CHAINS, '"https://prices.carrefour.co.il", polled=', '"https://prices.carrefour.co.il", username="carrefour", polled='),
     "Chain not frozen": (CHAINS, "@dataclass(frozen=True)\nclass Chain:", "@dataclass\nclass Chain:"),
     # chains: the update kinds each chain's poll runs read (q23)
-    "a quick chain that does not poll (q23 chains)": (CHAINS, 'username="RamiLevi", polled=("Price", "Promo")),', 'username="RamiLevi"),'),
+    "a quick chain that does not poll (q23 chains)": (CHAINS, '"PromoFull"),\n          polled=("Price", "Promo")),', '"PromoFull")),'),
     "a full kind among the polled (q23 chains)": (CHAINS, '"https://prices.carrefour.co.il", polled=("Price", "Promo")),',
                                                   '"https://prices.carrefour.co.il", polled=("PriceFull", "Price", "Promo")),'),
     "chains poll their update files by default (q23 chains)": (CHAINS, "    polled: tuple[str, ...] = ()\n", '    polled: tuple[str, ...] = ("Price", "Promo")\n'),
@@ -6462,6 +6462,13 @@ MUTATIONS = {
     "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
     "a prices folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_PRICES_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
     "the prices source read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)", "prices/*/*/prices.parquet', hive_partitioning = true)"),
+    # Rami Levy's morning (q84: docs/rami-levy-morning.md): its main and retry runs take its store list and full files
+    # only (q84 chains)
+    "Rami Levy collects every kind (q84 chains)": (
+        CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),', 'username="RamiLevi",'),
+    "Rami Levy's morning without its store list (q84 chains)": (
+        CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),',
+        'username="RamiLevi", kinds=("PriceFull", "PromoFull"),'),
 }
 
 

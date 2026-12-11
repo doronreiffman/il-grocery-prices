@@ -160,9 +160,9 @@ class FakeSource:
 
 
 def clean_day(store, day=DAY):
-    """Every chain's retry ran over the kinds that chain collects (Shufersal three, the others five) and
-    listed the day's PriceFull and PromoFull, stored (a retry run that lists nothing is a failed run:
-    ruling R31; each full kind is listed by some run: ruling R35)."""
+    """Every chain's retry ran over the kinds that chain collects (Shufersal and Rami Levy three, the others
+    five) and listed the day's PriceFull and PromoFull, stored (a retry run that lists nothing is a failed
+    run: ruling R31; each full kind is listed by some run: ruling R35)."""
     for slug in CHAINS:
         result = RunResult(slug, f"073000Z-retry-{slug[:4]}", "retry", day, list(CHAINS[slug].kinds), listed=[PRICE, PROMO_FULL])
         store.put_record(manifest_key(day, slug, result.run_id), manifest_bytes(result, SHA), NOW)
@@ -174,11 +174,11 @@ def clean_day(store, day=DAY):
 
 def test_main_runs_the_chain_with_every_kind_by_default(collect):
     deps = make_deps()
-    summary = run(CFG, {"mode": "main", "chain": "ramilevy"}, deps, NOW)
+    summary = run(CFG, {"mode": "main", "chain": "osherad"}, deps, NOW)
     [call] = collect.calls
-    assert call["chain"] is CHAINS["ramilevy"]
-    assert isinstance(call["source"], NcrSource) and call["source"].username == "RamiLevi"
-    assert call["http"] is deps.https["ramilevy"][0]
+    assert call["chain"] is CHAINS["osherad"]
+    assert isinstance(call["source"], NcrSource) and call["source"].username == "osherad"
+    assert call["http"] is deps.https["osherad"][0]
     assert call["store"] is deps.store
     assert call["day"] == DAY
     assert call["mode"] == "main"
@@ -199,8 +199,9 @@ def test_retry_runs_the_events_kinds(collect):
     assert call["kinds"] == ("PromoFull",)
 
 
-def test_a_run_without_kinds_takes_the_kinds_its_chain_collects(collect):
-    run(CFG, {"mode": "main", "chain": "shufersal"}, make_deps(), NOW)
+@pytest.mark.parametrize("chain, mode", [("shufersal", "main"), ("ramilevy", "main"), ("ramilevy", "retry")])
+def test_a_run_without_kinds_takes_the_kinds_its_chain_collects(collect, chain, mode):
+    run(CFG, {"mode": mode, "chain": chain}, make_deps(), NOW)
     [call] = collect.calls
     assert call["kinds"] == ("Stores", "PriceFull", "PromoFull")
 

@@ -20,7 +20,6 @@ from basket.chains import SLUGS as BASKET_SLUGS
 from collector import handler, store
 from collector.chains import CHAINS
 from collector.http import check_user_agent
-from collector.names import KINDS
 
 ROOT = Path(__file__).parent.parent
 TEMPLATE = ROOT / "template.yaml"
@@ -407,7 +406,8 @@ def test_every_event_is_one_the_handler_takes(schedules):
             assert event.get("kinds"), name
             assert set(event["kinds"]) <= set(CHAINS[event["chain"]].polled), name
         else:
-            assert set(event.get("kinds", KINDS)) <= set(CHAINS[event["chain"]].kinds), name
+            chain = CHAINS[event["chain"]]
+            assert set(event.get("kinds", chain.kinds)) <= set(chain.kinds), name
 
 
 @pytest.mark.parametrize("mode", ["main", "retry"])
@@ -583,7 +583,8 @@ def test_the_docs_events_are_ones_the_handler_takes(operations):
                 assert event.get("kinds"), event
                 assert set(event["kinds"]) <= set(CHAINS[event["chain"]].polled), event
             else:
-                assert set(event.get("kinds", KINDS)) <= set(CHAINS[event["chain"]].kinds), event
+                chain = CHAINS[event["chain"]]
+                assert set(event.get("kinds", chain.kinds)) <= set(chain.kinds), event
     assert {"mode": "check"} in payloads
     assert {"mode": "check", "update_day": True} in payloads
     assert any(event["mode"] == "poll" for event in payloads)

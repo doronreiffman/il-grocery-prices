@@ -9,16 +9,16 @@ poll and the plain check; the owner sends unblock, and a check that asks for the
     {"mode": "check", "update_day": true}                  the same, and the day before's update files judged
     {"mode": "unblock", "chain": "<slug>"}                 clear the chain's stopped latch
 
-`kinds` is optional for main and retry: the chain's kinds when absent (Shufersal's three, the others'
-five). A poll event must name its kinds, some of the chain's `polled` (a default would hand Shufersal
-both update kinds in one run). The day is the Israel calendar date when the invocation starts. main
-and retry never email: their errors are logged and the check judges what they left. A poll run that
-stops a chain (it latched it: blocked, and not "stopped earlier") emails the chain's stopped alert at
-once, since after an afternoon or evening poll the next check is the next day's, after that morning's
-runs have done nothing; the chain is marked alerted once that email has gone (ruling R26), so the
-check does not send it again. If the email fails, the invocation fails and nothing is marked, and the
-check sends it. No other collecting run emails, and a poll of a chain stopped earlier sends nothing:
-that stop is the check's to alert.
+`kinds` is optional for main and retry: the chain's kinds when absent (Shufersal's and Rami Levy's
+three, the others' five). A poll event must name its kinds, some of the chain's `polled` (a default
+would hand Shufersal both update kinds in one run). The day is the Israel calendar date when the
+invocation starts. main and retry never email: their errors are logged and the check judges what they
+left. A poll run that stops a chain (it latched it: blocked, and not "stopped earlier") emails the
+chain's stopped alert at once, since after an afternoon or evening poll the next check is the next
+day's, after that morning's runs have done nothing; the chain is marked alerted once that email has
+gone (ruling R26), so the check does not send it again. If the email fails, the invocation fails and
+nothing is marked, and the check sends it. No other collecting run emails, and a poll of a chain
+stopped earlier sends nothing: that stop is the check's to alert.
 
 The check writes its record whatever it finds, sends one email only when there are alerts, marks the
 stopped chains it named as alerted once that email has gone (ruling R26), then pings healthchecks.io;
