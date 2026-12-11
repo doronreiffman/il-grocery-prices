@@ -151,7 +151,7 @@ Each test is a rule the design notes give. Each was run on 2026-11-25 as a read-
 |---|---|---|
 | At Rami Levy, Osher Ad and Yochananof, each one store type, the items table's listed price, range and store count are B5 worked again from the prices table | P2, B5 | Holds: 628,641 of 628,641. 6 s as a query, 42 s in the prototype |
 | The promotions at most branches on listed products number the same from the promotions table and from the items table | P3 | Holds: 104 of 104 store-type days |
-| At Rami Levy, Osher Ad and Yochananof, each one store type, on the chain-days both tables have, the items table's `weighed` is true exactly when more than half the store type's stores listing the product mark every row of theirs that counts weighed (`bIsWeighted` 1), worked again from the prices table; a row of a table written before the column is not compared | W2, W3 ([weighed-prices.md](weighed-prices.md)) | Not yet measured: no table held the column before the first morning on the new code |
+| At Rami Levy, Osher Ad and Yochananof, each one store type, on the chain-days both tables have, the items table's `weighed` is true exactly when more than half the store type's stores listing the product mark every row of theirs that counts weighed (`bIsWeighted` 1), worked again from the prices table; a row of a table written before the column is not compared | W2, W3 ([weighed-prices.md](weighed-prices.md)) | Holds on 11 December 2026, the first day both tables carry the column (5 s) |
 
 **Against the published files**
 
