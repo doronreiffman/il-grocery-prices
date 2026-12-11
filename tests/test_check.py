@@ -1690,3 +1690,105 @@ def test_the_update_days_alerts_follow_the_mornings():
     alerts, record = update_check(store)
     assert kinds_of(alerts) == [("carrefour", "missing"), ("ramilevy", "failed")]
     assert [(alert["chain"], alert["kind"]) for alert in record["alerts"]] == kinds_of(alerts)
+
+
+# ---- Rami Levy's morning: three kinds, four main runs (q84) ----
+#
+# Rami Levy's main and retry runs take its store list and full files only, in four main runs and one retry: 06:33,
+# 07:33, 08:48, the 09:33 retry and 10:33 Israel time, two hours ahead of UTC on DAY (docs/rami-levy-morning.md,
+# sections 1 and 2). The check's code does not change (section 4): these cases pin its rules on the new shape. The three
+# kinds are written out, not read from collector.chains, so a planted bug there never reaches these cases.
+
+RAMI_LEVY = ("Stores", "PriceFull", "PromoFull")
+MAINS = ("043300Z-main-0a01", "053300Z-main-0a02", "064800Z-main-0a03")  # 06:33, 07:33 and 08:48
+RETRY = "073300Z-retry-0a04"  # 09:33
+LAST = "083300Z-main-0a05"  # 10:33
+# The day's listing of the three kinds, in the portal's order (A to Z): the store list last.
+WHOLE = [*(ncr(kind, f"{n:03d}", "030000") for kind in ("PriceFull", "PromoFull") for n in range(1, 4)),
+         f"Stores{NCR_ID}-000-{DAY:%Y%m%d}-050500.xml"]
+
+
+def rami_levy_morning(store, runs, kinds=RAMI_LEVY, listing=WHOLE):
+    """Write Rami Levy's morning runs, each (run id, how many names of `listing` it listed before it ended, its error),
+    its mode read from the run id, and store every name a run listed."""
+    for run_id, reach, error in runs:
+        manifest(store, "ramilevy", run_id.split("-")[1], kinds=kinds, listed=listing[:reach], error=error,
+                 run_id=run_id)
+    stored(store, "ramilevy", *listing[:max(reach for _, reach, _ in runs)])
+
+
+def check_rami_levy(store, kinds=RAMI_LEVY):
+    """The check of DAY for Rami Levy alone, held to `kinds`: its alerts and its part of the record."""
+    alerts, record = check_day(store, ["ramilevy"], DAY, kinds={"ramilevy": kinds})
+    return alerts, record["chains"]["ramilevy"]
+
+
+def test_three_stopped_main_runs_and_a_clean_retry_send_nothing():
+    """A slow morning (section 4, as 8 or 10 December): the three earlier main runs stop on time, each further into the
+    listing, and the retry and the 10:33 run end clean. A main run's error is left to the retry (ruling R4)."""
+    store = MemoryStore()
+    rami_levy_morning(store, [(MAINS[0], 2, STOPPED), (MAINS[1], 4, STOPPED), (MAINS[2], 6, STOPPED), (RETRY, 7, None),
+                              (LAST, 7, None)])
+    alerts, s = check_rami_levy(store)
+    assert alerts == [] and (s["manifests"], s["failed"], s["short_of_time"]) == (5, None, [])
+
+
+def test_a_stopped_retry_with_no_clean_run_after_it_sends_failed():
+    """A very slow morning (section 4): every run stops on time and nothing listed is missing; no run reached the store
+    list. The retry's time stop is the one reason."""
+    store = MemoryStore()
+    rami_levy_morning(store, [(MAINS[0], 2, STOPPED), (MAINS[1], 3, STOPPED), (MAINS[2], 4, STOPPED),
+                              (RETRY, 5, STOPPED), (LAST, 6, STOPPED)])
+    alerts, s = check_rami_levy(store)
+    assert alerts == [Alert("ramilevy", "failed", f"ramilevy: the day's runs fell short: retry run {RETRY} (Stores, "
+                                                  "PriceFull, PromoFull) ended with: stopped: under 90 s left.")]
+    assert s["missing"] == []
+
+
+def test_a_stopped_retry_made_good_by_the_1033_run_is_excused_and_recorded():
+    """Ruling R36 (section 4): the retry stops on time, and the 10:33 run ends clean, listing every name the retry
+    listed, with nothing missing. No email; the record names the retry."""
+    store = MemoryStore()
+    rami_levy_morning(store, [(MAINS[0], 2, STOPPED), (MAINS[1], 3, STOPPED), (MAINS[2], 4, STOPPED),
+                              (RETRY, 5, STOPPED), (LAST, 7, None)])
+    alerts, s = check_rami_levy(store)
+    assert alerts == [] and s["short_of_time"] == [f"{RETRY} (Stores, PriceFull, PromoFull)"] and s["failed"] is None
+
+
+def test_a_five_kind_retry_judged_by_the_three_kind_check_sends_nothing():
+    """A deploy during a morning (section 8, step 2): the 06:33 main and 09:33 retry ran the old code, over every kind,
+    and listed the morning's update files too; the check runs the new code, which holds the retry to the three kinds,
+    and a five-kind retry covers them."""
+    store = MemoryStore()
+    listing = sorted([*WHOLE, ncr("Price", "001", "060000"), ncr("Promo", "001", "060000")])  # A to Z, as WHOLE
+    rami_levy_morning(store, [(MAINS[0], 8, None), (RETRY, 8, None)], kinds=KINDS, listing=listing)
+    alerts, _ = check_rami_levy(store)
+    assert alerts == []
+
+
+def test_a_three_kind_retry_judged_by_the_five_kind_check_names_price_and_promo():
+    """Why a rollback waits until 11:48 (section 8, step 5): the morning's runs to 09:33 ran the new code, its retry
+    over the three kinds; a check rolled back to the old code before 11:48 holds the retry to all five and sends one
+    false email."""
+    store = MemoryStore()
+    rami_levy_morning(store, [(MAINS[0], 7, None), (MAINS[1], 7, None), (MAINS[2], 7, None), (RETRY, 7, None)])
+    alerts, _ = check_rami_levy(store, kinds=KINDS)
+    assert alerts == [Alert("ramilevy", "failed",
+                            "ramilevy: the day's runs fell short: no retry run covered Price, Promo.")]
+
+
+def test_the_mornings_update_files_left_to_the_polls_send_nothing_the_next_morning():
+    """Section 5: the morning's runs list no update file, so the polls take them all. On a slow afternoon the 12:20 poll
+    stops on time with two names unreached, and the 14:20 poll stores them; the next morning's check judges the day's
+    update files (rulings R39 and R40) and sends nothing."""
+    store = MemoryStore()
+    clean_day(store, day=CHECK_DAY)
+    rami_levy_morning(store, [(run_id, 7, None) for run_id in (*MAINS, RETRY, LAST)])
+    morning = [ncr("Price", "001", "060000"), ncr("Promo", "001", "060000")]  # published during the morning
+    unreached = [ncr("Price", "002", "120000"), ncr("Promo", "002", "120000")]
+    poll_manifest(store, "ramilevy", "102000Z-poll-0a06", "12:20", files=morning, not_attempted=unreached,
+                  error=STOPPED)
+    poll_manifest(store, "ramilevy", "122000Z-poll-0a07", "14:20", listed=morning, files=unreached)
+    alerts, record = update_check(store)
+    assert alerts == [] and ramilevy_section(record)["not_tried"] == {"Price": [], "Promo": []}
+    assert ramilevy_section(record)["missing"] == []
