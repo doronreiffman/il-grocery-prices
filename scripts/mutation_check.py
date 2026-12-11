@@ -779,6 +779,19 @@ _SHUFERSAL_PRICES_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --inv
 # The runbook's one hand run of Rami Levy's main event (Deploy, step 6), though the schedule runs it four times.
 _RAMI_LEVY_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
                       "\"ramilevy\"}' --cli-binary-format raw-in-base64-out /dev/null --profile flights-sam --region il-central-1\n")
+# The morning replayed (tests/test_rami_levy_morning.py): Rami Levy's five runs through the real handler, run loop, NCR
+# adapter and check. The runner stops at a target's first failing test (-x), so a whole-file target proves only the test
+# that fails first: each entry but the first names the one test it proves. The first's break fails five of the file's
+# six tests, the 8 December one first.
+RAMI_LEVY_REPLAY = ("src/collector/chains.py", ["tests/test_rami_levy_morning.py"])
+RAMI_LEVY_REPLAY_BLOCK = ("src/collector/run.py",
+                          ["tests/test_rami_levy_morning.py::test_a_block_in_the_first_run_ends_the_mornings_requests"])
+RAMI_LEVY_REPLAY_TWICE = ("src/collector/check.py", [
+    "tests/test_rami_levy_morning.py::test_a_morning_twice_as_slow_raises_one_alert_naming_the_retrys_time_stop"])
+RAMI_LEVY_REPLAY_1_3 = ("src/collector/check.py",
+                        ["tests/test_rami_levy_morning.py::test_a_morning_1_3_times_as_slow_is_made_good_by_the_1033_run"])
+RAMI_LEVY_REPLAY_NORMAL = ("src/collector/run.py", [
+    "tests/test_rami_levy_morning.py::test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing"])
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6497,6 +6510,20 @@ MUTATIONS = {
     "a retry held to exactly the chain's kinds (q84 check)": (
         CHECK, "    uncovered = [kind for kind in kinds if kind not in covered]\n",
         "    uncovered = [kind for kind in kinds if kind not in covered] + sorted(covered - set(kinds))\n"),
+    # The morning replayed (q84 replay), each break an older entry's: "Rami Levy collects every kind (q84 chains)",
+    # "stopped chain collected", "retry error not alerted (R4)", "an excused retry still a failed run (R36)" and
+    # "stored files fetched again".
+    "Rami Levy collects every kind, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),', 'username="RamiLevi",'),
+    "a latched chain's later runs collect, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY_BLOCK, '        if store.read_state(chain.slug).get("stopped"):', "        if False:"),
+    "a twice-as-slow morning's retry stop not alerted (q84 replay)": (
+        RAMI_LEVY_REPLAY_TWICE, 'for manifest in retries if manifest["error"] and manifest not in excused]',
+        "for manifest in retries if False]"),
+    "a retry made good by the 10:33 run still a failed run (q84 replay)": (
+        RAMI_LEVY_REPLAY_1_3, ' and manifest not in excused]', "]"),
+    "a normal morning's later runs fetch its stored files again (q84 replay)": (
+        RAMI_LEVY_REPLAY_NORMAL, _RUN_SKIP, "        if name is None:\n            return\n"),
 }
 
 
