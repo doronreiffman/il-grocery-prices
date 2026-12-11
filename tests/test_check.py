@@ -43,7 +43,7 @@ def stores_file(*ids):
     stores = "".join(f"<Store><StoreID>{i}</StoreID></Store>" for i in ids)
     xml = (f'<?xml version="1.0" encoding="UTF-8"?><Chain><SubChains><SubChain><Stores>{stores}'
            f"</Stores></SubChain></SubChains></Chain>").encode()
-    return gzip.compress(xml)
+    return gzip.compress(xml, mtime=0)
 
 
 def manifest(store, slug, mode, kinds=KINDS, listed=(), error=None, blocked=None, run_id=None, day=DAY, unparsed=0):
@@ -57,7 +57,8 @@ def manifest(store, slug, mode, kinds=KINDS, listed=(), error=None, blocked=None
 
 def stored(store, slug, *names, day=DAY, body=None):
     for name in names:
-        store.put_raw(raw_key(slug, day, name), body if body is not None else gzip.compress(name.encode()), NOW)
+        store.put_raw(raw_key(slug, day, name), body if body is not None else gzip.compress(name.encode(), mtime=0),
+                      NOW)
 
 
 def clean_day(store, slugs=SLUGS, day=DAY):
