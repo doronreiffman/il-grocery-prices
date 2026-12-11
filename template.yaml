@@ -148,9 +148,12 @@ Resources:
       # chains' start at least 15 minutes apart (ruling R30: they share url.publishedprices.co.il), so
       # their sessions never overlap. Shufersal collects its store list and full files only, one kind an
       # invocation, each full kind twice in the morning, the second run carrying on where the first
-      # stopped (owner, 2026-11-01). A retry run starts three hours after the first main run of its
-      # kinds; the check starts at 11:48, 15 minutes after the last retry run (Osher Ad's, 11:18) can
-      # have finished, for its manifest write and the schedulers' lag. No flexible window and no
+      # stopped (owner, 2026-11-01). Rami Levy's morning runs take its store list and full files only,
+      # all three in each run, and it has four main runs (06:33, 07:33, 08:48 and 10:33), each carrying
+      # on where the one before stopped, because a slow morning at its portal needs the time
+      # (docs/rami-levy-morning.md, section 2). A retry run starts three hours after the first main run
+      # of its kinds; the check starts at 11:48, 15 minutes after the last retry run (Osher Ad's, 11:18)
+      # can have finished, for its manifest write and the schedulers' lag. No flexible window and no
       # Scheduler retries.
       # The update-file polls (docs/update-files.md, section 2) read the update kinds only (Price and Promo), through
       # the day, on a switch of their own, PollScheduleState: every two hours from 12:20 and once more at 23:20, the
@@ -172,6 +175,33 @@ Resources:
           Type: ScheduleV2
           Properties:
             ScheduleExpression: "cron(33 6 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "main", "chain": "ramilevy"}'
+            State: !Ref ScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        MainRamiLevyAgain0733:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(33 7 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "main", "chain": "ramilevy"}'
+            State: !Ref ScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        MainRamiLevyAgain0848:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(48 8 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "main", "chain": "ramilevy"}'
+            State: !Ref ScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        MainRamiLevyAgain1033:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(33 10 * * ? *)"
             ScheduleExpressionTimezone: Asia/Jerusalem
             Input: '{"mode": "main", "chain": "ramilevy"}'
             State: !Ref ScheduleState

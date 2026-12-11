@@ -769,6 +769,35 @@ HISTORY_FOR_SHOP_BUILD = ("src/shopper/history.py", ["tests/test_shop_build.py"]
 # Focus 2), by the golden's builds over them (DBT_SOURCES_FOR_GOLDEN, DBT_STG_ITEMS_FOR_GOLDEN).
 DBT_WEIGHED = ("dbt/tests/across/weighed_is_more_than_half_the_stores_marks.sql", ["tests/test_dbt_golden.py"])
 
+# Rami Levy's morning (q84: docs/rami-levy-morning.md)
+# Its third main run (08:48): the template holds its main Input four times, so a text to break names its cron line.
+_RL_0848 = '"cron(48 8 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "main", "chain": "ramilevy"}\''
+# The runbook's two hand runs of Shufersal's full price files (Deploy, step 6), one line each.
+_SHUFERSAL_PRICES_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
+                             "\"shufersal\", \"kinds\": [\"PriceFull\"]}' --cli-binary-format raw-in-base64-out /dev/null --profile "
+                             "flights-sam --region il-central-1\n")
+# The runbook's one hand run of Rami Levy's main event (Deploy, step 6), though the schedule runs it four times.
+_RAMI_LEVY_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
+                      "\"ramilevy\"}' --cli-binary-format raw-in-base64-out /dev/null --profile flights-sam --region il-central-1\n")
+# The morning replayed (tests/test_rami_levy_morning.py): Rami Levy's five runs through the real handler, run loop, NCR
+# adapter and check. The runner stops at a target's first failing test (-x), so a whole-file target proves only the test
+# that fails first: each entry but the first names the one test it proves. The first's break fails six of the file's
+# seven tests, the 8 December one first.
+RAMI_LEVY_REPLAY = ("src/collector/chains.py", ["tests/test_rami_levy_morning.py"])
+RAMI_LEVY_REPLAY_BLOCK = ("src/collector/run.py",
+                          ["tests/test_rami_levy_morning.py::test_a_block_in_the_first_run_ends_the_mornings_requests"])
+RAMI_LEVY_REPLAY_TWICE = ("src/collector/check.py", [
+    "tests/test_rami_levy_morning.py::test_a_morning_twice_as_slow_raises_one_alert_naming_the_retrys_time_stop"])
+RAMI_LEVY_REPLAY_1_3 = ("src/collector/check.py",
+                        ["tests/test_rami_levy_morning.py::test_a_morning_1_3_times_as_slow_is_made_good_by_the_1033_run"])
+RAMI_LEVY_REPLAY_NORMAL = ("src/collector/run.py", [
+    "tests/test_rami_levy_morning.py::test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing"])
+# The whole-branch review's fix wave: each entry re-uses an older entry's break, aimed at the one test it proves.
+RAMI_LEVY_REPLAY_THRICE = ("src/collector/check.py", [
+    "tests/test_rami_levy_morning.py::test_a_morning_three_times_as_slow_reaches_no_promofull_and_says_so"])
+CHECK_DEPLOY_AFTER_A_STOPPED_RETRY = ("src/collector/check.py", [
+    "tests/test_check.py::test_a_stopped_five_kind_retry_is_not_excused_by_a_three_kind_run"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -877,7 +906,7 @@ MUTATIONS = {
     "a username on a portal with no login": (CHAINS, '"https://prices.carrefour.co.il", polled=', '"https://prices.carrefour.co.il", username="carrefour", polled='),
     "Chain not frozen": (CHAINS, "@dataclass(frozen=True)\nclass Chain:", "@dataclass\nclass Chain:"),
     # chains: the update kinds each chain's poll runs read (q23)
-    "a quick chain that does not poll (q23 chains)": (CHAINS, 'username="RamiLevi", polled=("Price", "Promo")),', 'username="RamiLevi"),'),
+    "a quick chain that does not poll (q23 chains)": (CHAINS, '"PromoFull"),\n          polled=("Price", "Promo")),', '"PromoFull")),'),
     "a full kind among the polled (q23 chains)": (CHAINS, '"https://prices.carrefour.co.il", polled=("Price", "Promo")),',
                                                   '"https://prices.carrefour.co.il", polled=("PriceFull", "Price", "Promo")),'),
     "chains poll their update files by default (q23 chains)": (CHAINS, "    polled: tuple[str, ...] = ()\n", '    polled: tuple[str, ...] = ("Price", "Promo")\n'),
@@ -1699,7 +1728,7 @@ MUTATIONS = {
     "check with no margin after the last retry run": (CHECK_LAST, '"cron(48 11 * * ? *)"', '"cron(33 11 * * ? *)"'),
     "Shufersal's retries short of a kind (R4)": (ALL_KINDS, "Input: '{\"mode\": \"retry\", \"chain\": \"shufersal\", \"kinds\": [\"PromoFull\"]}'", "Input: '{\"mode\": \"retry\", \"chain\": \"shufersal\", \"kinds\": [\"PriceFull\"]}'"),
     "Shufersal's store-list run also fetching full prices": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"shufersal\", \"kinds\": [\"Stores\"]}'", "Input: '{\"mode\": \"main\", \"chain\": \"shufersal\", \"kinds\": [\"Stores\", \"PriceFull\"]}'"),
-    "another chain narrowed to some kinds": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\", \"kinds\": [\"PriceFull\"]}'"),
+    "another chain narrowed to some kinds": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"osherad\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"osherad\", \"kinds\": [\"PriceFull\"]}'"),
     "a chain without a retry run": (ALL_KINDS, "Input: '{\"mode\": \"retry\", \"chain\": \"yochananof\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"yochananof\"}'"),
     "a chain with no main run": (ALL_KINDS, "Input: '{\"mode\": \"main\", \"chain\": \"yochananof\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"osherad\"}'"),
     "a chain the code does not know": (HANDLER_EVENTS, "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'", "Input: '{\"mode\": \"main\", \"chain\": \"victory\"}'"),
@@ -1716,8 +1745,8 @@ MUTATIONS = {
     "a poll on the morning's switch (q23 template)": (
         POLL_SWITCH, '"cron(20 14 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "ramilevy", "kinds": ["Price", "Promo"]}\'\n            State: !Ref PollScheduleState',
         '"cron(20 14 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "ramilevy", "kinds": ["Price", "Promo"]}\'\n            State: !Ref ScheduleState'),
-    "a morning run on the poll switch (q23 template)": (POLL_SWITCH, "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'\n            State: !Ref ScheduleState",
-                                                        "Input: '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'\n            State: !Ref PollScheduleState"),
+    "a morning run on the poll switch (q23 template)": (POLL_SWITCH, "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'\n            State: !Ref ScheduleState",
+                                                        "Input: '{\"mode\": \"main\", \"chain\": \"carrefour\"}'\n            State: !Ref PollScheduleState"),
     "a poll of a full kind (q23 template)": (
         HANDLER_EVENTS, '"cron(5 13 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "carrefour", "kinds": ["Price", "Promo"]}\'',
         '"cron(5 13 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "carrefour", "kinds": ["PriceFull", "Promo"]}\''),
@@ -6462,6 +6491,54 @@ MUTATIONS = {
     "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
     "a prices folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_PRICES_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
     "the prices source read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)", "prices/*/*/prices.parquet', hive_partitioning = true)"),
+    # Rami Levy's morning (q84: docs/rami-levy-morning.md): its main and retry runs take its store list and
+    # full files only (q84 chains)
+    "Rami Levy collects every kind (q84 chains)": (
+        CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),', 'username="RamiLevi",'),
+    "Rami Levy's morning without its store list (q84 chains)": (
+        CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),',
+        'username="RamiLevi", kinds=("PriceFull", "PromoFull"),'),
+    # Its four main runs, 06:33, 07:33, 08:48 and 10:33 (q84 template); each moved run lands 7 minutes after one of
+    # Yochananof's (07:03, its 10:03 retry), which the R7 table catches too. The runbook shows Rami Levy's main event
+    # once, Shufersal's paired runs both.
+    "Rami Levy's second run moved to 07:10 (q84 template)": (ONE_HOST_AT_A_TIME, '"cron(33 7 * * ? *)"', '"cron(10 7 * * ? *)"'),
+    "Rami Levy's 10:33 run moved to 10:10 (q84 template)": (ONE_HOST_AT_A_TIME, '"cron(33 10 * * ? *)"', '"cron(10 10 * * ? *)"'),
+    "Rami Levy's third run narrowed to one kind (q84 template)": (
+        R7_TABLE, _RL_0848, _RL_0848.replace('"ramilevy"}', '"ramilevy", "kinds": ["PriceFull"]}')),
+    "Rami Levy's third run a retry (q84 template)": (ALL_KINDS, _RL_0848, _RL_0848.replace('"mode": "main"', '"mode": "retry"')),
+    "the hand-run test needs Shufersal's paired lines (q84 template)": (
+        OPERATIONS, _SHUFERSAL_PRICES_BY_HAND * 2, _SHUFERSAL_PRICES_BY_HAND),
+    "Rami Levy's hand run shown twice (q84 template)": (OPERATIONS, _RAMI_LEVY_BY_HAND, _RAMI_LEVY_BY_HAND * 2),
+    # The check's code does not change (q84 check): the check holds a retry to the chain's kinds and no more, so a
+    # retry of the old code over all five that ended clean covers the three. Holding it to exactly them fails the
+    # five-kind case alone.
+    "a retry held to exactly the chain's kinds (q84 check)": (
+        CHECK, "    uncovered = [kind for kind in kinds if kind not in covered]\n",
+        "    uncovered = [kind for kind in kinds if kind not in covered] + sorted(covered - set(kinds))\n"),
+    # The morning replayed (q84 replay), each break an older entry's: "Rami Levy collects every kind (q84 chains)",
+    # "stopped chain collected", "retry error not alerted (R4)", "an excused retry still a failed run (R36)" and
+    # "stored files fetched again".
+    "Rami Levy collects every kind, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),', 'username="RamiLevi",'),
+    "a latched chain's later runs collect, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY_BLOCK, '        if store.read_state(chain.slug).get("stopped"):', "        if False:"),
+    "a twice-as-slow morning's retry stop not alerted (q84 replay)": (
+        RAMI_LEVY_REPLAY_TWICE, 'for manifest in retries if manifest["error"] and manifest not in excused]',
+        "for manifest in retries if False]"),
+    "a retry made good by the 10:33 run still a failed run (q84 replay)": (
+        RAMI_LEVY_REPLAY_1_3, ' and manifest not in excused]', "]"),
+    "a normal morning's later runs fetch its stored files again (q84 replay)": (
+        RAMI_LEVY_REPLAY_NORMAL, _RUN_SKIP, "        if name is None:\n            return\n"),
+    # The whole-branch review's fix wave (q84), each break an older entry's: "a block does not stop the run", "a full
+    # kind no run listed passes" (ruling R35) and "retry error not alerted (R4)". A deploy between the retry and the
+    # check on a slow morning sends one email: a five-kind retry that stopped on time is not excused by a three-kind run.
+    "a block does not stop the 06:33 run, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY_BLOCK, "            raise\n        raise _Stop\n", "            raise\n"),
+    "no run listed a PromoFull left unsaid, three times as slow (q84 replay)": (
+        RAMI_LEVY_REPLAY_THRICE, "problems + _unlisted(manifests, retries, kinds) + ", "problems + "),
+    "a deploy after a stopped five-kind retry sends nothing (q84 check)": (
+        CHECK_DEPLOY_AFTER_A_STOPPED_RETRY, 'for manifest in retries if manifest["error"] and manifest not in excused]',
+        "for manifest in retries if False]"),
 }
 
 

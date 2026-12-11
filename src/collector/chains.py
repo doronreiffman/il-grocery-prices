@@ -45,10 +45,15 @@ NCR_URL = "https://url.publishedprices.co.il"
 # 2026-11-01, shows batches stamped across stores at about 03:00 and about 10:00, and how often a store
 # replaces its file is what rollout step 3 measures. Its `polled` stays empty until its passes are
 # scheduled (docs/update-files.md). The other four chains' polls read both update kinds.
+# Rami Levy's portal has served its files slowly in the morning, and on 8, 9 and 10 December 2026 its two
+# morning runs ran out of time before they reached its promotion files and its store list, which its
+# listing gives after the update files: its main and retry runs collect its store list and full files
+# only, as Shufersal's do, and its update files are left to its polls (docs/rami-levy-morning.md).
 CHAINS: dict[str, Chain] = {chain.slug: chain for chain in (
     Chain("shufersal", "Shufersal", "shufersal", "https://prices.shufersal.co.il", timeout=60.0,
           kinds=("Stores", "PriceFull", "PromoFull")),
-    Chain("ramilevy", "Rami Levy", "ncr", NCR_URL, username="RamiLevi", polled=("Price", "Promo")),
+    Chain("ramilevy", "Rami Levy", "ncr", NCR_URL, username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),
+          polled=("Price", "Promo")),
     Chain("osherad", "Osher Ad", "ncr", NCR_URL, username="osherad", polled=("Price", "Promo")),
     Chain("carrefour", "Carrefour", "carrefour", "https://prices.carrefour.co.il", polled=("Price", "Promo")),
     Chain("yochananof", "Yochananof", "ncr", NCR_URL, username="yohananof", polled=("Price", "Promo")),

@@ -2,7 +2,7 @@
 
 Grade: production. The collector is live, and every file it stores is locked for ten years.
 
-Status: approved by the owner on 2026-12-10 (q84), each call as drafted: call 3's run at 10:33 is taken, and call 8 keeps Osher Ad's and Yochananof's five kinds (their retries took 122 to 416 s of their 780 on 7 to 10 December, each clean, read from their manifests). Not built. Its plan, [rami-levy-morning-plan.md](rami-levy-morning-plan.md), approved by the owner on 2026-12-10. It is to be built after the kilogram change (q81) is deployed and its first morning read. Parent design: [collector.md](collector.md). The update files through the day: [update-files.md](update-files.md), whose non-goal "No change to the morning runs" this replaces for Rami Levy. Runbook: [operations.md](operations.md).
+Status: approved by the owner on 2026-12-10 (q84), each call as drafted: call 3's run at 10:33 is taken, and call 8 keeps Osher Ad's and Yochananof's five kinds (their retries took 122 to 416 s of their 780 on 7 to 10 December, each clean, read from their manifests). Built on 2026-12-11 (branch `q84-rami-levy-morning`); not yet deployed. Its plan, [rami-levy-morning-plan.md](rami-levy-morning-plan.md), approved by the owner on 2026-12-10. It was built before the kilogram change's (q81) first morning was read, on the owner's word; that read comes before the merge and the deploy. Parent design: [collector.md](collector.md). The update files through the day: [update-files.md](update-files.md), whose non-goal "No change to the morning runs" this replaces for Rami Levy. Runbook: [operations.md](operations.md).
 
 ## Why
 
@@ -182,17 +182,17 @@ Storage: no more bytes of price files. Two more manifests a day, about 20 KB eac
 ## 8. Rollout, each step on the owner's go
 
 1. **Build.** Test-first, the planted bugs of section 9, a fresh review, the docs of section 10 in the same branch.
-2. **Deploy**, on its own, at any hour. A deploy during a morning is safe: the check holds a retry to the kinds of the code the check runs, and a five-kind retry covers three.
+2. **Deploy**, on its own, finished before 06:30 Israel time or started after the 11:48 check has written its record, better after the day's site run (12:33), and never while a run started by hand is in progress. A deploy during a morning loses no file, but on a slow or failing morning it can send an email where nothing was lost. What holds: the check holds a retry to the kinds of the code the check runs, and a five-kind retry that ended clean covers three. What does not: a five-kind retry that stopped on time is not excused by a three-kind run (ruling R36 asks that every kind the retry covers was read in full, and with the old code's runs stopped on time nothing read `Price` or `Promo` in full), so the check sends one email naming the retry's time stop; and an update file the old code's 06:33 run tried and failed is not asked for again by the three-kind retry, so the 11:48 check emails it as listed and not stored, though the 12:20 poll takes it.
 3. **Read the schedules** (deploy step 3 of the runbook): 55 in the account, each in its state, the three new ones `ENABLED`.
 4. **The first morning's read:**
    - Each of Rami Levy's five manifests: `kinds` are the three, and no `Price` or `Promo` name is in `listed`.
    - On a normal morning the 06:33 run ends `"error": null` with about 330 files, and the later runs store a handful each. On a slow one, the last run that stored anything ends `"error": null`.
    - Each run's `REPORT` duration.
-   - The check's record: no `failed` for Rami Levy, `manifests` 5, `short_of_time` empty.
+   - The check's record: no `failed` for Rami Levy, `manifests` 5 (more after a run started by hand), `short_of_time` empty on a normal morning. On a slow one, the retry named under `short_of_time` is the design working (section 4: from 1.2 to 1.45 times 8 December's slowness), not a fault; it is the count behind call 9's trigger.
    - The 12:20 poll: `listed` about 770, its duration (about 10 minutes on a normal day). A stop on time is no loss when the 14:20 poll stores the names it left.
    - The next morning's record, `update_day` for Rami Levy: no `failed`, no `missing`, `not_tried` empty.
    - The site's day: Rami Levy's store types with no hole in prices or promotions.
-5. **Roll back** (the commit before, deployed) when Rami Levy's update day loses files on two days whose afternoons were not slow, or when the check reports something the manifests do not bear out. Roll back before 09:33 or after 11:48 Israel time: between them, the older check would hold a three-kind retry to five kinds and send one false email, `no retry run covered Price, Promo`. A rollback removes the three schedules.
+5. **Roll back** (the commit before, deployed) when Rami Levy's update day loses files on two days whose afternoons were not slow, or when the check reports something the manifests do not bear out. Roll back so that the rollback has finished before 09:33 Israel time, or start it after the 11:48 check has written its record: between them, the older check would hold a three-kind retry to five kinds and send one false email, `no retry run covered Price, Promo`. On a slow morning prefer after 11:48: a rollback finished before 09:33 hands the retry back the update files, which come first in the portal's order (Why, 1 and 2). A rollback removes the three schedules.
 6. **Closes** after seven mornings with no hand run, and one slow morning, if one comes, collected whole.
 
 ## 9. Tests and planted bugs

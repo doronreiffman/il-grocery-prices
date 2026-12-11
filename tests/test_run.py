@@ -839,6 +839,28 @@ def test_kinds_the_chain_does_not_collect_are_refused(kinds):
     assert source.listing_calls == [] and store.objects == {}
 
 
+@pytest.mark.parametrize("mode, kinds, taken", [
+    ("main", ("Price",), False), ("retry", ("Promo",), False),
+    ("main", ("Stores", "PriceFull", "PromoFull", "Price", "Promo"), False),
+    ("main", ("Stores", "PriceFull", "PromoFull"), True), ("retry", ("PriceFull",), True),
+    ("poll", ("Price", "Promo"), True), ("poll", ("PriceFull",), False)])
+def test_rami_levy_collects_its_store_list_and_full_files_and_polls_its_update_files(mode, kinds, taken):
+    """docs/rami-levy-morning.md, section 1: Rami Levy's main and retry runs take its store list and full files only,
+    and its poll runs its two update kinds. Anything else is refused before anything is read or written."""
+    source = FakeSource([item(UPDATE), item(PRICE)])
+    store = MemoryStore()
+    if taken:
+        collect(source, store=store, kinds=kinds, mode=mode, chain=CHAINS["ramilevy"])
+        assert source.listing_calls == [(HTTP, kinds)]
+        assert json.loads(store.objects[manifest_key(DAY, "ramilevy", RUN_ID)].body)["kinds"] == list(kinds)
+        return
+    held_to = (r"\('Price', 'Promo'\), the kinds ramilevy polls" if mode == "poll"
+               else r"\('Stores', 'PriceFull', 'PromoFull'\), the kinds ramilevy collects")
+    with pytest.raises(ValueError, match=r"kinds must be some of " + held_to):
+        collect(source, store=store, kinds=kinds, mode=mode, chain=CHAINS["ramilevy"])
+    assert source.listing_calls == [] and store.objects == {}
+
+
 def test_naive_now_refused():
     source = FakeSource([item(PRICE)])
     store = MemoryStore()
