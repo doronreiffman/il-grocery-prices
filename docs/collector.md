@@ -13,9 +13,9 @@ The chains keep only their latest files online. Shufersal's listing shows only t
 
 ## What it does
 
-Every morning, in AWS's Tel Aviv region, for each chain in scope: read the chain's file listing; download that day's store list, every store's full price file and full promotions file, and any update files already listed for that day; store each file exactly as received, write-once, in a private S3 bucket; write a manifest of what was expected, fetched and missing; and email the owner only when a chain's morning is still incomplete after the retry run. (Shufersal: its store list and full files only since 2026-11-01, owner's decision.)
+Every morning, in AWS's Tel Aviv region, for each chain in scope: read the chain's file listing; download that day's store list, every store's full price file and full promotions file, and any update files already listed for that day; store each file exactly as received, write-once, in a private S3 bucket; write a manifest of what was expected, fetched and missing; and email the owner only when a chain's morning is still incomplete after the retry run. (Shufersal: its store list and full files only since 2026-11-01, owner's decision; Rami Levy: the same since [rami-levy-morning.md](rami-levy-morning.md), its update files left to the polls.)
 
-Through the day, poll runs collect the update files published after the morning, the same way, and the next morning's check judges what they kept ([update-files.md](update-files.md)): Rami Levy's, Osher Ad's, Carrefour's and Yochananof's in 27 polls a day from 12:20 to 23:50, on a switch of their own; Shufersal's once its passes are scheduled.
+Through the day, poll runs collect the update files published after the morning (of Rami Levy, every update file of its day), the same way, and the next morning's check judges what they kept ([update-files.md](update-files.md)): Rami Levy's, Osher Ad's, Carrefour's and Yochananof's in 27 polls a day from 12:20 to 23:50, on a switch of their own; Shufersal's once its passes are scheduled.
 
 ## Legal basis
 
@@ -26,7 +26,7 @@ Through the day, poll runs collect the update files published after the morning,
 
 ## Goals
 
-- Every day from the first deploy: the store list, every store's full price and full promotions files, and the update files already listed at the morning run, for each chain in scope, stored byte for byte as received. (Shufersal: its store list and full files only since 2026-11-01, owner's decision.)
+- Every day from the first deploy: the store list, every store's full price and full promotions files, and the update files already listed at the morning run, for each chain in scope, stored byte for byte as received. (Shufersal: its store list and full files only since 2026-11-01, owner's decision; Rami Levy: the same since [rami-levy-morning.md](rami-levy-morning.md), its update files left to the polls.)
 - Through the day (owner, 2026-11-05): every update file a poll lists, stored the same way, for Rami Levy, Osher Ad, Carrefour and Yochananof, and for Shufersal once its passes are scheduled ([update-files.md](update-files.md)).
 - Every morning, a record of what is missing, and an email when a file the chain listed for that day is still not stored.
 - Polite and identified: one request at a time, a contact address in the User-Agent.
@@ -116,7 +116,7 @@ The usernames are public (the government prints them) and there are no passwords
 - Lambda: a few invocations of up to 15 minutes a day, inside the monthly free tier.
 - Total: about $1 to $3 a month in the first year.
 - The update files through the day, estimated in [update-files.md](update-files.md), section 6 (rollout step 4 measures them; the measured figures replace these in [operations.md](operations.md), "Cost"): 80 to 550 MB a day, almost all of it Rami Levy's afternoon `Price` files, so 2.4 to 16.5 GB a month and, after a year, 29 to 198 GB at $0.73 to $4.95 a month; about 3,000 to 4,200 more S3 writes a day, $0.50 to $0.70 a month; the 27 polls about 2,450 Lambda GB-seconds a day and Shufersal's twelve pass runs about 3,780 more, which bring the account's expected total to about 290,000 to 420,000 a month against the free tier's 400,000: $0 to $0.35 a month beyond it (the plan's check: $0.33). In all, about $1 to $3 a month more, averaged over the first year (the plan's check: about $0.90 to $3.70), and storage alone $7 to $50 a month after ten years.
-- Rami Levy's four main runs, estimated in [rami-levy-morning.md](rami-levy-morning.md), section 7, at 512 MB from its simulation: about 18 s more Lambda time on a normal day, about 270 GB-seconds a month; about 390 GB-seconds on a day as slow as 10 December 2026's and about 700 on one as slow as 8 December's; at most 40,500 a month, were the three added runs to take their full 900 s every day. Nothing while the account stays inside Lambda's free tier, at most about $0.68 a month beyond it; no more bytes of price files, and three more manifests a day, about 20 KB each on a normal day. In all: $0 on normal mornings, under $0.70 in a month of slow ones.
+- Rami Levy's four main runs, estimated in [rami-levy-morning.md](rami-levy-morning.md), section 7, at 512 MB from its simulation: about 18 s more Lambda time on a normal day and a few seconds for the 10:33 run, about 270 GB-seconds a month; about 390 GB-seconds on a day as slow as 10 December 2026's and about 700 on one as slow as 8 December's; at most 40,500 a month, were the three added runs to take their full 900 s every day. Nothing while the account stays inside Lambda's free tier, at most about $0.68 a month beyond it; no more bytes of price files, and three more manifests a day, about 20 KB each on a normal day. In all: $0 on normal mornings, under $0.70 in a month of slow ones.
 
 ## Owner's decisions (2026-10-31)
 
