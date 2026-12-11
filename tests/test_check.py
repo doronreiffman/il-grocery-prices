@@ -1767,6 +1767,25 @@ def test_a_five_kind_retry_judged_by_the_three_kind_check_sends_nothing():
     assert alerts == []
 
 
+def test_a_stopped_five_kind_retry_is_not_excused_by_a_three_kind_run():
+    """Why a deploy between the retry and the check sends one email on a slow morning (section 8, step 2): the 06:33
+    main and the 09:33 retry ran the old code, over every kind, and each stopped on time; the 10:33 run ran the new
+    code, over the three, ended clean and stored every full file and the store list, with nothing missing. Ruling R36
+    excuses a stopped retry only when every kind it covers was read in full, and no run read Price or Promo in full, so
+    the retry's time stop is sent. Of an all-new morning of the same shape the check sends nothing (the 10:33 case
+    above)."""
+    store = MemoryStore()
+    listing = sorted([*WHOLE, ncr("Price", "001", "060000"), ncr("Promo", "001", "060000")])  # A to Z, as WHOLE
+    rami_levy_morning(store, [(MAINS[0], 2, STOPPED), (RETRY, 5, STOPPED)], kinds=KINDS, listing=listing)
+    manifest(store, "ramilevy", "main", kinds=RAMI_LEVY, listed=WHOLE, run_id=LAST)
+    stored(store, "ramilevy", *(name for name in WHOLE if name not in listing[:5]))  # what the retry did not store
+    alerts, s = check_rami_levy(store)
+    assert alerts == [Alert("ramilevy", "failed", f"ramilevy: the day's runs fell short: retry run {RETRY} (Stores, "
+                                                  "PriceFull, PromoFull, Price, Promo) ended with: stopped: under 90 s "
+                                                  "left.")]
+    assert (s["manifests"], s["missing"], s["short_of_time"]) == (3, [], [])
+
+
 def test_a_three_kind_retry_judged_by_the_five_kind_check_names_price_and_promo():
     """Why a rollback waits until 11:48 (section 8, step 5): the morning's runs to 09:33 ran the new code, its retry
     over the three kinds; a check rolled back to the old code before 11:48 holds the retry to all five and sends one

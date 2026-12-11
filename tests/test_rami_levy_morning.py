@@ -180,6 +180,19 @@ def test_a_morning_twice_as_slow_raises_one_alert_naming_the_retrys_time_stop():
             in m.alerts[0].text)
 
 
+def test_a_morning_three_times_as_slow_reaches_no_promofull_and_says_so():
+    # 3 x: a full price file takes 8.1 s and 30 s a MB, about 29.6 s, so each run's 870 s after its login and listing
+    # take 27 before under 90 s are left, five runs 135 of the 173, and no run reaches a PromoFull (ruling R35)
+    m = morning(DEC_8[0] * 3, DEC_8[1] * 3)
+    assert m.store.stored_names("ramilevy", DAY) == set(sorted(PRICE_FULL)[:135])  # the first 135 the portal lists
+    assert not [each for manifest in manifests(m.store) for each in manifest["listed"]
+                if parse_file_name(each).kind == "PromoFull"]
+    assert [(alert.chain, alert.kind, alert.text) for alert in m.alerts] == [(
+        "ramilevy", "failed", f"ramilevy: the day's runs fell short: retry run {m.runs[3]['run_id']} (Stores, "
+                              "PriceFull, PromoFull) ended with: stopped: under 90 s left; no run listed a PromoFull "
+                              "for the day.")]
+
+
 def test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing():
     m = morning(*NOVEMBER)
     assert m.runs[0]["error"] is None and m.runs[0]["stored"] == len(COLLECTED)
@@ -189,6 +202,9 @@ def test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing():
 
 def test_a_block_in_the_first_run_ends_the_mornings_requests():
     m = morning(*DEC_8, blocked=BLOCKED)
+    # the 06:33 run stops at the 403: four requests through the listing (the login page, the login, the file page and
+    # the listing) and three downloads, the refused one the third, so two files stored
+    assert (m.requests[0], m.runs[0]["stored"]) == (7, 2)
     assert m.requests[1:] == [m.requests[0]] * 4  # no request after the 06:33 run
     assert [run["blocked"] for run in m.runs[1:]] == [STOPPED_EARLIER] * 4
-    assert any(alert.kind == "stopped" and alert.chain == "ramilevy" for alert in m.alerts)
+    assert [(alert.chain, alert.kind) for alert in m.alerts] == [("ramilevy", "missing"), ("ramilevy", "stopped")]

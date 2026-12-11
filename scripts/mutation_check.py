@@ -781,8 +781,8 @@ _RAMI_LEVY_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation
                       "\"ramilevy\"}' --cli-binary-format raw-in-base64-out /dev/null --profile flights-sam --region il-central-1\n")
 # The morning replayed (tests/test_rami_levy_morning.py): Rami Levy's five runs through the real handler, run loop, NCR
 # adapter and check. The runner stops at a target's first failing test (-x), so a whole-file target proves only the test
-# that fails first: each entry but the first names the one test it proves. The first's break fails five of the file's
-# six tests, the 8 December one first.
+# that fails first: each entry but the first names the one test it proves. The first's break fails six of the file's
+# seven tests, the 8 December one first.
 RAMI_LEVY_REPLAY = ("src/collector/chains.py", ["tests/test_rami_levy_morning.py"])
 RAMI_LEVY_REPLAY_BLOCK = ("src/collector/run.py",
                           ["tests/test_rami_levy_morning.py::test_a_block_in_the_first_run_ends_the_mornings_requests"])
@@ -792,6 +792,11 @@ RAMI_LEVY_REPLAY_1_3 = ("src/collector/check.py",
                         ["tests/test_rami_levy_morning.py::test_a_morning_1_3_times_as_slow_is_made_good_by_the_1033_run"])
 RAMI_LEVY_REPLAY_NORMAL = ("src/collector/run.py", [
     "tests/test_rami_levy_morning.py::test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing"])
+# The whole-branch review's fix wave: each entry re-uses an older entry's break, aimed at the one test it proves.
+RAMI_LEVY_REPLAY_THRICE = ("src/collector/check.py", [
+    "tests/test_rami_levy_morning.py::test_a_morning_three_times_as_slow_reaches_no_promofull_and_says_so"])
+CHECK_DEPLOY_AFTER_A_STOPPED_RETRY = ("src/collector/check.py", [
+    "tests/test_check.py::test_a_stopped_five_kind_retry_is_not_excused_by_a_three_kind_run"])
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6524,6 +6529,16 @@ MUTATIONS = {
         RAMI_LEVY_REPLAY_1_3, ' and manifest not in excused]', "]"),
     "a normal morning's later runs fetch its stored files again (q84 replay)": (
         RAMI_LEVY_REPLAY_NORMAL, _RUN_SKIP, "        if name is None:\n            return\n"),
+    # The whole-branch review's fix wave (q84), each break an older entry's: "a block does not stop the run", "a full
+    # kind no run listed passes" (ruling R35) and "retry error not alerted (R4)". A deploy between the retry and the
+    # check on a slow morning sends one email: a five-kind retry that stopped on time is not excused by a three-kind run.
+    "a block does not stop the 06:33 run, the morning replayed (q84 replay)": (
+        RAMI_LEVY_REPLAY_BLOCK, "            raise\n        raise _Stop\n", "            raise\n"),
+    "no run listed a PromoFull left unsaid, three times as slow (q84 replay)": (
+        RAMI_LEVY_REPLAY_THRICE, "problems + _unlisted(manifests, retries, kinds) + ", "problems + "),
+    "a deploy after a stopped five-kind retry sends nothing (q84 check)": (
+        CHECK_DEPLOY_AFTER_A_STOPPED_RETRY, 'for manifest in retries if manifest["error"] and manifest not in excused]',
+        "for manifest in retries if False]"),
 }
 
 
