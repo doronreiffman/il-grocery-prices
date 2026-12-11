@@ -7,9 +7,10 @@ directory, served in its name order, A to Z, the same at every run, holding 280 
 dated 8 December 2026, of 99 stores numbered for this replay, with sizes spread evenly over each kind. The runs are the
 schedule's (tests/test_template.py's SCHEDULES), in timetable order, each from 900 s left, then the check of Rami Levy
 alone. Time passes only at the portal, at the design's fitted speeds: the login and the listing 30 s, charged on the
-listing's request, and each download a price a file plus a price a MB of the size this file declares for its name
-(November's 0.65 s and 1.0 s a MB; 8 December's 2.7 s and 10 s), Http's half-second pause included. Every count
-asserted here is what that pace and the 90 s rule give: expected, not measured.
+listing's request, and each download a price a file plus a price a MB of the size this test gives each name, which its
+listing entry carries too, a MB taken as 1,000,000 bytes (November's 0.65 s and 1.0 s a MB; 8 December's 2.7 s and
+10 s), Http's half-second pause included. Every count asserted here is what that pace and the 90 s rule give:
+expected, not measured.
 """
 import json
 from collections.abc import Callable
@@ -44,7 +45,7 @@ STORES = range(101, 200)  # 99 stores
 
 def name(kind: str, store: int, stamp: str) -> str:
     """A published name of `kind` for `store`, dated DAY and stamped `stamp` (HHMMSS)."""
-    return f"{kind}{CHAIN_ID}-001-{store:03d}-20261208-{stamp}.gz"
+    return f"{kind}{CHAIN_ID}-001-{store:03d}-{DAY:%Y%m%d}-{stamp}.gz"
 
 
 # Each store's full files stamped just after midnight, and for some a second at about 06:00 (design, section 3).
@@ -52,11 +53,11 @@ PRICE_FULL = [name("PriceFull", store, "001000") for store in STORES] + [name("P
                                                                         for store in STORES[:74]]
 PROMO_FULL = [name("PromoFull", store, "001030") for store in STORES] + [name("PromoFull", store, "060030")
                                                                         for store in STORES[:76]]
-STORE_LIST = f"Stores{CHAIN_ID}-000-20261208-050500.xml"
+STORE_LIST = f"Stores{CHAIN_ID}-000-{DAY:%Y%m%d}-050500.xml"
 PRICE = [name("Price", store, f"0{hour}0000") for hour in (1, 2, 3) for store in STORES][:280]
 PROMO = [name("Promo", store, f"0{hour}0000") for hour in (1, 2) for store in STORES][:130]
 MB = ({each: 124 / 173 for each in PRICE_FULL} | {each: 47 / 175 for each in PROMO_FULL} | {STORE_LIST: 0.039}
-      | {each: 25 / 280 for each in PRICE} | {each: 6.5 / 130 for each in PROMO})  # the size each name declares
+      | {each: 25 / 280 for each in PRICE} | {each: 6.5 / 130 for each in PROMO})  # the size this test gives each name
 NAMES = sorted(MB)
 COLLECTED = {*PRICE_FULL, *PROMO_FULL, STORE_LIST}  # the morning's three kinds: 349 names
 BLOCKED = sorted(PRICE_FULL)[2]  # the third full price file the portal lists
@@ -116,10 +117,11 @@ def morning(per_file: float, per_mb: float, blocked: str | None = None) -> Morni
     """Rami Levy's morning runs at `per_file` and `per_mb`, each through a fresh Http on the one portal, then the
     check; `blocked`'s download answers 403."""
     countdown = Countdown()
+    listing = [dict(entry(each), size=round(MB[each] * 1_000_000)) for each in sorted(NAMES)]  # each one's bytes
     routes = {("GET", LOGIN_PAGE): served(login_html(), SESSION_ONE),
               ("POST", LOGIN): redirect("/file", SESSION_TWO),
               ("GET", FILE_PAGE): served(file_html(page_size=10000)),
-              ("POST", LISTING): directory([entry(each) for each in sorted(NAMES)])}
+              ("POST", LISTING): directory(listing)}
     routes |= {("GET", f"{BASE}/file/d/{each}"): body(each) for each in NAMES}
     if blocked is not None:
         routes[("GET", f"{BASE}/file/d/{blocked}")] = reply(status=403)
@@ -166,6 +168,7 @@ def test_a_morning_1_3_times_as_slow_is_made_good_by_the_1033_run():
     # less than five runs' 3,900 s
     m = morning(DEC_8[0] * 1.3, DEC_8[1] * 1.3)
     assert m.runs[3]["error"] == OUT_OF_TIME and m.runs[4]["error"] is None
+    assert m.store.stored_names("ramilevy", DAY) == COLLECTED  # made good: every full file and the store list
     assert m.alerts == [] and m.record["chains"]["ramilevy"]["short_of_time"] == [
         f"{m.runs[3]['run_id']} (Stores, PriceFull, PromoFull)"]
 
@@ -173,8 +176,8 @@ def test_a_morning_1_3_times_as_slow_is_made_good_by_the_1033_run():
 def test_a_morning_twice_as_slow_raises_one_alert_naming_the_retrys_time_stop():
     m = morning(DEC_8[0] * 2, DEC_8[1] * 2)
     assert [alert.kind for alert in m.alerts] == ["failed"]
-    assert any(alert.kind == "failed" and f"retry run {m.runs[3]['run_id']} (Stores, PriceFull, PromoFull) ended with: "
-               "stopped: under 90 s left" in alert.text for alert in m.alerts)
+    assert (f"retry run {m.runs[3]['run_id']} (Stores, PriceFull, PromoFull) ended with: stopped: under 90 s left"
+            in m.alerts[0].text)
 
 
 def test_a_normal_morning_is_collected_by_the_0633_run_and_sends_nothing():
