@@ -62,7 +62,8 @@ def test_shufersal_and_rami_levy_collect_their_store_lists_and_full_files_and_th
     its files slowly in the morning: on 8, 9 and 10 December 2026 its two morning runs ran out of time
     before they reached its promotion files and its store list, the retry's time spent on the `Price`
     update files the listing gives first. So its morning runs take the store list and the full files
-    too, and its update files are left to its polls (docs/rami-levy-morning.md, "Why")."""
+    only, as Shufersal's do, and its update files are left to its polls (docs/rami-levy-morning.md,
+    "Why")."""
     assert {slug: c.kinds for slug, c in CHAINS.items()} == {
         "shufersal": ("Stores", "PriceFull", "PromoFull"), "ramilevy": ("Stores", "PriceFull", "PromoFull"),
         "osherad": KINDS, "carrefour": KINDS, "yochananof": KINDS}

@@ -48,7 +48,7 @@ NCR_URL = "https://url.publishedprices.co.il"
 # Rami Levy's portal has served its files slowly in the morning, and on 8, 9 and 10 December 2026 its two
 # morning runs ran out of time before they reached its promotion files and its store list, which its
 # listing gives after the update files: its main and retry runs collect its store list and full files
-# too, and its update files are left to its polls (docs/rami-levy-morning.md).
+# only, as Shufersal's do, and its update files are left to its polls (docs/rami-levy-morning.md).
 CHAINS: dict[str, Chain] = {chain.slug: chain for chain in (
     Chain("shufersal", "Shufersal", "shufersal", "https://prices.shufersal.co.il", timeout=60.0,
           kinds=("Stores", "PriceFull", "PromoFull")),

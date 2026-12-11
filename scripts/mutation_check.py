@@ -6462,8 +6462,8 @@ MUTATIONS = {
     "the sources read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "items/*/*/items.parquet', hive_partitioning = true, union_by_name = true)", "items/*/*/items.parquet', hive_partitioning = true)"),
     "a prices folder with no flag stopping the staging views (q81 dbt)": (DBT_STG_PRICES_FOR_GOLDEN, '    union all by name\n    select null::boolean as weighed where false\n', ''),
     "the prices source read by place (q81 dbt)": (DBT_SOURCES_FOR_GOLDEN, "prices/*/*/prices.parquet', hive_partitioning = true, union_by_name = true)", "prices/*/*/prices.parquet', hive_partitioning = true)"),
-    # Rami Levy's morning (q84: docs/rami-levy-morning.md): its main and retry runs take its store list and full files
-    # only (q84 chains)
+    # Rami Levy's morning (q84: docs/rami-levy-morning.md): its main and retry runs take its store list and
+    # full files only (q84 chains)
     "Rami Levy collects every kind (q84 chains)": (
         CHAINS, 'username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),', 'username="RamiLevi",'),
     "Rami Levy's morning without its store list (q84 chains)": (
