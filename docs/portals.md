@@ -37,6 +37,22 @@ Common to all three portals:
 - **Download link:** the page's rule is `/file/` + `d` + `value` when `value` starts with `/`, else `d` + `curDirParam` + (`/` unless `curDir` is `/`) + `fname`; at the root that is `GET /file/d/<fname>`, with the session cookie. Answers: `.gz` as `application/x-gzip`, `.xml` as `text/xml`.
 - **Stores file:** plain XML, not gzipped, **UTF-16 little-endian with a BOM (`FF FE`) and no XML declaration**; root `<Root>` → `<SubChains>` → one `<SubChain>` → `<Stores>` → 99 `<Store>`; `StoreID` padded (`001`).
 - **Refusal:** none seen. The site's Content-Security-Policy allows Google reCAPTCHA frames, but no captcha was served.
+- **Speed (2026-11-02 to 2026-12-11):** Rami Levy's portal has been serving files slowly in the morning; on 8 to 11 December 2026 the chain's two morning runs ran out of time before they reached its promotion files and its store list. The 06:33 run, measured from the write times of the archive's stored files and the collector's manifests ([rami-levy-morning.md](rami-levy-morning.md), "Why"):
+
+  | Days | Files and size the 06:33 run stored | Seconds from its first stored file to its last | How it ended |
+  |---|---|---|---|
+  | 2 to 10 November (9 days) | 298 to 340 files, 152 to 167 MB | 284 to 322 | clean |
+  | 16, 18, 23 and 25 November | 334 to 343 files, 163 to 171 MB | 346 to 365 | clean |
+  | 26 November to 2 December (7 days) | 321 to 370 files, 159 to 172 MB | 360 to 556 | clean |
+  | 3 December | 156 files, 118 MB | 798 | stopped on time; the retry stored the other 616 files (75 MB) in 402 s |
+  | 4 December | not read | not read | stopped on time after 820 s; the retry ended clean |
+  | 5 and 7 December | 328 and 334 files, 170 and 163 MB | 409 and 513 | clean |
+  | 8 December | 57 files, 57 MB | 729 | stopped on time |
+  | 9 December | 86 files, 85 MB | not read | stopped on time |
+  | 10 December | 80 files, 81 MB | 777 | stopped on time |
+  | 11 December | 120 files, 104 MB | not read | stopped on time after 810 s; the retry stopped on time too |
+
+  On 8 and 10 December the run moved 78 and 104 KB a second, against about 530 in the first days of November. No Rami Levy manifest from 1 November to 10 December records a block, and none records a 401, 403 or 429: a slowdown, not a block. Osher Ad's 08:18 run, on the same host, took 444, 236 and 243 s on 8, 9 and 10 December, where it took 41 to 57 s on most days to 3 December. **The order of kinds:** a run takes the listing in the portal's order, names from A to Z: every `Price` update file, then every `PriceFull`, every `Promo`, every `PromoFull`, and the store list (`Stores`) last, so a run that runs out of time loses the store list first. Since [rami-levy-morning.md](rami-levy-morning.md), Rami Levy's morning runs ask for `Stores`, `PriceFull` and `PromoFull` only and go straight to the full price files. **The listing's page size,** as the collector logs each answer ("Listing response", above): Rami Levy's 06:33 run of 2026-12-11 (`043330Z-main-618c`, at 04:33:42Z) logged `the NCR listing as 'RamiLevi' answered from iDisplayStart 0: 1136 entries of the 100000 asked for; total 1136`, the whole listing in one answer.
 
 ## Carrefour
 
