@@ -422,10 +422,10 @@ def test_every_event_is_one_the_handler_takes(schedules):
             assert set(event.get("kinds", chain.kinds)) <= set(chain.kinds), name
 
 
-def _runs(kinds: list) -> Counter:
+def _runs(runs: list) -> Counter:
     """A chain's runs in any order, each as the kinds its event names (None: none named): counted, not sorted, since
     sorted() cannot order None against None."""
-    return Counter(None if group is None else tuple(group) for group in kinds)
+    return Counter(None if kinds is None else tuple(kinds) for kinds in runs)
 
 
 @pytest.mark.parametrize("mode", ["main", "retry"])
@@ -617,11 +617,11 @@ def test_the_doc_runs_each_main_invocation_by_hand(operations, schedules):
     (docs/rami-levy-morning.md, section 9)."""
     payloads = _payloads(operations)
     by_hand = sorted(json.dumps(event, sort_keys=True) for event in payloads if event["mode"] == "main")
-    mains = [json.dumps(event, sort_keys=True) for _, event in schedules.values()
-             if event["mode"] == "main" and event["chain"] != "ramilevy"]
-    rami_levy = {json.dumps(event, sort_keys=True) for _, event in schedules.values()
-                 if event["mode"] == "main" and event["chain"] == "ramilevy"}
-    assert by_hand == sorted(mains + list(rami_levy))
+    scheduled = [(event["chain"], json.dumps(event, sort_keys=True)) for _, event in schedules.values()
+                 if event["mode"] == "main"]
+    others = [payload for chain, payload in scheduled if chain != "ramilevy"]
+    rami_levy = {payload for chain, payload in scheduled if chain == "ramilevy"}
+    assert by_hand == sorted(others + list(rami_levy))
 
 
 def test_the_doc_runs_one_poll_per_chain_by_hand(operations, schedules):

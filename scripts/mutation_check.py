@@ -776,6 +776,9 @@ _RL_0848 = '"cron(48 8 * * ? *)"\n            ScheduleExpressionTimezone: Asia/J
 _SHUFERSAL_PRICES_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
                              "\"shufersal\", \"kinds\": [\"PriceFull\"]}' --cli-binary-format raw-in-base64-out /dev/null --profile "
                              "flights-sam --region il-central-1\n")
+# The runbook's one hand run of Rami Levy's main event (Deploy, step 6), though the schedule runs it four times.
+_RAMI_LEVY_BY_HAND = ("   aws lambda invoke --function-name \"$FN\" --invocation-type Event --payload '{\"mode\": \"main\", \"chain\": "
+                      "\"ramilevy\"}' --cli-binary-format raw-in-base64-out /dev/null --profile flights-sam --region il-central-1\n")
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6487,6 +6490,7 @@ MUTATIONS = {
     "Rami Levy's third run a retry (q84 template)": (ALL_KINDS, _RL_0848, _RL_0848.replace('"mode": "main"', '"mode": "retry"')),
     "the hand-run test needs Shufersal's paired lines (q84 template)": (
         OPERATIONS, _SHUFERSAL_PRICES_BY_HAND * 2, _SHUFERSAL_PRICES_BY_HAND),
+    "Rami Levy's hand run shown twice (q84 template)": (OPERATIONS, _RAMI_LEVY_BY_HAND, _RAMI_LEVY_BY_HAND * 2),
 }
 
 
