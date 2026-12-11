@@ -1757,11 +1757,12 @@ def test_a_stopped_retry_made_good_by_the_1033_run_is_excused_and_recorded():
 
 def test_a_five_kind_retry_judged_by_the_three_kind_check_sends_nothing():
     """A deploy during a morning (section 8, step 2): the 06:33 main and 09:33 retry ran the old code, over every kind,
-    and listed the morning's update files too; the check runs the new code, which holds the retry to the three kinds,
-    and a five-kind retry covers them."""
+    and each ended clean, listing the whole listing: the store list, the full files and one Price and one Promo update
+    file. The check runs the new code, which holds the retry to the three kinds, and a five-kind retry covers them."""
     store = MemoryStore()
     listing = sorted([*WHOLE, ncr("Price", "001", "060000"), ncr("Promo", "001", "060000")])  # A to Z, as WHOLE
-    rami_levy_morning(store, [(MAINS[0], 8, None), (RETRY, 8, None)], kinds=KINDS, listing=listing)
+    rami_levy_morning(store, [(MAINS[0], len(listing), None), (RETRY, len(listing), None)], kinds=KINDS,
+                      listing=listing)
     alerts, _ = check_rami_levy(store)
     assert alerts == []
 
@@ -1777,18 +1778,41 @@ def test_a_three_kind_retry_judged_by_the_five_kind_check_names_price_and_promo(
                             "ramilevy: the day's runs fell short: no retry run covered Price, Promo.")]
 
 
-def test_the_mornings_update_files_left_to_the_polls_send_nothing_the_next_morning():
-    """Section 5: the morning's runs list no update file, so the polls take them all. On a slow afternoon the 12:20 poll
-    stops on time with two names unreached, and the 14:20 poll stores them; the next morning's check judges the day's
-    update files (rulings R39 and R40) and sends nothing."""
-    store = MemoryStore()
+def update_files_left_to_the_polls(store):
+    """DAY's update files as Rami Levy's polls meet them on a slow afternoon (section 5), CHECK_DAY's morning kept
+    quiet: the five morning runs end clean and list no update file; the 12:20 poll, one pass in the portal's order (A
+    to Z), stores the first Price file and stops on time before the other two names of the day. Returns (the name it
+    stored, the two it left)."""
     clean_day(store, day=CHECK_DAY)
-    rami_levy_morning(store, [(run_id, 7, None) for run_id in (*MAINS, RETRY, LAST)])
-    morning = [ncr("Price", "001", "060000"), ncr("Promo", "001", "060000")]  # published during the morning
-    unreached = [ncr("Price", "002", "120000"), ncr("Promo", "002", "120000")]
-    poll_manifest(store, "ramilevy", "102000Z-poll-0a06", "12:20", files=morning, not_attempted=unreached,
+    rami_levy_morning(store, [(run_id, len(WHOLE), None) for run_id in (*MAINS, RETRY, LAST)])
+    reached = ncr("Price", "001", "060000")
+    unreached = [ncr("Price", "002", "120000"), ncr("Promo", "001", "060000")]
+    poll_manifest(store, "ramilevy", "102000Z-poll-0a06", "12:20", files=[reached], not_attempted=unreached,
                   error=STOPPED)
-    poll_manifest(store, "ramilevy", "122000Z-poll-0a07", "14:20", listed=morning, files=unreached)
+    return reached, unreached
+
+
+def test_the_mornings_update_files_left_to_the_polls_send_nothing_the_next_morning():
+    """Section 5: the morning's runs list no update file, so the polls take them all. The 12:20 poll stops on time with
+    two names unreached, and the 14:20 poll stores them; the next morning's check judges the day's update files
+    (rulings R39 and R40) and sends nothing."""
+    store = MemoryStore()
+    reached, unreached = update_files_left_to_the_polls(store)
+    poll_manifest(store, "ramilevy", "122000Z-poll-0a07", "14:20", listed=[reached], files=unreached)
     alerts, record = update_check(store)
     assert alerts == [] and ramilevy_section(record)["not_tried"] == {"Price": [], "Promo": []}
     assert ramilevy_section(record)["missing"] == []
+
+
+def test_the_update_files_no_later_poll_reached_are_emailed_the_next_morning():
+    """The other side of section 5: with no poll after the 12:20 one, the next morning's check judges the two names it
+    left (rulings R39 and R40). They are in the record's not_tried and in one missing alert, and with no poll that read
+    the lists in full, a failed alert follows: the missing and failed emails of the design's whole slow day."""
+    store = MemoryStore()
+    _, unreached = update_files_left_to_the_polls(store)
+    alerts, record = update_check(store)
+    assert ramilevy_section(record)["not_tried"] == {"Price": [unreached[0]], "Promo": [unreached[1]]}
+    assert alerts == [Alert("ramilevy", "missing", "ramilevy: 2 update files listed on 2026-10-31 and not stored "
+                                                   "(2 never tried: a poll stopped on time before reaching them): "
+                                                   f"{unreached[0]}, {unreached[1]}."),
+                      no_full_reading()]
