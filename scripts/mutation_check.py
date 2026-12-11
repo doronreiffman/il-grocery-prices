@@ -6509,9 +6509,9 @@ MUTATIONS = {
     "the hand-run test needs Shufersal's paired lines (q84 template)": (
         OPERATIONS, _SHUFERSAL_PRICES_BY_HAND * 2, _SHUFERSAL_PRICES_BY_HAND),
     "Rami Levy's hand run shown twice (q84 template)": (OPERATIONS, _RAMI_LEVY_BY_HAND, _RAMI_LEVY_BY_HAND * 2),
-    # The check's code does not change (q84 check): a deploy during a morning is safe because the check holds a retry
-    # to the chain's kinds and no more, so a retry of the old code, over all five, covers the three. Holding it to
-    # exactly them fails the five-kind case alone.
+    # The check's code does not change (q84 check): the check holds a retry to the chain's kinds and no more, so a
+    # retry of the old code over all five that ended clean covers the three. Holding it to exactly them fails the
+    # five-kind case alone.
     "a retry held to exactly the chain's kinds (q84 check)": (
         CHECK, "    uncovered = [kind for kind in kinds if kind not in covered]\n",
         "    uncovered = [kind for kind in kinds if kind not in covered] + sorted(covered - set(kinds))\n"),
