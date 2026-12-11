@@ -536,3 +536,23 @@ The owner can overturn any of these. The design's section 11 leaves four things 
 - **Proportion:** one line of code, three schedule blocks, about 20 tests, nine planted bugs.
 
 ## Deviations
+
+- **The build began before the kilogram change's first morning was read** (2026-12-11, on the owner's word): "Before Task 1", step 1 moved to before the merge. That read still comes before the merge and the deploy. Baseline at 9e56af2: 4,326 planted bugs, none stale; CI 48740289125 green.
+- **The three events** are `MainRamiLevyAgain0733`, `MainRamiLevyAgain0848` and `MainRamiLevyAgain1033`.
+- **Planted bugs: 14 added, not 9; 4,340 in all.** The runner runs each entry's own test files with `-x` (`scripts/mutation_check.py`), so an entry aimed at a whole file proves only the test that fails first, and an older entry aimed at other files proves nothing about a new test. So:
+  - Task 4's twice-as-slow, 1.3 times and normal-morning tests each gained an entry aimed at that one test, re-using an older entry's break (R4; R36's excused retry; stored files fetched again). The schedule-order test is a guard on the test's own data and has none.
+  - Task 2 gained "the hand-run test needs Shufersal's paired lines" and, from its review, "Rami Levy's hand run shown twice".
+  - A new test whose named break is an older entry aimed at other files was proven by applying that break by hand and running only the new test; from Task 4 on, with bytecode writing off (`PYTHONDONTWRITEBYTECODE=1`), since a same-size break restored within one second can leave a stale `.pyc` that `git diff` does not show. The runner already sets it.
+  - Per task: Task 1 two (4,328), Task 2 six (4,334), Task 3 one (4,335), Task 4 five (4,340).
+- **Renamed:** `test_a_morning_twice_as_slow_sends_one_email_naming_the_retrys_time_stop` (Review Focus 1, Task 4) is `test_a_morning_twice_as_slow_raises_one_alert_naming_the_retrys_time_stop`: it asserts the check's alerts, not an email.
+- **Task 2's first run failed three tests, not two:** the docs timetable test too, since the three timetable rows were written first.
+- **Task 3** gained a sibling, `test_the_update_files_no_later_poll_reached_are_emailed_the_next_morning`: with no poll after the 12:20 one, the names it left are in `not_tried` and in one `missing` alert. Its five-kind case lists the whole listing in both clean runs (its review).
+- **The `Chain` docstring** stays: it names no chain (`src/collector/chains.py`).
+- **The docs:**
+  - Section 7 of the design says "two more manifests a day"; three runs are added, and the docs say three. The Cost section rounds 234,500 GB-seconds at $0.0000166667 to $3.91, not "about $3.90".
+  - Rollout R2's "the old 10:18 to 11:03 stretch" is read with "Where the design leaves room": after the deploy the runbook's stretches are 10:48 to 11:03 and 11:33 to 11:48 (13:05 to 14:05 for the archive).
+  - `docs/portals.md`'s Speed table gains 4 and 11 December from their manifests; the listing's page size is quoted from run `043330Z-main-618c` of 2026-12-11.
+  - Beyond the brief, lines the change made false were corrected: `docs/operations.md`'s polls paragraph, step 9, `other_days` and "Dropping a chain"; `README.md`'s poll sentence; `docs/collector.md`'s "What it does" and "Goals".
+- **Merge and deploy the same day** (the docs' review): once merged, main's runbook describes the 10:33 run. Until the deploy, the runbook of 6528ada ("A slow morning at Rami Levy", its two runs by hand) holds.
+- **Task 6:** `git diff main` on `src/collector/run.py`, `sources`, `http.py`, `check.py` and `pages.py` prints nothing; `template.yaml` holds 53 `ScheduleV2`, 50 at 6528ada; 4,340 planted bugs, none stale.
+- **CI on the branch**, all green: 48740289125 (9e56af2), 48743887368 (75495b1), 48744777730 (5891c8f), 48746486653 (44a426e), 48747377118 (fb0ee14), 48748349863 (10e4e5e), 48749443856 (a095ae8), 48751332126 (49cda26: 4,135 passed and 1 skipped, 99.89%, 1,048 s). The later commits' runs are named in the merge commit.

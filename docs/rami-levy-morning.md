@@ -2,7 +2,7 @@
 
 Grade: production. The collector is live, and every file it stores is locked for ten years.
 
-Status: approved by the owner on 2026-12-10 (q84), each call as drafted: call 3's run at 10:33 is taken, and call 8 keeps Osher Ad's and Yochananof's five kinds (their retries took 122 to 416 s of their 780 on 7 to 10 December, each clean, read from their manifests). Not built. Its plan, [rami-levy-morning-plan.md](rami-levy-morning-plan.md), approved by the owner on 2026-12-10. It is to be built after the kilogram change (q81) is deployed and its first morning read. Parent design: [collector.md](collector.md). The update files through the day: [update-files.md](update-files.md), whose non-goal "No change to the morning runs" this replaces for Rami Levy. Runbook: [operations.md](operations.md).
+Status: approved by the owner on 2026-12-10 (q84), each call as drafted: call 3's run at 10:33 is taken, and call 8 keeps Osher Ad's and Yochananof's five kinds (their retries took 122 to 416 s of their 780 on 7 to 10 December, each clean, read from their manifests). Built on 2026-12-11 (branch `q84-rami-levy-morning`); not yet deployed. Its plan, [rami-levy-morning-plan.md](rami-levy-morning-plan.md), approved by the owner on 2026-12-10. It was built before the kilogram change's (q81) first morning was read, on the owner's word; that read comes before the merge and the deploy. Parent design: [collector.md](collector.md). The update files through the day: [update-files.md](update-files.md), whose non-goal "No change to the morning runs" this replaces for Rami Levy. Runbook: [operations.md](operations.md).
 
 ## Why
 
