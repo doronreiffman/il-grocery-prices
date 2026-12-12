@@ -43,6 +43,7 @@ from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as word_files
 from test_build import BASKET, DAY, EGGS, MILK, golden_tree
 from test_history import _row, _table
+from test_memory import Counting
 from test_shop_build import NOW, OSHER, STAMP, _frozen_file, _history, _published_ledger, _sha, _synced
 from test_wordindex import _milk_and_chocolate, wrong_shapes
 
@@ -69,9 +70,10 @@ OUTSIDE_ADDRESS = "an outside address (http: or https:)"
 
 
 def build(data: Path, site: Path) -> Path:
-    """The site the hand build writes from `data`, beside the published ledger of the two frozen days."""
+    """The site the hand build writes from `data`, beside the published ledger of the two frozen days; its memory read
+    by a Counting reader, so no test reads the machine (q85)."""
     _published_ledger(site, *FROZEN)
-    build_site(DAY, data, site, NOW, "11:48", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1)
+    build_site(DAY, data, site, NOW, "11:48", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1, memory=Counting())
     return site
 
 

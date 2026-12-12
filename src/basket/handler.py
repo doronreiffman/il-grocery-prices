@@ -81,13 +81,17 @@ the record's key, the day's forecasts file as the freezer gave it (its status, "
 SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, each store type's count of
 products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
 count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
-largest's, the manifest's bytes and nodes, and whether the manifest went in), and the seconds of each step: the fetch,
-the build and, within it, the scoring, the one pass and the word index (`words`), the check, the guard, the upload
-and, within it, each of its calls
+largest's, the manifest's bytes and nodes, and whether the manifest went in), the seconds of each step: the fetch,
+the build and, within it, the history and the covered registry (`history`), the scoring, the one pass and the word
+index (`words`), the check, the guard, the upload and, within it, each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
-tuned: the plan's Task 25a speeds the run up). Each step's seconds also go to the log as the step ends, a line a step
-(`shopper.build.STEP_LINE`, "step fetch: 12.3 s"), each upload call's as the upload sets it, so a run refused, or
-killed at the function's 900 s, still leaves the figures of the steps it finished (the task review's finding 2).
+tuned: the plan's Task 25a speeds the run up); and the memory as each of those steps ended but the upload's calls
+(`memory`, q85: docs/site-run-memory.md), in the same order, each a `shopper.memory.Reading`'s four figures in MiB
+(`peak`, `now`, `used`, `cache`), a figure that could not be read None. Each step's seconds also go to the log as the
+step ends, a line a step (`shopper.build.STEP_LINE`, "step fetch: 12.3 s"), each upload call's as the upload sets it,
+and each step's memory on the line after its seconds (`shopper.memory.MEMORY_LINE`, "memory fetch: peak N, now N,
+used N, cache N MiB"), so a run refused, or killed at the function's 900 s, still leaves the figures of the steps it
+finished (the task review's finding 2). A reader that raises gives four Nones, and the run goes on.
 
 The basket mode reports to healthchecks.io: `/start` before it looks for the check record; then, when the run succeeds,
 the plain URL with the run's summary, or, when it succeeds with alerts, `/fail` after the upload with the alert lines
@@ -153,6 +157,8 @@ from shopper.columns import BY_KEY
 from shopper.extract import extract_chain_day
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, scores_site_key, site_key
 from shopper.guard import guard_site
+from shopper.memory import Reading, take
+from shopper.memory import read as read_memory   # a name of its own: `_basket`'s `read` is the history's keys (q85)
 from shopper.score import due
 from shopper.siteday import site_day_path
 from shopper.wordindex import MANIFEST_MAX
@@ -227,11 +233,14 @@ class Config:
 @dataclass
 class Deps:
     """What run() works through: the archive bucket (an `_Archive`), the site bucket and its distribution (a
-    `_Site`), and `ping(url, message)` to healthchecks.io. The extract mode uses the archive alone."""
+    `_Site`), `ping(url, message)` to healthchecks.io, and `memory()`, which reads the site run's memory as each step
+    ends, the build's steps among them (`shopper.memory.read`, the machine's own, unless a test gives another; q85).
+    The extract mode uses the archive alone."""
 
     archive: Any
     site: Any
     ping: Callable[[str, str], None]
+    memory: Callable[[], Reading] = read_memory
 
 
 def _aware(now: datetime) -> datetime:
@@ -403,10 +412,13 @@ def _since(started: float) -> float:
     return round(time.perf_counter() - started, 1)
 
 
-def _step(seconds: dict[str, float], name: str, started: float) -> None:
-    """The step's seconds since `started`, to a tenth, into `seconds` and into the log as the step ends."""
+def _step(seconds: dict[str, float], name: str, started: float, readings: dict[str, dict[str, int | None]],
+          reader: Callable[[], Reading]) -> None:
+    """The step's seconds since `started`, to a tenth, into `seconds` and into the log as the step ends; then its
+    memory, read by `reader`, into `readings` and into the log on the next line (`shopper.memory.take`, q85)."""
     seconds[name] = _since(started)
     log.info(STEP_LINE, name, seconds[name])
+    take(readings, name, reader, log)
 
 
 def _told(error: Exception) -> Exception:
@@ -465,6 +477,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
     started = time.perf_counter()
     tables, raw, site, published = work / "tables", work / "raw", work / "site", work / "published"
     seconds: dict[str, float] = {}
+    readings: dict[str, dict[str, int | None]] = {}   # each step's memory (q85)
     records = []
     try:
         for slug in SLUGS:
@@ -486,26 +499,27 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
         latest = deps.site.latest_published_day()
         with_pages = latest is None or day >= latest  # the pages show the site's latest day
         product_pages = deps.site.keys("p/")
-        _step(seconds, "fetch", started)
+        _step(seconds, "fetch", started, readings, deps.memory)
         step = time.perf_counter()
         try:
             outcome = build_site(day, work, site, now, collected_by=event["collected_by"],
                                  freezer=ArchiveFreezer(deps.archive, now), revise=None, extract=False,
-                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS)
+                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS, memory=deps.memory)
         except tuple(WHAT_NOW) as error:
             raise _told(error) from error
-        _step(seconds, "build", step)
+        _step(seconds, "build", step, readings, deps.memory)
         seconds |= {name: round(took, 1) for name, took in outcome.seconds.items()}
+        readings |= outcome.memory
         step = time.perf_counter()
         problems = check_site(site)
         if problems:
             raise SiteCheckFailed("\n".join(["the site check failed:", *problems]))
-        _step(seconds, "check", step)
+        _step(seconds, "check", step, readings, deps.memory)
         step = time.perf_counter()
         problems = guard_site(site, published, product_pages, with_pages=with_pages)
         if problems:
             raise SiteCheckFailed("\n".join(["the publish guard failed:", *problems]))
-        _step(seconds, "guard", step)
+        _step(seconds, "guard", step, readings, deps.memory)
         step = time.perf_counter()
         timings = _Timings()
         try:
@@ -514,7 +528,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
             raise _told(error) from error
         seconds |= {f"upload_{name}": round(took, 1) for name, took in timings.items()}
         invalidation = deps.site.invalidate(outcome.basket.record.run_id) if uploaded else None
-        _step(seconds, "upload", step)
+        _step(seconds, "upload", step, readings, deps.memory)
         # Put back after the upload (the module's docstring, 5): a summary marks its day scored.
         deps.archive.put_covered(day, tables)
         for t in outcome.scored:
@@ -522,7 +536,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
     finally:  # every build of every day is kept, a refused one included
         for path in sorted((work / "basket" / f"date={day.isoformat()}").glob("basket-*.json")):
             records.append(deps.archive.put_basket_record(path, now))
-    _step(seconds, "total", started)
+    _step(seconds, "total", started, readings, deps.memory)
     data = [key for key in uploaded if key in outcome.data]
     words = [key for key in uploaded if key.startswith(WORD_FOLDER)]   # counted in `words`, not as pages
     frozen = outcome.frozen
@@ -535,7 +549,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
                 "status": frozen.status, "sha256": frozen.sha256, "on_time": frozen.on_time},
             "scored": [t.isoformat() for t in outcome.scored], "promotions_errors": dict(outcome.promotions_errors),
             "alerts": _alerts(outcome), "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
-            "seconds": seconds}
+            "seconds": seconds, "memory": readings}
 
 
 def handler(event, context):

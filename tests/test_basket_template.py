@@ -29,6 +29,7 @@ from shopper.pages import store_path
 from shopper.product import page_path
 from shopper.search import browse_path, pieces
 from shopper.siteday import site_day_path
+from test_memory import Counting
 from test_template import DAILY, ISRAEL, TEMPLATE, _actions, _prefix, _resources
 
 ROOT = Path(__file__).parent.parent
@@ -302,8 +303,9 @@ NOW = datetime(2026, 11, 3, 10, 3, tzinfo=timezone.utc)
 
 
 def _deps(pinged: list) -> Deps:
-    """An archive that stops the run at its first call, and a ping that records the URLs in `pinged`."""
-    return Deps(archive=GateArchive(), site=None, ping=lambda url, message: pinged.append(url))
+    """An archive that stops the run at its first call, a ping that records the URLs in `pinged`, and a Counting
+    reader, so no run here reads the machine (q85)."""
+    return Deps(archive=GateArchive(), site=None, ping=lambda url, message: pinged.append(url), memory=Counting())
 
 
 def test_every_event_is_one_the_handler_takes(basket_function, tmp_path):
