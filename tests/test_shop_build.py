@@ -56,6 +56,7 @@ from shopper import words
 from test_build import BASKET, DAY, EGGS, MILK, PASTA, built, golden_tree, ticking
 import test_product as product
 from test_history import _row, _table
+from test_memory import Counting
 
 # Synthetic GS1 codes: A beyond the read, B not listed across its column today, C never listed across it
 A, B, C = "2000000000046", "2000000000053", "2000000000060"
@@ -120,9 +121,11 @@ def tree(root: Path, history: bool = True) -> Path:
 
 def _build(data: Path, site: Path, freezer=None, now: datetime | None = None, **more):
     """A build of DAY: the site run's (the freezer given) at 12:33 Israel time; the Mac's, by default, past DAY's
-    cutoff, when its forecasts can no longer be frozen (finding 1's ruling)."""
+    cutoff, when its forecasts can no longer be frozen (finding 1's ruling). Its memory is read by a Counting reader
+    unless the caller gives one, so no test reads the machine (q85)."""
     if now is None:
         now = AFTER if freezer is None else NOW
+    more.setdefault("memory", Counting())
     return build_site(DAY, data, site, now, "11:48", ReadOnlyFreezer(data) if freezer is None else freezer,
                       basket_path=BASKET, min_items=1, **more)
 
@@ -636,10 +639,12 @@ def test_the_pages_show_the_day_as_published(tmp_path, monkeypatch):
     """An unchanged rerun given another collected-by time, at other code, keeps the site-day file as published, and
     every page shows the published time, the product pages included, and the method page the published fingerprint."""
     data, site = tree(tmp_path), tmp_path / "site"
-    build_site(DAY, data, site, AFTER, "11:48", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1)
+    build_site(DAY, data, site, AFTER, "11:48", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1,
+               memory=Counting())
     first = _site_day(site)["code_sha"]
     monkeypatch.setattr(shop_build, "code_fingerprint", lambda: "0123456789ab")
-    again = build_site(DAY, data, site, AFTER_LATER, "15:00", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1)
+    again = build_site(DAY, data, site, AFTER_LATER, "15:00", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1,
+                       memory=Counting())
     assert again.unchanged and _site_day(site)["collected_by"] == "11:48"
     method = (site / "method.html").read_text(encoding="utf-8")
     assert first in method and "0123456789ab" not in method
@@ -1106,7 +1111,7 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
     outcomes = []
 
     def kept(*args, **kwargs):
-        outcomes.append(build_site(*args, **kwargs))
+        outcomes.append(build_site(*args, memory=Counting(), **kwargs))
         return outcomes[-1]
 
     monkeypatch.setattr(shop_build, "build_site", kept)
@@ -1122,17 +1127,35 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
 
 
 def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
-    """The word index is the build's step `words`, after the one pass: its seconds in the outcome and its line in the
-    log as it ends (`STEP_LINE`)."""
+    """The word index is the build's step `words`, after the one pass, and the history load its first, `history` (q85):
+    each step's seconds in the outcome and its line in the log as it ends (`STEP_LINE`)."""
     data, site = tree(tmp_path), tmp_path / "site"
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site)
-    assert list(outcome.seconds) == ["scoring", "pass", "words"]
+    assert list(outcome.seconds) == ["history", "scoring", "pass", "words"]
     assert all(isinstance(took, float) and took >= 0 for took in outcome.seconds.values())
     lines = [re.fullmatch(r"step (\w+): (\d+\.\d) s", record.getMessage()) for record in caplog.records]
-    assert [found[1] for found in lines if found] == ["scoring", "pass", "words"]
+    assert [found[1] for found in lines if found] == ["history", "scoring", "pass", "words"]
     assert [float(found[2]) for found in lines if found and found[1] == "words"] == [
         float(f"{outcome.seconds['words']:.1f}")]
+
+
+def test_each_build_step_reads_memory_as_it_ends(tmp_path, caplog):
+    """q85 (docs/site-run-memory.md, sections 2 and 3): as each of the build's four steps ends, its memory is read
+    (`shopper.memory.take`), kept in the outcome under the step's name, in the steps' order, and logged right after
+    the step's own line, so a run stopped later still leaves the readings of the steps it finished."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    with caplog.at_level(logging.INFO, logger="shopper"):
+        outcome = _build(data, site, memory=Counting())
+    assert outcome.memory == {"history": {"peak": 1, "now": 10, "used": 100, "cache": None},
+                              "scoring": {"peak": 2, "now": 20, "used": 200, "cache": None},
+                              "pass": {"peak": 3, "now": 30, "used": 300, "cache": None},
+                              "words": {"peak": 4, "now": 40, "used": 400, "cache": None}}
+    assert list(outcome.memory) == ["history", "scoring", "pass", "words"]
+    lines = [re.match(r"(step|memory) (\w+): ", record.getMessage()) for record in caplog.records]
+    assert [(found[1], found[2]) for found in lines if found] == [
+        ("step", "history"), ("memory", "history"), ("step", "scoring"), ("memory", "scoring"),
+        ("step", "pass"), ("memory", "pass"), ("step", "words"), ("memory", "words")]
 
 
 def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypatch):

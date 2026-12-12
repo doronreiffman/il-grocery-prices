@@ -113,7 +113,9 @@ before the day in the site folder; with none, every one): the site run's /fail i
 reach alerts once, not every morning after (the ruling on the task review's (b)). It also gives the seconds the scoring
 (3) and the one pass (5) took, for the site run's summary (the plan's Task 23: measured, not tuned), and logs each as it
 ends, a line a step (`STEP_LINE`, as the site run logs its own steps), so a run refused or killed later still leaves
-them (the task review's finding 2); and the word index's seconds (11), its step `words`, and its figures. Only `main`
+them (the task review's finding 2); and the word index's seconds (11), its step `words`, and its figures. The history
+load (2, `load` alone) is the step `history`, timed and logged the same way, and as each of the four steps ends the
+memory is read (`shopper.memory.take`: in the outcome and a line in the log; q85, docs/site-run-memory.md). Only `main`
 reads the time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as `now`.
 """
 import argparse
@@ -147,6 +149,7 @@ from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiff
                             scores_site_key, site_key)
 from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
 from shopper.items import HORIZON, items_path
+from shopper.memory import Reading, read, take
 from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket, render_method, render_record,
                            render_root, render_store, store_path)
 from shopper.product import page_path, render_product, running_today, section_keys
@@ -197,10 +200,11 @@ class SiteOutcome:
     file did not list (the only ones the site run alerts for); the pages written and the data files new to the
     site, as site paths; each chain's promotions error, by slug; each ScoresDiffer's message; each chain's extraction
     seconds (None for tables kept); the site-day file as the pages show it, and whether this run revised it; the
-    seconds of the scoring, of the one pass and of the word index; the word index's figures; each store type's count of
-    weighed products today, from its items report, in COLUMNS order (None for a report written before the count), and
-    the store types that stopped marking them (`shopper.history.stopped_marking`: by column, the latest earlier count
-    and its day), for the site run's summary and its alert (q81 W6)."""
+    seconds of the history load, of the scoring, of the one pass and of the word index, and the memory read as each of
+    those four steps ended (`shopper.memory.Reading`'s four figures by step, q85); the word index's figures; each store
+    type's count of weighed products today, from its items report, in COLUMNS order (None for a report written before
+    the count), and the store types that stopped marking them (`shopper.history.stopped_marking`: by column, the latest
+    earlier count and its day), for the site run's summary and its alert (q81 W6)."""
     day: date
     run_id: str
     unchanged: bool
@@ -218,6 +222,7 @@ class SiteOutcome:
     site_day: dict
     revised: bool
     seconds: dict[str, float]
+    memory: dict[str, dict[str, int | None]]
     words: WordFigures
     weighed: dict[str, int | None]
     stopped: dict[str, tuple[int, date]]
@@ -511,12 +516,20 @@ def _drawn(history: History, covered_now, collected_by: str, gates, errors, out:
 
 def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collected_by: str, freezer,
                revise: str | None = None, rebuild: bool = False, extract: bool = True,
-               basket_path: Path = DEFAULT_BASKET, min_items: int = 25) -> SiteOutcome:
-    """Build the day's whole site (the module's docstring); `now` must carry a time zone."""
+               basket_path: Path = DEFAULT_BASKET, min_items: int = 25,
+               memory: Callable[[], Reading] = read) -> SiteOutcome:
+    """Build the day's whole site (the module's docstring); `now` must carry a time zone. `memory` reads the memory
+    as each step ends (`shopper.memory.read`, the machine's own, unless a test gives another)."""
     run_id = new_run_id(now, "site")   # first: it refuses a naive `now`, which would be read as this machine's zone
     raw_dir, tables_dir = data_dir / "raw", data_dir / "tables"
     extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)
+    seconds: dict[str, float] = {}
+    readings: dict[str, dict[str, int | None]] = {}
+    started = time.perf_counter()
     history = load(tables_dir, day, SLUGS)
+    seconds["history"] = time.perf_counter() - started
+    log.info(STEP_LINE, "history", seconds["history"])
+    take(readings, "history", memory, log)
     registry = _previous_registry(tables_dir, day)
     covered_now = covered(history, None if registry is None else covered_path(tables_dir, registry),
                           covered_path(tables_dir, day))
@@ -536,8 +549,9 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
             scores[t], message = _score(freezer, t, history, tables_dir)
             differ += [message] if message else []
         summaries = _summaries(tables_dir)
-    seconds = {"scoring": time.perf_counter() - started}
+    seconds["scoring"] = time.perf_counter() - started
     log.info(STEP_LINE, "scoring", seconds["scoring"])
+    take(readings, "scoring", memory, log)
     known = [summary for summary in summaries if summary.day + timedelta(days=HORIZON) <= day]
     card = scorecard(known)
     gates = {key: Gate(**card["columns"][key]["gate"]) for key in card["columns"]}
@@ -550,6 +564,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
         pages.finish()
         seconds["pass"] = time.perf_counter() - started
         log.info(STEP_LINE, "pass", seconds["pass"])
+        take(readings, "pass", memory, log)
         frozen = None
         published_none = _published_none(site_dir, day)
         if (rows or freezer.frozen(day) is not None) and not (freezer.writes and published_none):
@@ -615,12 +630,13 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     words_written, words = _words(site_dir, covered_now)
     seconds["words"] = time.perf_counter() - started
     log.info(STEP_LINE, "words", seconds["words"])
+    take(readings, "words", memory, log)
     written += words_written
     (site_dir / MARKER).write_text("", encoding="utf-8")
     return SiteOutcome(day=day, run_id=run_id, unchanged=unchanged, basket=basket_outcome, frozen=frozen,
                        scored=sorted(scores), pages=written, data=data, promotions_errors=errors, due=due_days,
                        out_of_reach=far, newly_out_of_reach=_newly(far, site_dir, day), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
-                       revised=revised, seconds=seconds, words=words,
+                       revised=revised, seconds=seconds, memory=readings, words=words,
                        weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
                        stopped=stopped_marking(history.column_days, day))
 

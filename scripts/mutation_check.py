@@ -6579,6 +6579,19 @@ MUTATIONS = {
         SHOP_MEMORY_UNREADABLE, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("ValueError")),
     "a failed usage call raising, the usage test (q85 reading)": (
         SHOP_MEMORY_USAGE_FAILS, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("OSError")),
+    # The build's steps (q85 build): the history load timed as the step `history` and its line logged, and the memory
+    # read as each of the build's four steps ends, handed in the outcome.
+    "the history load not timed (q85 build)": (
+        SHOP_BUILD, '    seconds["history"] = time.perf_counter() - started\n    log.info(STEP_LINE, "history", seconds["history"])\n',
+        '    log.info(STEP_LINE, "history", 0.0)\n'),
+    "the history's seconds not logged as the history load ends (q85 build)": (
+        SHOP_BUILD, '    log.info(STEP_LINE, "history", seconds["history"])\n', ""),
+    "the memory not read as the history load ends (q85 build)": (SHOP_BUILD, '    take(readings, "history", memory, log)\n', ""),
+    "the memory not read as the scoring ends (q85 build)": (SHOP_BUILD, '    take(readings, "scoring", memory, log)\n', ""),
+    "the memory not read as the pass ends (q85 build)": (SHOP_BUILD, '        take(readings, "pass", memory, log)\n', ""),
+    "the memory not read as the word index ends (q85 build)": (SHOP_BUILD, '    take(readings, "words", memory, log)\n', ""),
+    "the readings not handed in the outcome (q85 build)": (
+        SHOP_BUILD, "seconds=seconds, memory=readings, words=words", "seconds=seconds, memory={}, words=words"),
 }
 
 

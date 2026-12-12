@@ -83,12 +83,12 @@ BASKET_EVENT = {"mode": "basket", "collected_by": "11:00"}
 # forecasts file and no ledger line.
 PUBLISHED = ["site-days/2026-01-01.json", "days/2026-01-01.json"]
 NO_FORECASTS = {"status": "none", "sha256": None, "on_time": None}
-# The summary's seconds, in order: the build's scoring, one pass and word index (q50) within the build, and the upload's
-# calls within the upload (q50).
-STEPS = ("fetch", "build", "scoring", "pass", "words", "check", "guard", "upload_records", "upload_assets",
+# The summary's seconds, in order: the build's history load (q85), scoring, one pass and word index (q50) within the
+# build, and the upload's calls within the upload (q50).
+STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guard", "upload_records", "upload_assets",
          "upload_words", "upload_rest", "upload_manifest", "upload", "total")
 # Each step's line in the log, in order: the build's own as they end, inside the build's.
-STEP_LOG = ["fetch", "scoring", "pass", "words", "build", "check", "guard", "upload_records", "upload_assets",
+STEP_LOG = ["fetch", "history", "scoring", "pass", "words", "build", "check", "guard", "upload_records", "upload_assets",
             "upload_words", "upload_rest", "upload_manifest", "upload", "total"]
 HEADLINE = ["Lowest listed total today: Osher Ad, ₪22.65.",
             "Highest: Carrefour, ₪27.16, 20% more. 3 everyday items, listed shelf prices before promotions, from the "
