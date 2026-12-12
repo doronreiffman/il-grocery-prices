@@ -657,7 +657,8 @@ def test_the_pages_show_the_day_as_published(tmp_path, monkeypatch):
 
 # ---- the command ----
 
-def test_the_command_prints_what_it_did(tmp_path, capsys):
+def test_the_command_prints_what_it_did(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(shop_build, "read", Counting())   # the command's reader (q85): no test reads the machine
     data, site = tree(tmp_path), tmp_path / "site"
     args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1",
             "--collected-by", "11:48"]
