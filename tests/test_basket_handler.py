@@ -53,6 +53,7 @@ from shopper.build import LEDGER, STEP_LINE
 from shopper.columns import COLUMNS
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, archive_key, ledger, scores_archive_key, scores_site_key, site_key
 from shopper.history import load as shop_load
+from shopper.memory import MEMORY_LINE
 from shopper.product import page_path
 from shopper.score import SCORE_FIELDS, UNSCORED
 from shopper.wordindex import EMPTY_MANIFEST
@@ -60,6 +61,7 @@ from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from test_build import BASKET, DAY, EGGS, MILK, PASTA, PRICES, SLUGS, golden_tree, price_file_name, reprice, store_list
 from test_extract import TABLE_COLUMNS
 from test_history import _row, _table
+from test_memory import Counting
 from test_shop_build import OSHER, _frozen_file, _history, _registry
 from test_shop_extract import COLUMN, GOLDEN_COLUMNS, on, promo_file, promo_file_name, read, with_promotions
 from test_template import OPERATIONS, TEMPLATE, _payloads
@@ -90,6 +92,11 @@ STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guar
 # Each step's line in the log, in order: the build's own as they end, inside the build's.
 STEP_LOG = ["fetch", "history", "scoring", "pass", "words", "build", "check", "guard", "upload_records", "upload_assets",
             "upload_words", "upload_rest", "upload_manifest", "upload", "total"]
+# The summary's memory, in order (q85): a reading as each of the run's six steps ends, the build's four after the
+# build's own, as in the seconds; the upload's calls get none.
+MEMORY_STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guard", "upload", "total")
+# Each step's memory line in the log, in order: the readings as they are taken, the build's own inside the build's.
+MEMORY_LOG = ["fetch", "history", "scoring", "pass", "words", "build", "check", "guard", "upload", "total"]
 HEADLINE = ["Lowest listed total today: Osher Ad, ₪22.65.",
             "Highest: Carrefour, ₪27.16, 20% more. 3 everyday items, listed shelf prices before promotions, from the "
             "chains' price files of Thursday 1 January 2026."]  # the golden day's two lines (test_build)
@@ -148,7 +155,7 @@ def archive_from(data: Path) -> MemoryArchive:
 
 
 def deps_of(archive: MemoryArchive) -> Deps:
-    return Deps(archive=archive, site=MemorySite(), ping=Recorder())
+    return Deps(archive=archive, site=MemorySite(), ping=Recorder(), memory=Counting())
 
 
 def parquet_of(body: bytes, folder: Path) -> tuple[list[tuple[str, str]], int]:
@@ -690,7 +697,7 @@ def text_of(deps: Deps, key: str) -> str:
 def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
     """The golden morning, with no history yet: every page the build wrote goes up with the day's two data files, no
     forecast before a column's 30th day of records, one invalidation, the record, and the success ping with the
-    summary, which names each step's seconds."""
+    summary, which names each step's seconds and memory."""
     deps = deps_of(morning)
     summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     run_id = summary["run_id"]
@@ -701,7 +708,8 @@ def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
                        "pages_uploaded": pages_put(outcome), "invalidation": "memory-1",
                        "record": record_key(DAY, run_id), "forecasts": NO_FORECASTS, "scored": [],
                        "promotions_errors": {}, "alerts": [], "weighed": dict(outcome.weighed),
-                       "words": asdict(outcome.words), "seconds": summary["seconds"]}
+                       "words": asdict(outcome.words), "seconds": summary["seconds"],
+                       "memory": summary["memory"]}
     assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published"]   # no probe
     assert summary["words"]["published"]
     assert list(summary["seconds"]) == list(STEPS)
@@ -890,7 +898,8 @@ def test_collected_by_is_required_and_a_clock(morning, tmp_root):
 
 def test_a_day_without_a_check_record_pings_fail(morning, tmp_root):
     morning.objects.pop(CHECK)
-    deps = Deps(archive=morning, site=MemorySite(), ping=Recorder(watch=lambda: list(morning.reads)))
+    deps = Deps(archive=morning, site=MemorySite(), ping=Recorder(watch=lambda: list(morning.reads)),
+                memory=Counting())
     with pytest.raises(MorningNotChecked) as raised:
         run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     assert deps.ping.calls == [(f"{URL}/start", ""), (f"{URL}/fail", f"MorningNotChecked: {raised.value}")]
@@ -904,7 +913,7 @@ def test_a_failing_ping_is_logged_not_raised(morning, tmp_root, caplog):
     """Each failed ping is logged by its kind; the ping URL is a secret, and no part of it reaches the log, though the
     error's own text quotes it."""
     error = OSError(f"{URL}/start: no answer from hc-ping.example for check 0000-test")
-    deps = Deps(archive=morning, site=MemorySite(), ping=Recorder(raises=error))
+    deps = Deps(archive=morning, site=MemorySite(), ping=Recorder(raises=error), memory=Counting())
     hidden = "OSError: <hidden>/start: no answer from <hidden> for check <hidden>"
     with caplog.at_level(logging.INFO, logger="basket.handler"):
         summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
@@ -933,7 +942,7 @@ def test_work_folder_is_removed_after_success_and_after_failure(morning, tmp_roo
 
     monkeypatch.setattr(handler_module, "build_site", build_seen)
     deps = Deps(archive=morning, site=MemorySite(),
-                ping=Recorder(watch=lambda: [path.name for path in tmp_root.iterdir()]))
+                ping=Recorder(watch=lambda: [path.name for path in tmp_root.iterdir()]), memory=Counting())
     run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     [[work]] = during
     assert work.startswith("basket-")
@@ -996,6 +1005,17 @@ def step_lines(caplog) -> list[tuple[str, float]]:
     return [(found[1], float(found[2])) for found in lines if found]
 
 
+def memory_lines(caplog) -> list[tuple[str, dict[str, int | None]]]:
+    """Each step's memory line in the run's log (MEMORY_LINE, "memory fetch: peak 1, now 10, used 100, cache None
+    MiB"), in order: its name and its four figures, None where the line says None."""
+    assert MEMORY_LINE == "memory %s: peak %s, now %s, used %s, cache %s MiB"
+    lines = (re.fullmatch(r"memory (\w+): peak (\w+), now (\w+), used (\w+), cache (\w+) MiB", record.getMessage())
+             for record in caplog.records)
+    return [(found[1], {figure: None if value == "None" else int(value)
+                        for figure, value in zip(("peak", "now", "used", "cache"), found.groups()[1:])})
+            for found in lines if found]
+
+
 def stretched(archive: MemoryArchive, root: Path) -> MemoryArchive:
     """The golden morning stretched back over the days before it, as tests/test_shop_build.py's tree is: Osher Ad's
     items tables of the 40 days before DAY and of DAY, with milk on a promotion for club members today, so that pasta
@@ -1027,7 +1047,7 @@ def published_before(site: MemorySite, archive: MemoryArchive, out_of_reach=()) 
 def site_deps(archive: MemoryArchive, site: MemorySite | None = None, watch=None) -> Deps:
     site = MemorySite() if site is None else site
     published_before(site, archive)
-    return Deps(archive=archive, site=site, ping=Recorder(watch=watch))
+    return Deps(archive=archive, site=site, ping=Recorder(watch=watch), memory=Counting())
 
 
 def unscored(frozen_body: bytes) -> bytes:
@@ -1327,7 +1347,7 @@ def test_a_day_out_of_reach_pings_fail_on_its_first_morning_only(site_morning, t
     site_morning.put_frozen(FAR, _frozen_file(), RUN_AT)
     site = MemorySite()
     published_before(site, site_morning, out_of_reach=[FAR] if listed else [])
-    deps = Deps(archive=site_morning, site=site, ping=Recorder())
+    deps = Deps(archive=site_morning, site=site, ping=Recorder(), memory=Counting())
     summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     assert json.loads(site.objects["site-days/2026-01-01.json"][0])["out_of_reach"] == [FAR.isoformat()]
     if listed:
@@ -1417,6 +1437,61 @@ def test_each_steps_seconds_go_to_the_log_as_the_step_ends(site_morning, tmp_roo
     with caplog.at_level(logging.INFO), pytest.raises(OSError):
         run(CFG, BASKET_EVENT, deps, AGAIN, tmp_root)
     assert [name for name, _ in step_lines(caplog)] == STEP_LOG[:STEP_LOG.index("upload_assets") + 1]
+
+
+def test_each_step_reads_memory_into_the_summary(site_morning, tmp_root):
+    """q85 (docs/site-run-memory.md, sections 2 and 3): the summary's `memory` holds a reading of each step as it
+    ended, the run's six and the build's four after the build's own, in the seconds' order. The run's reader
+    (`Deps.memory`) reads them all, the build's too, so the n-th reading taken is the n-th step to end. The summary
+    goes out as JSON (the log and the ping), nulls and all."""
+    deps = site_deps(site_morning)
+    summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
+    assert list(summary["memory"]) == list(MEMORY_STEPS)
+    for i, name in enumerate(MEMORY_LOG, 1):   # Counting's i-th reading
+        assert summary["memory"][name] == {"peak": i, "now": 10 * i, "used": 100 * i, "cache": None}, name
+    assert json.loads(json.dumps(summary))["memory"] == summary["memory"]
+
+
+def test_each_steps_memory_goes_to_the_log_as_the_step_ends(site_morning, tmp_root, caplog):
+    """q85: each step's memory is a line of the run's log as the step ends, right after its seconds line (the
+    upload's calls have none), with the same figures as the summary's, before the summary; a run whose upload fails
+    leaves the lines of every step before the upload, so a run Lambda stops still leaves the readings it took."""
+    site = FailingSite()
+    deps = site_deps(site_morning, site)
+    with caplog.at_level(logging.INFO):
+        summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
+    beside = []   # each step's line, and its memory line right after it
+    for name in STEP_LOG:
+        beside += [("step", name), ("memory", name)] if name in MEMORY_LOG else [("step", name)]
+    lines = (re.match(r"(step|memory) (\w+): ", record.getMessage()) for record in caplog.records)
+    assert [(found[1], found[2]) for found in lines if found] == beside
+    readings = memory_lines(caplog)
+    assert [name for name, _ in readings] == MEMORY_LOG
+    assert dict(readings) == summary["memory"]
+    assert json.loads(caplog.records[-1].getMessage()) == summary  # the summary after them
+    caplog.clear()
+    site.failing = True   # as in the seconds' test: the word files fail, in the upload
+    with caplog.at_level(logging.INFO), pytest.raises(OSError):
+        run(CFG, BASKET_EVENT, deps, AGAIN, tmp_root)
+    assert [name for name, _ in memory_lines(caplog)] == MEMORY_LOG[:MEMORY_LOG.index("guard") + 1]
+
+
+def test_a_reader_that_raises_leaves_none_and_the_run_goes_on(morning, tmp_root, caplog):
+    """q85, the design's anti-goal: a measurement never stops the run. A reader that raises gives each step a reading
+    of four Nones, in the summary and in the log, and the run publishes as it would have: the pages and the day's data
+    files up, no alert, the success ping."""
+    def raising():
+        raise RuntimeError("the memory could not be read")
+
+    deps = Deps(archive=morning, site=MemorySite(), ping=Recorder(), memory=raising)
+    with caplog.at_level(logging.INFO):
+        summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
+    assert summary["alerts"] == [] and summary["pages_uploaded"] > 0 and summary["uploaded"] == PUBLISHED
+    assert pinged(deps) == [f"{URL}/start", URL]
+    nothing = {"peak": None, "now": None, "used": None, "cache": None}
+    assert list(summary["memory"]) == list(MEMORY_STEPS)
+    assert all(reading == nothing for reading in summary["memory"].values())
+    assert memory_lines(caplog) == [(name, nothing) for name in MEMORY_LOG]
 
 
 # ---- the word index (q50, the product-names plan's Task 3) ----

@@ -813,6 +813,11 @@ SHOP_BUILD_MEMORY_STEPS = ("src/shopper/build.py",
 # Each figure's guard (memory.py's _mib), and a break that lets one kind of error through it and still guards the rest.
 _MEMORY_GUARD = "        return round(figure())\n    except Exception:\n"
 _MEMORY_LET_THROUGH = "        return round(figure())\n    except {}:\n        raise\n    except Exception:\n"
+# The run's steps (q85 handler). The anti-goal, a reader that raises never stops the run, is take's guard (memory.py):
+# no break of the handler reaches it, and only the site run's test of it fails under that guard's break, so this target
+# names that one test.
+BASKET_HANDLER_READER_RAISES = (
+    "src/shopper/memory.py", ["tests/test_basket_handler.py::test_a_reader_that_raises_leaves_none_and_the_run_goes_on"])
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6610,6 +6615,22 @@ MUTATIONS = {
         "    seconds: dict[str, float] = {}\n    readings: dict[str, dict[str, int | None]] = {}\n"),
     "the hand command's reader not passed by name (q85 build)": (
         SHOP_BUILD, "min_items=args.min_items, memory=read)", "min_items=args.min_items)"),
+    # The run's steps (q85 handler): a reading as each of the run's six steps ends, on the line after its seconds, the
+    # run's reader handed to the build, the build's readings merged after the build's own, and the summary's `memory`.
+    "a step of the site run taking no reading (q85 handler)": (
+        BASKET_HANDLER, "    take(readings, name, reader, log)\n", ""),
+    "the build's readings not merged into the summary (q85 handler)": (
+        BASKET_HANDLER, "        readings |= outcome.memory\n", ""),
+    "the run's reader not handed to the build (q85 handler)": (
+        BASKET_HANDLER, "min_items=MIN_ITEMS, memory=deps.memory)", "min_items=MIN_ITEMS)"),
+    "the summary without memory (q85 handler)": (
+        BASKET_HANDLER, '"seconds": seconds, "memory": readings}', '"seconds": seconds}'),
+    "a step's memory read before its seconds line (q85 handler)": (
+        BASKET_HANDLER, "    log.info(STEP_LINE, name, seconds[name])\n    take(readings, name, reader, log)\n",
+        "    take(readings, name, reader, log)\n    log.info(STEP_LINE, name, seconds[name])\n"),
+    "a reader's exception let through take, the site run's test (q85 handler)": (
+        BASKET_HANDLER_READER_RAISES, "        reading = reader()\n    except Exception:",
+        "        reading = reader()\n    except OSError:"),
 }
 
 
