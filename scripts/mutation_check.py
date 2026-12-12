@@ -6592,6 +6592,18 @@ MUTATIONS = {
     "the memory not read as the word index ends (q85 build)": (SHOP_BUILD, '    take(readings, "words", memory, log)\n', ""),
     "the readings not handed in the outcome (q85 build)": (
         SHOP_BUILD, "seconds=seconds, memory=readings, words=words", "seconds=seconds, memory={}, words=words"),
+    # The task review's rulings (q85 build): the history step times the load alone, and the hand command reads memory
+    # through the module's `read` as it runs, so its tests give a stand-in and none reads the machine.
+    "the history timer started before the extraction (q85 build)": (
+        SHOP_BUILD,
+        "    extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)\n"
+        "    seconds: dict[str, float] = {}\n    readings: dict[str, dict[str, int | None]] = {}\n"
+        "    started = time.perf_counter()\n",
+        "    started = time.perf_counter()\n"
+        "    extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)\n"
+        "    seconds: dict[str, float] = {}\n    readings: dict[str, dict[str, int | None]] = {}\n"),
+    "the hand command's reader not passed by name (q85 build)": (
+        SHOP_BUILD, "min_items=args.min_items, memory=read)", "min_items=args.min_items)"),
 }
 
 

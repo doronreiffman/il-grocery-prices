@@ -272,6 +272,7 @@ from shopper.build import SiteOutcome, build_site
 from shopper.extract import extract_chain_day
 from shopper.freeze import ArchiveFreezer
 from test_build import CHAIN_IDS
+from test_memory import Counting
 from test_promos import _group, _item, _promotion
 
 FIRST = date(2026, 1, 1)
@@ -613,11 +614,11 @@ class GoldenRun:
 
 def build_day(day: date, data: Path, site: Path, archive: MemoryArchive, basket_path: Path) -> SiteOutcome:
     """The site run of `day` at 12:33 Israel time, freezing and scoring through the archive's freezer, S3's clock
-    at the run's time and 7 seconds."""
+    at the run's time and 7 seconds; its memory read by a Counting reader, so the golden never reads the machine (q85)."""
     now = build_time(day)
     archive.s3_clock = lambda: now + S3_LAG
     return build_site(day, data, site, now, COLLECTED_BY, ArchiveFreezer(archive, now), basket_path=basket_path,
-                      min_items=len(BASKET_ITEMS))
+                      min_items=len(BASKET_ITEMS), memory=Counting())
 
 
 def copy_archive(archive: MemoryArchive) -> MemoryArchive:

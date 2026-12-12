@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 from html import unescape
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pytest
@@ -926,9 +927,11 @@ def test_a_store_type_that_stops_marking_is_in_the_outcome(tmp_path):
     assert outcome.stopped == {OSHER: (1, DAY - timedelta(days=1))}
 
 
-def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, capsys):
+def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, capsys, monkeypatch, caplog):
     """The day's file as synced, the days due that only the site run scores, those out of reach, a chain's promotions
-    not read: each said in a line, with no product name."""
+    not read: each said in a line, with no product name. The command reads memory through the module's `read`, found
+    as it runs, so a test gives a Counting reader in its place and no test reads the machine (q85)."""
+    monkeypatch.setattr(shop_build, "read", Counting())
     data, site = tree(tmp_path), tmp_path / "site"
     error = "carrefour: PromoFull7290055700007-001-002-20260101-0800.gz: RewardType 7 not seen in the chain's files"
     _table(data / "tables", "carrefour", DAY, rows=[_row("carrefour-market", MILK, "7.35")], error=error)
@@ -937,8 +940,10 @@ def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, cap
               _synced(data, FAR, _frozen_file(), datetime(2025, 9, 3, 10, 0, tzinfo=timezone.utc)),
               _synced(data, DAY, body, STAMP)]
     _published_ledger(site, *frozen)
-    assert main(["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET),
-                 "--min-items", "1", "--collected-by", "11:48"], clock=ticking(AFTER)) == 0
+    with caplog.at_level(logging.INFO, logger="shopper"):
+        assert main(["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET),
+                     "--min-items", "1", "--collected-by", "11:48"], clock=ticking(AFTER)) == 0
+    assert "memory history: peak 1, now 10, used 100, cache None MiB" in caplog.messages
     out = capsys.readouterr().out
     assert (f"forecasts: same, 1 row, SHA-256 {_sha(body)}, S3 time 2026-01-01T10:33:07Z") in out
     assert "due, scored only by the site run in Lambda: 2025-12-18" in out
@@ -1111,10 +1116,11 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
     outcomes = []
 
     def kept(*args, **kwargs):
-        outcomes.append(build_site(*args, memory=Counting(), **kwargs))
+        outcomes.append(build_site(*args, **kwargs))
         return outcomes[-1]
 
     monkeypatch.setattr(shop_build, "build_site", kept)
+    monkeypatch.setattr(shop_build, "read", Counting())   # the command's reader (q85)
     assert main(["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET),
                  "--min-items", "1", "--collected-by", "11:48"], clock=ticking(AFTER)) == 0
     [outcome] = outcomes
@@ -1138,6 +1144,29 @@ def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
     assert [found[1] for found in lines if found] == ["history", "scoring", "pass", "words"]
     assert [float(found[2]) for found in lines if found and found[1] == "words"] == [
         float(f"{outcome.seconds['words']:.1f}")]
+
+
+@pytest.mark.parametrize("extract", [True, False])
+def test_the_history_step_times_the_load_alone(tmp_path, monkeypatch, extract):
+    """The step `history` times the history load (`load`) alone, not the extraction (the Mac's) or the check of the
+    fetched tables (Lambda's) before it, so the Mac's figure and Lambda's mean the same (q85, the plan's decision). The
+    build's clock is a stand-in that only the step before the load (100 s) and the load (1 s) move, each the real one
+    wrapped."""
+    clock = [0.0]
+
+    def moving(seconds, real):
+        def moved(*args, **kwargs):
+            clock[0] += seconds
+            return real(*args, **kwargs)
+        return moved
+
+    monkeypatch.setattr(shop_build, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
+    for name, seconds in (("_extract", 100.0), ("_fetched", 100.0), ("load", 1.0)):
+        monkeypatch.setattr(shop_build, name, moving(seconds, getattr(shop_build, name)))
+    data, site = tree(tmp_path), tmp_path / "site"
+    outcome = _build(data, site, extract=extract)
+    assert clock[0] == 101.0                                   # each wrapped step ran once
+    assert outcome.seconds["history"] == 1.0
 
 
 def test_each_build_step_reads_memory_as_it_ends(tmp_path, caplog):

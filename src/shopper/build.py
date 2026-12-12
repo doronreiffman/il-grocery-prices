@@ -658,9 +658,10 @@ def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(
     parser.add_argument("--revise", metavar="REASON", help="republish a published day whose numbers changed")
     args = parser.parse_args(argv)
     try:
+        # memory: the module's `read`, found as the command runs, so a test can put a stand-in in its place (q85)
         outcome = build_site(args.day, args.data, args.site, clock(), args.collected_by,
                              ReadOnlyFreezer(args.data), revise=args.revise, rebuild=args.rebuild,
-                             basket_path=args.basket, min_items=args.min_items)
+                             basket_path=args.basket, min_items=args.min_items, memory=read)
     except (BadBasket, BadPriceFile, ForecastsDiffer, MissingTable, NoStoreList, NotFrozenYet, NotSynced,
             RevisionNeeded) as error:
         print(error, file=sys.stderr)
