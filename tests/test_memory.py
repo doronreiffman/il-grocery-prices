@@ -93,6 +93,16 @@ def test_a_usage_call_that_fails_leaves_peak_none(tmp_path):
     assert reading == Reading(peak=None, now=1536, used=2000, cache=512)
 
 
+def test_an_unexpected_error_in_one_figure_leaves_only_that_one_none(tmp_path):
+    """A usage result with no ru_maxrss raises AttributeError, neither a file's error nor a parse error: read() still
+    never raises, and the other figures are still read."""
+    def no_maxrss(who):
+        return SimpleNamespace()
+
+    reading = read(_file(tmp_path, "status", STATUS), _file(tmp_path, "meminfo", MEMINFO), no_maxrss, "linux")
+    assert reading == Reading(peak=None, now=1536, used=2000, cache=512)
+
+
 def test_take_keeps_the_reading_and_logs_it(caplog):
     assert MEMORY_LINE == "memory %s: peak %s, now %s, used %s, cache %s MiB"
     log = logging.getLogger("test_memory")

@@ -41,11 +41,12 @@ def read(status: Path = Path("/proc/self/status"), meminfo: Path = Path("/proc/m
 
 
 def _mib(figure: Callable[[], float]) -> int | None:
-    """A figure in MiB, rounded to the nearest whole, guarded on its own: None when its file is missing or its call
-    fails (OSError), or when its line is missing or its value does not parse (ValueError)."""
+    """A figure in MiB, rounded to the nearest whole, guarded on its own: None when it cannot be read, whatever the
+    error (its file missing or its call failing, OSError; its line missing or its value not a number, ValueError; or
+    any other), and the other figures are still read."""
     try:
         return round(figure())
-    except (OSError, ValueError):
+    except Exception:
         return None
 
 

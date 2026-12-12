@@ -800,6 +800,14 @@ CHECK_DEPLOY_AFTER_A_STOPPED_RETRY = ("src/collector/check.py", [
 
 # Where the site run's memory goes (q85: docs/site-run-memory.md)
 SHOP_MEMORY = ("src/shopper/memory.py", ["tests/test_memory.py"])
+# The runner stops at a target's first failing test (-x), and no break of the whole file fails these two first: each
+# target names the one test its entry proves.
+SHOP_MEMORY_UNREADABLE = ("src/shopper/memory.py", ["tests/test_memory.py::test_a_figure_that_cannot_be_read_is_none"])
+SHOP_MEMORY_USAGE_FAILS = ("src/shopper/memory.py",
+                           ["tests/test_memory.py::test_a_usage_call_that_fails_leaves_peak_none"])
+# Each figure's guard (memory.py's _mib), and a break that lets one kind of error through it and still guards the rest.
+_MEMORY_GUARD = "        return round(figure())\n    except Exception:\n"
+_MEMORY_LET_THROUGH = "        return round(figure())\n    except {}:\n        raise\n    except Exception:\n"
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6550,14 +6558,27 @@ MUTATIONS = {
         SHOP_MEMORY, '(_kib(meminfo, "MemTotal") - _kib(meminfo, "MemFree")) / 1024', '_kib(meminfo, "MemTotal") / 1024'),
     "the cache read from the Buffers line (q85 reading)": (SHOP_MEMORY, '_kib(meminfo, "Cached")', '_kib(meminfo, "Buffers")'),
     "a figure cut down where it is rounded (q85 reading)": (SHOP_MEMORY, "return round(figure())", "return int(figure())"),
-    "a missing file raising (q85 reading)": (SHOP_MEMORY, "except (OSError, ValueError):", "except ValueError:"),
-    "a figure that cannot be read raising (q85 reading)": (SHOP_MEMORY, "except (OSError, ValueError):", "except OSError:"),
+    "a missing file raising (q85 reading)": (SHOP_MEMORY, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("OSError")),
+    "a figure that cannot be read raising (q85 reading)": (
+        SHOP_MEMORY, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("ValueError")),
     "a reader's exception let through take (q85 reading)": (
         SHOP_MEMORY, "        reading = reader()\n    except Exception:", "        reading = reader()\n    except OSError:"),
     "the memory line not logged (q85 reading)": (
         SHOP_MEMORY, "    log.info(MEMORY_LINE, name, reading.peak, reading.now, reading.used, reading.cache)\n", ""),
     "a default path changed (q85 reading)": (
         SHOP_MEMORY, 'status: Path = Path("/proc/self/status")', 'status: Path = Path("/proc/status")'),
+    # The task review's fix round (q85 reading): the rules the first eight left unbroken, and the two tests no break
+    # of the whole file failed first, each proved on its own by an older entry's break.
+    "now read from the VmHWM line (q85 reading)": (SHOP_MEMORY, '_kib(status, "VmRSS")', '_kib(status, "VmHWM")'),
+    "the peak divided as bytes on Linux too (q85 reading)": (
+        SHOP_MEMORY, '1_048_576 if platform == "darwin" else 1024', "1_048_576"),
+    "a step's reading not kept under its name (q85 reading)": (SHOP_MEMORY, "    readings[name] = asdict(reading)\n", ""),
+    "an unexpected error in one figure raising (q85 reading)": (
+        SHOP_MEMORY, _MEMORY_GUARD, "        return round(figure())\n    except (OSError, ValueError):\n"),
+    "a figure that cannot be read raising, the unreadable figures' test (q85 reading)": (
+        SHOP_MEMORY_UNREADABLE, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("ValueError")),
+    "a failed usage call raising, the usage test (q85 reading)": (
+        SHOP_MEMORY_USAGE_FAILS, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("OSError")),
 }
 
 
