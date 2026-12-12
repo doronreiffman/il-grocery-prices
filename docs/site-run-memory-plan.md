@@ -195,3 +195,13 @@ Grade: production quality for a portfolio piece (the design's grade). The site r
 ## Deviations
 
 (The controller's, as the build goes.)
+
+- **Planted bugs: 31 added, where the plan counted 19.** The plan expected 4,351, 4,358 and about 4,362 after Tasks 1 to 3; the branch ends at 4,374, from 4,343.
+  - Task 1 added 15, not 8: a ninth for a figure that cannot be read; three from the task review (the present memory read from `VmRSS`, not `VmHWM`; Linux's peak counted in kilobytes; `take` keeping the reading); one for each figure's guard against any error, with its test (a usage result without `ru_maxrss` gives `peak` None); and two aimed at single tests.
+  - Task 2 added 9, not 7: one for the `history` step timing the load alone (its timer started before the extraction), with its test, a stand-in clock; and one for the hand command passing its reader by name.
+  - Task 3 added 7, not 4: one for each memory line coming after its step's seconds line; Task 1's guard in `take` aimed again at the run's own test of a reader that raises; and, from the task review, one for the deployed run's reader being the machine's (`Deps.memory`'s default, which no test read), with its test.
+- **Planted bugs aimed at single tests** (`SHOP_MEMORY_UNREADABLE`, `SHOP_MEMORY_USAGE_FAILS`, `SHOP_BUILD_MEMORY_STEPS`, `BASKET_HANDLER_READER_RAISES`): the mutation check stops at a target's first failing test, so a whole-file target proves only the test that fails first, and a break whose first failure was another rule's test gets a target of its own.
+- **`history` in the handler's tests moved to Task 2.** `STEPS` and `STEP_LOG` in `tests/test_basket_handler.py` gained `history` in Task 2, not Task 3, so CI is green at Task 2's commit; until Task 3, the handler's tests ran the build with the machine's reader.
+- **No test reads the machine, beyond the plan's files.** `tests/test_shop_check.py`'s build, `tests/shopper_golden.py`'s build and the hand command's three tests take a stand-in reader too; `main` passes its reader by name, so a test can swap it. After Task 3, a count of real reads, test by test, over every test file that runs the build or the run found none.
+- **The handler's module docstring** names `history` among the build's seconds too.
+- **CI on every commit:** 48995096138 (ea45797), 48995792683 (4b34ae9), 48999027998 (fa60f37), 49000300961 (8083999) and 49001873026 (92ca3d9), all green.
