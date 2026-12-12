@@ -798,6 +798,9 @@ RAMI_LEVY_REPLAY_THRICE = ("src/collector/check.py", [
 CHECK_DEPLOY_AFTER_A_STOPPED_RETRY = ("src/collector/check.py", [
     "tests/test_check.py::test_a_stopped_five_kind_retry_is_not_excused_by_a_three_kind_run"])
 
+# Where the site run's memory goes (q85: docs/site-run-memory.md)
+SHOP_MEMORY = ("src/shopper/memory.py", ["tests/test_memory.py"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -6539,6 +6542,22 @@ MUTATIONS = {
     "a deploy after a stopped five-kind retry sends nothing (q84 check)": (
         CHECK_DEPLOY_AFTER_A_STOPPED_RETRY, 'for manifest in retries if manifest["error"] and manifest not in excused]',
         "for manifest in retries if False]"),
+    # Where the site run's memory goes (q85: docs/site-run-memory.md): the reading's four figures in MiB, each guarded
+    # on its own, and its line in the run's log (q85 reading)
+    "the peak read as kilobytes on macOS (q85 reading)": (
+        SHOP_MEMORY, 'maxrss_in_a_mib = 1_048_576 if platform == "darwin" else 1024', "maxrss_in_a_mib = 1024"),
+    "used read as MemTotal alone (q85 reading)": (
+        SHOP_MEMORY, '(_kib(meminfo, "MemTotal") - _kib(meminfo, "MemFree")) / 1024', '_kib(meminfo, "MemTotal") / 1024'),
+    "the cache read from the Buffers line (q85 reading)": (SHOP_MEMORY, '_kib(meminfo, "Cached")', '_kib(meminfo, "Buffers")'),
+    "a figure cut down where it is rounded (q85 reading)": (SHOP_MEMORY, "return round(figure())", "return int(figure())"),
+    "a missing file raising (q85 reading)": (SHOP_MEMORY, "except (OSError, ValueError):", "except ValueError:"),
+    "a figure that cannot be read raising (q85 reading)": (SHOP_MEMORY, "except (OSError, ValueError):", "except OSError:"),
+    "a reader's exception let through take (q85 reading)": (
+        SHOP_MEMORY, "        reading = reader()\n    except Exception:", "        reading = reader()\n    except OSError:"),
+    "the memory line not logged (q85 reading)": (
+        SHOP_MEMORY, "    log.info(MEMORY_LINE, name, reading.peak, reading.now, reading.used, reading.cache)\n", ""),
+    "a default path changed (q85 reading)": (
+        SHOP_MEMORY, 'status: Path = Path("/proc/self/status")', 'status: Path = Path("/proc/status")'),
 }
 
 
