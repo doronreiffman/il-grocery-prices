@@ -86,8 +86,8 @@ BASKET_EVENT = {"mode": "basket", "collected_by": "11:00"}
 # forecasts file and no ledger line.
 PUBLISHED = ["site-days/2026-01-01.json", "days/2026-01-01.json"]
 NO_FORECASTS = {"status": "none", "sha256": None, "on_time": None}
-# The summary's seconds, in order: the build's history load (q85), scoring, one pass and word index (q50) within the
-# build, and the upload's calls within the upload (q50).
+# The summary's seconds, in order: the build's history and covered registry (q85), scoring, one pass and word index
+# (q50) within the build, and the upload's calls within the upload (q50).
 STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guard", "upload_records", "upload_assets",
          "upload_words", "upload_rest", "upload_manifest", "upload", "total")
 # Each step's line in the log, in order: the build's own as they end, inside the build's.
@@ -1498,7 +1498,7 @@ def test_a_reader_that_raises_leaves_none_and_the_run_goes_on(morning, tmp_root,
 def test_the_deployed_run_reads_the_machine(monkeypatch):
     """q85: Lambda's run reads its memory from the machine itself. handler() builds Deps without a reader, so Deps'
     default, `shopper.memory.read`, is the one it reads with; `memory` is Deps' last field, after the three every
-    caller gives. Every other test gives a reader of its own, so none of them reads the default."""
+    caller gives. Every other test that runs a step gives a reader of its own, so none of them reads the default."""
     assert list(inspect.signature(Deps).parameters) == ["archive", "site", "ping", "memory"]
     assert Deps(archive=None, site=None, ping=None).memory is shop_memory.read
     import boto3

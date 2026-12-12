@@ -114,9 +114,11 @@ reach alerts once, not every morning after (the ruling on the task review's (b))
 (3) and the one pass (5) took, for the site run's summary (the plan's Task 23: measured, not tuned), and logs each as it
 ends, a line a step (`STEP_LINE`, as the site run logs its own steps), so a run refused or killed later still leaves
 them (the task review's finding 2); and the word index's seconds (11), its step `words`, and its figures. The history
-load (2, `load` alone) is the step `history`, timed and logged the same way, and as each of the four steps ends the
-memory is read (`shopper.memory.take`: in the outcome and a line in the log; q85, docs/site-run-memory.md). Only `main`
-reads the time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as `now`.
+and the covered registry (2: `load`, the previous registry's day and `covered`, whose read of the listings is the first
+read of the 91 days' items tables; not the extraction before them) are the step `history`, timed and logged the same
+way, and as each of the four steps ends the memory is read (`shopper.memory.take`: in the outcome and a line in the
+log; q85, docs/site-run-memory.md). Only `main` reads the time of day, from its `clock` (the wall clock in UTC unless a
+test gives another), and gives it as `now`.
 """
 import argparse
 import json
@@ -200,11 +202,12 @@ class SiteOutcome:
     file did not list (the only ones the site run alerts for); the pages written and the data files new to the
     site, as site paths; each chain's promotions error, by slug; each ScoresDiffer's message; each chain's extraction
     seconds (None for tables kept); the site-day file as the pages show it, and whether this run revised it; the
-    seconds of the history load, of the scoring, of the one pass and of the word index, and the memory read as each of
-    those four steps ended (`shopper.memory.Reading`'s four figures by step, q85); the word index's figures; each store
-    type's count of weighed products today, from its items report, in COLUMNS order (None for a report written before
-    the count), and the store types that stopped marking them (`shopper.history.stopped_marking`: by column, the latest
-    earlier count and its day), for the site run's summary and its alert (q81 W6)."""
+    seconds of the history and the covered registry, of the scoring, of the one pass and of the word index, and the
+    memory read as each of those four steps ended (`shopper.memory.Reading`'s four figures by step, q85); the word
+    index's figures; each store type's count of weighed products today, from its items report, in COLUMNS order (None
+    for a report written before the count), and the store types that stopped marking them
+    (`shopper.history.stopped_marking`: by column, the latest earlier count and its day), for the site run's summary
+    and its alert (q81 W6)."""
     day: date
     run_id: str
     unchanged: bool
@@ -526,13 +529,15 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     seconds: dict[str, float] = {}
     readings: dict[str, dict[str, int | None]] = {}
     started = time.perf_counter()
+    # The step `history` (q85): the load, the previous registry's day and the covered registry, whose read of the
+    # listings is the first read of the 91 days' items tables; not the extraction before them.
     history = load(tables_dir, day, SLUGS)
-    seconds["history"] = time.perf_counter() - started
-    log.info(STEP_LINE, "history", seconds["history"])
-    take(readings, "history", memory, log)
     registry = _previous_registry(tables_dir, day)
     covered_now = covered(history, None if registry is None else covered_path(tables_dir, registry),
                           covered_path(tables_dir, day))
+    seconds["history"] = time.perf_counter() - started
+    log.info(STEP_LINE, "history", seconds["history"])
+    take(readings, "history", memory, log)
     reports = {slug: json.loads(items_path(tables_dir, slug, day).with_name("report.json").read_text())
                for slug in SLUGS}
     errors = {slug: report["promotions_error"] for slug, report in reports.items()

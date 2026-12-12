@@ -814,10 +814,18 @@ SHOP_BUILD_MEMORY_STEPS = ("src/shopper/build.py",
 _MEMORY_GUARD = "        return round(figure())\n    except Exception:\n"
 _MEMORY_LET_THROUGH = "        return round(figure())\n    except {}:\n        raise\n    except Exception:\n"
 # The run's steps (q85 handler). The anti-goal, a reader that raises never stops the run, is take's guard (memory.py):
-# no break of the handler reaches it, and only the site run's test of it fails under that guard's break, so this target
-# names that one test.
+# no break of the handler's own lines fails it first (a handler that called the reader directly would reach it), and
+# only the site run's test of it fails under that guard's break, so this target names that one test.
 BASKET_HANDLER_READER_RAISES = (
     "src/shopper/memory.py", ["tests/test_basket_handler.py::test_a_reader_that_raises_leaves_none_and_the_run_goes_on"])
+# The history step's lines in build.py (q85 build): the previous registry and the covered registry, then the step's
+# end, which a break puts back before them, right after the load.
+_HISTORY_REGISTRY = (
+    "    registry = _previous_registry(tables_dir, day)\n"
+    "    covered_now = covered(history, None if registry is None else covered_path(tables_dir, registry),\n"
+    "                          covered_path(tables_dir, day))\n")
+_HISTORY_END = ('    seconds["history"] = time.perf_counter() - started\n'
+                '    log.info(STEP_LINE, "history", seconds["history"])\n    take(readings, "history", memory, log)\n')
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6577,7 +6585,7 @@ MUTATIONS = {
         SHOP_MEMORY, "    log.info(MEMORY_LINE, name, reading.peak, reading.now, reading.used, reading.cache)\n", ""),
     "a default path changed (q85 reading)": (
         SHOP_MEMORY, 'status: Path = Path("/proc/self/status")', 'status: Path = Path("/proc/status")'),
-    # The task review's fix round (q85 reading): the rules the first eight left unbroken, and the two tests no break
+    # The task review's fix round (q85 reading): the rules the first nine left unbroken, and the two tests no break
     # of the whole file failed first, each proved on its own by an older entry's break.
     "now read from the VmHWM line (q85 reading)": (SHOP_MEMORY, '_kib(status, "VmRSS")', '_kib(status, "VmHWM")'),
     "the peak divided as bytes on Linux too (q85 reading)": (
@@ -6589,8 +6597,8 @@ MUTATIONS = {
         SHOP_MEMORY_UNREADABLE, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("ValueError")),
     "a failed usage call raising, the usage test (q85 reading)": (
         SHOP_MEMORY_USAGE_FAILS, _MEMORY_GUARD, _MEMORY_LET_THROUGH.format("OSError")),
-    # The build's steps (q85 build): the history load timed as the step `history` and its line logged, and the memory
-    # read as each of the build's four steps ends, handed in the outcome.
+    # The build's steps (q85 build): the history and the covered registry timed as the step `history` and its line
+    # logged, and the memory read as each of the build's four steps ends, handed in the outcome.
     "the history load not timed (q85 build)": (
         SHOP_BUILD, '    seconds["history"] = time.perf_counter() - started\n    log.info(STEP_LINE, "history", seconds["history"])\n',
         '    log.info(STEP_LINE, "history", 0.0)\n'),
@@ -6603,8 +6611,8 @@ MUTATIONS = {
     "the memory not read as the word index ends (q85 build)": (SHOP_BUILD, '    take(readings, "words", memory, log)\n', ""),
     "the readings not handed in the outcome (q85 build)": (
         SHOP_BUILD, "seconds=seconds, memory=readings, words=words", "seconds=seconds, memory={}, words=words"),
-    # The task review's rulings (q85 build): the history step times the load alone, and the hand command reads memory
-    # through the module's `read` as it runs, so its tests give a stand-in and none reads the machine.
+    # The task review's rulings (q85 build): the history step's timer starts after the extraction, and the hand command
+    # reads memory through the module's `read` as it runs, so its tests give a stand-in and none reads the machine.
     "the history timer started before the extraction (q85 build)": (
         SHOP_BUILD,
         "    extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)\n"
@@ -6632,10 +6640,19 @@ MUTATIONS = {
         BASKET_HANDLER_READER_RAISES, "        reading = reader()\n    except Exception:",
         "        reading = reader()\n    except OSError:"),
     # The task review's fix round (q85 handler): Lambda's run reads the machine through Deps' default reader, the one
-    # handler() leaves in place; every other test gives its own.
+    # handler() leaves in place; every other test that runs a step gives its own.
     "the deployed run's reader not the machine's (q85 handler)": (
-        BASKET_HANDLER, "    memory: Callable[[], Reading] = read\n",
+        BASKET_HANDLER, "    memory: Callable[[], Reading] = read_memory\n",
         "    memory: Callable[[], Reading] = lambda: Reading(None, None, None, None)\n"),
+    # The final review's fix wave (q85 build): the step `history` ends after the covered registry, whose read of the
+    # listings is the first read of the 91 days' items tables, not right after the load; and each of the build's steps
+    # logs its seconds line before its memory line.
+    "the history step ended before the covered registry (q85 build)": (
+        SHOP_BUILD, _HISTORY_REGISTRY + _HISTORY_END, _HISTORY_END + _HISTORY_REGISTRY),
+    "the scoring's memory read before its seconds line (q85 build)": (
+        SHOP_BUILD,
+        '    log.info(STEP_LINE, "scoring", seconds["scoring"])\n    take(readings, "scoring", memory, log)\n',
+        '    take(readings, "scoring", memory, log)\n    log.info(STEP_LINE, "scoring", seconds["scoring"])\n'),
 }
 
 

@@ -82,8 +82,8 @@ SHA-256 and whether on time), the days scored, each chain's promotions error, th
 products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
 count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
 largest's, the manifest's bytes and nodes, and whether the manifest went in), the seconds of each step: the fetch,
-the build and, within it, the history load (`history`), the scoring, the one pass and the word index (`words`), the
-check, the guard, the upload and, within it, each of its calls
+the build and, within it, the history and the covered registry (`history`), the scoring, the one pass and the word
+index (`words`), the check, the guard, the upload and, within it, each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
 tuned: the plan's Task 25a speeds the run up); and the memory as each of those steps ended but the upload's calls
 (`memory`, q85: docs/site-run-memory.md), in the same order, each a `shopper.memory.Reading`'s four figures in MiB
@@ -157,7 +157,8 @@ from shopper.columns import BY_KEY
 from shopper.extract import extract_chain_day
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, scores_site_key, site_key
 from shopper.guard import guard_site
-from shopper.memory import Reading, read, take
+from shopper.memory import Reading, take
+from shopper.memory import read as read_memory   # a name of its own: `_basket`'s `read` is the history's keys (q85)
 from shopper.score import due
 from shopper.siteday import site_day_path
 from shopper.wordindex import MANIFEST_MAX
@@ -239,7 +240,7 @@ class Deps:
     archive: Any
     site: Any
     ping: Callable[[str, str], None]
-    memory: Callable[[], Reading] = read
+    memory: Callable[[], Reading] = read_memory
 
 
 def _aware(now: datetime) -> datetime:

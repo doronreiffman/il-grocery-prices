@@ -1134,8 +1134,8 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
 
 
 def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
-    """The word index is the build's step `words`, after the one pass, and the history load its first, `history` (q85):
-    each step's seconds in the outcome and its line in the log as it ends (`STEP_LINE`)."""
+    """The word index is the build's step `words`, after the one pass, and the history and the covered registry its
+    first, `history` (q85): each step's seconds in the outcome and its line in the log as it ends (`STEP_LINE`)."""
     data, site = tree(tmp_path), tmp_path / "site"
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site)
@@ -1148,26 +1148,33 @@ def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
 
 
 @pytest.mark.parametrize("extract", [True, False])
-def test_the_history_step_times_the_load_alone(tmp_path, monkeypatch, extract):
-    """The step `history` times the history load (`load`) alone, not the extraction (the Mac's) or the check of the
-    fetched tables (Lambda's) before it, so the Mac's figure and Lambda's mean the same (q85, the plan's decision). The
-    build's clock is a stand-in that only the step before the load (100 s) and the load (1 s) move, each the real one
-    wrapped."""
-    clock = [0.0]
+def test_the_history_step_times_the_load_and_the_registry(tmp_path, monkeypatch, extract):
+    """The step `history` times the history load (`load`), the previous registry's day and the covered registry
+    (`covered`: the first read of the 91 days' items tables, and the registry's write), and nothing on either side: not
+    the extraction (the Mac's) or the check of the fetched tables (Lambda's) before it, so the Mac's figure and
+    Lambda's mean the same, nor the read of the day's items reports after it (q85: the plan's decision and the final
+    review's ruling). The build's clock is a stand-in that only the step before the load (100 s), the load (1 s), the
+    covered registry (10 s) and each items path found after it (1,000 s) move, each the real one wrapped."""
+    clock, calls = [0.0], []
 
-    def moving(seconds, real):
+    def moving(name, seconds, real):
         def moved(*args, **kwargs):
             clock[0] += seconds
+            calls.append(name)
             return real(*args, **kwargs)
         return moved
 
     monkeypatch.setattr(shop_build, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
-    for name, seconds in (("_extract", 100.0), ("_fetched", 100.0), ("load", 1.0)):
-        monkeypatch.setattr(shop_build, name, moving(seconds, getattr(shop_build, name)))
+    for name, seconds in (("_extract", 100.0), ("_fetched", 100.0), ("load", 1.0), ("covered", 10.0),
+                          ("items_path", 1000.0)):
+        monkeypatch.setattr(shop_build, name, moving(name, seconds, getattr(shop_build, name)))
     data, site = tree(tmp_path), tmp_path / "site"
     outcome = _build(data, site, extract=extract)
-    assert clock[0] == 101.0                                   # each wrapped step ran once
-    assert outcome.seconds["history"] == 1.0
+    # each wrapped step ran once, and the reports' read (an items path a chain) came right after the covered registry
+    before = "_extract" if extract else "_fetched"
+    assert [calls.count(name) for name in (before, "load", "covered")] == [1, 1, 1]
+    assert calls[calls.index("covered") + 1:] == ["items_path"] * len(SLUGS)
+    assert outcome.seconds["history"] == 11.0
 
 
 def test_each_build_step_reads_memory_as_it_ends(tmp_path, caplog):
