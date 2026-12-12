@@ -48,6 +48,7 @@ from collector.store import LOCK_MODE, RETENTION_DAYS, check_key, raw_key
 from shopper import build as shop_build
 from shopper import extract as shop_extract
 from shopper import guard as shop_guard
+from shopper import memory as shop_memory
 from shopper.assets import asset_files
 from shopper.build import LEDGER, STEP_LINE
 from shopper.columns import COLUMNS
@@ -1492,6 +1493,21 @@ def test_a_reader_that_raises_leaves_none_and_the_run_goes_on(morning, tmp_root,
     assert list(summary["memory"]) == list(MEMORY_STEPS)
     assert all(reading == nothing for reading in summary["memory"].values())
     assert memory_lines(caplog) == [(name, nothing) for name in MEMORY_LOG]
+
+
+def test_the_deployed_run_reads_the_machine(monkeypatch):
+    """q85: Lambda's run reads its memory from the machine itself. handler() builds Deps without a reader, so Deps'
+    default, `shopper.memory.read`, is the one it reads with; `memory` is Deps' last field, after the three every
+    caller gives. Every other test gives a reader of its own, so none of them reads the default."""
+    assert list(inspect.signature(Deps).parameters) == ["archive", "site", "ping", "memory"]
+    assert Deps(archive=None, site=None, ping=None).memory is shop_memory.read
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: object())
+    monkeypatch.setattr(handler_module, "run", lambda cfg, event, deps, now, tmp_root: deps)
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    assert handler_module.handler({"mode": "basket"}, None).memory is shop_memory.read
 
 
 # ---- the word index (q50, the product-names plan's Task 3) ----

@@ -6631,6 +6631,11 @@ MUTATIONS = {
     "a reader's exception let through take, the site run's test (q85 handler)": (
         BASKET_HANDLER_READER_RAISES, "        reading = reader()\n    except Exception:",
         "        reading = reader()\n    except OSError:"),
+    # The task review's fix round (q85 handler): Lambda's run reads the machine through Deps' default reader, the one
+    # handler() leaves in place; every other test gives its own.
+    "the deployed run's reader not the machine's (q85 handler)": (
+        BASKET_HANDLER, "    memory: Callable[[], Reading] = read\n",
+        "    memory: Callable[[], Reading] = lambda: Reading(None, None, None, None)\n"),
 }
 
 
