@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships.
 
-**Status:** approved by the owner on 12 December 2026, with the calls in its last section as written. The owner chose on 10 December 2026 to look before picking a fix, and on 12 December to look in Lambda. The calls this document makes are listed in its last section, and the owner can overturn any.
+**Status:** approved by the owner on 12 December 2026, with the calls in its last section as written; its plan [site-run-memory-plan.md](site-run-memory-plan.md). The owner chose on 10 December 2026 to look before picking a fix, and on 12 December to look in Lambda. The calls this document makes are listed in its last section, and the owner can overturn any.
 
 ## Why
 
