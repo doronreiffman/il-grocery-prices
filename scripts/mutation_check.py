@@ -805,6 +805,11 @@ SHOP_MEMORY = ("src/shopper/memory.py", ["tests/test_memory.py"])
 SHOP_MEMORY_UNREADABLE = ("src/shopper/memory.py", ["tests/test_memory.py::test_a_figure_that_cannot_be_read_is_none"])
 SHOP_MEMORY_USAGE_FAILS = ("src/shopper/memory.py",
                            ["tests/test_memory.py::test_a_usage_call_that_fails_leaves_peak_none"])
+# The build's steps (q85 build). The hand command's test, earlier in tests/test_shop_build.py, reads the history step's
+# memory line as well, so a break of the whole file that drops that reading fails it first: this target names the one
+# test that proves the build reads memory as each step ends.
+SHOP_BUILD_MEMORY_STEPS = ("src/shopper/build.py",
+                           ["tests/test_shop_build.py::test_each_build_step_reads_memory_as_it_ends"])
 # Each figure's guard (memory.py's _mib), and a break that lets one kind of error through it and still guards the rest.
 _MEMORY_GUARD = "        return round(figure())\n    except Exception:\n"
 _MEMORY_LET_THROUGH = "        return round(figure())\n    except {}:\n        raise\n    except Exception:\n"
@@ -6586,7 +6591,8 @@ MUTATIONS = {
         '    log.info(STEP_LINE, "history", 0.0)\n'),
     "the history's seconds not logged as the history load ends (q85 build)": (
         SHOP_BUILD, '    log.info(STEP_LINE, "history", seconds["history"])\n', ""),
-    "the memory not read as the history load ends (q85 build)": (SHOP_BUILD, '    take(readings, "history", memory, log)\n', ""),
+    "the memory not read as the history load ends (q85 build)": (
+        SHOP_BUILD_MEMORY_STEPS, '    take(readings, "history", memory, log)\n', ""),
     "the memory not read as the scoring ends (q85 build)": (SHOP_BUILD, '    take(readings, "scoring", memory, log)\n', ""),
     "the memory not read as the pass ends (q85 build)": (SHOP_BUILD, '        take(readings, "pass", memory, log)\n', ""),
     "the memory not read as the word index ends (q85 build)": (SHOP_BUILD, '    take(readings, "words", memory, log)\n', ""),
