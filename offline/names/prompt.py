@@ -90,7 +90,8 @@ _PARAGRAPHS = (
     "Answer with one JSON object:",
 
     '"brand": the brand a shopper sees on the pack, as the input writes it, in the input\'s own letters, without a '
-    "legal suffix. Never a guess, never a better-known brand in place of the one written, never an importer, a "
+    'legal suffix, copied letter for letter, even where the names cut it off or run it into the next word ("en" '
+    "gives it whole). Never a guess, never a better-known brand in place of the one written, never an importer, a "
     "distributor or a parent company. A common Hebrew word is a brand only where the input shows it as one. An empty "
     "string when the input names no brand.",
 
@@ -101,8 +102,9 @@ _PARAGRAPHS = (
     "of the Hebrew label's description, and in the plural when the pack holds several items or pieces: search finds "
     "most plurals by their singular too. Whole English words only: when a name is cut off, write the whole word it "
     'starts, or leave it out, and never end on a word such as "of" or "with". Never a weight or a volume: the page '
-    "shows the chain's own. A count of items, a length or a percentage only as the names state it. 3 to 60 "
-    "characters: the letters A to Z and a to z, digits, spaces and % . , ' & / - + ( ).",
+    "shows the chain's own. A count of items, a length or a percentage only as the names state it; a count they "
+    'write as a word stays a word ("a set of three"). 3 to 60 characters: the letters A to Z and a to z, digits, '
+    "spaces and % . , ' & / - + ( ).",
 
     '"he": up to three everyday Hebrew names a shopper might type to find this product, each different from every '
     "published name (a difference only in quote marks, spacing or letter case does not count). Search already finds "
