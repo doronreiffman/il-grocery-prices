@@ -1,8 +1,9 @@
 """The scorer (docs/product-names.md section 8; docs/product-names-plan.md Task 8 and its calls 21, 23 and 31): row A
 run from a checkout's own code, on both sides of its subprocess; the scoring refused when the new search's first step
-differs from row A; rows B and C by the Python twin, today's list then the word index's matches; a hit among the first
-10, and the first 1 and 3 for English; intervals that resample products, never searches; each style's total weighted
-by the bands' share of the registry; every miss with its cause; a scoring put once under its own key; and the command.
+differs from row A; rows B and C by the Python twin, today's list then the word index's matches; row C's names from a
+run's readings, as the build will file them; a hit among the first 10, and the first 1 and 3 for English; intervals
+that resample products, never searches; each style's total weighted by the bands' share of the registry; every miss
+with its cause; a scoring put once under its own key; and the command, row C named by the run it was scored on.
 
 Row A's checkout here is a temporary copy of the current `src/`, since the repository's tests cannot count on commit
 7ff9faf being there. Every product is synthetic: barcodes 2 and twelve digits, or the word index's seeded registry."""
@@ -22,14 +23,16 @@ from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
 from names import score as names_score
 from names import searches as names_searches
-from names.__main__ import ROWS, SCORER, Stop, _git_head, _git_status, _rows, main
+from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, Stop, _git_head, _git_status, _rows, main
+from names.batch import BadReadings
 from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
                          AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
-                         first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, score, scoring_key,
-                         table, weights)
+                         first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, run_extras, run_readings,
+                         score, scoring_key, table, weights)
 from names.searches import STYLES, Frozen, Search, band, freeze_body
 from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
+from shopper.readings import names_file, read_names_file, searched_names
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, TOP, Extra, entry, files, lookup, node_key
 from test_names_cli import write_registry
@@ -234,6 +237,61 @@ def test_row_c_adds_the_model_s_names():
     assert row_b(covered, texts) == {"sliced": [], "bread": [], "לחם אח": [], "פסט": [pasta.code]}
     assert row_c(covered, names, texts) == {"sliced": [bread.code], "bread": [bread.code], "לחם אח": [bread.code],
                                             "פסט": [pasta.code]}
+
+
+def _readings_line(barcode: str, answer) -> str:
+    """A line of a run's readings.jsonl (`names.batch`): the answer as the model wrote it, and four fingerprints."""
+    marks = {"input": "a" * 64, "prompt": "b" * 64, "schema": "c" * 64, "model": "claude-opus-5-5"}
+    return json.dumps({"barcode": barcode, "role": "compare", "answer": answer, "fingerprints": marks},
+                      ensure_ascii=False) + "\n"
+
+
+BREAD_ANSWER = {"en": "Sliced bread", "he": ["לחם אחיד", "לחם לבן"], "brand": "", "size": {"amount": "", "unit": "none"}}
+
+
+def test_extras_from_a_run_are_the_build_s_names():
+    """Row C's names come from a run's readings.jsonl, each line's answer as the model wrote it, read as the build
+    will read a names file's lines (the plan's Task 17): a line whose answer fails `from_answer` or `text_problems`
+    gives none, and is counted; a reading of a product the registry lacks gives none; every other gives
+    Extra("", en and the Hebrew names `searched_names` keeps against the product's published names), the shown name
+    empty while tuning. A real run writes only answers that passed every check, so the failing lines are written by
+    hand; a line that is no reading stops the read."""
+    bread, pasta = _item(_code(1), "לחם פרוס", "לחם אחיד"), _item(_code(2), "פסטה ספגטי")
+    covered = _catalogue(bread, pasta)
+    body = "".join([
+        _readings_line(bread.code, BREAD_ANSWER),
+        _readings_line(pasta.code, {**BREAD_ANSWER, "en": "Spaghetti of"}),   # text_problems: ends on a joining word
+        _readings_line(_code(3), {**BREAD_ANSWER, "en": "Rice"}),             # a product the registry lacks
+        _readings_line(_code(4), {**BREAD_ANSWER, "he": "לחם"}),              # from_answer: he not a list
+    ]).encode()
+    readings, failing = run_readings(body)
+    assert (sorted(readings), failing) == ([bread.code, _code(3)], 2)
+    extras = run_extras(readings, covered)
+    assert extras == {bread.code: Extra("", ("Sliced bread", "לחם לבן"))}    # "לחם אחיד" is a published name
+    # the build's way: the readings in a names file, read back, each filed by `searched_names`
+    built = read_names_file(names_file(readings.values(), DAY), covered).readings
+    assert {code: Extra("", searched_names(reading, covered[code].names.values()))
+            for code, reading in built.items()} == extras
+    with pytest.raises(BadReadings, match="line 2"):
+        run_readings(body[:body.index(b"\n") + 1] + b'{"barcode": "1"}\n')
+
+
+def test_score_files_row_c_with_the_model_s_names(checkout):
+    """Row C is scored on the model's names given: its lists are row C's, and its misses' causes read those names; asked
+    for with no names, it is refused, never scored as row B."""
+    covered = _causes_catalogue()
+    found = _search(BREAD, "bread", "english", n=4)             # found by the model's English name alone
+    one_letter = _search(BREAD, "s b", "english", n=8)          # one-character words: no word file is read
+    frozen = Frozen(DAY, (), {"1": tuple(covered)}, (found, one_letter), dict.fromkeys(covered, "tuning"), {}, {})
+    extras = {BREAD: Extra("", ("Sliced bread",))}
+    scored = score(frozen, covered, "tuning", ["B", "C"], checkout, extras)
+    assert list(scored) == ["B", "C"]
+    assert scored["B"].places == {found.id: None, one_letter.id: None}
+    assert scored["C"].places == {found.id: 1, one_letter.id: None}
+    assert [(miss.row, miss.cause) for miss in scored["C"].misses] == [
+        ("C", "not among the 50: no word file read holds it")]          # without the names: a word starts no token
+    with pytest.raises(ValueError, match="row C"):
+        score(frozen, covered, "tuning", ["A", "C"], checkout)
 
 
 # the cells
@@ -640,15 +698,57 @@ def test_score_refuses_a_scorer_with_uncommitted_changes(tmp_path, monkeypatch, 
         assert f"{SCORER} has uncommitted changes" in err and edits.strip() in err and _scorings(data) == []
 
 
-def test_score_takes_rows_a_and_b_and_needs_a_half_and_a_checkout(tmp_path, monkeypatch, capsys, checkout):
+def test_score_takes_rows_a_b_and_c_and_needs_a_half_and_a_checkout(tmp_path, monkeypatch, capsys, checkout):
+    """The rows are A, B and C, A and B when none are given; row C is scored on a run's readings, so C needs --extras
+    and --extras needs C, each refused before anything is read."""
+    assert (ROWS, DEFAULT_ROWS) == (("A", "B", "C"), ("A", "B"))
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
-    for rows in ("A,C", "C", "A,B,"):                   # row C comes with its readings (Task 14)
+    for rows in ("A,D", "D", "A,B,", "a"):
         with pytest.raises(SystemExit) as stopped:
             main(["--data", str(data), "score", "--rows", rows, "--half", "tuning", "--checkout", str(checkout)])
         assert stopped.value.code == 2
-    assert "rows are A and B" in capsys.readouterr().err
+        assert "the rows are A, B and C, comma-separated" in capsys.readouterr().err
+    asked = []
+
+    def note(*args):
+        asked.append(args)
+
+    command = ["--data", str(data), "score", "--half", "tuning", "--checkout", str(checkout)]
+    for rows in ("C", "A,C", "A,B,C"):
+        assert main([*command, "--rows", rows], head=note, status=note) == 1
+        assert capsys.readouterr().err == ("score: row C is scored on a run's readings: give --extras <run folder>; "
+                                           "nothing was read\n")
+    for rows in ([], ["--rows", "A,B"], ["--rows", "B"]):
+        assert main([*command, *rows, "--extras", str(tmp_path / "run")], head=note, status=note) == 1
+        assert capsys.readouterr().err == "score: --extras gives row C's names: add C to --rows; nothing was read\n"
+    assert asked == [] and _scorings(data) == []
     assert main(["--data", str(data), "score", "--rows", "A,B", "--checkout", str(checkout)]) == 1
     assert "--half and --checkout" in capsys.readouterr().err and _scorings(data) == []
+
+
+def test_a_scoring_with_row_c_names_its_run(tmp_path, monkeypatch, capsys, checkout):
+    """Row C is scored on the run given with --extras, its readings.jsonl read as `run_readings` reads it: the scoring
+    names the run's folder and its readings file's SHA-256, and the command prints how many readings it filed and how
+    many it left out."""
+    data, _, covered = _scoring_data(tmp_path, monkeypatch)
+    run = data / "names" / "runs" / "2026-11-27" / "223005Z-batch-ab12"
+    run.mkdir(parents=True)
+    body = "".join([_readings_line(BREAD, BREAD_ANSWER), _readings_line(_code(2), {**BREAD_ANSWER, "en": "Milk of"}),
+                    _readings_line(_code(999), {**BREAD_ANSWER, "en": "Rice"})]).encode()
+    (run / "readings.jsonl").write_bytes(body)
+    command = ["--data", str(data), "score", "--rows", "A,B,C", "--half", "tuning", "--checkout", str(checkout),
+               "--extras", str(run)]
+    assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    [path] = _scorings(data)
+    record = json.loads(path.read_bytes())
+    assert list(record["rows"]) == ["A", "B", "C"]
+    assert (record["row_c_run"], record["row_c_readings_sha256"]) == ("223005Z-batch-ab12",
+                                                                      hashlib.sha256(body).hexdigest())
+    english = next(search for search in CAUSES if search.text == "bread")
+    assert (record["rows"]["B"]["places"][english.id], record["rows"]["C"]["places"][english.id]) == (None, 1)
+    out = capsys.readouterr().out
+    assert (f"row C: the model's names of 1 product from {run}; 1 line failing a check and 1 reading of a product the "
+            "registry lacks left out\n") in out
 
 
 HELD_OUT_REFUSED = ("the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when everything is "
@@ -661,7 +761,8 @@ def test_score_refuses_the_held_out_half_until_task_22(tmp_path, monkeypatch, ca
     (docs/product-names.md, section 8: "Looking spends it"; the plan's call 23). Until then every held-out scoring is
     refused, whatever the rows (Task 14's row C must not open it), with that reason, before anything is read: no commit
     or status asked, no scoring written, and the same refusal with no freeze or registry there at all. Every spelling
-    of --rows that the command takes is tried, and none."""
+    of --rows that the command takes is tried, and none, each with and without --extras (a run folder that is not
+    there): the refusal comes before row C's and --extras' own."""
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
     asked = []
 
@@ -670,19 +771,21 @@ def test_score_refuses_the_held_out_half_until_task_22(tmp_path, monkeypatch, ca
         return ROW_A_HEAD if path == checkout else SCORER_HEAD
 
     spellings = [",".join(rows) for size in (1, 2, 3) for rows in itertools.product(ROWS, repeat=size)]
-    assert len(spellings) == 14 and all(_rows(rows) for rows in spellings)        # each one the command takes
+    assert len(spellings) == 39 and all(_rows(rows) for rows in spellings)        # each one the command takes
     for rows in [None, *spellings]:
-        command = ["--data", str(data), "score", *(["--rows", rows] if rows else []), "--half", "held_out",
-                   "--checkout", str(checkout)]
-        assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
-        assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n", rows
-        assert asked == [] and _scorings(data) == []
+        for extras in ([], ["--extras", str(tmp_path / "no run")]):
+            command = ["--data", str(data), "score", *(["--rows", rows] if rows else []), "--half", "held_out",
+                       "--checkout", str(checkout), *extras]
+            assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
+            assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n", (rows, extras)
+            assert asked == [] and _scorings(data) == []
     command = ["--data", str(tmp_path / "empty"), "score", "--half", "held_out", "--checkout", str(checkout)]
     assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
     assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n" and asked == []   # before the freeze is read
     command = ["--data", str(data), "score", "--half", "tuning", "--checkout", str(checkout)]
     assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 0   # tuning: scored
-    assert len(_scorings(data)) == 1
+    [path] = _scorings(data)
+    assert list(json.loads(path.read_bytes())["rows"]) == ["A", "B"]                # the rows by default
 
 
 @pytest.mark.parametrize("body", [

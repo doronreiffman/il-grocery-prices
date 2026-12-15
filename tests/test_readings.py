@@ -12,7 +12,7 @@ import pytest
 from shopper.history import Covered
 from shopper.readings import (COUNT_FORM, JOINING, MAX_FAILING, MODEL_SPAN, SCHEMA_VERSION, UNITS, BadNamesFile,
                               NamesFile, Reading, ReadingInput, from_answer, he_problems, input_problems, names_file,
-                              page_problems, read_names_file, shown_name, text_problems)
+                              page_problems, read_names_file, searched_names, shown_name, text_problems)
 
 DAY = date(2026, 11, 23)
 BARCODE = "7290000000017"
@@ -228,6 +228,19 @@ def test_input_problems(en, brand, given, expected):
 ])
 def test_he_problems(he, expected):
     assert he_problems(_reading(he=he), iter(("קוטג' 5%", "גבינת קוטג", "שמן זית"))) == expected
+
+
+def test_searched_names_keep_each_hebrew_name_that_passes_alone():
+    """The names the word index files for a reading (the build's, the plan's Task 17, and row C's, Task 14): en, then
+    each Hebrew name that `he_problems` passes alone against the product's published names, in the reading's order. A
+    name equal to a published one, once normalised, leaves out that name alone, never the reading's others; the
+    published names may come as any iterable, read once."""
+    published = ("קוטג' 5%", "גבינת קוטג", "שמן זית")
+    reading = _reading(he=("גבינה לבנה", "קוטג 5%", "קוטג רזה"))
+    assert he_problems(reading, published) == [PUBLISHED]       # the premise: judged whole, the reading fails
+    assert searched_names(reading, iter(published)) == ("Cottage cheese", "גבינה לבנה", "קוטג רזה")
+    assert searched_names(_reading(he=("שמנ זית", "גבינה")), iter(published)) == ("Cottage cheese", "גבינה")
+    assert searched_names(_reading(he=()), published) == ("Cottage cheese",)
 
 
 @pytest.mark.parametrize("text, expected", [

@@ -27,7 +27,8 @@ The rules against the product's input (`input_problems`): every number in en (di
 digits; a comma read as a point) is, as a number, one of the numbers in the published names and manufacturer strings
 ("25" does not stand in "250"); a brand that normalises to anything is found, normalised, inside a normalised name or
 manufacturer string. `he_problems`: no Hebrew name equal, once normalised, to a published name; a caller keeping a
-reading's other Hebrew names asks name by name.
+reading's other Hebrew names asks name by name, as `searched_names` does: the names the word index files for a reading,
+en and then each Hebrew name that passes alone, the same call for the build and for the scorer's row C.
 
 The page rules (`page_problems`) read a text as the site check reads a page (`basket.check.flatten`: entities
 unescaped, whitespace collapsed, curly single quotes straightened, lower case): no "<" or ">"; no NEVER phrase
@@ -225,6 +226,14 @@ def he_problems(reading: Reading, published: Iterable[str]) -> list[str]:
     if any(normalize(name) in seen for name in reading.he):
         return ["he: a name equal to a published one, once normalised"]
     return []
+
+
+def searched_names(reading: Reading, published: Iterable[str]) -> tuple[str, ...]:
+    """The names the word index files for `reading` (`shopper.wordindex.Extra.names`): en, then each Hebrew name that
+    `he_problems` passes alone against the product's `published` names, in the reading's order (the module's
+    docstring)."""
+    published = tuple(published)
+    return (reading.en, *(name for name in reading.he if not he_problems(replace(reading, he=(name,)), published)))
 
 
 def page_problems(text: str) -> list[str]:

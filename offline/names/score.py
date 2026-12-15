@@ -14,6 +14,14 @@ lists are in today's order, B's and C's ranked. The script searches a text only 
 normalising, so a shorter one shows nothing in every row. The test searches hold no barcode (8 to 14 digits), which
 the script answers with the product's page instead of a list.
 
+Row C's names (the plan's Task 14). They come from a run's readings file (`names.batch.READINGS`), whose lines hold each
+answer as the model wrote it, read as the build reads a names file's lines (the plan's Task 17): `run_readings` reads
+each line's answer with `from_answer`, then `text_problems`, and leaves out, counted, a line that fails either (a run
+writes only answers that passed every check, so on a run as written none fails); `run_extras` gives each product the
+registry holds `Extra("", names)`, the names `shopper.readings.searched_names` files: en, then each Hebrew name that
+passes alone against the product's published names. The shown name is empty: while tuning nothing is shown, and the
+ranking never reads it.
+
 The cells. A hit is the product searched for among the first FIRST (10) shown; beside it, anywhere in the 50 shown, and
 for English the first 1 and the first 3 (ENGLISH_FIRSTS). Columns: source 1 (`source1`); source 2 by style and band
 (`everyday 1`, `english 5-9`, ...) and each style's total (`everyday`), its share the bands' shares weighted by each
@@ -47,8 +55,10 @@ from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from names.batch import read_readings
 from names.searches import BANDS, STYLES, Frozen, Search, band
 from shopper.history import Covered
+from shopper.readings import Reading, from_answer, searched_names, text_problems
 from shopper.search import MAX_SHOWN, normalize, pieces, today_lookup
 from shopper.wordindex import Extra, entry, files, lookup, order_key, tokens
 
@@ -166,6 +176,30 @@ def row_b(covered: Mapping[str, Covered], texts: Sequence[str]) -> dict[str, lis
 def row_c(covered: Mapping[str, Covered], extras: Mapping[str, Extra], texts: Sequence[str]) -> dict[str, list[str]]:
     """Each text's list: today's, then the word index with the model's names filed, ranked."""
     return _ranked_lists(covered, extras, texts)
+
+
+def run_readings(body: bytes) -> tuple[dict[str, Reading], int]:
+    """A run's readings file (the module's docstring, "Row C's names"): each reading by barcode, and the count of lines
+    whose answer fails `from_answer` or `text_problems`, left out. BadReadings for a line that is no reading."""
+    read_readings(body)
+    readings, failing = {}, 0
+    for line in body.decode("utf-8").split("\n"):
+        if not line:
+            continue
+        found = json.loads(line)
+        reading = from_answer(found["barcode"], found["answer"])
+        if isinstance(reading, str) or text_problems(reading):
+            failing += 1
+        else:
+            readings[found["barcode"]] = reading
+    return readings, failing
+
+
+def run_extras(readings: Mapping[str, Reading], covered: Mapping[str, Covered]) -> dict[str, Extra]:
+    """Row C's names from a run's readings (the module's docstring, "Row C's names"), of the products the registry
+    holds."""
+    return {code: Extra("", searched_names(reading, covered[code].names.values()))
+            for code, reading in readings.items() if code in covered}
 
 
 def first_step_differs(covered: Mapping[str, Covered], row_a_lists: Mapping[str, list[str]]) -> list[str]:
@@ -293,10 +327,13 @@ def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: M
     return found
 
 
-def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Sequence[str],
-          checkout: Path) -> dict[str, Scored]:
-    """The half scored on each of `rows` ("A", "B"): row A from the checkout, run for the first step's check whichever
-    rows are asked for; FirstStepDiffers when `today_lookup` differs from it."""
+def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Sequence[str], checkout: Path,
+          extras: Mapping[str, Extra] | None = None) -> dict[str, Scored]:
+    """The half scored on each of `rows` ("A", "B", "C"): row A from the checkout, run for the first step's check
+    whichever rows are asked for; FirstStepDiffers when `today_lookup` differs from it. Row C files `extras`, the
+    model's names (`run_extras`); ValueError for row C with none given."""
+    if "C" in rows and extras is None:
+        raise ValueError("row C is scored on the model's names: give extras")
     chosen = [search for search in frozen.searches if frozen.halves[search.barcode] == half]
     texts = _texts([search.text for search in chosen])
     lists = {"A": row_a(checkout, covered, texts)}
@@ -306,9 +343,11 @@ def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Seque
                                f"{differs[0]!r}; nothing was scored")
     if "B" in rows:
         lists["B"] = row_b(covered, texts)
+    if "C" in rows:
+        lists["C"] = row_c(covered, extras, texts)
     shares = weights(covered)
     return {row: Scored(table(lists[row], chosen, frozen.halves, half, shares),
-                        misses(lists[row], chosen, frozen.halves, half, row, covered, {}),
+                        misses(lists[row], chosen, frozen.halves, half, row, covered, extras or {}),
                         {search.id: _place(lists[row][search.text], search.barcode) for search in chosen})
             for row in rows}
 
@@ -323,8 +362,8 @@ def scoring_key(made: datetime, scoring_id: str) -> str:
 def scoring_body(scored: Mapping[str, Scored], half: str, made: datetime, scoring_id: str,
                  provenance: Mapping[str, str], shares: Mapping[str, float]) -> bytes:
     """The scoring's record: its id and time, the half, what it was scored against (`provenance`: the freeze's and the
-    registry's SHA-256 and day, row A's commit, the scorer's), the bands' weights, and each row's cells, misses and
-    places."""
+    registry's SHA-256 and day, row A's commit, the scorer's, and with row C the run its names came from), the bands'
+    weights, and each row's cells, misses and places."""
     rows = {row: {"cells": {key: asdict(cell) for key, cell in result.cells.items()},
                   "misses": [{"id": miss.search.id, "barcode": miss.search.barcode, "text": miss.search.text,
                               "place": miss.place, "cause": miss.cause} for miss in result.misses],

@@ -11,8 +11,10 @@ the site run:
 
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data score <options>
 
-    --rows A,B --half tuning|held_out --checkout <path>     the half scored (`names.score`), the table and the misses
-                                                            printed, the scoring written under names/scorings/
+    --rows A,B[,C] --half tuning|held_out --checkout <path> [--extras <run folder>]
+                                                            the half scored (`names.score`), the table and the misses
+                                                            printed, the scoring written under names/scorings/; row C
+                                                            on the model's names in the run's readings.jsonl
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data inputs <command>
@@ -32,6 +34,11 @@ the site run:
     --collect <run folder>                                  a waiting run's batch collected, then its remaining slices
                                                             sent under what is left of its --max-usd (the owner's go)
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data tune <command>
+
+    report <run folder>                                     a tuning run's report (`names.tune`), printed; it writes
+                                                            nothing
+
 `--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
 plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
 and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
@@ -42,7 +49,10 @@ digits): any other file stops with a plain line, nothing put and the archive not
 SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit
 (compared in full, `names.score.ROW_A_SHA`) or with anything uncommitted (`git status --porcelain` not empty); and the
 scorer's own checkout, whose commit the scoring names, is refused with anything uncommitted in offline/ or src/. The
-scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json.
+scoring's file mirrors its archive key: names/scorings/<the Israel day it was made>/<its id>.json. `--rows` takes A, B
+and C (A and B when not given); row C needs `--extras`, a run's folder whose readings.jsonl gives the model's names
+(`names.score.run_readings` and `run_extras`), and `--extras` needs row C, each refused after the held-out refusal and
+before anything is read. A scoring with row C names its run: the folder's name and its readings.jsonl's SHA-256.
 
 `inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
 when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
@@ -56,6 +66,10 @@ sends under its own arguments), no `--model` or `--products`, `--read-all` with 
 every product again), and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
 run writes under names/runs/ (`names.batch.run_folder`), and its folder is printed before anything is sent, so a run
 that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found.
+
+`tune report` reads the freeze and the registry of its day, refused unless its SHA-256 is the freeze's, and the run's
+record.json and readings.jsonl, refused unless it is a whole tuning run (`names.tune.refuse_run`). It is a group of
+its own, dispatched before the commands of the other groups, whose last is `rate`.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
@@ -81,19 +95,22 @@ from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.batch import (COMPARE, KINDS, MODELS, ROLES, SLICE_CAP, WAITING, WORKSPACE_HEADER, BadReadings, Refused,
-                         choose, client, collect, read_readings, refuse, run, run_folder, waiting)
+from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLES, SLICE_CAP, WAITING, WORKSPACE_HEADER,
+                         BadReadings, Refused, choose, client, collect, read_readings, refuse, run, run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
-                         score, scoring_body, scoring_key, weights)
+                         run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
+from names.tune import NotATuningRun, refuse_run
+from names.tune import report as tune_report
 from shopper.history import covered_path, read_covered
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
-ROWS = ("A", "B")          # row C comes with the readings it is scored on (Task 14)
+ROWS = ("A", "B", "C")     # C is scored on a run's readings (--extras)
+DEFAULT_ROWS = ("A", "B")
 SCORING_ID = re.compile("[0-9]{6}Z-score-[0-9a-f]{4}")   # collector.run.new_run_id(made, "score")
 SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: offline/names/ is two folders down
 SCORER_PATHS = ("offline", "src")                 # where its code is
@@ -108,7 +125,7 @@ class Stop(Exception):
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
          AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove, FileNotFoundError, Refused,
-         BadReadings)
+         BadReadings, NotATuningRun)
 
 
 def _sha256(data: bytes) -> str:
@@ -203,11 +220,16 @@ def _listed(status: str) -> str:
     return "; ".join(status.splitlines())
 
 
+def _counted(count: int, word: str) -> str:
+    """A count and its word, plural unless the count is one."""
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
 def _rows(text: str) -> list[str]:
     rows = text.split(",")
     if not set(rows) <= set(ROWS):
-        raise argparse.ArgumentTypeError(f"{text!r}: the rows are A and B, comma-separated (row C comes with its "
-                                         "readings)")
+        raise argparse.ArgumentTypeError(f"{text!r}: the rows are A, B and C, comma-separated (C with --extras <run "
+                                         "folder>)")
     return rows
 
 
@@ -240,6 +262,10 @@ def _score(args, environ, archive, now, head, status) -> None:
         raise Stop("score: the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when "
                    "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "
                    "refused, whatever the rows; nothing was read")
+    if "C" in args.rows and args.extras is None:
+        raise Stop("score: row C is scored on a run's readings: give --extras <run folder>; nothing was read")
+    if args.extras is not None and "C" not in args.rows:
+        raise Stop("score: --extras gives row C's names: add C to --rows; nothing was read")
     body = (args.data / "names" / "searches" / "freeze.json").read_bytes()
     frozen = read_freeze(body)
     registry = covered_path(args.data / "tables", frozen.registry_day)
@@ -257,17 +283,40 @@ def _score(args, environ, archive, now, head, status) -> None:
         raise Stop(f"{SCORER} has uncommitted changes in offline/ or src/ ({_listed(edits)}): the scoring names the "
                    "scorer's commit, so commit them first; nothing was scored")
     covered = read_covered(registry)
-    scored = score(frozen, covered, args.half, args.rows, args.checkout)
+    extras, named = None, {}
+    if args.extras is not None:
+        filed = (args.extras / READINGS).read_bytes()
+        readings, failing = run_readings(filed)
+        extras = run_extras(readings, covered)
+        named = {"row_c_run": args.extras.resolve().name, "row_c_readings_sha256": _sha256(filed)}
+        lacking = len(readings) - len(extras)
+        print(f"row C: the model's names of {_counted(len(extras), 'product')} from {args.extras}; "
+              f"{_counted(failing, 'line')} failing a check and {_counted(lacking, 'reading')} of a product the "
+              "registry lacks left out")
+    scored = score(frozen, covered, args.half, args.rows, args.checkout, extras)
     made = now()
     scoring_id = new_run_id(made, "score")
     provenance = {"freeze_sha256": _sha256(body), "registry_day": frozen.registry_day.isoformat(),
                   "registry_sha256": frozen.meta["registry_sha256"], "row_a_commit": at,
-                  "scored_at": head(SCORER)}
+                  "scored_at": head(SCORER), **named}
     out = args.data / scoring_key(made, scoring_id)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(scoring_body(scored, args.half, made, scoring_id, provenance, weights(covered)))
     print(report(scored))
     print(f"the scoring in {out}: put it with --put {out}")
+
+
+def _tune(args) -> None:
+    """`names tune report <run>` (the module's docstring): it writes nothing."""
+    frozen = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes())
+    registry = covered_path(args.data / "tables", frozen.registry_day)
+    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:
+        raise Stop(f"{registry}: its SHA-256 is not the freeze's registry's; nothing was reported")
+    record = json.loads((args.run / RECORD).read_text(encoding="utf-8"))
+    filed = (args.run / READINGS).read_bytes()
+    refuse_run(args.run, record, [line.barcode for line in read_readings(filed)], frozen.halves)
+    readings, failing = run_readings(filed)
+    print(tune_report(args.run, record, readings, failing, frozen, read_covered(registry)))
 
 
 def _values(snapshot) -> int:
@@ -402,10 +451,13 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     commands.add_parser("freeze", help="put freeze.json in the archive, once (the owner's go)")
     commands.add_parser("rate", help="30 tuning searches into rate.csv, for the owner's yes or no")
     scoring = groups.add_parser("score", help="score a half of the test searches, or put a scoring")
-    scoring.add_argument("--rows", type=_rows, default=list(ROWS), help="A,B (the default): the rows scored")
+    scoring.add_argument("--rows", type=_rows, default=list(DEFAULT_ROWS),
+                         help="A,B (the default), or with C: the rows scored")
     scoring.add_argument("--half", choices=("tuning", "held_out"),
                          help="tuning; held_out is refused until the plan's Task 22, which scores it once")
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
+    scoring.add_argument("--extras", type=Path, metavar="RUN_FOLDER",
+                         help="row C's names: a run's folder, its readings.jsonl read")
     scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
     inputs = groups.add_parser("inputs", help="the model's inputs: the snapshot of names and manufacturer strings")
     steps = inputs.add_subparsers(dest="command", required=True)
@@ -428,6 +480,10 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                           "schema or model")
     batching.add_argument("--last-readings", type=Path, metavar="FILE", help="the last release's readings.jsonl")
     batching.add_argument("--collect", type=Path, metavar="RUN_FOLDER", help="take on a waiting run")
+    tuning = groups.add_parser("tune", help="what a tuning run read, for the next change to the prompt")
+    reporting = tuning.add_subparsers(dest="command", required=True).add_parser(
+        "report", help="print a tuning run's report; it writes nothing")
+    reporting.add_argument("run", type=Path, help="the run's folder, under names/runs/")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
@@ -435,6 +491,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
             _score(args, environ, archive, now, head, status)
         elif args.group == "batch":
             _batch(args, now, head, status, connect, sleep)
+        elif args.group == "tune":
+            _tune(args)
         elif args.command == "grow":
             _grow(args)
         elif args.command == "remove":

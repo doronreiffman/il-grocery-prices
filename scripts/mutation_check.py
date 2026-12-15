@@ -611,6 +611,10 @@ NAMES_MAIN_FOR_INPUTS = ("offline/names/__main__.py", ["tests/test_names_inputs.
 NAMES_PROMPT = ("offline/names/prompt.py", ["tests/test_names_batch.py"])
 NAMES_BATCH = ("offline/names/batch.py", ["tests/test_names_batch.py"])
 NAMES_MAIN_FOR_BATCH = ("offline/names/__main__.py", ["tests/test_names_batch.py"])
+# The tuning report (q50 Task 14): its module, and the tune command's rules in __main__.py, which the same tests must
+# catch.
+NAMES_TUNE = ("offline/names/tune.py", ["tests/test_names_tune.py"])
+NAMES_MAIN_FOR_TUNE = ("offline/names/__main__.py", ["tests/test_names_tune.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5726,9 +5730,9 @@ MUTATIONS = {
     'a word starting no token not named as the cause (q50 score)': (NAMES_SCORE, '        elif not _every_word_starts(', '        elif False and not _every_word_starts('),
     '50 better matches named for a list under 50 (q50 score)': (NAMES_SCORE, '        elif len(shown) >= MAX_SHOWN and _below_every_added(', '        elif _below_every_added('),
     "row C's causes worked without its model names (q50 score)": (NAMES_SCORE, '    return entry(covered[code], extras.get(code) if row == "C" else None)\n', '    return entry(covered[code], None)\n'),
-    'a registry changed since the freeze scored (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:\n', '    if False:\n'),
+    'a registry changed since the freeze scored (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:\n        raise Stop(f"{registry}: its SHA-256 is not the freeze\'s registry\'s; nothing was scored")\n', '    if False:\n        raise Stop(f"{registry}: its SHA-256 is not the freeze\'s registry\'s; nothing was scored")\n'),
     'a checkout at another commit scored (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if at != ROW_A_SHA:\n', '    if False:\n'),
-    'a row other than A and B taken (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if not set(rows) <= set(ROWS):\n', '    if False:\n'),
+    'a row other than A, B and C taken (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if not set(rows) <= set(ROWS):\n', '    if False:\n'),
     "the scoring's file not at its archive key (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '    out = args.data / scoring_key(made, scoring_id)\n', '    out = args.data / "names" / f"{scoring_id}.json"\n'),
     'a scoring scored with no half (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.half is None or args.checkout is None:\n', '    if args.checkout is None:\n'),
     'a 90% interval (q50 score)': (NAMES_SCORE, 'PERCENTILES = (25, 975)', 'PERCENTILES = (50, 950)'),
@@ -6218,6 +6222,53 @@ MUTATIONS = {
     'the cache share not kept (q50 batch)': (NAMES_BATCH, '    record["cache_share"] = str(share)\n', ''),
     "a resumed run's cache share forgotten (q50 batch)": (NAMES_BATCH, '    share = None if record["cache_share"] is None else Decimal(record["cache_share"])', '    share = None'),
     '--collect with the two files naming different batches (q50 batch)': (NAMES_BATCH, '    if record["batches"] != [entry["id"] for entry in batches]:\n', '    if False:\n'),
+    # Tuning (q50 Task 14): row C's names from a run's readings, as the build will file them, and the score command's
+    # row C; the tuning report, its size table and its tuning half alone; and the names a reading files
+    'a failing reading filed in row C (q50 score)': (NAMES_SCORE, '        if isinstance(reading, str) or text_problems(reading):\n', '        if isinstance(reading, str):\n'),
+    'an answer that is no reading filed in row C (q50 score)': (NAMES_SCORE, '        if isinstance(reading, str) or text_problems(reading):\n', '        if text_problems(reading):\n'),
+    'the failing lines not counted (q50 score)': (NAMES_SCORE, '            failing += 1\n', '            pass\n'),
+    'a readings line that is no reading read (q50 score)': (NAMES_SCORE, '    read_readings(body)\n', ''),
+    'a reading of a product the registry lacks filed (q50 score)': (NAMES_SCORE, '            for code, reading in readings.items() if code in covered}\n', '            for code, reading in readings.items()}\n'),
+    'row C given Hebrew names equal to a published one (q50 score)': (NAMES_SCORE, 'Extra("", searched_names(reading, covered[code].names.values()))', 'Extra("", (reading.en, *reading.he))'),
+    "row C's shown name the English one (q50 score)": (NAMES_SCORE, 'Extra("", searched_names(reading,', 'Extra(reading.en, searched_names(reading,'),
+    'row C scored with no names given (q50 score)': (NAMES_SCORE, '    if "C" in rows and extras is None:\n', '    if False:\n'),
+    "row C scored without the model's names (q50 score)": (NAMES_SCORE, '        lists["C"] = row_c(covered, extras, texts)\n', '        lists["C"] = row_b(covered, texts)\n'),
+    "row C's misses worked without the model's names (q50 score)": (NAMES_SCORE, 'half, row, covered, extras or {}),\n', 'half, row, covered, {}),\n'),
+    'row C scored with no --extras (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if "C" in args.rows and args.extras is None:\n', '    if False:\n'),
+    '--extras taken without row C (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.extras is not None and "C" not in args.rows:\n', '    if False:\n'),
+    "row C's checks before the held-out refusal (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out":   # until the plan\'s Task 22, whatever the rows\n        raise Stop("score: the held-out half is scored once, at the plan\'s Task 22, with rows A, B and C, when "\n                   "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "\n                   "refused, whatever the rows; nothing was read")\n    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n', '    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n    if args.half == "held_out":   # until the plan\'s Task 22, whatever the rows\n        raise Stop("score: the held-out half is scored once, at the plan\'s Task 22, with rows A, B and C, when "\n                   "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "\n                   "refused, whatever the rows; nothing was read")\n'),
+    'rows A, B and C by default (q50 score cli)': (NAMES_MAIN_FOR_SCORE, 'DEFAULT_ROWS = ("A", "B")\n', 'DEFAULT_ROWS = ROWS\n'),
+    "the scoring not naming row C's run (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"scored_at": head(SCORER), **named}\n', '"scored_at": head(SCORER)}\n'),
+    "row C's readings named by the freeze's SHA-256 (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"row_c_readings_sha256": _sha256(filed)}', '"row_c_readings_sha256": _sha256(body)}'),
+    "row C's counts not printed (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '        print(f"row C: the model\'s names of ', '        (f"row C: the model\'s names of '),
+    'the held-out half read in tuning (q50 tune)': (NAMES_TUNE, '    return [search for search in frozen.searches if frozen.halves[search.barcode] == TUNING]\n', '    return list(frozen.searches)\n'),
+    'a count against a weight counted as a difference (q50 tune)': (NAMES_TUNE, '    if read[1] != registered[1]:\n        return COUNT_WEIGHT\n', ''),
+    'a weight against a count counted as a difference (q50 tune)': (NAMES_TUNE, '    if read[1] != registered[1]:\n', '    if read[1] == "unit" and registered[1] == "gml":\n'),
+    'a kilo read as a gram (q50 tune)': (NAMES_TUNE, '"kg": ("gml", Decimal(1000))', '"kg": ("gml", ONE)'),
+    'a litre read as a millilitre (q50 tune)': (NAMES_TUNE, '"l": ("gml", Decimal(1000))', '"l": ("gml", ONE)'),
+    'one unit read as a size (q50 tune)': (NAMES_TUNE, '    if kind == "unit" and size[0] == ONE:\n', '    if False:\n'),
+    'no size where the registry has one counted as neither (q50 tune)': (NAMES_TUNE, '        return NEITHER if registered is None else NONE_READ\n', '        return NEITHER\n'),
+    'a size where the registry has none counted as neither (q50 tune)': (NAMES_TUNE, '        return NONE_REGISTERED\n', '        return NEITHER\n'),
+    'sizes of one kind always agreeing (q50 tune)': (NAMES_TUNE, '    return AGREE if read[0] == registered[0] else DIFFER\n', '    return AGREE\n'),
+    'the size table without its empty rows (q50 tune)': (NAMES_TUNE, '    counts = dict.fromkeys(SIZE_ROWS, 0)\n    for code, reading in readings.items():\n        counts[size_row(reading.size, covered[code].size)] += 1\n', '    counts = {}\n    for code, reading in readings.items():\n        row = size_row(reading.size, covered[code].size)\n        counts[row] = counts.get(row, 0) + 1\n'),
+    'results found with the Hebrew names taken out listed (q50 tune)': (NAMES_TUNE, '        kept = set(english[search.text])\n', '        kept = set()\n'),
+    'the Hebrew names left in for the comparison (q50 tune)': (NAMES_TUNE, '{code: Extra(extra.shown, extra.names[:1]) for code, extra in extras.items()}', 'extras'),
+    'the English name taken out with the Hebrew (q50 tune)': (NAMES_TUNE, 'Extra(extra.shown, extra.names[:1])', 'Extra(extra.shown, extra.names[:0])'),
+    'an empty brand counted as given (q50 tune)': (NAMES_TUNE, '    given = sum(1 for reading in readings.values() if reading.brand)\n', '    given = len(readings)\n'),
+    "the dropped answers' rules not printed (q50 tune)": (NAMES_TUNE, "{f' ({rules})' if rules else ''}", "{''}"),
+    'the refused and cut off answers not printed (q50 tune)': (NAMES_TUNE, 'for status, count in record["outcomes"].items() if count)', 'for status, count in record["outcomes"].items() if status == "succeeded")'),
+    'a run of other products reported (q50 tune)': (NAMES_TUNE, '    if products != TUNING_PRODUCTS:\n', '    if False:\n'),
+    'a run not ended with every product sent reported (q50 tune)': (NAMES_TUNE, '    if record.get("ended") != SENT:\n', '    if False:\n'),
+    'a reading outside the tuning half reported (q50 tune)': (NAMES_TUNE, '        if halves.get(code) != TUNING:\n', '        if False:\n'),
+    'a reading of a product in neither half reported (q50 tune)': (NAMES_TUNE, '        if halves.get(code) != TUNING:\n', '        if halves.get(code) == "held_out":\n'),
+    'the product searched for not marked (q50 tune)': (NAMES_TUNE, '    searched = " (the product searched for)" if result.code == result.search.barcode else ""\n', '    searched = ""\n'),
+    'tune report run as the rate command (q50 tune)': (NAMES_MAIN_FOR_TUNE, '        elif args.group == "tune":\n', '        elif False:\n'),
+    'a registry changed since the freeze reported (q50 tune)': (NAMES_MAIN_FOR_TUNE, '    if _sha256(registry.read_bytes()) != frozen.meta["registry_sha256"]:\n        raise Stop(f"{registry}: its SHA-256 is not the freeze\'s registry\'s; nothing was reported")\n', '    if False:\n        raise Stop(f"{registry}: its SHA-256 is not the freeze\'s registry\'s; nothing was reported")\n'),
+    "the run's refusals skipped (q50 tune)": (NAMES_MAIN_FOR_TUNE, '    refuse_run(args.run, record, [line.barcode for line in read_readings(filed)], frozen.halves)\n', ''),
+    'a Hebrew name equal to a published one searched (q50 readings)': (SHOP_READINGS, '    return (reading.en, *(name for name in reading.he if not he_problems(replace(reading, he=(name,)), published)))\n', '    return (reading.en, *reading.he)\n'),
+    'every Hebrew name left out when one equals a published one (q50 readings)': (SHOP_READINGS, '*(name for name in reading.he if not he_problems(replace(reading, he=(name,)), published))', '*(() if he_problems(reading, published) else reading.he)'),
+    'the published names read for the first Hebrew name alone (q50 readings)': (SHOP_READINGS, '    published = tuple(published)\n    return (reading.en, *(name', '    return (reading.en, *(name'),
+    'the English name not searched (q50 readings)': (SHOP_READINGS, '    return (reading.en, *(name for name in reading.he if not', '    return ("", *(name for name in reading.he if not'),
     # Search files a day at the edge (q75): the search behaviour's path pattern, its cache policy's TTLs and cache key, its
     # other settings the default behaviour's, one response headers policy on both, that policy's security headers and
     # Server-Timing, and the default behaviour's managed cache policy. The targets are written out, each break aimed at
