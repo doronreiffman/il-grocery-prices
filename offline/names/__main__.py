@@ -39,6 +39,20 @@ the site run:
     report <run folder>                                     a tuning run's report (`names.tune`), printed; it writes
                                                             nothing
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data release <command>
+
+    merge <shown run>                                       the complete names.jsonl and the run's snapshot written
+                                                            into its folder
+    put-run <run>                                           the run's files put in the archive, once (the owner's go)
+    held <shown run> <brands run>                           the held count, then the barcodes, one a line
+    make --shown-run <run> --brands-run <run> [--shown] [--scorecard <file>] [--unhold <csv>]
+                                                            a draft release, names on, in names/drafts/
+    change <release file> [--unhold <csv>] [--hold <barcode>] [--off] [--shown]
+                                                            a draft over the same files, in names/drafts/
+    put <draft>                                             the draft put as a release, its id the upload's (the
+                                                            owner's go)
+    show <release file>                                     the release's id, names on, shown, held count and files
+
 `--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
 plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
 and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
@@ -71,11 +85,21 @@ that ends on an API error or a Ctrl-C, with a traceback and no last line, can st
 record.json and readings.jsonl, refused unless it is a whole tuning run (`names.tune.refuse_run`). It is a group of
 its own, dispatched before the commands of the other groups, whose last is `rate`.
 
+`release` (`names.release`) reads runs under names/runs/ and the release files under names/releases/, whose newest is
+the previous release: `merge` starts from its names file, unless its shown fingerprints are not the run's; `make`
+carries its held list over, together with `held` over the two runs, less the barcodes the --unhold file unholds (a
+CSV, `barcode,decision`, "show" unholding); `make` and `change` write a draft, names/drafts/<the Israel day it was
+made>.json, with the id that day would give, and ask nothing of the archive. `put` alone puts a release file: it reads
+the draft's run records, each of the role the release gives it and with the prompt, schema and model its
+fingerprints give that role, then lists the archive's releases, refuses a draft made over another than the newest,
+issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts the file last and
+writes the same bytes to names/releases/<id>.json.
+
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
 build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes, one a line, each in the registry
-(`names.searches.read_exclude`). `freeze` and `score --put` reach the archive only through
-`names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
+(`names.searches.read_exclude`). `freeze`, `score --put`, `release put-run` and `release put` reach the archive only
+through `names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
 `scripts/local.env`, beside `--data`.
 """
 import argparse
@@ -88,6 +112,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -99,6 +124,9 @@ from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLES, SLICE_
                          BadReadings, Refused, choose, client, collect, read_readings, refuse, run, run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
+from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, changed, check_records,
+                           draft_path, held, local_ids, local_release, make_release, merge_into, newest, previous_names,
+                           put_release, put_run, read_release, release_body, release_id, run_of, stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -125,7 +153,7 @@ class Stop(Exception):
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
          AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove, FileNotFoundError, Refused,
-         BadReadings, NotATuningRun)
+         BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
 
 
 def _sha256(data: bytes) -> str:
@@ -430,6 +458,119 @@ def _batch(args, now, head, status, connect, sleep) -> None:
                             sleep=sleep, cap=cap, arguments=arguments)))
 
 
+def _merge(args) -> None:
+    """`names release merge <shown run>` (the module's docstring)."""
+    found = run_of(args.run, SHOWN)
+    release = local_release(args.data)
+    previous = previous_names(args.data, release, found.marks)
+    merge_into(args.run, previous, args.data / SNAPSHOT)
+    if previous is not None:
+        start = f"release {release.id}'s {len(previous.readings)}"
+    elif release is not None:
+        start = (f"no earlier release: release {release.id}'s shown fingerprints are not this run's, and no release "
+                 "mixes two prompts' readings")
+    else:
+        start = "no earlier release"
+    total = len(found.readings.keys() | (previous.readings.keys() if previous is not None else set()))
+    print(f"{args.run / NAMES}: {total} readings, this run's {len(found.readings)} over {start}; "
+          f"{_counted(found.failing, 'line')} failing a check left out; the snapshot it read copied beside it")
+
+
+def _write_draft(data: Path, draft, made: datetime) -> Path:
+    path = draft_path(data, made)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(release_body(draft))
+    return path
+
+
+def _draft_line(path: Path, draft) -> str:
+    return (f"the draft {path}: names {'on' if draft.names_on else 'off'}, {'shown' if draft.shown else 'search-only'}"
+            f", {len(draft.held)} held, over {draft.base or 'no earlier release'}; put it with names release put "
+            f"{path}")
+
+
+def _make(args, now) -> None:
+    """`names release make` (the module's docstring): a draft, nothing remote."""
+    shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
+    unhold = None if args.unhold is None else args.unhold.read_bytes()
+    made = now()
+    draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,
+                         show=args.shown, now=made, stored=local_ids(args.data))
+    print(_draft_line(_write_draft(args.data, draft, made), draft))
+
+
+def _change(args, now) -> None:
+    """`names release change` (the module's docstring): a draft over the same files, nothing remote."""
+    base = read_release(args.release.read_bytes())
+    left = set(base.held)
+    if args.unhold is not None:
+        left -= unheld(args.unhold.read_bytes(), base.held)
+    if args.hold is not None:
+        left.add(args.hold)
+    changes = {"held": left}
+    if args.off:
+        changes["names_on"] = False
+    if args.shown:
+        changes["shown"] = True
+    made = now()
+    draft = changed(base, made, local_ids(args.data), **changes)
+    print(_draft_line(_write_draft(args.data, draft, made), draft))
+
+
+def _put(args, environ, archive, now) -> None:
+    """`names release put <draft>` (the module's docstring): the one command that puts a release file."""
+    draft = read_release(args.draft.read_bytes())
+    check_records(args.data, draft)                 # before the archive is asked
+    store = archive(environ, local_env=_local_env(args.data))
+    ids = stored_ids(store)
+    last = newest(ids)
+    if last != draft.base:
+        raise Stop(f"the archive's newest release is {last or 'none'}, and the draft was made over "
+                   f"{draft.base or 'none'}: make the draft again over the newest; nothing was put")
+    made = now()
+    release = replace(draft, id=release_id(made, ids))
+    key = put_release(store, release, made)
+    local = args.data / key
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_bytes(release_body(release))
+    print(f"put {key}, locked; the draft's id {draft.id} is not used; its copy in {local}")
+
+
+def _show(args) -> None:
+    """`names release show <release file>`: it reads nothing remote."""
+    release = read_release(args.release.read_bytes())
+    print(f"release {release.id}: names {'on' if release.names_on else 'off'}, "
+          f"{'shown' if release.shown else 'search-only'}, {len(release.held)} held; made {release.made_at} over "
+          f"{release.base or 'no earlier release'}")
+    for name, found in sorted(release.files.items()):
+        for ref in found if isinstance(found, list) else [found]:
+            print(f"{name}: {ref.key} {ref.sha256}")
+
+
+def _release(args, environ, archive, now) -> None:
+    """`names release <command>` (the module's docstring)."""
+    if args.command == "merge":
+        _merge(args)
+    elif args.command == "put-run":
+        store = archive(environ, local_env=_local_env(args.data))
+        for ref in put_run(store, args.run, now()).values():
+            print(f"{ref.key} {ref.sha256}")
+        print("each in the archive once, locked for ten years")
+    elif args.command == "held":
+        found = held(run_of(args.shown_run, SHOWN).readings, run_of(args.brands_run, BRANDS).readings)
+        print(f"{len(found)} held: both runs name a brand, and the two differ once normalised")
+        for code in found:
+            print(code)
+    elif args.command == "make":
+        _make(args, now)
+    elif args.command == "change":
+        _change(args, now)
+    elif args.command == "put":
+        _put(args, environ, archive, now)
+    else:
+        _show(args)
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
          now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status, connect=client,
          sleep=time.sleep) -> int:
@@ -484,6 +625,31 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     reporting = tuning.add_subparsers(dest="command", required=True).add_parser(
         "report", help="print a tuning run's report; it writes nothing")
     reporting.add_argument("run", type=Path, help="the run's folder, under names/runs/")
+    releasing = groups.add_parser("release", help="a release: the run's files, the held list and the release file")
+    acts = releasing.add_subparsers(dest="command", required=True)
+    merging = acts.add_parser("merge", help="the complete names file and the run's snapshot into a shown run's folder")
+    merging.add_argument("run", type=Path, help="a shown run's folder, under names/runs/")
+    putting_run = acts.add_parser("put-run", help="a run's files put in the archive, once (the owner's go)")
+    putting_run.add_argument("run", type=Path, help="the run's folder, under names/runs/")
+    holding = acts.add_parser("held", help="the barcodes held back: both runs name a brand, and the two differ")
+    holding.add_argument("shown_run", type=Path, metavar="SHOWN_RUN")
+    holding.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
+    making = acts.add_parser("make", help="a draft release over a shown run and a brands run; nothing remote")
+    making.add_argument("--shown-run", type=Path, required=True, metavar="RUN_FOLDER")
+    making.add_argument("--brands-run", type=Path, required=True, metavar="RUN_FOLDER")
+    making.add_argument("--shown", action="store_true", help="the names shown on the pages, not search-only")
+    making.add_argument("--scorecard", type=Path, metavar="FILE", help="the scorecard the release names")
+    making.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
+    changing = acts.add_parser("change", help="a draft over a release's files; nothing remote")
+    changing.add_argument("release", type=Path, help="a release file, under names/releases/")
+    changing.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
+    changing.add_argument("--hold", metavar="BARCODE", help="one more barcode held")
+    changing.add_argument("--off", action="store_true", help="names off")
+    changing.add_argument("--shown", action="store_true", help="the names shown on the pages, after a passed read")
+    putting = acts.add_parser("put", help="a draft put as a release, its id from the upload's time (the owner's go)")
+    putting.add_argument("draft", type=Path, help="a draft, under names/drafts/")
+    acts.add_parser("show", help="a release file's id, flags, held count and files").add_argument(
+        "release", type=Path, help="a release file or a draft")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
@@ -493,6 +659,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
             _batch(args, now, head, status, connect, sleep)
         elif args.group == "tune":
             _tune(args)
+        elif args.group == "release":
+            _release(args, environ, archive, now)
         elif args.command == "grow":
             _grow(args)
         elif args.command == "remove":
