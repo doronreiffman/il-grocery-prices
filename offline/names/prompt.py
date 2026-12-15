@@ -1,8 +1,8 @@
 """The prompt (docs/product-names.md sections 1 to 3; docs/product-names-plan.md Task 13): the shared instructions, the
 schema of the answer, one product's user turn, and the fingerprints a reading carries.
 
-SYSTEM is the starting wording; tuning (Task 14) may change it until the prompt freezes. It ends with three worked
-examples, each an input as `user_turn` writes one and an answer that passes every check in `shopper.readings`.
+SYSTEM is the wording tuning (Task 14) left when the prompt froze. It ends with three worked examples, each an input
+as `user_turn` writes one and an answer that passes every check in `shopper.readings`.
 
 A user turn is the product's input as one JSON object, every letter as itself: "names", its distinct published names,
 then "manufacturer", its manufacturer strings, only when it has any. The barcode is never in it: a request carries the
@@ -20,6 +20,11 @@ The fingerprints. A reading carries four: its input's (the SHA-256 of its user t
 and MAX_TOKENS, as JSON with sorted keys), the schema's (of SCHEMA as JSON with sorted keys), and the model's (its id
 itself). The same input always gives the same user turn, since `names.inputs.given` sorts it, so a product whose input
 is unchanged keeps its fingerprint.
+
+The freeze. FROZEN_PROMPT_SHA256 and FROZEN_SCHEMA_SHA256 pin the prompt's and the schema's fingerprints as the prompt
+froze (the owner, 15 December 2026); a test holds `fingerprints` to them for every model the batch knows, and
+`names.batch.refuse` refuses a run of role "shown" or "brands" with any other. A changed prompt means a new full run and
+a fresh read of 200 names (docs/product-names.md, section 8), and its fingerprints pinned anew here.
 """
 import hashlib
 import json
@@ -134,6 +139,11 @@ SYSTEM = "\n\n".join(_PARAGRAPHS)
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# The prompt's freeze (the owner, 15 December 2026): `fingerprints`' prompt and schema after the last tuning pass.
+FROZEN_PROMPT_SHA256 = "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafc"
+FROZEN_SCHEMA_SHA256 = "53140e037415c0805cee42a8cc6e7ac337be60f27d81abecd89eec158c2a2a1d"
 
 
 def fingerprints(model: str) -> dict[str, str]:

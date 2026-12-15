@@ -14,10 +14,13 @@ input fingerprint there differs from the one the snapshot gives now. Each kind i
 snapshot lacks, or whose input holds no name (every name removed), is skipped and counted by reason, never sent.
 
 The refusals before anything is sent (`refuse`): a checkout with uncommitted changes, since the record names the
-commit that reproduces the run; no --max-usd for a run that sends; and a run of role "shown" or "brands" whose prompt,
-schema or model fingerprint differs from a reading of the same role in the last readings file, or that has no such
-reading, unless --read-all: so no release mixes two prompts' readings. A "compare" run is never compared (call 32).
-A dry run is refused as the run would be, but needs no --max-usd.
+commit that reproduces the run; no --max-usd for a run that sends; a run of role "shown" or "brands" whose prompt or
+schema fingerprint is not the frozen one (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256), --read-all
+or not, since a changed prompt means a new full run and a fresh read of 200 names (docs/product-names.md, section 8);
+and a run of role "shown" or "brands" whose prompt, schema or model fingerprint differs from a reading of the same
+role in the last readings file, or that has no such reading, unless --read-all: so no release mixes two prompts'
+readings. A "compare" run is never compared with the last readings (call 32), nor held to the freeze, so tuning and
+comparison runs stay free to try a changed prompt. A dry run is refused as the run would be, but needs no --max-usd.
 
 The workspace. Before each slice, the part every request shares is counted with the free counting endpoint, as the
 trial counted it (`_shared`), and its answer's anthropic-workspace-id header names the workspace that pays
@@ -120,7 +123,8 @@ import anthropic
 
 from collector.run import new_run_id
 from names.inputs import Snapshot, given, write_snapshot, write_whole
-from names.prompt import EFFORT, MAX_TOKENS, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
+from names.prompt import (EFFORT, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, MAX_TOKENS, SCHEMA, SYSTEM, fingerprints,
+                          given_of, input_fingerprint, user_turn)
 from names.searches import HELD_OUT, TUNING, ordered
 from shopper.readings import ReadingInput, from_answer, he_problems, hebrew_names, input_problems, text_problems
 
@@ -357,6 +361,16 @@ def _mixed(role: str, model: str, last: Sequence[LastReading]) -> str | None:
     return None
 
 
+def _off_the_freeze(model: str) -> str | None:
+    """Each of the prompt's and the schema's fingerprints that is not the frozen one (`names.prompt`), with both
+    values, or None."""
+    mine = fingerprints(model)
+    differ = [f"the {name} fingerprint is {mine[name]}, the frozen one {frozen}"
+              for name, frozen in (("prompt", FROZEN_PROMPT_SHA256), ("schema", FROZEN_SCHEMA_SHA256))
+              if mine[name] != frozen]
+    return "; ".join(differ) or None
+
+
 def refuse(*, clean: bool, max_usd: Decimal | None, dry_run: bool, role: str, model: str,
            last: Sequence[LastReading], read_all: bool) -> None:
     """Refused for a run that must not send (the module's docstring); nothing when it may."""
@@ -364,6 +378,12 @@ def refuse(*, clean: bool, max_usd: Decimal | None, dry_run: bool, role: str, mo
         raise Refused(DIRTY)
     if max_usd is None and not dry_run:
         raise Refused("no --max-usd: a run that sends is capped by it; nothing was sent")
+    if role != COMPARE:
+        off = _off_the_freeze(model)
+        if off:
+            raise Refused(f"a {role} run: {off}: the prompt is frozen, and a changed prompt means a new full run "
+                          "and a fresh read of 200 names, with its fingerprints pinned anew in names.prompt; nothing "
+                          "was sent")
     if role != COMPARE and not read_all:
         mixed = _mixed(role, model, last)
         if mixed:

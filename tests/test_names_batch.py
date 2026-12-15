@@ -32,7 +32,8 @@ from names.batch import (CACHE_TTL, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MA
                          WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost, keychain,
                          next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
 from names.inputs import MAKER, NAME, Removal, Seen, Snapshot, given, write_snapshot
-from names.prompt import EXAMPLES, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
+from names.prompt import (EXAMPLES, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, SCHEMA, SYSTEM, fingerprints, given_of,
+                          input_fingerprint, user_turn)
 from names.searches import ordered
 from shopper.readings import UNITS, ReadingInput, from_answer, he_problems, input_problems, text_problems
 
@@ -345,6 +346,16 @@ def test_the_fingerprints():
     assert input_fingerprint(one) == sha(user_turn(one)) != input_fingerprint(other)
 
 
+def test_the_prompt_and_the_schema_are_frozen():
+    # the prompt's freeze (the owner, 15 December 2026): any edit of SYSTEM, EFFORT, MAX_TOKENS or SCHEMA fails here
+    for model in MODELS.values():
+        marks = fingerprints(model)
+        assert (marks["prompt"], marks["schema"]) == (FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256), (
+            f"{model}: SYSTEM, EFFORT, MAX_TOKENS or SCHEMA changed after the prompt's freeze. A changed prompt means "
+            "a new full run and a fresh read of 200 names (docs/product-names.md, section 8); pin its fingerprints "
+            "in names.prompt only with them")
+
+
 def test_effort_and_max_tokens_move_the_prompt_fingerprint(tmp_path, monkeypatch):
     now = fingerprints(OPUS)["prompt"]
     moved = {}
@@ -517,6 +528,56 @@ def test_a_comparison_run_is_never_compared(tmp_path):
     fake = FakeClient()
     assert go(fake, tmp_path / "a", role="compare", last=last("compare", prompt="0" * 64)).ended == "sent"
     assert go(fake, tmp_path / "b", role="compare", last=()).ended == "sent"
+
+
+# the prompt's freeze: a shown or brands run off it is refused, a comparison run is not
+
+OFF_THE_FREEZE = {                  # an edit of each part a fingerprint covers, and the fingerprint it moves
+    "SYSTEM": (SYSTEM + "\n\nOne line more.", "prompt"),
+    "EFFORT": ("medium", "prompt"),
+    "MAX_TOKENS": (2048, "prompt"),
+    "SCHEMA": ({**SCHEMA, "description": "one key more"}, "schema"),
+}
+FROZEN = {"prompt": FROZEN_PROMPT_SHA256, "schema": FROZEN_SCHEMA_SHA256}
+WHY_FROZEN = ("the prompt is frozen, and a changed prompt means a new full run and a fresh read of 200 names, with its "
+              "fingerprints pinned anew in names.prompt; nothing was sent")
+
+
+@pytest.mark.parametrize("name", OFF_THE_FREEZE)
+def test_a_shown_or_brands_run_off_the_frozen_prompt_is_refused(tmp_path, monkeypatch, name):
+    value, moved = OFF_THE_FREEZE[name]
+    monkeypatch.setattr(names_prompt, name, value)
+    now = fingerprints(OPUS)[moved]
+    assert now != FROZEN[moved]
+    fake = FakeClient()
+    for role, model in (("shown", OPUS), ("brands", SONNET)):
+        refusal = f"a {role} run: the {moved} fingerprint is {now}, the frozen one {FROZEN[moved]}: {WHY_FROZEN}"
+        for kwargs in ({"read_all": True},                                    # the full run
+                       {"read_all": True, "dry_run": True, "max_usd": None},  # its dry run
+                       {"last": last(role, model)}):                          # last readings of the same prompt
+            with pytest.raises(Refused) as refused:
+                go(fake, tmp_path, role=role, model=model, **kwargs)
+            assert str(refused.value) == refusal
+    assert fake.calls == [] and not (tmp_path / "run").exists()
+
+
+def test_a_refusal_names_each_fingerprint_off_the_freeze(tmp_path, monkeypatch):
+    for name in ("SYSTEM", "SCHEMA"):
+        monkeypatch.setattr(names_prompt, name, OFF_THE_FREEZE[name][0])
+    now = fingerprints(OPUS)
+    with pytest.raises(Refused) as refused:
+        go(FakeClient(), tmp_path, role="shown", read_all=True)
+    assert str(refused.value) == (f"a shown run: the prompt fingerprint is {now['prompt']}, the frozen one "
+                                  f"{FROZEN_PROMPT_SHA256}; the schema fingerprint is {now['schema']}, the frozen one "
+                                  f"{FROZEN_SCHEMA_SHA256}: {WHY_FROZEN}")
+
+
+@pytest.mark.parametrize("name", OFF_THE_FREEZE)
+def test_a_comparison_run_may_try_a_prompt_off_the_freeze(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(names_prompt, name, OFF_THE_FREEZE[name][0])
+    fake = FakeClient()
+    assert go(fake, tmp_path / "a", role="compare").ended == "sent"
+    assert go(fake, tmp_path / "b", role="compare", max_usd=None, dry_run=True).ended == "dry run"
 
 
 # answers
@@ -1157,6 +1218,20 @@ def test_names_batch_refuses_before_the_key_is_read(tmp_path, capsys):
     assert main([*run_argv, "--max-usd", "5", "--role", "shown", "--last-readings", str(readings)], status=clean,
                 **options) == 1
     assert "prompt fingerprint differs" in capsys.readouterr().err
+    assert not (data / "names" / "runs").exists()
+
+
+def test_names_batch_refuses_a_prompt_off_the_freeze_before_the_key_is_read(tmp_path, monkeypatch, capsys):
+    # as the full runs will be started: every product read again, the dry run first
+    data = write_data(tmp_path)
+    monkeypatch.setattr(names_prompt, "SYSTEM", OFF_THE_FREEZE["SYSTEM"][0])
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): "", "connect": no_key}
+    for model, role in (("opus", "shown"), ("sonnet", "brands")):
+        argv = ["--data", str(data), "batch", "--model", model, "--products", "all", "--read-all", "--role", role]
+        for more in (["--dry-run"], ["--max-usd", "5"]):
+            assert main([*argv, *more], **options) == 1
+            err = capsys.readouterr().err
+            assert f"a {role} run: the prompt fingerprint is " in err and err.rstrip().endswith("nothing was sent")
     assert not (data / "names" / "runs").exists()
 
 

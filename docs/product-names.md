@@ -267,7 +267,7 @@ Both sources are drawn by seed from one recorded registry day. The trial's 50 pr
 
 **The comparison rows (decision 5; their form is the draft's).** Haiku 5.5 and Sonnet 5.5 each read a 3,000-product sample once: the 800 test products and 2,200 more by seed. Each is scored beside Opus's names on the same 3,000, over the whole registry's published names. English searches there meet about 12% of the live crowd of English names, hence the first 1 and the first 3, and the table's label: a comparison on a sample. The owner approved this sample on 2026-11-23 as the way to choose the model; the pick overtook that use.
 
-**Tuning** uses the tuning half only and reads only its products, with Opus. The prompt freezes before the full run. After that a changed prompt means a new full run and a fresh read.
+**Tuning** uses the tuning half only and reads only its products, with Opus. The prompt freezes before the full run. After that a changed prompt means a new full run and a fresh read. From the freeze on, the prompt's and the schema's fingerprints are pinned in the code, and a run whose names are shown, or the second brand reader's run, is refused with any other (the owner, 15 December 2026).
 
 **The held-out half** is scored when everything is frozen. Looking spends it. A locked object cannot grow (`src/collector/store.py:176`), so each scoring writes one locked record under a key of its own, and the scorecard gives their count.
 
