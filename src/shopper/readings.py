@@ -26,9 +26,14 @@ by rule:
 The rules against the product's input (`input_problems`): every number in en (digits, then a point or a comma and
 digits; a comma read as a point) is, as a number, one of the numbers in the published names and manufacturer strings
 ("25" does not stand in "250"); a brand that normalises to anything is found, normalised, inside a normalised name or
-manufacturer string. `he_problems`: no Hebrew name equal, once normalised, to a published name; a caller keeping a
-reading's other Hebrew names asks name by name, as `searched_names` does: the names the word index files for a reading,
-en and then each Hebrew name that passes alone, the same call for the build and for the scorer's row C.
+manufacturer string. `he_problems`: no Hebrew name equal, once normalised, to a published name.
+
+The Hebrew names one by one (`hebrew_names`; the owner, 15 December 2026, after the first tuning pass): a name that
+breaks a rule of its own is left out, named by the first it breaks of its length, its set, a published name it equals
+once normalised and a name kept before it that it is alike to once normalised (so the first of two alike is kept); of
+the names left, the first three are kept and the rest left out as more than three. The names kept pass every Hebrew
+rule. The batch writes a reading with the names kept, and `searched_names`, the names the word index files for a
+reading, are en and then the names kept: the same call for the batch, the build and the scorer's row C.
 
 The page rules (`page_problems`) read a text as the site check reads a page (`basket.check.flatten`: entities
 unescaped, whitespace collapsed, curly single quotes straightened, lower case): no "<" or ">"; no NEVER phrase
@@ -88,6 +93,12 @@ EN_SET = re.compile(r"[A-Za-z0-9 %.,'&/()+-]*")
 HE_MOST = 3
 HE_SHORTEST, HE_LONGEST = 2, 30
 HE_SET = re.compile(r"""[\u05d0-\u05eaA-Za-z0-9 %.'"+]*""")
+# The rules a Hebrew name breaks on its own, as text_problems and he_problems word them (`hebrew_names`).
+HE_MANY = "he: more than three names"
+HE_LENGTH = "he: a name not 2 to 30 characters"
+HE_OUTSIDE = "he: a character outside its set"
+HE_ALIKE = "he: two names alike once normalised"
+HE_PUBLISHED = "he: a name equal to a published one, once normalised"
 BRAND_LONGEST = 30
 WEB_ADDRESS = re.compile(r"www\.|\w\.(?:com|net|org|il|io|co|info|biz)\b", re.I)
 WEIGHT_OR_VOLUME = re.compile(r"\d ?(?:mg|g|gr|grams?|kg|kilos?|kilograms?|ml|cl|l|lt|liters?|litres?|oz)\b", re.I)
@@ -115,6 +126,14 @@ class Reading:
     he: tuple[str, ...]
     brand: str
     size: tuple[Decimal, str] | None
+
+
+@dataclass(frozen=True)
+class HebrewNames:
+    """A reading's Hebrew names judged one by one (`hebrew_names`): those kept, and each left out with the rule that
+    left it out; both in the reading's order."""
+    kept: tuple[str, ...]
+    left_out: tuple[tuple[str, str], ...]
 
 
 class BadNamesFile(Exception):
@@ -176,13 +195,13 @@ def text_problems(reading: Reading) -> list[str]:
         problems.append("en: a weight or a volume after a number")
     problems += [f"en: {problem}" for problem in page_problems(html.escape(en))]
     if len(he) > HE_MOST:
-        problems.append("he: more than three names")
+        problems.append(HE_MANY)
     if not all(HE_SHORTEST <= len(name) <= HE_LONGEST for name in he):
-        problems.append("he: a name not 2 to 30 characters")
+        problems.append(HE_LENGTH)
     if not all(HE_SET.fullmatch(name) for name in he):
-        problems.append("he: a character outside its set")
+        problems.append(HE_OUTSIDE)
     if len({normalize(name) for name in he}) < len(he):
-        problems.append("he: two names alike once normalised")
+        problems.append(HE_ALIKE)
     if len(reading.brand) > BRAND_LONGEST:
         problems.append("brand: over 30 characters")
     if not HE_SET.fullmatch(reading.brand):
@@ -224,16 +243,39 @@ def he_problems(reading: Reading, published: Iterable[str]) -> list[str]:
     """The rule `reading`'s Hebrew names break when one equals, once normalised, a name in `published`."""
     seen = {normalize(name) for name in published}
     if any(normalize(name) in seen for name in reading.he):
-        return ["he: a name equal to a published one, once normalised"]
+        return [HE_PUBLISHED]
     return []
 
 
+def hebrew_names(reading: Reading, published: Iterable[str]) -> HebrewNames:
+    """`reading`'s Hebrew names judged one by one against the product's `published` names (the module's docstring):
+    each left out by the first rule it breaks of its length, its set, a published name and a name kept before it, then
+    the names left past the first HE_MOST."""
+    taken = {normalize(name) for name in published}
+    left, met, rules = [], set(), {}
+    for place, name in enumerate(reading.he):
+        normal = normalize(name)
+        if not HE_SHORTEST <= len(name) <= HE_LONGEST:
+            rules[place] = HE_LENGTH
+        elif not HE_SET.fullmatch(name):
+            rules[place] = HE_OUTSIDE
+        elif normal in taken:
+            rules[place] = HE_PUBLISHED
+        elif normal in met:
+            rules[place] = HE_ALIKE
+        else:
+            met.add(normal)
+            left.append(place)
+    for place in left[HE_MOST:]:
+        rules[place] = HE_MANY
+    return HebrewNames(tuple(reading.he[place] for place in left[:HE_MOST]),
+                       tuple((reading.he[place], rules[place]) for place in sorted(rules)))
+
+
 def searched_names(reading: Reading, published: Iterable[str]) -> tuple[str, ...]:
-    """The names the word index files for `reading` (`shopper.wordindex.Extra.names`): en, then each Hebrew name that
-    `he_problems` passes alone against the product's `published` names, in the reading's order (the module's
-    docstring)."""
-    published = tuple(published)
-    return (reading.en, *(name for name in reading.he if not he_problems(replace(reading, he=(name,)), published)))
+    """The names the word index files for `reading` (`shopper.wordindex.Extra.names`): en, then the Hebrew names
+    `hebrew_names` keeps against the product's `published` names, in the reading's order (the module's docstring)."""
+    return (reading.en, *hebrew_names(reading, published).kept)
 
 
 def page_problems(text: str) -> list[str]:

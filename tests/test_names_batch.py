@@ -547,10 +547,12 @@ def test_refused_and_cut_off_answers_give_no_reading(tmp_path):
     assert {status: n for status, n in made.record["outcomes"].items() if n} == {"succeeded": 1, "refused": 1,
                                                                                 "cut off": 1}
     assert made.record["dropped_answers"] == 0
+    assert made.record["he_left_out"] == {}
+    assert made.record["he_left_out_kept"] == made.record["he_left_out_dropped"] == 0
 
 
 def test_a_failing_answer_is_dropped_whole_and_counted(tmp_path):
-    answers = {code(1): succeeded({**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 1"]}),   # two rules
+    answers = {code(1): succeeded({**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 1"]}),   # a name left out first
                code(2): succeeded({**ANSWER, "brand": "תנובה"}),                               # not in the input
                code(3): succeeded({"en": "Peanut snack"}),                                     # the shape
                code(4): succeeded({**ANSWER, "en": "Peanut snack 7"}),                         # a number not given
@@ -559,10 +561,46 @@ def test_a_failing_answer_is_dropped_whole_and_counted(tmp_path):
     assert [line["barcode"] for line in lines_of(made.folder / "readings.jsonl")] == [code(5)]
     assert made.record["dropped_answers"] == 5
     assert made.record["dropped"] == {"en: a weight or a volume after a number": 1,
-                                      "he: a name equal to a published one, once normalised": 1,
                                       "brand: not in the input": 2,
                                       "answer: not an object of en, he, brand and size": 1,
                                       "en: a number not in the input": 1}
+
+
+PUBLISHED_NAME = "he: a name equal to a published one, once normalised"
+
+
+def test_a_bad_hebrew_name_is_left_out_and_the_reading_kept(tmp_path):
+    """An answer's Hebrew names are judged one by one first (`shopper.readings.hebrew_names`, the owner, 15 December
+    2026): each that breaks a rule of its own is left out and counted by rule, and the reading with the names left is
+    checked as before. It is written with its he the names left, an empty list among them, so every line passes every
+    check against the input sent; the raw answer stays in answers.jsonl.gz. An answer that still fails is dropped whole,
+    its left-out names counted all the same. The record counts the answers that lost a name, each once, those kept
+    apart from those then dropped whole."""
+    answers = {code(1): {**ANSWER, "he": ["במבה 1", "במבה טעימה"]},             # a published name: "במבה 1"
+               code(2): {**ANSWER, "he": ["ב", "חטיף", "חטיף"]},                # too short, then two alike
+               code(3): {**ANSWER, "he": ["חטיף"]},                             # nothing left out
+               code(4): {**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 4"]},   # left out, then dropped whole
+               code(5): {**ANSWER, "he": ["חטיף!"]}}                            # outside the set: none left
+    made = go(FakeClient({barcode: succeeded(answer) for barcode, answer in answers.items()}), tmp_path,
+              numbers=(1, 2, 3, 4, 5))
+    lines = lines_of(made.folder / "readings.jsonl")
+    assert [line["barcode"] for line in lines] == [code(n) for n in (1, 2, 3, 5)]
+    assert [line["answer"] for line in lines] == [{**ANSWER, "he": he}
+                                                  for he in (["במבה טעימה"], ["חטיף"], ["חטיף"], [])]
+    for line in lines:                                  # each line passes every check, as a reader of the file reads it
+        reading = from_answer(line["barcode"], line["answer"])
+        sent = given(snap((1, 2, 3, 4, 5)), line["barcode"])
+        assert text_problems(reading) == input_problems(reading, sent) == he_problems(reading, sent.names) == []
+    raws = gzip.decompress((made.folder / "answers.jsonl.gz").read_bytes()).decode("utf-8").splitlines()
+    assert [json.loads(json.loads(raw)["result"]["message"]["content"][0]["text"]) for raw in raws] == list(
+        answers.values())                               # the raw answers untouched
+    assert made.record["dropped_answers"] == 1
+    assert made.record["dropped"] == {"en: a weight or a volume after a number": 1}
+    assert made.record["he_left_out"] == {PUBLISHED_NAME: 2, "he: a name not 2 to 30 characters": 1,
+                                          "he: two names alike once normalised": 1,
+                                          "he: a character outside its set": 1}
+    assert (made.record["he_left_out_kept"], made.record["he_left_out_dropped"]) == (3, 1)
+    assert record_of(made.folder) == made.record
 
 
 # a product the snapshot cannot give, and which products
@@ -901,7 +939,8 @@ def test_the_record_holds_what_reproduces_and_prices_the_run(tmp_path):
     assert Decimal(record["spent_usd"]) == sum(Decimal(answer["usd"]) for answer in expected)
     assert {status: n for status, n in record["outcomes"].items() if n} == {"succeeded": 1, "refused": 1, "cut off": 1}
     assert record["ended"] == "sent" and record["sent"] == 3 and record["products"] == 3
-    # readings.jsonl: one line a reading, its answer as the model wrote it and its four fingerprints
+    # readings.jsonl: one line a reading, its answer as the model wrote it (no Hebrew name left out) and its four
+    # fingerprints
     turn = user_turn(given(snapshot, code(1)))
     line = {"barcode": code(1), "role": "shown", "answer": json.loads(results[code(1)]["message"]["content"][0]["text"]),
             "fingerprints": {"input": sha(turn.encode()), **marks}}

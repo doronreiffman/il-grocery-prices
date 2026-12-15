@@ -15,12 +15,12 @@ normalising, so a shorter one shows nothing in every row. The test searches hold
 the script answers with the product's page instead of a list.
 
 Row C's names (the plan's Task 14). They come from a run's readings file (`names.batch.READINGS`), whose lines hold each
-answer as the model wrote it, read as the build reads a names file's lines (the plan's Task 17): `run_readings` reads
-each line's answer with `from_answer`, then `text_problems`, and leaves out, counted, a line that fails either (a run
-writes only answers that passed every check, so on a run as written none fails); `run_extras` gives each product the
-registry holds `Extra("", names)`, the names `shopper.readings.searched_names` files: en, then each Hebrew name that
-passes alone against the product's published names. The shown name is empty: while tuning nothing is shown, and the
-ranking never reads it.
+answer as the model wrote it but its Hebrew names, those the batch kept, read as the build reads a names file's lines
+(the plan's Task 17): `run_readings` reads each line's answer with `from_answer`, then `text_problems`, and leaves out,
+counted, a line that fails either (a run writes only answers that passed every check, so on a run as written none
+fails); `run_extras` gives each product the registry holds `Extra("", names)`, the names
+`shopper.readings.searched_names` files: en, then the Hebrew names `shopper.readings.hebrew_names` keeps against the
+product's published names. The shown name is empty: while tuning nothing is shown, and the ranking never reads it.
 
 The cells. A hit is the product searched for among the first FIRST (10) shown; beside it, anywhere in the 50 shown, and
 for English the first 1 and the first 3 (ENGLISH_FIRSTS). Columns: source 1 (`source1`); source 2 by style and band

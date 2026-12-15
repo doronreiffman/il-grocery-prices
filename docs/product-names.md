@@ -118,7 +118,7 @@ One command on the Mac, by hand. It picks the products to read, sends Message Ba
 
 ## 3. Untrusted text, both ways
 
-**Into the model.** A chain's name is data: a JSON value in the user turn, never part of the instructions. The guarantee is in code. A schema sent raw cannot carry a number's bounds, a string's length, or an item count past a minimum of 0 or 1: each returns a 400 [S7]. So every answer passes the project's own check: section 1's bounds and rules, no `<` or `>`, no control character, no web address, and the word rules below. A reading that fails is dropped whole and counted by rule; its product keeps published-name search.
+**Into the model.** A chain's name is data: a JSON value in the user turn, never part of the instructions. The guarantee is in code. A schema sent raw cannot carry a number's bounds, a string's length, or an item count past a minimum of 0 or 1: each returns a 400 [S7]. So every answer passes the project's own check: section 1's bounds and rules, no `<` or `>`, no control character, no web address, and the word rules below. A Hebrew name that breaks a rule of its own (its length, its characters, a published name it equals, a name alike, once normalised, to one kept before it, or past the first three) is left out and counted by rule, and the rest of the reading kept (the owner, 15 December 2026, after the first tuning pass). A reading that fails any other rule is dropped whole and counted by rule; its product keeps published-name search.
 
 **Onto the page.**
 

@@ -11,8 +11,9 @@ import pytest
 
 from shopper.history import Covered
 from shopper.readings import (COUNT_FORM, JOINING, MAX_FAILING, MODEL_SPAN, SCHEMA_VERSION, UNITS, BadNamesFile,
-                              NamesFile, Reading, ReadingInput, from_answer, he_problems, input_problems, names_file,
-                              page_problems, read_names_file, searched_names, shown_name, text_problems)
+                              HebrewNames, NamesFile, Reading, ReadingInput, from_answer, he_problems, hebrew_names,
+                              input_problems, names_file, page_problems, read_names_file, searched_names, shown_name,
+                              text_problems)
 
 DAY = date(2026, 11, 23)
 BARCODE = "7290000000017"
@@ -230,17 +231,67 @@ def test_he_problems(he, expected):
     assert he_problems(_reading(he=he), iter(("קוטג' 5%", "גבינת קוטג", "שמן זית"))) == expected
 
 
-def test_searched_names_keep_each_hebrew_name_that_passes_alone():
+PUBLISHED_NAMES = ("קוטג' 5%", "גבינת קוטג", "שמן זית")
+LONG_AND_SPACED = "גבינה" + " " * 26 + "לבנה"       # 35 characters; "גבינה לבנה" once normalised
+
+
+@pytest.mark.parametrize("he, kept, left_out", [
+    ((), (), ()),
+    (("קוטג",), ("קוטג",), ()),
+    (("גבינה לבנה", "קוטג רזה", "קוטג'י"), ("גבינה לבנה", "קוטג רזה", "קוטג'י"), ()),
+    # a name not 2 to 30 characters
+    (("ק", "גבינה"), ("גבינה",), (("ק", HE_LENGTH),)),
+    (("קו", "ק" * 30), ("קו", "ק" * 30), ()),
+    (("ק" * 31,), (), (("ק" * 31, HE_LENGTH),)),
+    # a character outside its set, a control character, a < and a > among them
+    (("גבינה", "קוטג!"), ("גבינה",), (("קוטג!", HE_SET),)),
+    ((EVERY_HE_CHARACTER,), (EVERY_HE_CHARACTER,), ()),
+    (("קוטג\u0007", "<b>"), (), (("קוטג\u0007", HE_SET), ("<b>", HE_SET))),
+    (("!",), (), (("!", HE_LENGTH),)),                          # two rules: the first, its length, names it
+    # a name equal to a published one, once normalised
+    (("גבינה לבנה", "קוטג 5%", "קוטג רזה"), ("גבינה לבנה", "קוטג רזה"), (("קוטג 5%", PUBLISHED),)),
+    (("שמנ זית",), (), (("שמנ זית", PUBLISHED),)),               # a final letter
+    (("גבינת  קוטג",), (), (("גבינת  קוטג", PUBLISHED),)),       # spaces collapsed
+    # two names alike once normalised: the first kept
+    (("קוטג'", "קוטג"), ("קוטג'",), (("קוטג", ALIKE),)),
+    (("חלב", "גבינה", "חלב"), ("חלב", "גבינה"), (("חלב", ALIKE),)),
+    # alike only to a name kept: one left out by another rule keeps none from the names after it
+    (("קוטג׳", "קוטג"), ("קוטג",), (("קוטג׳", HE_SET),)),
+    ((LONG_AND_SPACED, "גבינה לבנה"), ("גבינה לבנה",), ((LONG_AND_SPACED, HE_LENGTH),)),
+    # more than three names: the first three of those left kept
+    (("קוטג", "גבינה", "חלב", "לבנה"), ("קוטג", "גבינה", "חלב"), (("לבנה", HE_MANY),)),
+    (("ק", "קוטג", "גבינה", "קוטג'", "חלב", "לבנה"), ("קוטג", "גבינה", "חלב"),
+     (("ק", HE_LENGTH), ("קוטג'", ALIKE), ("לבנה", HE_MANY))),
+    (("קוטג", "גבינה", "חלב", "לבנה", "לבנה"), ("קוטג", "גבינה", "חלב"), (("לבנה", HE_MANY), ("לבנה", ALIKE))),
+])
+def test_hebrew_names_leave_out_each_name_that_breaks_a_rule(he, kept, left_out):
+    """A reading's Hebrew names judged one by one against the product's published names (the owner, 15 December
+    2026, after the first tuning pass): each name that breaks a rule of its own is left out and named with that rule,
+    as text_problems and he_problems word it, in the reading's order; a name of two rules is named by the first of
+    length, set, published, alike. Two names alike keep the first of those left, and more than three keep the first
+    three of those left. The names kept pass every Hebrew rule, so a reading with them fails none, and a reading whose
+    Hebrew names pass every rule loses none. The published names may come as any iterable, read once."""
+    reading = _reading(he=he)
+    assert hebrew_names(reading, iter(PUBLISHED_NAMES)) == HebrewNames(kept, left_out)
+    whole = [problem for problem in text_problems(reading) if problem.startswith("he: ")]
+    whole += he_problems(reading, PUBLISHED_NAMES)
+    assert {rule for _, rule in left_out} <= set(whole) and bool(left_out) == bool(whole)
+    left = replace(reading, he=kept)
+    assert text_problems(left) == [] and he_problems(left, PUBLISHED_NAMES) == []
+
+
+def test_searched_names_are_en_and_the_hebrew_names_kept():
     """The names the word index files for a reading (the build's, the plan's Task 17, and row C's, Task 14): en, then
-    each Hebrew name that `he_problems` passes alone against the product's published names, in the reading's order. A
-    name equal to a published one, once normalised, leaves out that name alone, never the reading's others; the
+    the Hebrew names `hebrew_names` keeps against the product's published names, in the reading's order, the same
+    call as the batch's. A name that breaks a rule leaves out that name alone, never the reading's others; the
     published names may come as any iterable, read once."""
-    published = ("קוטג' 5%", "גבינת קוטג", "שמן זית")
     reading = _reading(he=("גבינה לבנה", "קוטג 5%", "קוטג רזה"))
-    assert he_problems(reading, published) == [PUBLISHED]       # the premise: judged whole, the reading fails
-    assert searched_names(reading, iter(published)) == ("Cottage cheese", "גבינה לבנה", "קוטג רזה")
-    assert searched_names(_reading(he=("שמנ זית", "גבינה")), iter(published)) == ("Cottage cheese", "גבינה")
-    assert searched_names(_reading(he=()), published) == ("Cottage cheese",)
+    assert he_problems(reading, PUBLISHED_NAMES) == [PUBLISHED]   # the premise: judged whole, the reading fails
+    assert searched_names(reading, iter(PUBLISHED_NAMES)) == ("Cottage cheese", "גבינה לבנה", "קוטג רזה")
+    assert searched_names(_reading(he=("שמנ זית", "גבינה")), iter(PUBLISHED_NAMES)) == ("Cottage cheese", "גבינה")
+    assert searched_names(_reading(he=()), PUBLISHED_NAMES) == ("Cottage cheese",)
+    # every rule of a name's own, not only the published one
+    assert searched_names(_reading(he=("קוטג!", "חלב", "חלב", "ק")), iter(PUBLISHED_NAMES)) == ("Cottage cheese", "חלב")
 
 
 @pytest.mark.parametrize("text, expected", [

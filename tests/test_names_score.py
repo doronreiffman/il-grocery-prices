@@ -240,7 +240,7 @@ def test_row_c_adds_the_model_s_names():
 
 
 def _readings_line(barcode: str, answer) -> str:
-    """A line of a run's readings.jsonl (`names.batch`): the answer as the model wrote it, and four fingerprints."""
+    """A line of a run's readings.jsonl (`names.batch`): the answer as the batch wrote it, and four fingerprints."""
     marks = {"input": "a" * 64, "prompt": "b" * 64, "schema": "c" * 64, "model": "claude-opus-5-5"}
     return json.dumps({"barcode": barcode, "role": "compare", "answer": answer, "fingerprints": marks},
                       ensure_ascii=False) + "\n"
@@ -250,7 +250,7 @@ BREAD_ANSWER = {"en": "Sliced bread", "he": ["לחם אחיד", "לחם לבן"]
 
 
 def test_extras_from_a_run_are_the_build_s_names():
-    """Row C's names come from a run's readings.jsonl, each line's answer as the model wrote it, read as the build
+    """Row C's names come from a run's readings.jsonl, each line's answer as the batch wrote it, read as the build
     will read a names file's lines (the plan's Task 17): a line whose answer fails `from_answer` or `text_problems`
     gives none, and is counted; a reading of a product the registry lacks gives none; every other gives
     Extra("", en and the Hebrew names `searched_names` keeps against the product's published names), the shown name

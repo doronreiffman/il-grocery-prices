@@ -1,7 +1,8 @@
 """The tuning report (docs/product-names-plan.md Task 14; docs/product-names.md sections 1 and 8): `names tune report
 <run>` reads a tuning run's record and readings, the freeze's tuning half alone and the registry of its day, and prints
-the answers by outcome and the answers dropped by rule, the brands given and left out, the size table against the
-registry's, and every result of a tuning search found only through a model's Hebrew name.
+the answers by outcome, the answers dropped by rule and the Hebrew names left out by rule, the brands given and left
+out, the size table against the registry's, and every result of a tuning search found only through a model's Hebrew
+name.
 
 The run is made by the batch's own code (`names.batch.run`) against the batch tests' stand-in client, so its record and
 readings file are as a paid pass writes them. Products, names, sizes and answers are synthetic."""
@@ -48,15 +49,20 @@ NAMES = {                                    # each product's published names, o
 }
 HELD = (MILK,)                               # the held-out half; every other product is the tuning half's
 ANSWERS = {
-    SNACK: succeeded({"en": "Peanut snack", "he": ["במבה"], "brand": "", "size": {"amount": "80", "unit": "g"}}),
-    # "במבה" is no name of a cheese: the kind of Hebrew name the report lists for the next prompt change to fix
-    CHEESE: succeeded({"en": "White cheese 5%", "he": ["גבינה רזה", "במבה"], "brand": "תנובה",
-                       "size": {"amount": "0.25", "unit": "kg"}}),
+    # "חטיף בוטנים" is a published name: left out, the reading kept
+    SNACK: succeeded({"en": "Peanut snack", "he": ["במבה", "חטיף בוטנים"], "brand": "",
+                      "size": {"amount": "80", "unit": "g"}}),
+    # "במבה" is no name of a cheese: the kind of Hebrew name the report lists for the next prompt change to fix; the
+    # third name is the cheese's published one, left out
+    CHEESE: succeeded({"en": "White cheese 5%", "he": ["גבינה רזה", "במבה", "גבינה לבנה תנובה 5% 250 גרם"],
+                       "brand": "תנובה", "size": {"amount": "0.25", "unit": "kg"}}),
     TORTILLA: succeeded({"en": "Whole wheat tortillas", "he": ["טורטייה"], "brand": "",
                          "size": {"amount": "6", "unit": "units"}}),
     WAFER: {"type": "succeeded", "message": message(None, stop="refusal")},
     CRACKER: {"type": "succeeded", "message": message('{"en": "Salted cr', stop="max_tokens")},
-    CHIPS: succeeded({"en": "Salted chips 50 g", "he": [], "brand": "", "size": {"amount": "50", "unit": "g"}}),
+    # its Hebrew name is its published one, left out, and then the answer is dropped whole for its English name
+    CHIPS: succeeded({"en": "Salted chips 50 g", "he": ["צ'יפס מלוח 50 גרם"], "brand": "",
+                      "size": {"amount": "50", "unit": "g"}}),
 }
 
 
@@ -138,15 +144,18 @@ def _report(data, folder, capsys) -> list[str]:
 
 
 def test_the_report_of_a_tuning_run(tmp_path, monkeypatch, capsys):
-    """The run's answers by outcome, refused and cut off among them, and the answers dropped by the rule each broke;
-    its readings; the brands given and left out; the size table, every row even at none; and each result of a tuning
-    search found only through a model's Hebrew name, the product, its place in row C's list, its title and the
-    model's Hebrew names of it, marked when it is the product searched for."""
+    """The run's answers by outcome, refused and cut off among them, the answers dropped by the rule each broke, and
+    the Hebrew names left out by rule with the answers that lost one, kept apart from dropped; its readings; the
+    brands given and left out; the size table, every row even at none; and each result of a tuning search found only
+    through a model's Hebrew name, the product, its place in row C's list, its title and the model's Hebrew names of
+    it, marked when it is the product searched for."""
     data, folder = _data(tmp_path, monkeypatch)
     assert _report(data, folder, capsys) == [
         f"{folder}: the tuning run of {OPUS}, role compare: products 6, sent 6",
         "answers: succeeded 4, refused 1, cut off 1",
         "answers dropped: 1 (en: a weight or a volume after a number: 1)",
+        "Hebrew names left out: 3 (he: a name equal to a published one, once normalised: 3); the answers that lost "
+        "one or more: 2 kept, 1 dropped whole for another rule",
         "readings: 3; lines of its readings file failing a check, left out: 0",
         "brands: given 1, left out 2",
         "sizes against the registry's: agree 2; no size where the registry has one 0; a size where the registry has "
@@ -271,6 +280,21 @@ def test_the_report_refuses_a_registry_changed_since_the_freeze(tmp_path, monkey
     path.unlink()
     _write_registry(path, {code: item for code, item in _covered().items() if code != CHIPS})
     assert refused(data, folder) == f"{path}: its SHA-256 is not the freeze's registry's; nothing was reported\n"
+
+
+def test_the_report_reads_a_record_from_before_names_were_left_out(tmp_path, monkeypatch, capsys):
+    """A run's record from before the batch left out a bad Hebrew name (the tuning passes of 15 December 2026) holds
+    no count of names left out: the report says so on that line, and reads the rest as before."""
+    data, folder = _data(tmp_path, monkeypatch)
+    path = folder / "record.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["he_left_out"], record["he_left_out_kept"], record["he_left_out_dropped"]
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    lines = _report(data, folder, capsys)
+    assert lines[3] == ("Hebrew names left out: not counted (the run is older than the count, and dropped whole any "
+                        "answer with a bad Hebrew name)")
+    assert lines[2] == "answers dropped: 1 (en: a weight or a volume after a number: 1)"
+    assert lines[4] == "readings: 3; lines of its readings file failing a check, left out: 0"
 
 
 def test_the_tuning_half_alone_in_the_search_list():

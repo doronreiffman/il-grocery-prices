@@ -4,6 +4,9 @@ read, to guide the next change to the prompt. A tuning pass reads the frozen tes
 
 - its answers by outcome (`names.batch.OUTCOMES`: refused and cut off among them) and the answers the batch dropped,
   with the rules they broke, counted by rule (one answer can break several), from the run's record;
+- the Hebrew names the batch left out, counted by rule, and the answers that lost one or more, those kept apart from
+  those then dropped whole for another rule, from the run's record; a record from before the batch left out a name
+  (the tuning passes of 15 December 2026) holds no such count, and the line says so;
 - its readings (`names.score.run_readings`), and the lines of its readings file that fail a check now, left out (none
   on a run as written);
 - the brands given and left out (an empty brand);
@@ -132,6 +135,18 @@ def _found(result: HebrewOnly, covered: Mapping[str, Covered]) -> str:
             f"{covered[result.code].title!r}, its Hebrew names {', '.join(map(repr, result.names))}{searched}")
 
 
+def _left_out(record: Mapping) -> str:
+    """The line of the Hebrew names the batch left out (the module's docstring)."""
+    if "he_left_out" not in record:
+        return ("Hebrew names left out: not counted (the run is older than the count, and dropped whole any answer "
+                "with a bad Hebrew name)")
+    left = record["he_left_out"]
+    named = "; ".join(f"{rule}: {count}" for rule, count in sorted(left.items()))
+    return (f"Hebrew names left out: {sum(left.values())}{f' ({named})' if named else ''}; the answers that lost one "
+            f"or more: {record['he_left_out_kept']} kept, {record['he_left_out_dropped']} dropped whole for another "
+            "rule")
+
+
 def report(folder: Path, record: Mapping, readings: Mapping[str, Reading], failing: int, frozen: Frozen,
            covered: Mapping[str, Covered]) -> str:
     """The report of a tuning run (the module's docstring), refused already if it is not one (`refuse_run`):
@@ -146,6 +161,7 @@ def report(folder: Path, record: Mapping, readings: Mapping[str, Reading], faili
         f"{record['sent']}",
         f"answers: {outcomes}",
         f"answers dropped: {record['dropped_answers']}{f' ({rules})' if rules else ''}",
+        _left_out(record),
         f"readings: {len(readings)}; lines of its readings file failing a check, left out: {failing}",
         f"brands: given {given}, left out {len(readings) - given}",
         f"sizes against the registry's: {sizes}",

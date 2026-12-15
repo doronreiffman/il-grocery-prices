@@ -53,26 +53,30 @@ beside the run's own process, which a Mac gone to sleep only pauses, or beside a
 send the same slice and pay for it twice. It also keeps two writers off one temporary file (`write_whole`).
 
 The answers. `outcome` reads a result as the SDK gives it: an answer only when the request succeeded and stopped at
-end_turn, from its one text block, as JSON; otherwise "refused" (stop reason refusal), "cut off" (any other stop
-reason, max_tokens among them), "not JSON" (no text block, more than one, or text that is no JSON), "errored",
-"expired" or "canceled". An answer gives a reading only when it passes `shopper.readings`' `from_answer`,
-`text_problems`, `input_problems` and `he_problems` against the input sent; a failing one is dropped whole and each
-rule it breaks is counted. `cost` prices an answer's four token counts at PRICES.
+end_turn, from its one text block, as JSON; otherwise "refused" (stop reason refusal), "cut off" (any other stop reason,
+max_tokens among them), "not JSON" (no text block, more than one, or text that is no JSON), "errored", "expired" or
+"canceled". An answer that passes `shopper.readings`' `from_answer` has its Hebrew names judged one by one against the
+published names sent (`hebrew_names`): each that breaks a rule of its own is left out and counted by rule, and the rest
+of the reading kept (the owner, 15 December 2026, after the first tuning pass). The reading with the names left gives a
+reading only when it passes `text_problems`, `input_problems` and `he_problems` against the input sent; a failing one is
+dropped whole and each rule it breaks is counted, its left-out names counted all the same, and the answers that lost a
+name are counted, each once, those kept apart from those dropped. `cost` prices an answer's four token counts at PRICES.
 
 The run folder, `names/runs/<Israel day>/<run id>/` under --data (`run_folder`): requests.jsonl, every request of the
-run, written before the first is sent; batches.json, each batch sent, its products, the workspace the counting
-endpoint named before it was sent and the one its creation's answer named (a cross-check, None when that answer names
-none), the API version, whether it is collected and its dollars, as the record has them; answers.jsonl.gz, every raw
-result, gzipped with mtime 0, a gzip member a slice; readings.jsonl, one reading a line, `{"barcode", "role",
-"answer", "fingerprints": {"input", "prompt", "schema", "model"}}`, the answer as the model wrote it (`read_readings`
-reads it back as the last readings); and record.json, rewritten after each step: the commit, the role, the model, the
-arguments and the seeds, the SHA-256s of offline/requirements.txt, of the snapshot (as `write_snapshot` writes it), of
-the prompt and of the schema; every removal in the snapshot with its reason; the products, those skipped by reason,
-those sent; the batch ids; the SDK's version and the anthropic-version header it sent; --max-usd and the dollars
-spent; each answer's barcode, model, four token counts, dollars, workspace (its batch's, as the counting endpoint named
-it) and outcome; the outcomes counted; the answers dropped and the rules they broke; the share of the last collected
-slice's input read from the cache; and how the run ended. And lock, an empty file whose flock the process working on
-the run holds.
+run, written before the first is sent; batches.json, each batch sent, its products, the workspace the counting endpoint
+named before it was sent and the one its creation's answer named (a cross-check, None when that answer names none), the
+API version, whether it is collected and its dollars, as the record has them; answers.jsonl.gz, every raw result,
+gzipped with mtime 0, a gzip member a slice; readings.jsonl, one reading a line, `{"barcode", "role", "answer",
+"fingerprints": {"input", "prompt", "schema", "model"}}`, the answer as the model wrote it but its "he", the names left
+(`read_readings` reads it back as the last readings); and record.json, rewritten after each step: the commit, the role,
+the model, the arguments and the seeds, the SHA-256s of offline/requirements.txt, of the snapshot (as `write_snapshot`
+writes it), of the prompt and of the schema; every removal in the snapshot with its reason; the products, those skipped
+by reason, those sent; the batch ids; the SDK's version and the anthropic-version header it sent; --max-usd and the
+dollars spent; each answer's barcode, model, four token counts, dollars, workspace (its batch's, as the counting
+endpoint named it) and outcome; the outcomes counted; the answers dropped and the rules they broke; the Hebrew names
+left out by rule, and the answers that lost one or more, those kept (he_left_out_kept) apart from those then dropped
+whole (he_left_out_dropped); the share of the last collected slice's input read from the
+cache; and how the run ended. And lock, an empty file whose flock the process working on the run holds.
 
 The files on disk. Every file but requests.jsonl (written once, before the first record.json) is written whole
 (`names.inputs.write_whole`): a process stopped mid-write leaves the file as it was. record.json, written after
@@ -105,7 +109,7 @@ import os
 import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -118,7 +122,7 @@ from collector.run import new_run_id
 from names.inputs import Snapshot, given, write_snapshot, write_whole
 from names.prompt import EFFORT, MAX_TOKENS, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
 from names.searches import HELD_OUT, TUNING, ordered
-from shopper.readings import ReadingInput, from_answer, he_problems, input_problems, text_problems
+from shopper.readings import ReadingInput, from_answer, he_problems, hebrew_names, input_problems, text_problems
 
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 PRICES_READ = "2026-11-23"
@@ -477,20 +481,28 @@ def _ended(client, batch_id: str, sleep) -> bool:
 
 
 def _reading(barcode: str, answer, sent: dict, role: str, marks: Mapping[str, str], record: dict) -> str | None:
-    """The readings file's line for an answer that passes every check against the input sent; None for one that
-    fails, dropped whole and each rule it breaks counted."""
+    """The readings file's line for an answer, its Hebrew names that break a rule of their own left out first and
+    counted (the module's docstring), when it then passes every check against the input sent; None for one that fails,
+    dropped whole and each rule it breaks counted."""
     given_input = given_of(sent["params"]["messages"][0]["content"])
     reading = from_answer(barcode, answer)
     if isinstance(reading, str):
         problems = [reading]
     else:
+        names = hebrew_names(reading, given_input.names)
+        reading = replace(reading, he=names.kept)
         problems = [*text_problems(reading), *input_problems(reading, given_input),
                     *he_problems(reading, given_input.names)]
+        for _, rule in names.left_out:
+            record["he_left_out"][rule] = record["he_left_out"].get(rule, 0) + 1
+        if names.left_out:
+            record["he_left_out_dropped" if problems else "he_left_out_kept"] += 1
     if problems:
         record["dropped_answers"] += 1
         for problem in problems:
             record["dropped"][problem] = record["dropped"].get(problem, 0) + 1
         return None
+    answer = {**answer, "he": list(reading.he)}         # the names left; answers.jsonl.gz keeps the model's
     line = {"barcode": barcode, "role": role, "answer": answer,
             "fingerprints": {"input": input_fingerprint(given_input), **marks}}
     return json.dumps(line, ensure_ascii=False) + "\n"
@@ -624,8 +636,8 @@ def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: s
             "removed": [{"barcode": removal.barcode, "text": removal.text, "day": removal.day.isoformat(),
                          "reason": removal.reason} for removal in snapshot.removed],
             "products": len(requests), "skipped": skipped, "sent": 0, "batches": [], "spent_usd": "0",
-            "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "answers": [],
-            "cache_share": None, "ended": RUNNING,
+            "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "he_left_out": {},
+            "he_left_out_kept": 0, "he_left_out_dropped": 0, "answers": [], "cache_share": None, "ended": RUNNING,
         }
         _save(run_dir, record, [])
         return _proceed(client, run_dir, record, [], requests, sleep)
