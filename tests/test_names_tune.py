@@ -283,8 +283,8 @@ def test_the_report_refuses_a_registry_changed_since_the_freeze(tmp_path, monkey
 
 
 def test_the_report_reads_a_record_from_before_names_were_left_out(tmp_path, monkeypatch, capsys):
-    """A run's record from before the batch left out a bad Hebrew name (the tuning passes of 15 December 2026) holds
-    no count of names left out: the report says so on that line, and reads the rest as before."""
+    """A run's record from before the batch left out a bad Hebrew name (the first two tuning passes of 15 December
+    2026) holds no count of names left out: the report says so on that line, and reads the rest as before."""
     data, folder = _data(tmp_path, monkeypatch)
     path = folder / "record.json"
     record = json.loads(path.read_text(encoding="utf-8"))

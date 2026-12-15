@@ -34,7 +34,8 @@ breaks a rule of its own is left out, named by the first it breaks of its length
 once normalised and a name kept before it that it is alike to once normalised (so the first of two alike is kept); of
 the names left, the first three are kept and the rest left out as more than three. The names kept pass every Hebrew
 rule. The batch writes a reading with the names kept, and `searched_names`, the names the word index files for a
-reading, are en and then the names kept: the same call for the batch, the build and the scorer's row C.
+reading, are en and then the names kept: the scorer's row C calls it, and the build's reader will (the plan's Task
+17); the batch keeps the names with `hebrew_names`, the same rules.
 
 The page rules (`page_problems`) read a text as the site check reads a page (`basket.check.flatten`: entities
 unescaped, whitespace collapsed, curly single quotes straightened, lower case): no "<" or ">"; no NEVER phrase

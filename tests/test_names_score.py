@@ -23,7 +23,7 @@ from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
 from names import score as names_score
 from names import searches as names_searches
-from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, Stop, _git_head, _git_status, _rows, main
+from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, Stop, _counted, _git_head, _git_status, _rows, main
 from names.batch import BadReadings
 from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
                          AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
@@ -767,6 +767,13 @@ def test_a_scoring_with_row_c_names_its_run(tmp_path, monkeypatch, capsys, check
     out = capsys.readouterr().out
     assert (f"row C: the model's names of 1 product from {run}; 1 line failing a check and 1 reading of a product the "
             "registry lacks left out\n") in out
+
+
+def test_row_c_counts_are_plural_unless_one():
+    """Row C's count line says each count with its word, plural unless the count is one: "0 products", "1 product",
+    "2 lines"."""
+    assert [_counted(0, "product"), _counted(1, "product"), _counted(2, "line")] == ["0 products", "1 product",
+                                                                                    "2 lines"]
 
 
 HELD_OUT_REFUSED = ("the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when everything is "

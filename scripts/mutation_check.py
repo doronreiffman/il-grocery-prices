@@ -6254,6 +6254,7 @@ MUTATIONS = {
     'rows A, B and C by default (q50 score cli)': (NAMES_MAIN_FOR_SCORE, 'DEFAULT_ROWS = ("A", "B")\n', 'DEFAULT_ROWS = ROWS\n'),
     "the scoring not naming row C's run (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"scored_at": head(SCORER), **named}\n', '"scored_at": head(SCORER)}\n'),
     "row C's readings named by the freeze's SHA-256 (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"row_c_readings_sha256": _sha256(filed)}', '"row_c_readings_sha256": _sha256(body)}'),
+    "row C's counts never plural (q50 score cli)": (NAMES_MAIN_FOR_SCORE, "{word}{'' if count == 1 else 's'}", "{word}{'' if count == 1 else ''}"),
     "row C's counts not printed (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '        print(f"row C: the model\'s names of ', '        (f"row C: the model\'s names of '),
     'the held-out half read in tuning (q50 tune)': (NAMES_TUNE, '    return [search for search in frozen.searches if frozen.halves[search.barcode] == TUNING]\n', '    return list(frozen.searches)\n'),
     'a count against a weight counted as a difference (q50 tune)': (NAMES_TUNE, '    if read[1] != registered[1]:\n        return COUNT_WEIGHT\n', ''),

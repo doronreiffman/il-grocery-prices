@@ -6,7 +6,7 @@ read, to guide the next change to the prompt. A tuning pass reads the frozen tes
   with the rules they broke, counted by rule (one answer can break several), from the run's record;
 - the Hebrew names the batch left out, counted by rule, and the answers that lost one or more, those kept apart from
   those then dropped whole for another rule, from the run's record; a record from before the batch left out a name
-  (the tuning passes of 15 December 2026) holds no such count, and the line says so;
+  (the first two tuning passes of 15 December 2026) holds no such count, and the line says so;
 - its readings (`names.score.run_readings`), and the lines of its readings file that fail a check now, left out (none
   on a run as written);
 - the brands given and left out (an empty brand);
