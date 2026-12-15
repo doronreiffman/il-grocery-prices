@@ -2950,6 +2950,8 @@ MUTATIONS = {
     "duck blank temp directory set": (DUCK, 'temp_directory = env.get(TEMP_DIRECTORY_VAR, "").strip()', 'temp_directory = env.get(TEMP_DIRECTORY_VAR, "")'),
     "duck temp directory made with its spaces": (DUCK, "        Path(temp_directory).mkdir(", "        Path(env[TEMP_DIRECTORY_VAR]).mkdir("),
     "duck blank memory limit set": (DUCK, "    if memory_limit.strip():", "    if True:"),
+    "duck threads not set": (DUCK, '        con.execute("SET threads = ?", [threads])', "        pass"),
+    "duck blank threads set": (DUCK, "    if threads.strip():", "    if True:"),
     "duck process environment ignored": (DUCK, "    env = os.environ if env is None else env", "    env = {} if env is None else env"),
     "duck temp directory not created": (DUCK, "        Path(temp_directory).mkdir(parents=True, exist_ok=True)\n", ""),
     "duck temp directory's parents not created": (DUCK, "mkdir(parents=True, exist_ok=True)", "mkdir(exist_ok=True)"),
@@ -3300,6 +3302,8 @@ MUTATIONS = {
     "basket retention not ten years": (BASKET_TEMPLATE, 'USER_AGENT: !Ref UserAgent\n          RETENTION_DAYS: "3650"', 'USER_AGENT: !Ref UserAgent\n          RETENTION_DAYS: "365"'),
     "DuckDB temp folder in the read-only working directory": (BASKET_TEMPLATE, "DUCKDB_TEMP_DIRECTORY: /tmp/duckdb", "DUCKDB_TEMP_DIRECTORY: .tmp"),
     "DuckDB memory limit over the function's": (BASKET_TEMPLATE, "DUCKDB_MEMORY_LIMIT: 1200MB", "DUCKDB_MEMORY_LIMIT: 4GB"),
+    "DuckDB threads left to the processors Lambda gives": (BASKET_TEMPLATE, '          DUCKDB_THREADS: "2"\n', ""),
+    "DuckDB threads at the Mac's 8": (BASKET_TEMPLATE, 'DUCKDB_THREADS: "2"', 'DUCKDB_THREADS: "8"'),
     # template: the basket function's role
     "basket role with S3 full access": (BASKET_TEMPLATE, "      Policies:\n        - Statement:\n            # The extractions", "      Policies:\n        - AmazonS3FullAccess\n        - Statement:\n            # The extractions"),
     "basket records deletable": (BASKET_TEMPLATE, '                - s3:PutObjectRetention\n              Resource:\n                - !Sub "${ArchiveBucket.Arn}/basket/*"\n',

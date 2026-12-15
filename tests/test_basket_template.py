@@ -19,7 +19,7 @@ from cfnlint.decode import decode
 from basket import handler
 from basket.archive import COVERED, SCORED, TABLES, kind_key, record_key, table_key
 from basket.chains import SLUGS
-from basket.duck import MEMORY_LIMIT_VAR, TEMP_DIRECTORY_VAR
+from basket.duck import MEMORY_LIMIT_VAR, TEMP_DIRECTORY_VAR, THREADS_VAR
 from basket.handler import REQUIRED, SITE_BUCKET_PREFIX, Config, Deps, run
 from basket.site import ASSET_FOLDER, FIXED_PAGES, day_key
 from collector.store import RETENTION_DAYS, manifest_key, raw_key
@@ -125,9 +125,10 @@ def test_lambda_never_retries_a_failed_run(basket_function):
 
 def test_environment_is_what_the_handler_and_duckdb_read(basket_function):
     """The names Config.from_env reads, the ten-year retention the records are locked for, and DuckDB's temp folder
-    under /tmp (Lambda's working directory is read-only) and its memory limit under the function's."""
+    under /tmp (Lambda's working directory is read-only), its memory limit under the function's, and its threads held
+    at 2, since Lambda's processors follow the function's memory and DuckDB would otherwise follow them."""
     variables = basket_function["Environment"]["Variables"]
-    assert set(variables) == set(REQUIRED) | {"RETENTION_DAYS", TEMP_DIRECTORY_VAR, MEMORY_LIMIT_VAR}
+    assert set(variables) == set(REQUIRED) | {"RETENTION_DAYS", TEMP_DIRECTORY_VAR, MEMORY_LIMIT_VAR, THREADS_VAR}
     assert variables == {
         "BUCKET": {"Ref": "ArchiveBucket"},
         "SITE_BUCKET": {"Ref": "SiteBucketName"},
@@ -137,6 +138,7 @@ def test_environment_is_what_the_handler_and_duckdb_read(basket_function):
         "RETENTION_DAYS": "3650",
         "DUCKDB_TEMP_DIRECTORY": "/tmp/duckdb",
         "DUCKDB_MEMORY_LIMIT": "1200MB",
+        "DUCKDB_THREADS": "2",
     }
     assert variables["RETENTION_DAYS"] == str(RETENTION_DAYS)
 
