@@ -97,20 +97,24 @@ _PARAGRAPHS = (
     '"en": the product\'s name in English, in natural English word order, as an English-speaking shopper in Israel '
     'would say it: the brand in Latin letters when "brand" is not empty (transliterate a Hebrew brand: תנובה is '
     'Tnuva), then what the product is, from general knowledge when the names do not say ("Old Spice deodorant"), then '
-    "the variant. Whole English words only: when a name is cut off, write the whole word it starts, or leave it out, "
-    'and never end on a word such as "of" or "with". Never a weight or a volume: the page shows the chain\'s own. A '
-    "count of items, a length or a percentage only as the names state it. 3 to 60 characters: the letters A to Z and "
-    "a to z, digits, spaces and % . , ' & / - + ( ).",
+    "the variant. Name what the product is with the noun an English shopper types for it, not a word-for-word reading "
+    "of the Hebrew label's description, and in the plural when the pack holds several items or pieces: search finds "
+    "most plurals by their singular too. Whole English words only: when a name is cut off, write the whole word it "
+    'starts, or leave it out, and never end on a word such as "of" or "with". Never a weight or a volume: the page '
+    "shows the chain's own. A count of items, a length or a percentage only as the names state it. 3 to 60 "
+    "characters: the letters A to Z and a to z, digits, spaces and % . , ' & / - + ( ).",
 
     '"he": up to three everyday Hebrew names a shopper might type to find this product, each different from every '
     "published name (a difference only in quote marks, spacing or letter case does not count). Search already finds "
     "a product by every word of its published names, so a name helps through the words they lack: the full words "
     "where the names abbreviate or are cut off, the common word for the product, the brand in Hebrew letters where "
     "the names write it in Latin ones, and the words a shopper types in place of the label's: the spoken word for a "
-    "formal one, another common word for the same product, the singular or plural and the spelling with or without "
-    "an extra י or ו that the names do not use. A name of three or more words made only of a published name's "
-    "words, reordered or trimmed, adds nothing. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces "
-    "and % . ' \" +. An empty list when the published names already hold everything a shopper would type.",
+    "formal one, another common word for the same product, the singular, the plural or the feminine form and the "
+    "spelling with or without an extra י or ו that the names do not use. Search finds a word by its start, so where "
+    "one form begins with another, as most plurals in ים and feminine adjectives do, write the longer: it is found "
+    "by both. A name of three or more words made only of a published name's words, reordered or trimmed, adds "
+    "nothing. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" +. An empty list when "
+    "the published names already hold everything a shopper would type.",
 
     '"size": the amount and unit the names state. "amount" is a plain decimal as a string ("500", "1.5"); "unit" is '
     '"g", "kg", "ml", "l" or "units" (a count of items). When the names state no size, "amount" is "" and "unit" is '
