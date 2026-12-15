@@ -103,9 +103,14 @@ _PARAGRAPHS = (
     "a to z, digits, spaces and % . , ' & / - + ( ).",
 
     '"he": up to three everyday Hebrew names a shopper might type to find this product, each different from every '
-    "published name: the full words where the names abbreviate, the common word for the product, the brand with the "
-    "product. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" +. An empty list when the "
-    "published names already hold everything a shopper would type.",
+    "published name (a difference only in quote marks, spacing or letter case does not count). Search already finds "
+    "a product by every word of its published names, so a name helps through the words they lack: the full words "
+    "where the names abbreviate or are cut off, the common word for the product, the brand in Hebrew letters where "
+    "the names write it in Latin ones, and the words a shopper types in place of the label's: the spoken word for a "
+    "formal one, another common word for the same product, the singular or plural and the spelling with or without "
+    "an extra י or ו that the names do not use. A name of three or more words made only of a published name's "
+    "words, reordered or trimmed, adds nothing. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces "
+    "and % . ' \" +. An empty list when the published names already hold everything a shopper would type.",
 
     '"size": the amount and unit the names state. "amount" is a plain decimal as a string ("500", "1.5"); "unit" is '
     '"g", "kg", "ml", "l" or "units" (a count of items). When the names state no size, "amount" is "" and "unit" is '
