@@ -550,6 +550,7 @@ EXTRACT = ("src/basket/extract.py", ["tests/test_extract.py"])
 DUCK = ("src/basket/duck.py", ["tests/test_duck.py"])
 EXTRACT_FOR_DUCK = ("src/basket/extract.py", ["tests/test_duck.py"])
 RULES_FOR_DUCK = ("src/basket/rules.py", ["tests/test_duck.py"])
+HISTORY_FOR_DUCK = ("src/shopper/history.py", ["tests/test_duck.py"])
 STORES = ("src/basket/stores.py", ["tests/test_stores.py"])
 CHAINS_BASKET = ("src/basket/chains.py", ["tests/test_stores.py"])
 UNITS_BASKET = ("src/basket/units.py", ["tests/test_units.py"])
@@ -2952,6 +2953,8 @@ MUTATIONS = {
     "duck blank memory limit set": (DUCK, "    if memory_limit.strip():", "    if True:"),
     "duck threads not set": (DUCK, '        con.execute("SET threads = ?", [threads])', "        pass"),
     "duck blank threads set": (DUCK, "    if threads.strip():", "    if True:"),
+    "duck unset threads given a count": (DUCK, '    threads = env.get(THREADS_VAR, "")\n', '    threads = env.get(THREADS_VAR, "") or "1"\n'),
+    "history's pass connected without duck": (HISTORY_FOR_DUCK, "        con = duck.connect()\n", "        con = duckdb.connect()\n"),
     "duck process environment ignored": (DUCK, "    env = os.environ if env is None else env", "    env = {} if env is None else env"),
     "duck temp directory not created": (DUCK, "        Path(temp_directory).mkdir(parents=True, exist_ok=True)\n", ""),
     "duck temp directory's parents not created": (DUCK, "mkdir(parents=True, exist_ok=True)", "mkdir(exist_ok=True)"),

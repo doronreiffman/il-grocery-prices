@@ -126,7 +126,7 @@ def test_lambda_never_retries_a_failed_run(basket_function):
 def test_environment_is_what_the_handler_and_duckdb_read(basket_function):
     """The names Config.from_env reads, the ten-year retention the records are locked for, and DuckDB's temp folder
     under /tmp (Lambda's working directory is read-only), its memory limit under the function's, and its threads held
-    at 2, since Lambda's processors follow the function's memory and DuckDB would otherwise follow them."""
+    at 2, since Lambda's processing power follows the function's memory and DuckDB's threads might follow it."""
     variables = basket_function["Environment"]["Variables"]
     assert set(variables) == set(REQUIRED) | {"RETENTION_DAYS", TEMP_DIRECTORY_VAR, MEMORY_LIMIT_VAR, THREADS_VAR}
     assert variables == {

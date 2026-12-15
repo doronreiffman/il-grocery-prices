@@ -639,9 +639,9 @@ Resources:
           # Lambda's working directory, where DuckDB would put its temp folder, is read-only.
           DUCKDB_TEMP_DIRECTORY: /tmp/duckdb
           DUCKDB_MEMORY_LIMIT: 1200MB
-          # Left alone, DuckDB runs a thread a processor it sees, and Lambda's processors follow the memory
-          # size: held at 2, the count the Mac's checks of a Lambda fit use, so a change of memory changes no
-          # thread count (docs/operations.md, "Sizing").
+          # Left alone, DuckDB runs a thread a processor it sees, and Lambda gives a function processing power
+          # in proportion to its memory, so a change of memory may change the threads: held at 2, a count the
+          # Mac's checks of a Lambda fit cover (docs/operations.md, "Sizing").
           DUCKDB_THREADS: "2"
       Policies:
         - Statement:

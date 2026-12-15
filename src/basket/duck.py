@@ -3,14 +3,15 @@ environment.
 
 In Lambda the working directory is read-only and DuckDB's default temp folder is `.tmp` under it, and its
 default memory limit is 80% of what it reads as the machine's RAM, which is not the function's memory. Left alone,
-DuckDB also runs a thread a processor it sees, and Lambda's processors follow the function's memory size, so a
-change of memory would change the threads, and the memory a query needs changes with them (docs/operations.md,
-"Sizing"). The Lambda sets `DUCKDB_TEMP_DIRECTORY` (a folder under `/tmp`), `DUCKDB_MEMORY_LIMIT` (e.g. `1200MB`)
-and `DUCKDB_THREADS` (e.g. `2`); on the Mac they stay unset and DuckDB's defaults stand.
+DuckDB also runs a thread a processor it sees, and Lambda gives a function processing power in proportion to its
+memory, so a change of memory may change the threads (the processors DuckDB sees in Lambda are not logged:
+UNVERIFIED), and the memory a query needs changes with them (docs/operations.md, "Sizing"). The Lambda sets
+`DUCKDB_TEMP_DIRECTORY` (a folder under `/tmp`), `DUCKDB_MEMORY_LIMIT` (e.g. `1200MB`) and `DUCKDB_THREADS` (e.g.
+`2`); on the Mac they stay unset and DuckDB's defaults stand.
 A variable that is unset, empty or only spaces is unset; a temp folder is read without the spaces around it, as
 `basket.handler.Config` reads the folder it sweeps. A temp folder that is not there yet is created, its parents too.
-Each setting is passed as a prepared parameter, never put into the SQL text; DuckDB refuses a thread count that is
-not a whole number of at least 1, so the connection fails.
+Each setting is passed as a prepared parameter, never put into the SQL text. DuckDB rounds a thread count with a
+fraction and refuses one it cannot read as a number, or under 1, so the connection fails then.
 """
 import os
 from collections.abc import Mapping
