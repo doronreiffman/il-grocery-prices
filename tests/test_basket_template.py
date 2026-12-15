@@ -19,7 +19,7 @@ from cfnlint.decode import decode
 from basket import handler
 from basket.archive import COVERED, SCORED, TABLES, kind_key, record_key, table_key
 from basket.chains import SLUGS
-from basket.duck import MEMORY_LIMIT_VAR, TEMP_DIRECTORY_VAR
+from basket.duck import MEMORY_LIMIT_VAR, TEMP_DIRECTORY_VAR, THREADS_VAR
 from basket.handler import REQUIRED, SITE_BUCKET_PREFIX, Config, Deps, run
 from basket.site import ASSET_FOLDER, FIXED_PAGES, day_key
 from collector.store import RETENTION_DAYS, manifest_key, raw_key
@@ -106,13 +106,14 @@ def test_function_runs_the_basket_handler_on_python_313_arm64_with_the_layer(bas
     assert basket_function["Layers"] == [{"Ref": "DuckDbLayer"}]
 
 
-def test_function_has_3008_mb_ten_gb_of_tmp_and_lambdas_longest_run(basket_function):
-    """3,008 MB from store first's deploy (2,048 before), for the site run's memory as its 91 days of history fill
-    (docs/operations.md, "Sizing"); DuckDB's memory limit sits under it. /tmp holds an extraction's files of the day,
+def test_function_has_4096_mb_ten_gb_of_tmp_and_lambdas_longest_run(basket_function):
+    """4,096 MB since the memory readings (the owner's pick of 15 December 2026, docs/site-run-memory.md; 3,008 from
+    store first's deploy, 2,048 before), for the site run's memory as its 91 days of history fill (docs/operations.md,
+    "Sizing"); DuckDB's memory limit sits under it. /tmp holds an extraction's files of the day,
     its tables and DuckDB's spill folder, and the site run's 91 days of items tables, its pages and the day's prices
     tables: 10,240 MB, since the site run's need at full scale is not measured (the final review's finding 3;
     docs/operations.md, "Sizing")."""
-    assert basket_function["MemorySize"] == 3008
+    assert basket_function["MemorySize"] == 4096
     assert basket_function["EphemeralStorage"] == {"Size": 10240}
     assert basket_function["Timeout"] == 900
 
@@ -124,9 +125,10 @@ def test_lambda_never_retries_a_failed_run(basket_function):
 
 def test_environment_is_what_the_handler_and_duckdb_read(basket_function):
     """The names Config.from_env reads, the ten-year retention the records are locked for, and DuckDB's temp folder
-    under /tmp (Lambda's working directory is read-only) and its memory limit under the function's."""
+    under /tmp (Lambda's working directory is read-only), its memory limit under the function's, and its threads held
+    at 2, since Lambda's processing power follows the function's memory and DuckDB's threads might follow it."""
     variables = basket_function["Environment"]["Variables"]
-    assert set(variables) == set(REQUIRED) | {"RETENTION_DAYS", TEMP_DIRECTORY_VAR, MEMORY_LIMIT_VAR}
+    assert set(variables) == set(REQUIRED) | {"RETENTION_DAYS", TEMP_DIRECTORY_VAR, MEMORY_LIMIT_VAR, THREADS_VAR}
     assert variables == {
         "BUCKET": {"Ref": "ArchiveBucket"},
         "SITE_BUCKET": {"Ref": "SiteBucketName"},
@@ -136,6 +138,7 @@ def test_environment_is_what_the_handler_and_duckdb_read(basket_function):
         "RETENTION_DAYS": "3650",
         "DUCKDB_TEMP_DIRECTORY": "/tmp/duckdb",
         "DUCKDB_MEMORY_LIMIT": "1200MB",
+        "DUCKDB_THREADS": "2",
     }
     assert variables["RETENTION_DAYS"] == str(RETENTION_DAYS)
 

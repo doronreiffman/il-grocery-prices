@@ -124,7 +124,7 @@ EXTRACT_AFTER_CHECK = ("template.yaml", [_B + "test_extraction_starts_after_the_
 COLLECTED_BY_PINNED = ("template.yaml", [_B + "test_collected_by_is_the_extractions_start"])
 NO_DELETE_BASKET = ("template.yaml", [_B + "test_role_cannot_delete_bypass_the_lock_or_change_either_bucket"])
 READ_RECORDS_FOR_RETRY = ("template.yaml", [_B + "test_role_grants_exactly_what_the_code_does"])
-TMP_SIZE = ("template.yaml", [_B + "test_function_has_3008_mb_ten_gb_of_tmp_and_lambdas_longest_run"])
+TMP_SIZE = ("template.yaml", [_B + "test_function_has_4096_mb_ten_gb_of_tmp_and_lambdas_longest_run"])
 LAYER_ATTACHED = ("template.yaml", [_B + "test_function_runs_the_basket_handler_on_python_313_arm64_with_the_layer"])
 BARCODE = ("src/basket/barcode.py", ["tests/test_barcode.py"])
 PRICEFILE = ("src/basket/pricefile.py", ["tests/test_pricefile.py"])
@@ -550,6 +550,7 @@ EXTRACT = ("src/basket/extract.py", ["tests/test_extract.py"])
 DUCK = ("src/basket/duck.py", ["tests/test_duck.py"])
 EXTRACT_FOR_DUCK = ("src/basket/extract.py", ["tests/test_duck.py"])
 RULES_FOR_DUCK = ("src/basket/rules.py", ["tests/test_duck.py"])
+HISTORY_FOR_DUCK = ("src/shopper/history.py", ["tests/test_duck.py"])
 STORES = ("src/basket/stores.py", ["tests/test_stores.py"])
 CHAINS_BASKET = ("src/basket/chains.py", ["tests/test_stores.py"])
 UNITS_BASKET = ("src/basket/units.py", ["tests/test_units.py"])
@@ -2950,6 +2951,10 @@ MUTATIONS = {
     "duck blank temp directory set": (DUCK, 'temp_directory = env.get(TEMP_DIRECTORY_VAR, "").strip()', 'temp_directory = env.get(TEMP_DIRECTORY_VAR, "")'),
     "duck temp directory made with its spaces": (DUCK, "        Path(temp_directory).mkdir(", "        Path(env[TEMP_DIRECTORY_VAR]).mkdir("),
     "duck blank memory limit set": (DUCK, "    if memory_limit.strip():", "    if True:"),
+    "duck threads not set": (DUCK, '        con.execute("SET threads = ?", [threads])', "        pass"),
+    "duck blank threads set": (DUCK, "    if threads.strip():", "    if True:"),
+    "duck unset threads given a count": (DUCK, '    threads = env.get(THREADS_VAR, "")\n', '    threads = env.get(THREADS_VAR, "") or "1"\n'),
+    "history's pass connected without duck": (HISTORY_FOR_DUCK, "        con = duck.connect()\n", "        con = duckdb.connect()\n"),
     "duck process environment ignored": (DUCK, "    env = os.environ if env is None else env", "    env = {} if env is None else env"),
     "duck temp directory not created": (DUCK, "        Path(temp_directory).mkdir(parents=True, exist_ok=True)\n", ""),
     "duck temp directory's parents not created": (DUCK, "mkdir(parents=True, exist_ok=True)", "mkdir(exist_ok=True)"),
@@ -3288,7 +3293,7 @@ MUTATIONS = {
     "basket function on an older Python": (BASKET_TEMPLATE, "Handler: basket.handler.handler\n      Runtime: python3.13", "Handler: basket.handler.handler\n      Runtime: python3.12"),
     "basket handler pointed elsewhere": (BASKET_TEMPLATE, "Handler: basket.handler.handler", "Handler: basket.handler.run"),
     "basket code from the repo root": (BASKET_TEMPLATE, "CodeUri: src/\n      Handler: basket.handler.handler", "CodeUri: ./\n      Handler: basket.handler.handler"),
-    "basket function memory halved": (BASKET_TEMPLATE, "MemorySize: 3008", "MemorySize: 1504"),
+    "basket function memory halved": (BASKET_TEMPLATE, "MemorySize: 4096", "MemorySize: 2048"),
     "basket function timeout cut to five minutes": (BASKET_TEMPLATE, "spaced by it.\n      Timeout: 900\n", "spaced by it.\n      Timeout: 300\n"),
     "basket Lambda retries a failed run": (BASKET_TEMPLATE, "rerun is by hand.\n      EventInvokeConfig:\n        MaximumRetryAttempts: 0", "rerun is by hand.\n      EventInvokeConfig:\n        MaximumRetryAttempts: 2"),
     "basket logs to Lambda's default group": (BASKET_TEMPLATE, "      LoggingConfig:\n        LogGroup: !Ref BasketLogs\n", ""),
@@ -3300,6 +3305,8 @@ MUTATIONS = {
     "basket retention not ten years": (BASKET_TEMPLATE, 'USER_AGENT: !Ref UserAgent\n          RETENTION_DAYS: "3650"', 'USER_AGENT: !Ref UserAgent\n          RETENTION_DAYS: "365"'),
     "DuckDB temp folder in the read-only working directory": (BASKET_TEMPLATE, "DUCKDB_TEMP_DIRECTORY: /tmp/duckdb", "DUCKDB_TEMP_DIRECTORY: .tmp"),
     "DuckDB memory limit over the function's": (BASKET_TEMPLATE, "DUCKDB_MEMORY_LIMIT: 1200MB", "DUCKDB_MEMORY_LIMIT: 4GB"),
+    "DuckDB threads left to the processors Lambda gives": (BASKET_TEMPLATE, '          DUCKDB_THREADS: "2"\n', ""),
+    "DuckDB threads at the Mac's 8": (BASKET_TEMPLATE, 'DUCKDB_THREADS: "2"', 'DUCKDB_THREADS: "8"'),
     # template: the basket function's role
     "basket role with S3 full access": (BASKET_TEMPLATE, "      Policies:\n        - Statement:\n            # The extractions", "      Policies:\n        - AmazonS3FullAccess\n        - Statement:\n            # The extractions"),
     "basket records deletable": (BASKET_TEMPLATE, '                - s3:PutObjectRetention\n              Resource:\n                - !Sub "${ArchiveBucket.Arn}/basket/*"\n',
