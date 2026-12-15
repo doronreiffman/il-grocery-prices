@@ -276,6 +276,24 @@ def test_extras_from_a_run_are_the_build_s_names():
         run_readings(body[:body.index(b"\n") + 1] + b'{"barcode": "1"}\n')
 
 
+def test_a_reading_with_an_ampersand_reaches_row_c():
+    """"&" in the brand and the Hebrew names (the owner, 15 December 2026, after the tuning passes): a readings line
+    whose brand the input writes with "&" and whose Hebrew name holds one is read and given its names, and row C finds
+    the product by the words on either side of the model's "&", which row B, on the published names alone, cannot;
+    a search of the published name's own "&" word finds it in both rows."""
+    shampoo = _item(_code(1), "שמפו H&S קלאסי")
+    covered = _catalogue(shampoo)
+    answer = {"en": "Head & Shoulders classic shampoo", "he": ["הד&שולדרס"], "brand": "H&S",
+              "size": {"amount": "", "unit": "none"}}
+    readings, failing = run_readings(_readings_line(shampoo.code, answer).encode())
+    assert (list(readings), failing) == ([shampoo.code], 0)
+    extras = run_extras(readings, covered)
+    assert extras == {shampoo.code: Extra("", ("Head & Shoulders classic shampoo", "הד&שולדרס"))}
+    texts = ["שולדרס", "הד", "הד&שולדרס", "h&s"]
+    assert row_b(covered, texts) == {"שולדרס": [], "הד": [], "הד&שולדרס": [], "h&s": [shampoo.code]}
+    assert row_c(covered, extras, texts) == {text: [shampoo.code] for text in texts}
+
+
 def test_score_files_row_c_with_the_model_s_names(checkout):
     """Row C is scored on the model's names given: its lists are row C's, and its misses' causes read those names; asked
     for with no names, it is refused, never scored as row B."""

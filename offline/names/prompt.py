@@ -115,7 +115,7 @@ _PARAGRAPHS = (
     "spelling with or without an extra י or ו that the names do not use. Search finds a word by its start, so where "
     "one form begins with another, as most plurals in ים and feminine adjectives do, write the longer: it is found "
     "by both. A name of three or more words made only of a published name's words, reordered or trimmed, adds "
-    "nothing. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" +. An empty list when "
+    "nothing. Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" + &. An empty list when "
     "the published names already hold everything a shopper would type.",
 
     '"size": the amount and unit the names state. "amount" is a plain decimal as a string ("500", "1.5"); "unit" is '

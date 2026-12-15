@@ -36,8 +36,8 @@ from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key,
                                order_key, pick, step, tokens)
 from shopper.words import NEVER, not_sold
-from test_wordindex import (NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _catalogue, _item, _milk_and_chocolate, _searches,
-                            _today_entries, pointed, wrong_shapes)
+from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _ampersand,
+                            _catalogue, _item, _milk_and_chocolate, _searches, _today_entries, pointed, wrong_shapes)
 from words_registry import extras, registry
 
 ROOT = Path(__file__).parent.parent
@@ -905,6 +905,19 @@ def test_word_lookup_agrees_with_python():
     kinds = {("flagged" if found["flagged"] else "read" if len(found["read"]) > 1 else
               "manifest only" if found["read"] else "nothing read") for found in expected}
     assert kinds == {"flagged", "read", "manifest only", "nothing read"}
+
+
+@pytest.mark.parametrize("limit", AMPERSAND_LIMITS)
+def test_a_hebrew_name_with_an_ampersand_is_split_and_found_as_python_does(limit):
+    """"&" in a model's Hebrew name (the owner, 15 December 2026): the script normalises a name with "&", splits it
+    into tokens and finds it, in a leaf and through a big node's "&" child, as `shopper.wordindex` does
+    (tests/test_wordindex.py)."""
+    names = ["הד&שולדרס", "שמפו הד&שולדרס", "h&s", "&", "a&&b", "הד & שולדרס"]
+    assert _run("normalize", names) == [normalize(name) for name in names]
+    assert _run("tokensOf", names) == [tokens(name) for name in names]
+    built, todays = _ampersand(limit)
+    calls = [[query, today_lookup(todays.get, query)] for query in AMPERSAND_QUERIES]
+    assert _words(built, calls) == [_python(built, query, today) for query, today in calls]
 
 
 def test_a_manifest_and_files_from_two_builds_never_throw_and_show_each_product_once():

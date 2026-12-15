@@ -78,9 +78,11 @@ One reading per product. The code enforces the bounds, not the schema.
 | Field | What it is | Bounds |
 |---|---|---|
 | `en` | The English name in natural word order: the brand in Latin letters when the input states one, what the product is (from general knowledge when the names do not say), the variant. Never a weight or a volume: the page shows the chains' own (`src/shopper/product.py:303`). A length stays ("14.4 cm"): the size reader reads no metres (`src/basket/units.py:40-41`). | 3 to 60 characters: unaccented Latin letters, digits, spaces, `% . , ' & / - + ( )` |
-| `he` | Up to three everyday Hebrew names, each unlike every published name after normalising. | each 2 to 30: Hebrew or Latin letters, digits, spaces, `% . ' " +` |
+| `he` | Up to three everyday Hebrew names, each unlike every published name after normalising. | each 2 to 30: Hebrew or Latin letters, digits, spaces, `% . ' " + &` |
 | `brand` | The pack's brand as the input writes it, or empty. Never a guess, a better-known brand in its place, an importer or a parent company. A common Hebrew word is a brand only where the input shows it as one. | up to 30, of `he`'s set |
 | `size` | The amount and unit the names state (g, kg, ml, l, units), or none. | a decimal string above zero, within `basket.units.bounded` (`src/basket/units.py:83-88`) |
+
+**`&` in `he` and `brand` (the owner's decision, 15 December 2026, after the tuning passes).** The brand is copied as the input writes it, and some inputs write a brand with `&` (הד&שולדרס). Before `&` joined `he`'s set, an answer that copied such a brand failed the brand's check and was dropped whole, and a Hebrew name with `&` was left out. Normalising keeps `&`, so two names that differ only by it are not alike. Search splits a name at `&`, in a model's name as in a chain's, so each word on either side of it is found.
 
 **Given to the model:** a product's distinct published names and its manufacturer strings, placeholders dropped. Never the barcode, prices, or the size the code already reads: decision 13's size agreement would then mean nothing.
 

@@ -14,6 +14,7 @@ from shopper.readings import (COUNT_FORM, JOINING, MAX_FAILING, MODEL_SPAN, SCHE
                               HebrewNames, NamesFile, Reading, ReadingInput, from_answer, he_problems, hebrew_names,
                               input_problems, names_file, page_problems, read_names_file, searched_names, shown_name,
                               text_problems)
+from shopper.search import normalize
 
 DAY = date(2026, 11, 23)
 BARCODE = "7290000000017"
@@ -43,7 +44,7 @@ BRAND = "brand: not in the input"
 PUBLISHED = "he: a name equal to a published one, once normalised"
 # every character each set allows: en's, and he's (which is brand's); the second 30 characters long
 EVERY_EN_CHARACTER = "Ben & Jerry's cookie/dough, mint+ 5% (no. 2)"
-EVERY_HE_CHARACTER = 'אות קוטג\' 5% "תנובה" Tnuva+1.5'
+EVERY_HE_CHARACTER = 'אות קוטג\' 5% "תנובה"&Tnuva+1.5'
 
 
 def _answer(**fields):
@@ -161,6 +162,7 @@ def test_from_answer(answer, expected):
     (_reading(he=("ק" * 30,)), []),
     (_reading(he=("ק" * 31,)), [HE_LENGTH]),
     (_reading(he=(EVERY_HE_CHARACTER,)), []),
+    (_reading(he=("הד&שולדרס",)), []),                  # "&": the owner, 15 December 2026
     (_reading(he=("קוטג!",)), [HE_SET]),
     (_reading(he=("קוטג\u05f3",)), [HE_SET]),            # the geresh, U+05F3: outside the set
     (_reading(he=("קוטג'", "קוטג")), [ALIKE]),           # the quote mark dropped
@@ -171,6 +173,8 @@ def test_from_answer(answer, expected):
     (_reading(brand="ת" * 30), []),
     (_reading(brand="ת" * 31), [BRAND_LENGTH]),
     (_reading(brand=EVERY_HE_CHARACTER), []),
+    (_reading(brand="הד&שולדרס"), []),
+    (_reading(brand="H&S"), []),
     (_reading(brand="Tnuva!"), [BRAND_SET]),
     # size: none, or above zero, within basket.units.bounded, in one of UNITS
     (_reading(size=None), []),
@@ -292,6 +296,28 @@ def test_searched_names_are_en_and_the_hebrew_names_kept():
     assert searched_names(_reading(he=()), PUBLISHED_NAMES) == ("Cottage cheese",)
     # every rule of a name's own, not only the published one
     assert searched_names(_reading(he=("קוטג!", "חלב", "חלב", "ק")), iter(PUBLISHED_NAMES)) == ("Cottage cheese", "חלב")
+
+
+def test_an_ampersand_stays_itself_in_every_rule_that_reads_he_or_the_brand():
+    """"&" is in he's set, and so in the brand's (the owner, 15 December 2026, after the tuning passes: a brand the
+    input writes with "&" is copied as written). Normalising keeps it, as it keeps "." and "%": a Hebrew name equals a
+    published one, or is alike to another, only with its "&" in the same place; a brand is found only in a name that
+    writes it with its "&"; the names the word index files and a names file hold it as itself."""
+    assert normalize("הד&שולדרס") == "הד&שולדרס"
+    published = ("שמפו הד&שולדרס 400 מל", "שמפו ה&ש")
+    reading = _reading(en="Head & Shoulders shampoo", he=("הד&שולדרס", "הד שולדרס", "שמפו ה&ש"), brand="הד&שולדרס",
+                       size=(Decimal("400"), "ml"))
+    assert text_problems(reading) == []                                  # "הד שולדרס" is not alike to "הד&שולדרס"
+    sifted = hebrew_names(reading, published)
+    assert sifted == HebrewNames(("הד&שולדרס", "הד שולדרס"), (("שמפו ה&ש", PUBLISHED),))
+    assert he_problems(replace(reading, he=("שמפו ה & ש",)), published) == []      # spaces around it: another name
+    assert input_problems(reading, ReadingInput(published, ())) == []
+    assert input_problems(reading, ReadingInput(("שמפו הד שולדרס 400 מל",), ())) == [BRAND]   # copied letter for letter
+    kept = replace(reading, he=sifted.kept)
+    assert searched_names(kept, published) == ("Head & Shoulders shampoo", "הד&שולדרס", "הד שולדרס")
+    body = names_file([kept], DAY)
+    assert '"brand": "הד&שולדרס"'.encode() in body
+    assert read_names_file(body, {BARCODE: _covered()}).readings == {BARCODE: kept}
 
 
 @pytest.mark.parametrize("text, expected", [

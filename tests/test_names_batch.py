@@ -304,7 +304,7 @@ def test_the_system_prompt_is_the_starting_wording_then_its_examples():
             "product.\n\nAnswer with one JSON object:\n\n\"brand\": ") in SYSTEM
     assert "\n\n\"en\": the product's name in English, in natural English word order," in SYSTEM
     assert "3 to 60 characters: the letters A to Z and a to z, digits, spaces and % . , ' & / - + ( ).\n\n" in SYSTEM
-    assert "Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" +. An empty list" in SYSTEM
+    assert "Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" + &. An empty list" in SYSTEM
     assert ("\"unit\" is \"g\", \"kg\", \"ml\", \"l\" or \"units\" (a count of items). When the names state no size, "
             "\"amount\" is \"\" and \"unit\" is \"none\".") in SYSTEM
     examples = "".join(f"\n\nInput: {user_turn(given_example)}\nAnswer: {json.dumps(answer, ensure_ascii=False)}"
@@ -601,6 +601,19 @@ def test_a_bad_hebrew_name_is_left_out_and_the_reading_kept(tmp_path):
                                           "he: a character outside its set": 1}
     assert (made.record["he_left_out_kept"], made.record["he_left_out_dropped"]) == (3, 1)
     assert record_of(made.folder) == made.record
+
+
+def test_an_answer_with_an_ampersand_in_its_brand_and_hebrew_names_is_kept_whole(tmp_path):
+    """"&" in the brand and the Hebrew names (the owner, 15 December 2026, after the tuning passes): a brand the input
+    writes with "&", copied as written, and Hebrew names that hold one pass every check, so the answer is written as
+    the model gave it, nothing dropped and no name left out."""
+    shampoo = Snapshot({code(1): tuple(sorted([Seen(NAME, "שמפו הד&שולדרס 400 מל", DAY, "shufersal"),
+                                               Seen(MAKER, "יבואן לדוגמה", DAY, "shufersal")]))}, ())
+    answer = {"brand": "הד&שולדרס", "en": "Head & Shoulders shampoo", "he": ["שמפו הד&שולדרס לשיער", "הד & שולדרס"],
+              "size": {"amount": "400", "unit": "ml"}}
+    made = go(FakeClient({code(1): succeeded(answer)}), tmp_path, numbers=(1,), snapshot=shampoo)
+    assert [line["answer"] for line in lines_of(made.folder / "readings.jsonl")] == [answer]
+    assert (made.record["dropped_answers"], made.record["dropped"], made.record["he_left_out"]) == (0, {}, {})
 
 
 # a product the snapshot cannot give, and which products

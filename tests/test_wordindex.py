@@ -465,6 +465,38 @@ def test_one_character_words_and_a_full_today_read_no_file():
         assert lookup(read, query, today) == Found(_ranked(query, today), False, [])
 
 
+# "&" in a model's Hebrew name (the owner, 15 December 2026, after the tuning passes)
+
+AMPERSAND_QUERIES = ["שולדרס", "הד", "הד&שולדרס", "הד&ש", "שמפו הד"]
+AMPERSAND_LIMITS = (PIECE_MAX, 150)        # at 150 bytes "הד" is a big node with a child for "הד&"
+
+
+def _ampersand(limit):
+    """Three products: one whose chain writes "הד&שולדרס" in its published name, one whose model writes it as an
+    everyday Hebrew name, and one with neither: their word index cut at `limit` bytes, and today's pieces."""
+    chain = _item("7290000000109", {"ramilevy": "שמפו הד&שולדרס"})
+    model = _item("7290000000116", {"ramilevy": "שמפו קלאסי"})
+    other = _item("7290000000123", {"ramilevy": "שמפו לילדים"})
+    covered = _catalogue(chain, model, other)
+    extra = {model.code: Extra("", ("Classic shampoo", "הד&שולדרס"))}
+    return dict(files(covered, extra, limit)), pieces(covered)
+
+
+@pytest.mark.parametrize("limit", AMPERSAND_LIMITS)
+def test_a_model_s_hebrew_name_with_an_ampersand_is_found_as_a_chain_s_name_is(limit):
+    """Normalising keeps "&", and a name's words on either side of it are tokens of their own, in a model's Hebrew
+    name as in a chain's published name: every search of those words, or of the word with its "&", finds both
+    products, and the one with neither name is never found. A node's file is named by its characters' hex, so an "&"
+    in a prefix puts none in a key."""
+    assert tokens(normalize("הד&שולדרס")) == ["הד&שולדרס", "הד", "שולדרס"]
+    built, todays = _ampersand(limit)
+    for query in AMPERSAND_QUERIES:
+        found = lookup(built.get, query, today_lookup(todays.get, query))
+        assert sorted(_codes(found)) == ["7290000000109", "7290000000116"], query
+    nodes = json.loads(built[MANIFEST])["nodes"]
+    assert ("הד&" in nodes) == (limit < PIECE_MAX) and not any("&" in key for key in built)
+
+
 def _searches(covered, extra, entries):
     """Every name typed in full, every title typed one letter at a time from two, every pair of a product's tokens and
     each pair cut to two letters each, and searches of one-character words."""

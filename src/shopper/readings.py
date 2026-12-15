@@ -17,8 +17,9 @@ by rule:
   a weight or volume unit (call 17), with or without a space, in any case, at a word's end ("Milk 500 g" fails, "Omega
   3 gel caps" passes); and nothing `page_problems` finds in it escaped, as a page carries it.
 - he: at most three names, each 2 to 30 characters, each a Hebrew letter (alef to tav, U+05D0 to U+05EA, final forms
-  among them), A to Z, a to z, 0 to 9, a space or one of % . ' " +; no two alike once normalised
-  (`shopper.search.normalize`).
+  among them), A to Z, a to z, 0 to 9, a space or one of % . ' " + & ("&" since the owner's decision of 15 December
+  2026, after the tuning passes: a brand the input writes with it is copied as written); no two alike once
+  normalised (`shopper.search.normalize`, which keeps "&").
 - brand: at most 30 characters of he's set; empty for none.
 - size: none, or an amount above zero within `basket.units.bounded`, in one of UNITS.
 - No control character (Unicode's category Cc), no "<" and no ">" in any of them, the size's unit included.
@@ -92,7 +93,7 @@ EN_SHORTEST, EN_LONGEST = 3, 60
 EN_SET = re.compile(r"[A-Za-z0-9 %.,'&/()+-]*")
 HE_MOST = 3
 HE_SHORTEST, HE_LONGEST = 2, 30
-HE_SET = re.compile(r"""[\u05d0-\u05eaA-Za-z0-9 %.'"+]*""")
+HE_SET = re.compile(r"""[\u05d0-\u05eaA-Za-z0-9 %.'"+&]*""")
 # The rules a Hebrew name breaks on its own, as text_problems and he_problems word them (`hebrew_names`).
 HE_MANY = "he: more than three names"
 HE_LENGTH = "he: a name not 2 to 30 characters"
