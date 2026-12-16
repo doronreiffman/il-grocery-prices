@@ -1,6 +1,6 @@
 """A release file's form, and the release the site's build uses (docs/product-names.md sections 4 and 6;
-docs/product-names-plan.md Tasks 15 and 17, their calls 11, 12, 24 and 25, and Task 17's rulings R2 to R11). The site's
-build reads release files on Lambda, whose package holds src/ alone, and the Mac's `names release` commands
+docs/product-names-plan.md Tasks 15 and 17, their calls 11, 12, 24 and 25, and Task 17's rulings R2 to R11 and R15).
+The site's build reads release files on Lambda, whose package holds src/ alone, and the Mac's `names release` commands
 (`names.release`) write them: so the form lives here, one reader for both, and nothing under src/ imports the offline
 package `names` (tests/test_dependencies.py).
 
@@ -33,11 +33,14 @@ neither its names file nor its scorecard read. Each release not used is the caus
 failed>" and an alert, "names: " and the cause; a pinned release that fails is never replaced by an earlier one, which
 would change a published day. A listing or a read that fails (ClientError, BotoCoreError, or an OSError from the
 Mac's mirror) leaves no release used, with the cause "the archive's names/ could not be read (<error type>)" and the
-alert "names: <cause>: published names only". The causes in order, joined by "; ", are the day's cause.
+alert "names: <cause>: published names only". The causes in order, joined by "; ", are the run's cause.
 
-A published day's record (`as_published`, R8): when its pinned release passes, or none is pinned, the release tried
-and the cause are the published file's, so the day compares equal under B12 and a rerun raises no alert for them; a
-pinned release that fails now keeps its own cause and alert, and B12 then stops the run unless the day is revised.
+The release tried first and the cause are facts of one run, for the site run's summary and alerts alone, never the
+site-day file's (R15, the owner's): B12 freezes a published site-day file, so a passing read error or a newer
+release refused would become part of the day for good. A published day's rerun takes nothing from its file but the
+pin: its counts are worked out again from the pinned release, the same with the same release and registry, so the day
+compares equal; a pinned release that fails now leaves no release used and no block, and B12 then stops the run
+unless the day is revised.
 
 The model's names (`extras`, R5), for each product with a reading of a release with names on: the names the word index
 files, `shopper.readings.searched_names` (the English name, then the Hebrew names `hebrew_names` keeps against the
@@ -45,13 +48,13 @@ product's published names, as the scorer's row C files them); the English name a
 release is shown and the product is not held, else ""; and the count's cases, `shown_name`'s, over every product with a
 reading. `english` gives a page's English name, or None.
 
-The site-day file's names block (`block`, R9 and R10), written when a release was used or there is a cause: with (the
-covered products with a reading, held ones among them), held, shown (with less held when the release is shown, else 0),
-without (the covered less with), skipped (the names file's), the count's cases and the cause. Names off: with, held and
-shown 0, the others null. None used: every count null. Its alerts, against the latest published site-day file before
-the day: "names: products without an English name passed 1,000 (<n> today)" on the morning `without` first passes
-UNREAD_LIMIT (the previous file's null, absent or at most the limit); "names: products with an English name fell from
-<before> to <now>" when `with` falls, both numbers.
+The site-day file's names block (`block`, R9 and R10 as R15 changed them), written only when a release was used: with
+(the covered products with a reading, held ones among them), held, shown (with less held when the release is shown,
+else 0), without (the covered less with), skipped (the names file's) and the count's cases. Names off: with, held and
+shown 0, the others null. None used, for a cause or none at all: no block. Its alerts, against the latest published
+site-day file before the day: "names: products without an English name passed 1,000 (<n> today)" on the morning
+`without` first passes UNREAD_LIMIT (the previous file's null, absent or at most the limit); "names: products with an
+English name fell from <before> to <now>" when `with` falls, both numbers.
 """
 import hashlib
 import json
@@ -59,7 +62,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Protocol
@@ -359,14 +362,6 @@ def pinned_by(published: Mapping | None):
     return NOT_PINNED if published is None else published["inputs"].get("names_used")
 
 
-def as_published(names: Names, published: Mapping | None) -> Names:
-    """`names` with a published day's record taken as given (the module's docstring, R8)."""
-    if published is None or names.cause is not None:
-        return names
-    return replace(names, tried=published["inputs"].get("names_tried"),
-                   cause=(published.get("names") or {}).get("cause"))
-
-
 def extras(names: Names, covered: Mapping[str, Covered]) -> tuple[dict[str, Extra], dict[str, int]]:
     """The word index's model names by barcode, and the count's cases (the module's docstring, R5)."""
     used = names.used
@@ -390,21 +385,18 @@ def english(extras: Mapping[str, Extra], code: str) -> str | None:
 
 def block(names: Names, covered: Mapping[str, Covered], counts: Mapping[str, int],
           previous: Mapping | None) -> tuple[dict | None, list[str]]:
-    """The site-day file's names block, None when no release was used and there is no cause, and its alerts against
-    the previous published site-day file `previous` (the module's docstring, R9 and R10)."""
+    """The site-day file's names block, None when no release was used, and its alerts against the previous published
+    site-day file `previous` (the module's docstring, R9, R10 and R15)."""
     used = names.used
-    if used is None and names.cause is None:
-        return None, []
     if used is None:
-        found = dict.fromkeys(("with", "without", "held", "shown", "skipped", "count_cases"))
-    elif not used.names_on:
+        return None, []
+    if not used.names_on:
         found = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
     else:
         count, held = len(used.readings), len(used.held & used.readings.keys())
         found = {"with": count, "without": len(covered) - count, "held": held,
                  "shown": count - held if used.shown else 0, "skipped": dict(used.skipped),
                  "count_cases": dict(sorted(counts.items()))}
-    found["cause"] = names.cause
     before = (previous or {}).get("names") or {}
     alerts = []
     if found["without"] is not None and found["without"] > UNREAD_LIMIT >= (before.get("without") or 0):

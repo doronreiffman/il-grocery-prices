@@ -10,7 +10,7 @@ import gzip
 import json
 import os
 import re
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -213,23 +213,23 @@ def test_the_day_its_inputs_and_its_provenance():
 
 
 def test_the_names_block_and_inputs_only_with_a_release():
-    """The plan's call 25 and R9: `inputs` gains the release file tried and the one used, each only when set, and the
-    file a top-level `names` block only when one is given (a release used, or a cause); with neither, the file is as
-    before. B12 compares them, as every key but the provenance."""
-    tried, used = "names/releases/2026-12-09.1.json", "names/releases/2026-12-08.1.json"
+    """The plan's call 25, R9 and R15: `inputs` gains the release file used, only when set, and the file a top-level
+    `names` block only when one is given (the build gives one only when it used a release); with neither, the file is
+    as before. The release tried has no place in the file (R15: a fact of one run, for the summary and the alerts).
+    B12 compares them, as every key but the provenance."""
+    assert [field.name for field in fields(Inputs)] == ["items_tables", "registry", "names_used"]
+    used = "names/releases/2026-12-08.1.json"
     block = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": {"not in the registry": 0, "fails a check": 0},
-             "count_cases": {"none": 2}, "cause": "release 2026-12-09.1 not used: the names file is missing"}
-    found = _site_day(inputs=replace(INPUTS, names_tried=tried, names_used=used), names=block)
+             "count_cases": {"none": 2}}
+    found = _site_day(inputs=replace(INPUTS, names_used=used), names=block)
     assert found["inputs"] == {"items_tables": list(INPUTS.items_tables), "registry": INPUTS.registry,
-                               "names_tried": tried, "names_used": used}
+                               "names_used": used}
     assert found["names"] == block
-    cause_only = _site_day(inputs=replace(INPUTS, names_tried=tried), names=block | {"with": None})
-    assert cause_only["inputs"] == {"items_tables": list(INPUTS.items_tables), "registry": INPUTS.registry,
-                                    "names_tried": tried}
     plain = _site_day()
     assert "names" not in plain and set(plain["inputs"]) == {"items_tables", "registry"}
     assert _site_day(names=None) == plain
-    assert comparable(found) != comparable(_site_day(inputs=replace(INPUTS, names_tried=tried, names_used=used)))
+    assert comparable(found) != comparable(_site_day(inputs=replace(INPUTS, names_used=used)))
+    assert comparable(found) != comparable(_site_day(names=block))
 
 
 def test_the_provenance_is_what_b12_leaves_out():

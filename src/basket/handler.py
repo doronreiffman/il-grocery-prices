@@ -84,10 +84,12 @@ SHA-256 and whether on time), the days scored, each chain's promotions error, th
 products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
 count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
 largest's, the manifest's bytes and nodes, and whether the manifest went in), the model's names (`names`: the release
-file tried first and the one used, by key, the products with an English name and without, those held, and the cause,
-each as the site-day file has it, null where it has none), the seconds of each step: the fetch, the build and, within
-it, the history and the covered registry (`history`), the model's names (`names`), the scoring, the one pass and the
-word index (`words`), the check, the guard, the upload and, within it, each of its calls
+file tried first and the one used, by key, and the cause, this run's own, from the build's outcome, since the site-day
+file holds no release tried and no cause (Task 17's ruling R15); the products with an English name and without, and
+those held, from the site-day file's names block, the one the run built; each null where there is none), the seconds
+of each step: the fetch, the build and, within it, the history and the covered registry (`history`), the model's names
+(`names`), the scoring, the one pass and the word index (`words`), the check, the guard, the upload and, within it,
+each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
 tuned: the plan's Task 25a speeds the run up); and the memory as each of those steps ended but the upload's calls
 (`memory`, q85: docs/site-run-memory.md), in the same order, each a `shopper.memory.Reading`'s four figures in MiB
@@ -470,11 +472,12 @@ def _alerts(outcome) -> list[str]:
     return alerts
 
 
-def _names(site_day: dict) -> dict:
-    """The summary's `names` (the module's docstring), from the site-day file as the pages show it."""
-    inputs, found = site_day["inputs"], site_day.get("names") or {}
-    return {"tried": inputs.get("names_tried"), "used": inputs.get("names_used"), "with": found.get("with"),
-            "without": found.get("without"), "held": found.get("held"), "cause": found.get("cause")}
+def _names(outcome) -> dict:
+    """The summary's `names` (the module's docstring): the release tried, the release used and the cause from the
+    build's outcome, the counts from the site-day file as the pages show it (B12 stops a run whose block differs)."""
+    found = outcome.site_day.get("names") or {}
+    return {"tried": outcome.names_tried, "used": outcome.names_used, "with": found.get("with"),
+            "without": found.get("without"), "held": found.get("held"), "cause": outcome.names_cause}
 
 
 class _Timings(dict):
@@ -564,7 +567,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
                 "status": frozen.status, "sha256": frozen.sha256, "on_time": frozen.on_time},
             "scored": [t.isoformat() for t in outcome.scored], "promotions_errors": dict(outcome.promotions_errors),
             "alerts": _alerts(outcome), "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
-            "names": _names(outcome.site_day), "seconds": seconds, "memory": readings}
+            "names": _names(outcome), "seconds": seconds, "memory": readings}
 
 
 def handler(event, context):

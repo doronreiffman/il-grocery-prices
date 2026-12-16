@@ -1652,6 +1652,22 @@ def test_a_store_type_that_stops_marking_raises_one_alert():
 
 # ---- the model's names (q50, the product-names plan's Task 17) ----
 
+def test_the_summary_names_are_the_runs_own():
+    """R15: the summary's release tried, release used and cause are this run's, from the build's outcome, never read
+    from the site-day file (which holds no release tried and no cause: here a file that did, to tell them apart); with,
+    without and held are the file's names block's, the block the run built; each null where there is none."""
+    tried, used = _key("2025-12-31.1"), _key("2025-12-30.1")
+    cause = "release 2025-12-31.1 not used: the names file is missing"
+    outcome = SimpleNamespace(names_tried=tried, names_used=used, names_cause=cause, site_day={
+        "inputs": {"names_tried": "names/releases/other.json", "names_used": used},
+        "names": {"with": 2, "without": 3, "held": 1, "shown": 1, "cause": "another cause"}})
+    assert handler_module._names(outcome) == {"tried": tried, "used": used, "with": 2, "without": 3, "held": 1,
+                                              "cause": cause}
+    assert handler_module._names(SimpleNamespace(names_tried=tried, names_used=None, names_cause=cause,
+                                                 site_day={"inputs": {}})) == NO_NAMES | {"tried": tried,
+                                                                                          "cause": cause}
+
+
 GOLDEN_NAMES = names_file([Reading(MILK, "Milk 3%", ("חלב",), "", None),
                            Reading(PASTA, "Spaghetti", ("פסטה",), "", None)], DAY - timedelta(days=2))
 RELEASE = "2025-12-31.1"
@@ -1660,24 +1676,32 @@ RELEASE = "2025-12-31.1"
 def test_the_summary_names_the_release_it_used(morning, tmp_root, outcomes):
     """The site run reads the archive's names/ (`shopper.release.ArchiveNames`): the summary's `names` gives the release
     tried and used, by key, the products with an English name and without, those held, and the cause; the site goes up
-    with the model's names in its word index, through the check and the guard."""
+    with the model's names in its word index, through the check and the guard. The site-day file holds the release
+    used and the counts alone (R15)."""
     _put(morning, RELEASE, GOLDEN_NAMES, held=(PASTA,))
-    summary = run(CFG, BASKET_EVENT, deps_of(morning), RUN_AT, tmp_root)
+    deps = deps_of(morning)
+    summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     [outcome] = outcomes
     products = sum(path.startswith("p/") for path in outcome.pages)
     assert summary["names"] == {"tried": _key(RELEASE), "used": _key(RELEASE), "with": 2, "without": products - 2,
                                 "held": 1, "cause": None}
     assert summary["alerts"] == [] and ("list", "names/releases/") in morning.reads
+    published = json.loads(deps.site.objects["site-days/2026-01-01.json"][0])
+    assert published["inputs"]["names_used"] == _key(RELEASE) and "names_tried" not in published["inputs"]
+    assert set(published["names"]) == {"with", "without", "held", "shown", "skipped", "count_cases"}
 
 
 def test_names_alerts_reach_the_fail_body(morning, tmp_root):
     """A release not used (its names file missing, a stopped upload) publishes the day with published names only, then
-    pings /fail with its alert line, the cause in the summary's `names` too."""
+    pings /fail with its alert line, the cause in the summary's `names` too; the site-day file holds neither the
+    release tried nor the cause, and no names block, since no release was used (R15)."""
     _put(morning, RELEASE, GOLDEN_NAMES, put_names=False)
     deps = deps_of(morning)
     summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     cause = f"release {RELEASE} not used: the names file is missing"
     assert summary["alerts"] == [f"names: {cause}"]
     assert summary["names"] == NO_NAMES | {"tried": _key(RELEASE), "cause": cause}
+    published = json.loads(deps.site.objects["site-days/2026-01-01.json"][0])
+    assert "names" not in published and set(published["inputs"]) == {"items_tables", "registry"}
     assert pinged(deps) == [f"{URL}/start", f"{URL}/fail"]
     assert deps.ping.calls[1][1] == f"SiteAlert: the site went up, and:\nnames: {cause}\n\n" + json.dumps(summary)

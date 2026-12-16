@@ -142,10 +142,10 @@ One command on the Mac, by hand. It picks the products to read, sends Message Ba
 **How the build reads.**
 
 - A release's id is the Israel date of its upload, from an aware time, and a sequence number; the upload refuses an id not later than every stored one. The build takes the newest release dated before the day it builds, as it takes the registry (`src/basket/archive.py:227-239`), so a release counts from the morning after its upload.
-- The site-day file names the release tried and the release used (beside `Inputs`, `src/shopper/siteday.py:91-95`), and leaves both out when there is none. A same-day rerun and a rebuilt past day use the release the day's file names.
+- The site-day file names the release used (beside `Inputs`, `src/shopper/siteday.py:91-95`), and leaves it out when there is none. The release tried and the cause of a release not used go to the site run's alerts and summary only, never the site-day file: the revision rule freezes a published file, so a fact of one run would become part of the day for good (owner, 2026-12-16). A same-day rerun and a rebuilt past day use the release the day's file names.
 - `scripts/sync.sh` fetches every release file and each release's names file, record and scorecard, never the raw answers. Today it fetches none of these (`scripts/sync.sh:49-67`).
 - When the newest release fails (a file missing, a hash that differs, the contract broken), the build takes the newest earlier one that passes and alerts with the cause.
-- When the prefix cannot be listed or read after the client's retries, the build goes on with published names only, alerts with the cause and records it in the site-day file (draft's call). The second review asked for a failed build there; a morning's prices outrank its names.
+- When the prefix cannot be listed or read after the client's retries, the build goes on with published names only and alerts with the cause (draft's call), which the site run's summary carries and the site-day file does not (owner, 2026-12-16). The second review asked for a failed build there; a morning's prices outrank its names.
 
 ## 5. Search: today's lookup kept, a word index beside it
 

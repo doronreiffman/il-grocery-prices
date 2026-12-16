@@ -1233,7 +1233,7 @@ EARLIER, NEWER = "2025-12-30.1", "2025-12-31.1"        # two releases dated befo
 def test_the_word_entries_carry_the_model_names(tmp_path, monkeypatch):
     """The build files the model's names of the release it uses in the word index (`shopper.release.extras`): each
     product's English name and Hebrew names searched, the English shown unless held; the site-day file names the
-    release and holds its names block; no alert."""
+    release used and holds its names block; the outcome names the release tried and used, with no cause; no alert."""
     data, site = tree(tmp_path), tmp_path / "site"
     store = _archive()
     _put(store, NEWER, NAMES_FILE, held=(PASTA,))
@@ -1250,10 +1250,10 @@ def test_the_word_entries_carry_the_model_names(tmp_path, monkeypatch):
     held = _word_files(site)
     assert held == dict(real_word_files(covered_now, extras)) != dict(real_word_files(covered_now))
     found = _site_day(site)
-    assert (found["inputs"]["names_tried"], found["inputs"]["names_used"]) == (_key(NEWER), _key(NEWER))
+    assert found["inputs"]["names_used"] == _key(NEWER) and "names_tried" not in found["inputs"]
     assert found["names"] == {"with": 2, "without": 3, "held": 1, "shown": 1,
-                              "skipped": {"not in the registry": 0, "fails a check": 0}, "count_cases": {"none": 2},
-                              "cause": None}
+                              "skipped": {"not in the registry": 0, "fails a check": 0}, "count_cases": {"none": 2}}
+    assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (_key(NEWER), _key(NEWER), None)
     assert outcome.names_alerts == []
 
 
@@ -1264,7 +1264,27 @@ def test_a_build_with_no_release_writes_no_names(tmp_path):
         outcome = _build(data, site, names=source)
         found = _site_day(site)
         assert "names" not in found and set(found["inputs"]) == {"items_tables", "registry"}
+        assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (None, None, None)
         assert outcome.names_alerts == []
+
+
+@pytest.mark.parametrize("case", ["fell back", "none used"])
+def test_the_release_tried_and_the_cause_go_to_the_outcome_alone(tmp_path, case):
+    """R15: the release tried first and the cause are this run's, in the outcome for the site run's summary and its
+    alerts, never in the site-day file: a morning that fell back to an earlier release (the newer one's names file
+    missing) writes the earlier one's key and block; a morning with no release used writes no block and no key."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store) if case == "fell back" else _none_used(store)
+    outcome = _build(data, site, names=ArchiveNames(store))
+    cause = f"release {NEWER} not used: the names file is missing"
+    used = _key(EARLIER) if case == "fell back" else None
+    assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (_key(NEWER), used, cause)
+    assert outcome.names_alerts == [f"names: {cause}"]
+    found = _site_day(site)
+    assert found["inputs"].get("names_used") == used and "names_tried" not in found["inputs"]
+    assert ("names" in found) == (case == "fell back") and "cause" not in found.get("names", {})
+    assert cause not in json.dumps(found, ensure_ascii=False)
 
 
 def test_the_names_alerts_reach_the_outcome(tmp_path):
@@ -1289,12 +1309,27 @@ def _none_used(store):
     _put(store, NEWER, NAMES_FILE, put_names=False)
 
 
+class _Listed:
+    """A NameSource over `source` that records the prefix of each listing."""
+
+    def __init__(self, source):
+        self.source, self.listed = source, []
+
+    def keys(self, prefix):
+        self.listed.append(prefix)
+        return self.source.keys(prefix)
+
+    def get(self, key):
+        return self.source.get(key)
+
+
 @pytest.mark.parametrize("case", ["clean", "fell back", "a cause, none used"])
 def test_a_same_day_rerun_uses_the_release_its_day_names(tmp_path, case):
-    """R8: a rerun of a published day uses the release its site-day file names, alone, and takes the release tried and
-    the cause as published, so the day compares equal and no alert comes again: a clean day (a newer release since
-    is not used), a day that fell back to an earlier release, and a day with a cause and none used (one passing
-    since is not used)."""
+    """R8 as R15 changed it: a rerun of a published day uses the release its site-day file names, alone, or none when
+    it names none, with no listing either way; nothing is copied from the published file: its counts are worked out
+    again, so with the same release and registry the day compares equal, and the release tried and the cause are the
+    rerun's own, with no alert: a clean day (a newer release since is not used), a day that fell back to an earlier
+    release (the newer one still failing), and a day with a cause and none used (one passing since is not used)."""
     data, site = tree(tmp_path), tmp_path / "site"
     store = _archive()
     {"clean": lambda: _put(store, EARLIER, NAMES_FILE), "fell back": lambda: _fell_back(store),
@@ -1303,19 +1338,24 @@ def test_a_same_day_rerun_uses_the_release_its_day_names(tmp_path, case):
     published = _site_day(site)
     used = {"clean": EARLIER, "fell back": EARLIER, "a cause, none used": None}[case]
     assert published["inputs"].get("names_used") == (used and _key(used))
+    assert ("names" in published) == (used is not None)
     assert bool(first.names_alerts) == (case != "clean")
     if case == "clean":
         _put(store, NEWER, NAMES_FILE)
     elif case == "a cause, none used":
         _put(store, EARLIER, NAMES_FILE)
-    again = _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    listed = _Listed(ArchiveNames(store))
+    again = _build(data, site, names=listed, now=AFTER_LATER)
     assert again.unchanged and _site_day(site) == published
+    assert listed.listed == []
+    assert (again.names_tried, again.names_used, again.names_cause) == (used and _key(used), used and _key(used), None)
     assert again.names_alerts == []
 
 
 def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
-    """The release a published day names, failing now, is not replaced by an earlier one: the build goes on with
-    published names and its cause, so the day's names differ and B12 stops the rerun (R8)."""
+    """The release a published day names, failing now, is not replaced by an earlier one: no release is used, so the
+    day loses its release used and its names block, and B12 stops the rerun (R8, R15); revised, the day has neither,
+    and the cause and its alert are the rerun's own."""
     data, site = tree(tmp_path), tmp_path / "site"
     store = _archive()
     _put(store, EARLIER, NAMES_FILE)
@@ -1325,6 +1365,12 @@ def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
     store.objects.pop(f"names/runs/{NEWER[:10]}/000000Z-live-1000/names.jsonl")
     with pytest.raises(RevisionNeeded, match="inputs, names differ"):
         _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    revised = _build(data, site, names=ArchiveNames(store), now=AFTER_LATER, revise="the names file is gone")
+    found = _site_day(site)
+    assert revised.revised and "names" not in found and set(found["inputs"]) == {"items_tables", "registry"}
+    cause = f"release {NEWER} not used: the names file is missing"
+    assert (revised.names_tried, revised.names_used, revised.names_cause) == (_key(NEWER), None, cause)
+    assert revised.names_alerts == [f"names: {cause}"]
 
 
 @pytest.mark.parametrize("given, mirror, expected", [

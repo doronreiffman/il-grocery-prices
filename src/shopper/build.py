@@ -38,9 +38,10 @@ In order:
 2a. The model's names (`shopper.release`; the product-names plan's Task 17), from `names`, the archive's names/ in
    Lambda and the sync's mirror on the Mac (none: no names): the newest release dated before the day, or the one the
    day's published site-day file names, alone, its names checked again against the covered registry
-   (`shopper.release.choose`, `as_published`); the word index's model names (`extras`); and the site-day file's names
-   block and its alerts, against the latest published site-day file before the day (`block`). The names reach the word
-   index (11) and the site-day file (9); the pages show none yet (the plan's Task 18).
+   (`shopper.release.choose`); the word index's model names (`extras`); and the site-day file's names block and its
+   alerts, against the latest published site-day file before the day (`block`). The names reach the word index (11)
+   and the site-day file (9), which names the release used alone; the release tried and the cause go to the outcome,
+   for the site run's summary (Task 17's ruling R15); the pages show none yet (the plan's Task 18).
 3. Scoring, only when `freezer.writes`: each due day (`shopper.score.due`: frozen, its window closed, no summary, its
    window within the read), oldest first, is scored from the history's tables of its window (`window_history`,
    `scores_csv`), its scores file put once through the freezer, and the bytes the archive then holds published; its
@@ -125,9 +126,10 @@ and the covered registry (2: `load`, the previous registry's day and `covered`, 
 read of the 91 days' items tables; not the extraction before them) are the step `history`, timed and logged the same
 way, and the model's names (2a) the step `names`; as each of the five steps ends the memory is read
 (`shopper.memory.take`: in the outcome and a line in the log; q85, docs/site-run-memory.md). The outcome's
-`names_alerts` are the names' alerts, for the site run's. Only `main` reads the time of day, from its `clock` (the wall
-clock in UTC unless a test gives another), and gives it as `now`. Its `--names`, by default `<--data>/names`, is the
-sync's mirror of names/, read when its `releases/` is a folder.
+`names_tried`, `names_used` and `names_cause` are this run's release tried first, its release used, by key, and its
+cause, and its `names_alerts` the names' alerts, for the site run's summary and alerts (R15). Only `main` reads the
+time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as `now`. Its
+`--names`, by default `<--data>/names`, is the sync's mirror of names/, read when its `releases/` is a folder.
 """
 import argparse
 import json
@@ -165,7 +167,7 @@ from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket
                            render_root, render_store, store_path)
 from shopper.product import page_path, render_product, running_today, section_keys
 from shopper.record import Gate, scorecard
-from shopper.release import FolderNames, Names, NameSource, as_published, block, choose, extras, pinned_by
+from shopper.release import FolderNames, NameSource, block, choose, extras, pinned_by
 from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_csv, summarize, summary_json,
                            summary_path, window_history)
 from shopper.search import SCRIPT, browse_pages, pieces
@@ -217,7 +219,8 @@ class SiteOutcome:
     q85); the word index's figures; each store type's count of weighed products today, from its items report, in
     COLUMNS order (None for a report written before the count), and the store types that stopped marking them
     (`shopper.history.stopped_marking`: by column, the latest earlier count and its day), for the site run's summary
-    and its alert (q81 W6); and the model's names' alerts (`shopper.release`)."""
+    and its alert (q81 W6); and the model's names: the release file tried first and the one used, by key, and the
+    cause, this run's own (`shopper.release.Names`; never the site-day file's, R15), and their alerts."""
     day: date
     run_id: str
     unchanged: bool
@@ -239,6 +242,9 @@ class SiteOutcome:
     words: WordFigures
     weighed: dict[str, int | None]
     stopped: dict[str, tuple[int, date]]
+    names_tried: str | None
+    names_used: str | None
+    names_cause: str | None
     names_alerts: list[str]
 
 
@@ -484,13 +490,13 @@ def _ledger(writes: bool, published: bytes | None, frozen: Frozen | None, day: d
     return published
 
 
-def _inputs(history: History, registry: date | None, names: Names) -> Inputs:
-    """Every items table read and the registry carried, by archive key; the release tried first and the one used."""
+def _inputs(history: History, registry: date | None, names_used: str | None) -> Inputs:
+    """Every items table read and the registry carried, by archive key; the release used."""
     tables = [kind_key("items", path.parent.parent.name.removeprefix("chain="), day, "items.parquet")
               for path, day in history.tables.items()]
     return Inputs(items_tables=tuple(sorted(tables)),
                   registry=None if registry is None else kind_key("covered", None, registry, "covered.parquet"),
-                  names_tried=names.tried, names_used=None if names.used is None else names.used.key)
+                  names_used=names_used)
 
 
 def _columns_today(raw_dir: Path, day: date) -> ColumnsToday:
@@ -567,7 +573,8 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     started = time.perf_counter()
     # The step `names` (2a): the release the day uses, its model's names for the word index, its names block.
     published_day, previous = _published_day(site_dir, day), _previous(site_dir, day)
-    chosen = as_published(choose(names, day, pinned_by(published_day), covered_now), published_day)
+    chosen = choose(names, day, pinned_by(published_day), covered_now)
+    names_used = None if chosen.used is None else chosen.used.key
     word_extras, cases = extras(chosen, covered_now)
     names_block, block_alerts = block(chosen, covered_now, cases, previous)
     seconds["names"] = time.perf_counter() - started
@@ -620,7 +627,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
         basket_outcome = build_day(day, data_dir, site_dir, basket_path, now, revise, rebuild=False,
                                    min_items=min_items, collected_by=collected_by, write_pages=False)
         fronts = pages.fronts()
-        new = site_day(day, run_id, code_sha, now, collected_by, _inputs(history, registry, chosen),
+        new = site_day(day, run_id, code_sha, now, collected_by, _inputs(history, registry, names_used),
                        history.column_days, reports, fronts, frozen, card, [summary.day for summary in known], far,
                        names_block)
         shown, unchanged, revised = publish_site_day(new, site_dir, now, revise)
@@ -679,7 +686,8 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
                        out_of_reach=far, newly_out_of_reach=_newly(far, previous), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
                        revised=revised, seconds=seconds, memory=readings, words=words,
                        weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
-                       stopped=stopped_marking(history.column_days, day), names_alerts=[*chosen.alerts, *block_alerts])
+                       stopped=stopped_marking(history.column_days, day), names_tried=chosen.tried,
+                       names_used=names_used, names_cause=chosen.cause, names_alerts=[*chosen.alerts, *block_alerts])
 
 
 def _days(days) -> str:

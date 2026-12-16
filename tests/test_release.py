@@ -20,7 +20,7 @@ from basket.archive import MemoryArchive
 from shopper.history import Covered
 from shopper.readings import Reading, names_file
 from shopper.release import (NOT_PINNED, RELEASES, UNREAD_LIMIT, ArchiveNames, FileRef, FolderNames, Names, Release,
-                             ReleaseFile, as_published, block, choose, english, extras, pinned_by, release_body)
+                             ReleaseFile, block, choose, english, extras, pinned_by, release_body)
 from shopper.wordindex import Extra
 
 DAY = date(2026, 12, 10)                    # the build's day
@@ -426,22 +426,22 @@ def test_english_is_the_name_as_shown_or_none():
 
 def test_the_names_block_counts():
     """with: the products with a reading, held ones among them; held; shown, with less held when shown, else 0;
-    without, the covered less with; skipped, the names file's; the count's cases; the cause. Names off: with, held and
-    shown 0, the rest null. No release used: all null but the cause; no release and no cause: no block (R9, R10)."""
+    without, the covered less with; skipped, the names file's; the count's cases; no cause, even beside one (R15).
+    Names off: with, held and shown 0, the rest null. No release used, for a cause or none at all: no block, no alert
+    (R9 and R10, as R15 changed them)."""
     used = _used(held=frozenset({B}))
-    found, alerts = block(Names(used.key, used, None, ()), REGISTRY, {"added": 1, "none": 1}, None)
+    found, alerts = block(Names(used.key, used, "a cause", ()), REGISTRY, {"added": 1, "none": 1}, None)
     assert found == {"with": 2, "without": 1, "held": 1, "shown": 1,
                      "skipped": {"not in the registry": 0, "fails a check": 0},
-                     "count_cases": {"added": 1, "none": 1}, "cause": None}
+                     "count_cases": {"added": 1, "none": 1}}
     assert alerts == []
     assert block(_chosen(replace(used, shown=False)), REGISTRY, {}, None)[0]["shown"] == 0
     off = _used(names_on=False, readings={}, skipped={})
     assert block(Names(off.key, off, "a cause", ()), REGISTRY, {}, None)[0] == {
-        "with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None, "cause": "a cause"}
-    assert block(Names("k", None, "a cause", ()), REGISTRY, {}, None)[0] == {
-        "with": None, "without": None, "held": None, "shown": None, "skipped": None, "count_cases": None,
-        "cause": "a cause"}
-    assert block(Names(None, None, None, ()), REGISTRY, {}, {"names": {"with": 5, "without": 2000}}) == (None, [])
+        "with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
+    before = {"names": {"with": 5, "without": 2000}}
+    assert block(Names("k", None, "a cause", ()), REGISTRY, {}, before) == (None, [])
+    assert block(Names(None, None, None, ()), REGISTRY, {}, before) == (None, [])
 
 
 def _registry_of(count: int) -> dict[str, Covered]:
@@ -490,21 +490,7 @@ def test_the_pin_is_the_published_days_release():
     names none (a day published before the names, or with none used)."""
     assert pinned_by(None) is NOT_PINNED
     assert pinned_by({"inputs": {"items_tables": [], "registry": None}}) is None
-    assert pinned_by({"inputs": {"names_tried": "t", "names_used": "u"}}) == "u"
-
-
-def test_a_published_days_names_record_is_taken_as_given():
-    """R8: on a published day, the release tried and the cause are the published file's when the pinned release passed
-    (or none was pinned), so B12 compares them equal; a pinned release that fails now keeps its own cause and alert."""
-    used = _used()
-    published = {"inputs": {"names_tried": _key("2026-12-09.2"), "names_used": used.key},
-                 "names": {"cause": "release 2026-12-09.2 not used: the names file is missing"}}
-    assert as_published(Names(used.key, used, None, ()), published) == Names(
-        _key("2026-12-09.2"), used, "release 2026-12-09.2 not used: the names file is missing", ())
-    assert as_published(Names(None, None, None, ()), {"inputs": {}}) == Names(None, None, None, ())
-    failing = Names(used.key, None, "release 2026-12-09.1 not used: x", ("names: release 2026-12-09.1 not used: x",))
-    assert as_published(failing, published) == failing
-    assert as_published(Names(used.key, used, None, ()), None) == Names(used.key, used, None, ())
+    assert pinned_by({"inputs": {"items_tables": [], "registry": None, "names_used": "u"}}) == "u"
 
 
 def test_folder_names_read_the_syncs_mirror(tmp_path):

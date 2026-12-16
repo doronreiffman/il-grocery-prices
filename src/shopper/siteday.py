@@ -5,8 +5,9 @@ pre-flights' N8, S5 and B2). The basket's day files keep their approved shape; t
 
 What it holds. The day; the run's provenance (run id, code fingerprint, build time in UTC to the second, "collected
 by", and B12's `revisions` and `revised`); the inputs: every items table the build read, by its archive key, the
-covered registry it carried forward (None for none), and, each only when set, the release file the build tried first
-(`names_tried`) and the one it used (`names_used`), by key (the product-names plan's call 25); then:
+covered registry it carried forward (None for none), and, only when set, the release file of the model's names it
+used (`names_used`), by key (the product-names plan's call 25; the release tried first and why one was not used are
+facts of one run, for the site run's summary and alerts, never this file's: Task 17's ruling R15, the owner's); then:
 
 - `columns`, a block per column in `shopper.columns.COLUMNS`' order: its chain and name; its day (a record or not, a
   hole, a promotion hole, its included stores, those with a price file, those counted, those with a promotion file,
@@ -41,9 +42,9 @@ covered registry it carried forward (None for none), and, each only when set, th
 - `scorecard` (`shopper.record.scorecard`, which the record page shows and the guard renders again); `scored_days`,
   every day scored to date, for the site check's links to past scores files (the second pre-flight's B2); and
   `out_of_reach`, the frozen days whose window the build's read no longer holds, left unscored (Task 13's ruling).
-- `names`, only when the build used a release of the model's names or has a cause (`shopper.release.block`): the
-  products with an English name and without, held, shown, the names file's lines skipped, the count's cases and the
-  cause. Left out when no release was tried and nothing failed.
+- `names`, only when the build used a release of the model's names (`shopper.release.block`): the products with an
+  English name and without, held, shown, the names file's lines skipped and the count's cases. Left out when no
+  release was used, for a cause or none at all (R15).
 
 Every value is JSON-ready, as the file reads back: lists, text, numbers, None. The file is written as the basket's day
 files are (`basket.page.render_day`: keys sorted, Hebrew as written).
@@ -96,18 +97,17 @@ FIELD_NAMES = frozenset({level.name for level in fields(FieldSets)} |
 @dataclass(frozen=True)
 class Inputs:
     """What the build read, by archive key: every items table, the covered registry carried forward (or None), and the
-    release file tried first and the one used (each None for none)."""
+    release file used (None for none)."""
     items_tables: tuple[str, ...]
     registry: str | None
-    names_tried: str | None = None
     names_used: str | None = None
 
 
 def _inputs(inputs: Inputs) -> dict:
-    """The file's inputs: the release files' keys only when set (the module's docstring)."""
+    """The file's inputs: the release file's key only when set (the module's docstring)."""
     found = {"items_tables": list(inputs.items_tables), "registry": inputs.registry}
-    found |= {name: key for name, key in (("names_tried", inputs.names_tried), ("names_used", inputs.names_used))
-              if key is not None}
+    if inputs.names_used is not None:
+        found["names_used"] = inputs.names_used
     return found
 
 
