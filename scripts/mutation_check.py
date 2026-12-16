@@ -620,6 +620,11 @@ NAMES_MAIN_FOR_TUNE = ("offline/names/__main__.py", ["tests/test_names_tune.py"]
 NAMES_RELEASE = ("offline/names/release.py", ["tests/test_names_release.py"])
 NAMES_MAIN_FOR_RELEASE = ("offline/names/__main__.py", ["tests/test_names_release.py"])
 SHOP_READINGS_FOR_RELEASE = ("src/shopper/readings.py", ["tests/test_names_release.py"])
+# The release file's form, moved to src/shopper/release.py so the site's build can read it on Lambda (q50 Task 17):
+# its planted bugs keep the release tests that caught them.
+RELEASE_FORM = ("src/shopper/release.py", ["tests/test_names_release.py"])
+# No module under src/ imports the offline package `names` (q50 Task 17): the release reader stands for any.
+SHOP_RELEASE_FOR_DEPENDENCIES = ("src/shopper/release.py", ["tests/test_dependencies.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -5905,6 +5910,7 @@ MUTATIONS = {
     "src/ importing the SDK (q50 dependencies)": (SHOP_SEARCH_FOR_DEPENDENCIES, "import json\nfrom collections import defaultdict\n", "import json\nimport anthropic\nfrom collections import defaultdict\n"),
     # opentelemetry is opentelemetry-api's module: a name that is not the package's, found only through what holds it
     "src/ importing a package the SDK pulls (q50 dependencies)": (SHOP_SEARCH_FOR_DEPENDENCIES, "import json\nfrom collections import defaultdict\n", "import json\nimport opentelemetry\nfrom collections import defaultdict\n"),
+    "src/ importing the offline names package (q50 dependencies)": (SHOP_RELEASE_FOR_DEPENDENCIES, "import json\n", "import json\nimport names\n"),
     # src/requirements.txt is empty, so its whole text, "", is the text to break
     "src/requirements.txt naming the SDK (q50 dependencies)": (SRC_REQUIREMENTS, "", "anthropic==2.1.0\n"),
     "a pin not exact (q50 dependencies)": (OFFLINE_REQUIREMENTS, "anthropic==2.1.0  #", "anthropic>=2.1.0  #"),
@@ -6365,21 +6371,21 @@ MUTATIONS = {
     'a stored copy of another body counted as put (q50 release)': (NAMES_RELEASE, '            elif store._sha256(ref.key) != ref.sha256:\n', '            elif False:\n'),
     'a stored copy of the same body put again (q50 release)': (NAMES_RELEASE, '            if ref.key not in stored:\n', '            if True:\n'),
     'an id given a time without a zone (q50 release)': (NAMES_RELEASE, '    if now.tzinfo is None or now.utcoffset() is None:\n        raise ValueError("a release\'s time', '    if False:\n        raise ValueError("a release\'s time'),
-    'N compared as text (q50 release)': (NAMES_RELEASE, '    return max(ids, key=parse_id, default=None)\n', '    return max(ids, default=None)\n'),
-    'a release id of another form taken (q50 release)': (NAMES_RELEASE, '        if found is None:\n            raise ValueError\n', ''),
+    'N compared as text (q50 release)': (RELEASE_FORM, '    return max(ids, key=parse_id, default=None)\n', '    return max(ids, default=None)\n'),
+    'a release id of another form taken (q50 release)': (RELEASE_FORM, '        if found is None:\n            raise ValueError\n', ''),
     'a stored key of another form taken (q50 release)': (NAMES_RELEASE, '        if f"{RELEASES}{text}.json" != key:\n', '        if False:\n'),
-    'held written unsorted (q50 release)': (NAMES_RELEASE, '"held": sorted(set(release.held))', '"held": list(release.held)'),
-    'a release file in another layout read (q50 release)': (NAMES_RELEASE, '    if release_body(release) != body:\n', '    if False:\n'),
-    'a release file missing a field read (q50 release)': (NAMES_RELEASE, '        if type(record) is not dict or set(record) != FIELDS:\n', '        if type(record) is not dict:\n'),
-    'a release file of another schema read (q50 release)': (NAMES_RELEASE, '        if type(record["schema"]) is not int or record["schema"] != SCHEMA_VERSION:\n', '        if type(record["schema"]) is not int:\n'),
-    'names_on or shown of another kind read (q50 release)': (NAMES_RELEASE, '        if type(record["names_on"]) is not bool or type(record["shown"]) is not bool:\n', '        if False:\n'),
-    "a release's id of another form read (q50 release)": (NAMES_RELEASE, '        parse_id(record["id"])\n', ''),
-    "a release's base of another form read (q50 release)": (NAMES_RELEASE, '            parse_id(record["base"])\n', '            pass\n'),
-    "a release's made_at without a zone read (q50 release)": (NAMES_RELEASE, '        if datetime.fromisoformat(record["made_at"]).utcoffset() is None:\n', '        if not isinstance(record["made_at"], str):\n'),
-    "a FileRef's SHA-256 of another form read (q50 release)": (NAMES_RELEASE, '    if type(value["sha256"]) is not str or not SHA256.fullmatch(value["sha256"]):\n', '    if type(value["sha256"]) is not str:\n'),
-    'a release with a third run read (q50 release)': (NAMES_RELEASE, '            if type(entry) is not list or len(entry) != len(RELEASED):\n', '            if type(entry) is not list:\n'),
-    "a release's fingerprints of another role read (q50 release)": (NAMES_RELEASE, '    if type(value) is not dict or set(value) != set(RELEASED):\n', '    if type(value) is not dict:\n'),
-    "a release's files of other names read (q50 release)": (NAMES_RELEASE, '    if type(value) is not dict or set(value) - {SCORECARD} != FILES:\n', '    if type(value) is not dict:\n'),
+    'held written unsorted (q50 release)': (RELEASE_FORM, '"held": sorted(set(release.held))', '"held": list(release.held)'),
+    'a release file in another layout read (q50 release)': (RELEASE_FORM, '    if release_body(release) != body:\n', '    if False:\n'),
+    'a release file missing a field read (q50 release)': (RELEASE_FORM, '        if type(record) is not dict or set(record) != FIELDS:\n', '        if type(record) is not dict:\n'),
+    'a release file of another schema read (q50 release)': (RELEASE_FORM, '        if type(record["schema"]) is not int or record["schema"] != SCHEMA_VERSION:\n', '        if type(record["schema"]) is not int:\n'),
+    'names_on or shown of another kind read (q50 release)': (RELEASE_FORM, '        if type(record["names_on"]) is not bool or type(record["shown"]) is not bool:\n', '        if False:\n'),
+    "a release's id of another form read (q50 release)": (RELEASE_FORM, '        parse_id(record["id"])\n', ''),
+    "a release's base of another form read (q50 release)": (RELEASE_FORM, '            parse_id(record["base"])\n', '            pass\n'),
+    "a release's made_at without a zone read (q50 release)": (RELEASE_FORM, '        if datetime.fromisoformat(record["made_at"]).utcoffset() is None:\n', '        if not isinstance(record["made_at"], str):\n'),
+    "a FileRef's SHA-256 of another form read (q50 release)": (RELEASE_FORM, '    if type(value["sha256"]) is not str or not SHA256.fullmatch(value["sha256"]):\n', '    if type(value["sha256"]) is not str:\n'),
+    'a release with a third run read (q50 release)': (RELEASE_FORM, '            if type(entry) is not list or len(entry) != len(RELEASED):\n', '            if type(entry) is not list:\n'),
+    "a release's fingerprints of another role read (q50 release)": (RELEASE_FORM, '    if type(value) is not dict or set(value) != set(RELEASED):\n', '    if type(value) is not dict:\n'),
+    "a release's files of other names read (q50 release)": (RELEASE_FORM, '    if type(value) is not dict or set(value) - {SCORECARD} != FILES:\n', '    if type(value) is not dict:\n'),
     "a named file found by its key's prefix (q50 release)": (NAMES_RELEASE, 'if ref.key not in store._keys(ref.key)]', 'if not store._keys(ref.key)]'),
     'a release naming a changed file put (q50 release)': (NAMES_RELEASE, '    if changed_files:\n', '    if False:\n'),
     'a changed release replacing a file (q50 release)': (NAMES_RELEASE, '    replaced = sorted(name for name, found in base.files.items() if files.get(name) != found)\n', '    replaced = []\n'),
@@ -6418,11 +6424,11 @@ MUTATIONS = {
     # saved with Excel's byte-order mark, a made release's names on, and the show command's lines (each part of the
     # first that its test varies, and each file's line).
     'merge writing the snapshot in place (q50 release)': (NAMES_RELEASE, '        write_whole(run_dir / SNAPSHOT, body)\n', '        (run_dir / SNAPSHOT).write_bytes(body)\n'),
-    "a FileRef's key of another kind read (q50 release)": (NAMES_RELEASE, 'set(value) != {"key", "sha256"} or type(value["key"]) is not str:\n', 'set(value) != {"key", "sha256"}:\n'),
-    "a release's fingerprints of other marks read (q50 release)": (NAMES_RELEASE, 'if type(marks) is not dict or set(marks) != set(MARKS) or not all(', 'if type(marks) is not dict or not all('),
-    "a release's fingerprint of another kind read (q50 release)": (NAMES_RELEASE, 'set(marks) != set(MARKS) or not all(type(mark) is str for mark in marks.values()):\n', 'set(marks) != set(MARKS):\n'),
-    "a release's schema of another kind read (q50 release)": (NAMES_RELEASE, '        if type(record["schema"]) is not int or record["schema"] != SCHEMA_VERSION:\n', '        if record["schema"] != SCHEMA_VERSION:\n'),
-    "a release's held barcodes of another kind read (q50 release)": (NAMES_RELEASE, '        if type(record["held"]) is not list or not all(type(code) is str for code in record["held"]):\n', '        if type(record["held"]) is not list:\n'),
+    "a FileRef's key of another kind read (q50 release)": (RELEASE_FORM, 'set(value) != {"key", "sha256"} or type(value["key"]) is not str:\n', 'set(value) != {"key", "sha256"}:\n'),
+    "a release's fingerprints of other marks read (q50 release)": (RELEASE_FORM, 'if type(marks) is not dict or set(marks) != set(MARKS) or not all(', 'if type(marks) is not dict or not all('),
+    "a release's fingerprint of another kind read (q50 release)": (RELEASE_FORM, 'set(marks) != set(MARKS) or not all(type(mark) is str for mark in marks.values()):\n', 'set(marks) != set(MARKS):\n'),
+    "a release's schema of another kind read (q50 release)": (RELEASE_FORM, '        if type(record["schema"]) is not int or record["schema"] != SCHEMA_VERSION:\n', '        if record["schema"] != SCHEMA_VERSION:\n'),
+    "a release's held barcodes of another kind read (q50 release)": (RELEASE_FORM, '        if type(record["held"]) is not list or not all(type(code) is str for code in record["held"]):\n', '        if type(record["held"]) is not list:\n'),
     "an --unhold file with Excel's byte-order mark refused (q50 release)": (NAMES_RELEASE, 'body.decode("utf-8-sig")', 'body.decode("utf-8")'),
     'make writing a release with names off (q50 release)': (NAMES_RELEASE, 'names_on=True,', 'names_on=False,'),
     'show saying names on when they are off (q50 release)': (NAMES_MAIN_FOR_RELEASE, "{'on' if release.names_on else 'off'}", 'on'),
