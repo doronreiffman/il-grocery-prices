@@ -11,6 +11,7 @@ import logging
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
@@ -227,6 +228,44 @@ def _card_not_json(store, folder):
     return Recorded(ArchiveNames(store)), NOT_PINNED
 
 
+def _two_fail(store, folder):
+    """Two releases fail, newest first, before an earlier one passes: both causes, in order, and an alert each."""
+    _put(store, "2026-12-07.1")
+    _put(store, "2026-12-08.1", put_names=False)
+    _put(store, "2026-12-09.1", stored=names_file([COTTAGE], REGISTRY_DAY))
+    return Recorded(ArchiveNames(store)), NOT_PINNED
+
+
+def _fails_then_unread(store, folder):
+    """A release whose hash differs, then a read that fails: its cause and alert, then "published names only"."""
+    _put(store, "2026-12-08.1")
+    _put(store, "2026-12-09.1", stored=names_file([COTTAGE], REGISTRY_DAY))
+    return Recorded(ArchiveNames(store), GONE, _key("2026-12-08.1")), NOT_PINNED
+
+
+def _mirror(folder, *rids):
+    """The sync's mirror holding each release named and its names file."""
+    for rid in rids:
+        release = _release(rid)
+        for key, body in ((_key(release.id), release_body(release)), (release.files["names"].key, NAMES)):
+            path = folder / key.removeprefix("names/")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+
+
+UNREADABLE = PermissionError(13, "Permission denied")
+
+
+def _mirror_listing_fails(store, folder):
+    _mirror(folder, "2026-12-09.1")
+    return Recorded(FolderNames(folder), UNREADABLE, "list"), NOT_PINNED
+
+
+def _mirror_read_fails(store, folder):
+    _mirror(folder, "2026-12-08.1", "2026-12-09.1")
+    return Recorded(FolderNames(folder), UNREADABLE, _release("2026-12-09.1").files["names"].key), NOT_PINNED
+
+
 NOT_USED = "release 2026-12-09.1 not used: "
 UNREAD = "the archive's names/ could not be read"
 CASES = {
@@ -256,13 +295,22 @@ CASES = {
                                   NOT_USED + "the scorecard is not a JSON object"),
     "the scorecard not JSON": (_card_not_json, "2026-12-09.1", "2026-12-08.1",
                                NOT_USED + "the scorecard is not a JSON object"),
+    "two releases failing before an earlier one passes": (
+        _two_fail, "2026-12-09.1", "2026-12-07.1",
+        NOT_USED + "the names file's SHA-256 differs; release 2026-12-08.1 not used: the names file is missing"),
+    "a release failing, then a read failing": (
+        _fails_then_unread, "2026-12-09.1", None,
+        NOT_USED + f"the names file's SHA-256 differs; {UNREAD} (EndpointConnectionError)"),
+    "the mirror's listing failing": (_mirror_listing_fails, None, None, f"{UNREAD} (PermissionError)"),
+    "a mirror's file failing to read": (_mirror_read_fails, "2026-12-09.1", None, f"{UNREAD} (PermissionError)"),
 }
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_choose(case, tmp_path):
-    """Each case once (the module's docstring): the release tried first and the one used, by key; the cause; one alert
-    for each release not used, or one for an archive that could not be read, "published names only"."""
+    """Each case once (the module's docstring): the release tried first and the one used, by key; the cause, its parts
+    joined by "; " in the order met; an alert for each part: one for each release not used, and one for an archive
+    (or the Mac's mirror) that could not be read, "published names only"."""
     setup, tried, used, cause = CASES[case]
     source, pinned = setup(MemoryArchive(), tmp_path)
     found = choose(source, DAY, pinned, REGISTRY)
@@ -272,12 +320,9 @@ def test_choose(case, tmp_path):
     else:
         assert (found.used.key, found.used.id) == (_key(used), used)
     assert found.cause == cause
-    if cause is None:
-        assert found.alerts == ()
-    elif cause.startswith(UNREAD):
-        assert found.alerts == (f"names: {cause}: published names only",)
-    else:
-        assert found.alerts == (f"names: {cause}",)
+    parts = [] if cause is None else cause.split("; ")
+    assert found.alerts == tuple(f"names: {part}: published names only" if part.startswith(UNREAD) else f"names: {part}"
+                                 for part in parts)
     if pinned is not NOT_PINNED:                    # a published day's release alone, never a listing
         assert ("list", RELEASES) not in source.calls
     if pinned is None:
@@ -475,6 +520,23 @@ def test_folder_names_read_the_syncs_mirror(tmp_path):
     assert source.keys("names/") == [_key("2026-12-09.1"), "names/runs/x/names.jsonl"]
     assert (source.get("names/runs/x/names.jsonl"), source.get("names/runs/x/answers.jsonl.gz")) == (b"n", None)
     assert FolderNames(tmp_path / "none").keys(RELEASES) == []
+
+
+def test_the_mirror_is_walked_only_under_the_prefix(tmp_path, monkeypatch):
+    """FolderNames lists from the folder the prefix names, not the whole mirror: the runs' folders, tens of megabytes,
+    are not walked for the release files' listing; names/ itself walks the mirror."""
+    _mirror(tmp_path, "2026-12-09.1")
+    walked, real = [], Path.rglob
+
+    def recorded(self, pattern, **options):
+        walked.append(self)
+        return real(self, pattern, **options)
+
+    monkeypatch.setattr(Path, "rglob", recorded)
+    source = FolderNames(tmp_path)
+    assert source.keys(RELEASES) == [_key("2026-12-09.1")] and walked == [tmp_path / "releases"]
+    assert source.keys("names/") == [_key("2026-12-09.1"), _release("2026-12-09.1").files["names"].key]
+    assert walked[1:] == [tmp_path]
 
 
 def test_archive_names_read_the_archive_store():

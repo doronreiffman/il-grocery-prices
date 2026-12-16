@@ -71,9 +71,10 @@ aws s3 sync "s3://$BUCKET/tables/scored/" data/tables/scored/ --profile "$PROFIL
 aws s3 sync "s3://$BUCKET/forecasts/" data/forecasts/ --exact-timestamps --profile "$PROFILE" --region "$REGION"
 aws s3 sync "s3://$BUCKET/scores/" data/scores/ --profile "$PROFILE" --region "$REGION"
 
-# The model's names (docs/product-names-plan.md, call 11): every release file and the runs, names files and scorecards
-# they name, which the hand build reads from data/names/ (shopper.build's --names). The raw answers, answers.jsonl.gz,
-# stay in the archive: the build never reads them.
+# The model's names (docs/product-names-plan.md, call 11): everything under names/ but the raw answers
+# (answers.jsonl.gz), which stay in the archive: the release files, the runs' files, the test searches' freezes, the
+# scorings, the scorecards and the reads. The hand build reads the release files, and the names files and scorecards
+# they name, from data/names/ (shopper.build's --names); it never reads the raw answers.
 aws s3 sync "s3://$BUCKET/names/" data/names/ --exclude '*answers.jsonl.gz' --profile "$PROFILE" --region "$REGION"
 
 # What the dbt layer reads beyond the items tables (docs/dbt-layer.md, section 1): the named day's prices and

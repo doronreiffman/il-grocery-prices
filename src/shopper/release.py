@@ -17,8 +17,8 @@ it back and refuses any other form (BadRelease), the bytes included.
 
 Where the build reads (a NameSource: `keys(prefix)` and `get(key)`, None for a missing key). On Lambda the archive
 (`ArchiveNames` over a `basket.archive` store); on the Mac the sync's mirror of names/ (`FolderNames`: an archive key
-names/<rest> is <folder>/<rest>), which holds no raw answers. No SHA-256 is asked of the source: the build hashes the
-bytes a read returned, so the hash is of the bytes it parses.
+names/<rest> is <folder>/<rest>, a listing walked from the folder its prefix names), which holds no raw answers. No
+SHA-256 is asked of the source: the build hashes the bytes a read returned, so the hash is of the bytes it parses.
 
 Which release (`choose`). The release files under names/releases/ dated before the build's day, newest first, (date,
 N) with N a whole number; a key there that is not "<id>.json" (a .DS_Store) is passed over with a log line. A day
@@ -31,9 +31,9 @@ passes is used. The other files a release names (the raw answers among them, whi
 read: `names release put` checked them in the archive. A release with names off is used on its release file alone,
 neither its names file nor its scorecard read. Each release not used is the cause "release <id> not used: <what
 failed>" and an alert, "names: " and the cause; a pinned release that fails is never replaced by an earlier one, which
-would change a published day. A listing or a read that fails (ClientError, BotoCoreError) leaves no release used,
-with the cause "the archive's names/ could not be read (<error type>)" and the alert "names: <cause>: published names
-only". The causes in order, joined by "; ", are the day's cause.
+would change a published day. A listing or a read that fails (ClientError, BotoCoreError, or an OSError from the
+Mac's mirror) leaves no release used, with the cause "the archive's names/ could not be read (<error type>)" and the
+alert "names: <cause>: published names only". The causes in order, joined by "; ", are the day's cause.
 
 A published day's record (`as_published`, R8): when its pinned release passes, or none is pinned, the release tried
 and the cause are the published file's, so the day compares equal under B12 and a rerun raises no alert for them; a
@@ -228,8 +228,10 @@ class FolderNames:
         self.folder = folder
 
     def keys(self, prefix: str) -> list[str]:
-        """The archive keys of the files under the folder that start with `prefix`, in order."""
-        found = (NAMES + path.relative_to(self.folder).as_posix() for path in self.folder.rglob("*") if path.is_file())
+        """The archive keys of the files that start with `prefix`, in order, walked from the folder the prefix names
+        (its part up to the last "/"), never the whole mirror for names/releases/."""
+        root = self.folder / prefix.removeprefix(NAMES).rpartition("/")[0]
+        found = (NAMES + path.relative_to(self.folder).as_posix() for path in root.rglob("*") if path.is_file())
         return sorted(key for key in found if key.startswith(prefix))
 
     def get(self, key: str) -> bytes | None:
@@ -344,7 +346,7 @@ def choose(source: NameSource | None, day: date, pinned, covered: Mapping[str, C
             if release is not None:
                 return Names(tried, release, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))
             causes.append(f"release {key.removeprefix(RELEASES).removesuffix('.json')} not used: {cause}")
-    except (ClientError, BotoCoreError) as error:
+    except (ClientError, BotoCoreError, OSError) as error:     # OSError: the Mac's mirror (FolderNames)
         unread = f"the archive's names/ could not be read ({type(error).__name__})"
         alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]
         return Names(tried, None, "; ".join([*causes, unread]), tuple(alerts))
