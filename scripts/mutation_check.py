@@ -6407,6 +6407,19 @@ MUTATIONS = {
     "the held command reading its first run as the brands run (q50 release)": (NAMES_MAIN_FOR_RELEASE, '        found = held(run_of(args.shown_run, SHOWN).readings, run_of(args.brands_run, BRANDS).readings)\n', '        found = held(run_of(args.shown_run, BRANDS).readings, run_of(args.brands_run, SHOWN).readings)\n'),
     'the release refusals not stopping the command (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)', 'BadReadings, NotATuningRun)'),
     'the release commands not dispatched (q50 release)': (NAMES_MAIN_FOR_RELEASE, '        elif args.group == "release":\n', '        elif False:\n'),
+    # Rules the handoff review of 2026-12-15 found with a test and no planted bug: the snapshot a merge copies written
+    # whole, a release file's kinds (a key, the fingerprints' marks, the schema, the held barcodes), an --unhold file
+    # saved with Excel's byte-order mark, a made release's names on, and the show command's first line.
+    'merge writing the snapshot in place (q50 release)': (NAMES_RELEASE, '        write_whole(run_dir / SNAPSHOT, body)\n', '        (run_dir / SNAPSHOT).write_bytes(body)\n'),
+    "a FileRef's key of another kind read (q50 release)": (NAMES_RELEASE, 'set(value) != {"key", "sha256"} or type(value["key"]) is not str:\n', 'set(value) != {"key", "sha256"}:\n'),
+    "a release's fingerprints missing a mark read (q50 release)": (NAMES_RELEASE, 'if type(marks) is not dict or set(marks) != set(MARKS) or not all(', 'if type(marks) is not dict or not all('),
+    "a release's fingerprint of another kind read (q50 release)": (NAMES_RELEASE, 'set(marks) != set(MARKS) or not all(type(mark) is str for mark in marks.values()):\n', 'set(marks) != set(MARKS):\n'),
+    "a release's schema of another kind read (q50 release)": (NAMES_RELEASE, '        if type(record["schema"]) is not int or record["schema"] != SCHEMA_VERSION:\n', '        if record["schema"] != SCHEMA_VERSION:\n'),
+    "a release's held barcodes of another kind read (q50 release)": (NAMES_RELEASE, '        if type(record["held"]) is not list or not all(type(code) is str for code in record["held"]):\n', '        if type(record["held"]) is not list:\n'),
+    "an --unhold file with Excel's byte-order mark refused (q50 release)": (NAMES_RELEASE, 'body.decode("utf-8-sig")', 'body.decode("utf-8")'),
+    'make writing a release with names off (q50 release)': (NAMES_RELEASE, 'names_on=True,', 'names_on=False,'),
+    'show saying names on when they are off (q50 release)': (NAMES_MAIN_FOR_RELEASE, "{'on' if release.names_on else 'off'}", 'on'),
+    'show saying 0 held whatever the release holds (q50 release)': (NAMES_MAIN_FOR_RELEASE, '{len(release.held)} held', '0 held'),
     # Search files a day at the edge (q75): the search behaviour's path pattern, its cache policy's TTLs and cache key, its
     # other settings the default behaviour's, one response headers policy on both, that policy's security headers and
     # Server-Timing, and the default behaviour's managed cache policy. The targets are written out, each break aimed at
