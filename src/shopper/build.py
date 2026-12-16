@@ -127,9 +127,10 @@ read of the 91 days' items tables; not the extraction before them) are the step 
 way, and the model's names (2a) the step `names`; as each of the five steps ends the memory is read
 (`shopper.memory.take`: in the outcome and a line in the log; q85, docs/site-run-memory.md). The outcome's
 `names_tried`, `names_used` and `names_cause` are this run's release tried first, its release used, by key, and its
-cause, and its `names_alerts` the names' alerts, for the site run's summary and alerts (R15). Only `main` reads the
-time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as `now`. Its
-`--names`, by default `<--data>/names`, is the sync's mirror of names/, read when its `releases/` is a folder.
+cause, and its `names_alerts` the names' alerts, for the site run's summary and alerts, and printed by `main`, one
+line each (R15). Only `main` reads the time of day, from its `clock` (the wall clock in UTC unless a test gives
+another), and gives it as `now`. Its `--names`, by default `<--data>/names`, is the sync's mirror of names/, read when
+its `releases/` is a folder.
 """
 import argparse
 import json
@@ -722,6 +723,8 @@ def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(
         print(f"{slug}: tables kept" if took is None else f"{slug}: extracted in {took:.1f} s")
     for error in outcome.promotions_errors.values():
         print(f"promotions not read: {error}")
+    for alert in outcome.names_alerts:      # a hand build's names cause is here alone (R15): its file holds none
+        print(alert)
     products = sum(path.startswith("p/") for path in outcome.pages)
     print(f"covered: {products:,} products")
     frozen = outcome.frozen

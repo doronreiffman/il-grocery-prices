@@ -6937,6 +6937,7 @@ MUTATIONS = {
     "the outcome's cause left out (q50 choose)": (SHOP_BUILD, 'names_cause=chosen.cause,', 'names_cause=None,'),
     "the summary's release tried read from the site-day file (q50 choose)": (BASKET_HANDLER, '"tried": outcome.names_tried', '"tried": outcome.site_day["inputs"].get("names_tried")'),
     "the summary's cause read from the site-day file (q50 choose)": (BASKET_HANDLER, '"cause": outcome.names_cause}', '"cause": found.get("cause")}'),
+    "the hand command's names alerts not printed (q50 choose)": (SHOP_BUILD, '        print(alert)\n', '        pass\n'),
     'raw answers synced (q50 sync)': (SYNC_SCRIPT, " --exclude '*answers.jsonl.gz' --profile", ' --profile'),
     'names/ not synced (q50 sync)': (SYNC_SCRIPT, 'aws s3 sync "s3://$BUCKET/names/" data/names/ --exclude \'*answers.jsonl.gz\' --profile "$PROFILE" --region "$REGION"\n', ''),
     'names/ not readable by the basket function (q50 template)': (BASKET_TEMPLATE, '                - !Sub "${ArchiveBucket.Arn}/names/*"\n', ''),

@@ -1373,6 +1373,35 @@ def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
     assert revised.names_alerts == [f"names: {cause}"]
 
 
+def test_the_command_prints_the_names_alerts(tmp_path, capsys, monkeypatch):
+    """R15: a hand build's names cause lives only in its alerts (its site-day file holds none), so the command prints
+    the names' alerts, one line each, as the site run alerts them, beside the promotions lines and before `covered`:
+    here a morning that fell back to the earlier release, the newer one's names file missing. A rerun of the day uses
+    the release it names, with no cause, and prints no names line."""
+    monkeypatch.setattr(shop_build, "read", Counting())   # the command's reader (q85)
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store)
+    source = ArchiveNames(store)
+    for key in source.keys("names/"):                      # the sync's mirror: names/<rest> is data/names/<rest>
+        path = data / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(source.get(key))
+    args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1",
+            "--collected-by", "11:48"]
+    clock = ticking(AFTER)
+    assert main(args, clock=clock) == 0
+    lines = capsys.readouterr().out.splitlines()
+    alert = f"names: release {NEWER} not used: the names file is missing"
+    assert [line for line in lines if line.startswith("names: ")] == [alert]
+    assert lines.index(alert) < next(at for at, line in enumerate(lines) if line.startswith("covered: "))
+    assert _site_day(site)["inputs"]["names_used"] == _key(EARLIER)
+    assert main(args, clock=clock) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert f"site day: unchanged: {site_day_path(site, DAY)}" in lines
+    assert [line for line in lines if line.startswith("names: ")] == []
+
+
 @pytest.mark.parametrize("given, mirror, expected", [
     (None, "data/names", "data/names"), (None, None, None), ("other", "other", "other"), ("other", None, None)])
 def test_the_command_reads_the_syncs_mirror_of_names(tmp_path, monkeypatch, given, mirror, expected):
