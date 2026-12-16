@@ -35,12 +35,13 @@ would change a published day. A listing or a read that fails (ClientError, BotoC
 Mac's mirror) leaves no release used, with the cause "the archive's names/ could not be read (<error type>)" and the
 alert "names: <cause>: published names only". The causes in order, joined by "; ", are the run's cause.
 
-The release tried first and the cause are facts of one run, for the site run's summary and alerts alone, never the
-site-day file's (R15, the owner's): B12 freezes a published site-day file, so a passing read error or a newer
-release refused would become part of the day for good. A published day's rerun takes nothing from its file but the
-pin: its counts are worked out again from the pinned release, the same with the same release and registry, so the day
-compares equal; a pinned release that fails now leaves no release used and no block, and B12 then stops the run
-unless the day is revised.
+The release tried first and the cause are facts of one run, never the site-day file's (R15, the owner's): the cause
+goes to the run's log, each alert a warning as the build's names step ends (`shopper.build`), and, on a run that
+finishes, to the site run's alerts and summary, the summary naming the release tried too. B12 freezes a published
+site-day file, so a passing read error or a newer release refused would become part of the day for good. A published
+day's rerun takes nothing from its file but the pin: its counts are worked out again from the pinned release, the same
+with the same release and registry, so the day compares equal; a pinned release that fails now leaves no release used
+and no block, and B12 then stops the run unless the day is revised.
 
 The model's names (`extras`, R5), for each product with a reading of a release with names on: the names the word index
 files, `shopper.readings.searched_names` (the English name, then the Hebrew names `hebrew_names` keeps against the
