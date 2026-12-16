@@ -16,6 +16,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import sys
 from dataclasses import fields, replace
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
@@ -1373,12 +1375,78 @@ def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
     assert revised.names_alerts == [f"names: {cause}"]
 
 
-def test_the_command_prints_the_names_alerts(tmp_path, capsys, monkeypatch):
-    """R15: a hand build's names cause lives only in its alerts (its site-day file holds none), so the command prints
-    the names' alerts, one line each, as the site run alerts them, beside the promotions lines and before `covered`:
-    here a morning that fell back to the earlier release, the newer one's names file missing. A rerun of the day uses
-    the release it names, with no cause, and prints no names line."""
-    monkeypatch.setattr(shop_build, "read", Counting())   # the command's reader (q85)
+def test_each_names_alert_is_logged_as_the_names_step_ends(tmp_path, caplog):
+    """Each names alert goes into the run's log as the names step ends, a warning of its own, word for word and in
+    `names_alerts`' order (the release's, then the block's), before the step's line: so the log says why a release
+    was not used on any run that reaches the step, one that stops later included (the handoff review of 2026-12-16).
+    Here a morning that fell back to the earlier release, the newer one's names file missing, and whose products with
+    an English name fell from 5 to 2."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store)
+    earlier = site_day_path(site, DAY - timedelta(days=1))
+    earlier.parent.mkdir(parents=True)
+    earlier.write_text(json.dumps({"out_of_reach": [], "names": {"with": 5, "without": 0}}), encoding="utf-8")
+    with caplog.at_level(logging.INFO, logger="shopper"):
+        outcome = _build(data, site, names=ArchiveNames(store))
+    assert outcome.names_alerts == [f"names: release {NEWER} not used: the names file is missing",
+                                    "names: products with an English name fell from 5 to 2"]
+    ours = [record for record in caplog.records if record.name == "shopper.build"]
+    warned = [at for at, record in enumerate(ours) if record.levelno == logging.WARNING]
+    assert [ours[at].getMessage() for at in warned] == outcome.names_alerts
+    step = next(at for at, record in enumerate(ours) if record.getMessage().startswith("step names: "))
+    assert warned == list(range(step - len(warned), step))
+
+
+def test_a_stopped_rerun_logs_why_its_release_failed(tmp_path, caplog):
+    """A rerun of a published day whose release now fails stops (B12's RevisionNeeded, naming `inputs` and `names`
+    among what differs, never why), and the release's cause is in the run's log before the stop, a warning word for
+    word as its alert (the handoff review of 2026-12-16): the outcome that carries the alerts is never returned. Here
+    the release's names file holds other bytes."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE)
+    _build(data, site, names=ArchiveNames(store))
+    assert _site_day(site)["inputs"]["names_used"] == _key(NEWER)
+    store._put_plain(f"names/runs/{NEWER[:10]}/000000Z-live-1000/names.jsonl", NAMES_FILE + b"\n",
+                     "application/x-ndjson")
+    with caplog.at_level(logging.WARNING, logger="shopper"), \
+            pytest.raises(RevisionNeeded, match="inputs, names differ"):
+        _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    # the warnings of both builds (the first, clean, gives none): basket.handler, once imported, sets `shopper` to INFO
+    warned = [(record.name, record.levelno, record.getMessage()) for record in caplog.records
+              if record.levelno >= logging.WARNING]
+    assert warned == [("shopper.build", logging.WARNING,
+                       f"names: release {NEWER} not used: the names file's SHA-256 differs")]
+
+
+# The Mac's command in a process of its own, as `python -m shopper.build` runs it: `main` with no logging set up, so a
+# warning's message reaches stderr through Python's last-resort handler (under pytest the logging plugin's handlers
+# stand in its place). Its clock and its memory reader are given, as test data never reads the clock or the machine.
+COMMAND = ("import sys; from datetime import datetime; from shopper import build; from shopper.memory import Reading; "
+           "build.read = lambda: Reading(None, None, None, None); "
+           "sys.exit(build.main(sys.argv[2:], clock=lambda: datetime.fromisoformat(sys.argv[1])))")
+ROOT = Path(__file__).parent.parent
+
+
+def _command(args: list[str], now: datetime) -> subprocess.CompletedProcess:
+    """COMMAND at `now` on this checkout's code, in the environment of the golden's run of its own."""
+    env = os.environ | {"PYTHONPATH": str(ROOT / "src")}
+    return subprocess.run([sys.executable, "-c", COMMAND, now.isoformat(), *args], cwd=ROOT, env=env,
+                          capture_output=True, text=True, timeout=300)
+
+
+def _names_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("names: ")]
+
+
+def test_the_command_shows_the_names_alerts_on_stderr(tmp_path):
+    """A hand build's names alerts reach the screen with no logging set up: each is a warning of the build's log as
+    the names step ends, printed on stderr once, on a build that finishes and on one that stops alike (the handoff
+    review of 2026-12-16; its site-day file holds no cause, R15). A morning that fell back to the earlier release, the
+    newer one's names file missing: the alert on stderr, none on stdout. A rerun of the day uses the release it names,
+    with no cause, and shows no names line. With that release's names file then gone from the mirror, a rerun stops
+    (RevisionNeeded, exit 1), the alert saying why before the stop's message."""
     data, site = tree(tmp_path), tmp_path / "site"
     store = _archive()
     _fell_back(store)
@@ -1389,17 +1457,23 @@ def test_the_command_prints_the_names_alerts(tmp_path, capsys, monkeypatch):
         path.write_bytes(source.get(key))
     args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1",
             "--collected-by", "11:48"]
-    clock = ticking(AFTER)
-    assert main(args, clock=clock) == 0
-    lines = capsys.readouterr().out.splitlines()
-    alert = f"names: release {NEWER} not used: the names file is missing"
-    assert [line for line in lines if line.startswith("names: ")] == [alert]
-    assert lines.index(alert) < next(at for at, line in enumerate(lines) if line.startswith("covered: "))
+    first = _command(args, AFTER)
+    assert first.returncode == 0, first.stderr[-3000:]
+    assert _names_lines(first.stderr) == [f"names: release {NEWER} not used: the names file is missing"]
+    assert _names_lines(first.stdout) == []
     assert _site_day(site)["inputs"]["names_used"] == _key(EARLIER)
-    assert main(args, clock=clock) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert f"site day: unchanged: {site_day_path(site, DAY)}" in lines
-    assert [line for line in lines if line.startswith("names: ")] == []
+    again = _command(args, AFTER_LATER)
+    assert again.returncode == 0, again.stderr[-3000:]
+    assert f"site day: unchanged: {site_day_path(site, DAY)}" in again.stdout.splitlines()
+    assert _names_lines(again.stdout) == _names_lines(again.stderr) == []
+    (data / f"names/runs/{EARLIER[:10]}/000000Z-live-1000/names.jsonl").unlink()
+    stopped = _command(args, AFTER_LATER)
+    assert stopped.returncode == 1, stopped.stderr[-3000:]
+    alert = f"names: release {EARLIER} not used: the names file is missing"
+    lines = stopped.stderr.splitlines()
+    assert _names_lines(stopped.stderr) == [alert] and _names_lines(stopped.stdout) == []
+    stop = next(at for at, line in enumerate(lines) if "is published with other numbers" in line)
+    assert "inputs, names differ" in lines[stop] and lines.index(alert) < stop
 
 
 @pytest.mark.parametrize("given, mirror, expected", [
