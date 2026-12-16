@@ -356,6 +356,18 @@ def test_sync_sh_keeps_s3s_time_on_the_items_tables(tmp_path):
         assert "--exact-timestamps" in call
 
 
+def test_sync_sh_never_fetches_raw_answers(tmp_path):
+    """The model's names under the archive's names/ come down to data/names/ (docs/product-names-plan.md, call 11), the
+    release files, the names files and the scorecards the hand build reads among them, stack or none; a run's raw
+    answers (answers.jsonl.gz) stay in the archive."""
+    for calls in (_sync(tmp_path, "2026-11-07", SITE_BUCKET=SITE_BUCKET), _sync(tmp_path / "no-stack", "2026-11-07")):
+        for key in ("names/releases/2026-12-09.1.json", "names/runs/2026-12-08/000000Z-live-1000/names.jsonl",
+                    "names/scorecards/2026-12-08/x.json"):
+            [call] = _brought(calls, ARCHIVE, "data", key)
+            assert call[-4:] == PROFILE
+        assert not _brought(calls, ARCHIVE, "data", "names/runs/2026-12-08/000000Z-live-1000/answers.jsonl.gz")
+
+
 def test_sync_sh_never_writes_to_aws(tmp_path):
     stack = _sync(tmp_path / "stack", "2026-11-07", SITE_BUCKET=SITE_BUCKET)
     for calls in (stack, _sync(tmp_path / "no-stack", "2026-11-07")):
@@ -380,7 +392,7 @@ def test_sync_sh_reads_the_archive_bucket_from_the_collector_stack(tmp_path):
     calls = _sync(tmp_path, "2026-11-07", ARCHIVE_BUCKET=other)
     assert calls[0][:2] == ["sts", "get-caller-identity"] and calls[1] == ARCHIVE_OUTPUT
     archive = [call for call in _syncs(calls) if call[3].startswith("data/")]
-    assert len(archive) == 9 and all(call[2].startswith(f"s3://{other}/") for call in archive)
+    assert len(archive) == 10 and all(call[2].startswith(f"s3://{other}/") for call in archive)   # names/ the 10th
 
 
 @pytest.mark.parametrize(("env", "said"), [

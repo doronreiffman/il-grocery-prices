@@ -652,6 +652,10 @@ Resources:
             # stored forecasts or scores file back, and its time, to say whether a new file is the
             # same, so those two folders are read here as well. tables/ holds every kind of table,
             # the shopper site's items, covered and scored ones included, so it takes no new line.
+            # The site run reads the model's names under names/ (docs/product-names.md, section 4):
+            # each release file it tries under names/releases/, and the names file and scorecard
+            # that release names; read only, the Mac puts them. Its list of names/releases/ is
+            # ListArchive's.
             - Sid: ReadArchive
               Effect: Allow
               Action: s3:GetObject
@@ -662,6 +666,7 @@ Resources:
                 - !Sub "${ArchiveBucket.Arn}/basket/*"
                 - !Sub "${ArchiveBucket.Arn}/forecasts/*"
                 - !Sub "${ArchiveBucket.Arn}/scores/*"
+                - !Sub "${ArchiveBucket.Arn}/names/*"
             # Each chain's table and report of the day: plain puts, replacing an earlier run's.
             - Sid: WriteTables
               Effect: Allow

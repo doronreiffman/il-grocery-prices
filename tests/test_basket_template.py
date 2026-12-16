@@ -27,6 +27,7 @@ from shopper.build import LEDGER
 from shopper.freeze import archive_key, scores_archive_key, scores_site_key, site_key
 from shopper.pages import store_path
 from shopper.product import page_path
+from shopper.release import RELEASES
 from shopper.search import browse_path, pieces
 from shopper.siteday import site_day_path
 from test_memory import Counting
@@ -171,15 +172,16 @@ def test_role_cannot_delete_bypass_the_lock_or_change_either_bucket(basket_state
 
 
 def test_role_grants_exactly_what_the_code_does(basket_statements):
-    """Reads of the archive's raw files, manifests, tables, basket records and the day's forecasts and scores (a
-    refused locked put of a record is compared through head_object, which needs s3:GetObject); plain puts of the
+    """Reads of the archive's raw files, manifests, tables, basket records, the day's forecasts and scores (a
+    refused locked put of a record is compared through head_object, which needs s3:GetObject), and the model's names
+    under names/ (the release files and the files they name, q50 Task 17); plain puts of the
     tables; locked puts of the records, forecasts and scores (each sets its retain-until date, which needs
     s3:PutObjectRetention); a list of the archive, which is all the check-record gate needs; reads of the site's
     published day files, forecasts and scores for the guard; puts of its fixed pages, product, browse, search and store
     files, the shared files under assets/, day files, forecasts and scores, a list of it; one distribution's
     invalidation."""
     archive = [{"Fn::Sub": "${ArchiveBucket.Arn}/" + folder + "/*"}
-               for folder in ("raw", "manifests", "tables", "basket", "forecasts", "scores")]
+               for folder in ("raw", "manifests", "tables", "basket", "forecasts", "scores", "names")]
     locked = [{"Fn::Sub": "${ArchiveBucket.Arn}/" + folder + "/*"} for folder in ("basket", "forecasts", "scores")]
     published = [_site(folder + "/*") for folder in ("days", "site-days", "forecasts", "scores")]
     pages = [_site(page) for page in ("index.html", "method.html", "record.html", "basket.html", "search.js")]
@@ -207,7 +209,8 @@ def test_role_prefixes_are_the_codes_keys(basket_statements):
     by_sid = {statement["Sid"]: _resources(statement) for statement in basket_statements}
     table, record = table_key("shufersal", day, "prices.parquet"), record_key(day, "r")
     frozen, scored = archive_key(day), scores_archive_key(day)
-    read = [raw_key("shufersal", day, "x"), manifest_key(day, "shufersal", "r"), table, record, frozen, scored]
+    read = [raw_key("shufersal", day, "x"), manifest_key(day, "shufersal", "r"), table, record, frozen, scored,
+            f"{RELEASES}2026-11-01.1.json"]
     assert by_sid["ReadArchive"] == [_prefix(key) for key in read]
     # Every kind of table, the shopper site's two of no chain included, is under tables/, which the role names once.
     tables = [kind_key(kind, "shufersal", day, name) for kind, names in TABLES.items() for name in names]

@@ -1,5 +1,6 @@
-"""A release file's form (docs/product-names.md section 4; docs/product-names-plan.md Task 15 and its calls 11 and 12).
-The site's build reads release files on Lambda, whose package holds src/ alone, and the Mac's `names release` commands
+"""A release file's form, and the release the site's build uses (docs/product-names.md sections 4 and 6;
+docs/product-names-plan.md Tasks 15 and 17, their calls 11, 12, 24 and 25, and Task 17's rulings R2 to R11). The site's
+build reads release files on Lambda, whose package holds src/ alone, and the Mac's `names release` commands
 (`names.release`) write them: so the form lives here, one reader for both, and nothing under src/ imports the offline
 package `names` (tests/test_dependencies.py).
 
@@ -13,16 +14,66 @@ barcodes held back, sorted, none twice; "files", each a {"key", "sha256"}: "name
 one is named; "fingerprints" by role ("shown" and "brands", each the run record's prompt, schema and model); "made_at",
 an ISO time with its offset; and "base", the id of the release the file was made over, or null. `read_release` reads
 it back and refuses any other form (BadRelease), the bytes included.
+
+Where the build reads (a NameSource: `keys(prefix)` and `get(key)`, None for a missing key). On Lambda the archive
+(`ArchiveNames` over a `basket.archive` store); on the Mac the sync's mirror of names/ (`FolderNames`: an archive key
+names/<rest> is <folder>/<rest>), which holds no raw answers. No SHA-256 is asked of the source: the build hashes the
+bytes a read returned, so the hash is of the bytes it parses.
+
+Which release (`choose`). The release files under names/releases/ dated before the build's day, newest first, (date,
+N) with N a whole number; a key there that is not "<id>.json" (a .DS_Store) is passed over with a log line. A day
+whose site-day file is published takes the release that file names (`pinned_by`: its inputs' names_used) alone, with
+no listing, and none when it names none. Each candidate in turn: its release file reads (`read_release`); the names
+file it names, and the scorecard when it names one, are there and their bytes' SHA-256 is the release's; the names
+file keeps its contract (`shopper.readings.read_names_file` against the build's covered registry, which skips and counts
+a line failing a check, or a barcode the registry lacks, within its 1%); the scorecard is a JSON object. The first that
+passes is used. The other files a release names (the raw answers among them, which the sync never fetches) are not
+read: `names release put` checked them in the archive. A release with names off is used on its release file alone,
+neither its names file nor its scorecard read. Each release not used is the cause "release <id> not used: <what
+failed>" and an alert, "names: " and the cause; a pinned release that fails is never replaced by an earlier one, which
+would change a published day. A listing or a read that fails (ClientError, BotoCoreError) leaves no release used,
+with the cause "the archive's names/ could not be read (<error type>)" and the alert "names: <cause>: published names
+only". The causes in order, joined by "; ", are the day's cause.
+
+A published day's record (`as_published`, R8): when its pinned release passes, or none is pinned, the release tried
+and the cause are the published file's, so the day compares equal under B12 and a rerun raises no alert for them; a
+pinned release that fails now keeps its own cause and alert, and B12 then stops the run unless the day is revised.
+
+The model's names (`extras`, R5), for each product with a reading of a release with names on: the names the word index
+files, `shopper.readings.searched_names` (the English name, then the Hebrew names `hebrew_names` keeps against the
+product's published names, as the scorer's row C files them); the English name as shown, `shown_name`'s, when the
+release is shown and the product is not held, else ""; and the count's cases, `shown_name`'s, over every product with a
+reading. `english` gives a page's English name, or None.
+
+The site-day file's names block (`block`, R9 and R10), written when a release was used or there is a cause: with (the
+covered products with a reading, held ones among them), held, shown (with less held when the release is shown, else 0),
+without (the covered less with), skipped (the names file's), the count's cases and the cause. Names off: with, held and
+shown 0, the others null. None used: every count null. Its alerts, against the latest published site-day file before
+the day: "names: products without an English name passed 1,000 (<n> today)" on the morning `without` first passes
+UNREAD_LIMIT (the previous file's null, absent or at most the limit); "names: products with an English name fell from
+<before> to <now>" when `with` falls, both numbers.
 """
+import hashlib
 import json
+import logging
 import re
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
+from pathlib import Path
+from typing import Protocol
 
-from shopper.readings import SCHEMA_VERSION
+from botocore.exceptions import BotoCoreError, ClientError
 
+from shopper.history import Covered
+from shopper.readings import SCHEMA_VERSION, BadNamesFile, Reading, read_names_file, searched_names, shown_name
+from shopper.wordindex import Extra
+
+NAMES = "names/"
 RELEASES = "names/releases/"
+UNREAD_LIMIT = 1000     # products without an English name: the alert's limit (the plan's call 24)
+NOT_PINNED = object()   # `choose`'s pinned for a day with no published site-day file
 SHOWN, BRANDS = "shown", "brands"
 RELEASED = (SHOWN, BRANDS)          # the roles a release names, in its lists' order
 MARKS = ("prompt", "schema", "model")
@@ -32,6 +83,9 @@ FILES = {"names", "snapshot", *LISTS}
 SCORECARD = "scorecard"
 ID = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})\.([1-9][0-9]*)")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+log = logging.getLogger(__name__)
 
 
 class BadRelease(ValueError):
@@ -144,3 +198,215 @@ def read_release(body: bytes) -> ReleaseFile:
         raise BadRelease("not a release file as written: keys sorted, indented one space, held sorted and none twice, "
                          "one line break at the end")
     return release
+
+
+class NameSource(Protocol):
+    """Where the build reads names/ (the module's docstring)."""
+
+    def keys(self, prefix: str) -> list[str]: ...
+
+    def get(self, key: str) -> bytes | None: ...
+
+
+class ArchiveNames:
+    """The archive's names/, through a `basket.archive` store (S3Archive or MemoryArchive)."""
+
+    def __init__(self, store):
+        self.store = store
+
+    def keys(self, prefix: str) -> list[str]:
+        return self.store._keys(prefix)
+
+    def get(self, key: str) -> bytes | None:
+        return self.store._get(key)
+
+
+class FolderNames:
+    """The Mac's mirror of names/ (scripts/sync.sh): an archive key names/<rest> is <folder>/<rest>."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+
+    def keys(self, prefix: str) -> list[str]:
+        """The archive keys of the files under the folder that start with `prefix`, in order."""
+        found = (NAMES + path.relative_to(self.folder).as_posix() for path in self.folder.rglob("*") if path.is_file())
+        return sorted(key for key in found if key.startswith(prefix))
+
+    def get(self, key: str) -> bytes | None:
+        path = self.folder / key.removeprefix(NAMES)
+        return path.read_bytes() if path.is_file() else None
+
+
+@dataclass(frozen=True)
+class Release:
+    """A release the build uses: its release file's key and id, its word on names and on showing them, its held
+    barcodes, its readings of the covered products, its names file's lines skipped by reason, and its scorecard
+    (None when it names none). Names off: no readings, nothing skipped, no scorecard."""
+    key: str
+    id: str
+    names_on: bool
+    shown: bool
+    held: frozenset[str]
+    readings: dict[str, Reading]
+    skipped: dict[str, int]
+    scorecard: dict | None
+
+
+@dataclass(frozen=True)
+class Names:
+    """What `choose` found: the release file's key tried first, the release used, the cause, and the alerts."""
+    tried: str | None
+    used: Release | None
+    cause: str | None
+    alerts: tuple[str, ...]
+
+
+NONE = Names(None, None, None, ())
+
+
+def _candidates(keys: Iterable[str], day: date) -> list[str]:
+    """The release files' keys dated before `day`, newest first; any other key passed over with a log line."""
+    found = []
+    for key in keys:
+        text = key.removeprefix(RELEASES).removesuffix(".json")
+        try:
+            if f"{RELEASES}{text}.json" != key:
+                raise BadRelease(text)
+            on = parse_id(text)
+        except BadRelease:
+            log.info("names: %s passed over: not a release file's key, %s<id>.json", key, RELEASES)
+            continue
+        if on[0] < day:
+            found.append((on, key))
+    return [key for _, key in sorted(found, reverse=True)]
+
+
+def _fetched(source: NameSource, ref: FileRef, what: str) -> tuple[bytes | None, str | None]:
+    """The bytes of the file `ref` names, or the cause: missing, or a SHA-256 not the release's."""
+    body = source.get(ref.key)
+    if body is None:
+        return None, f"{what} is missing"
+    if hashlib.sha256(body).hexdigest() != ref.sha256:
+        return None, f"{what}'s SHA-256 differs"
+    return body, None
+
+
+def _scorecard(body: bytes) -> dict | None:
+    """The scorecard's JSON object, or None for anything else."""
+    try:
+        found = json.loads(body)
+    except ValueError:
+        return None
+    return found if type(found) is dict else None
+
+
+def _release(source: NameSource, key: str, covered: Mapping[str, Covered]) -> tuple[Release | None, str | None]:
+    """The release at `key` as the build uses it, or what failed (the module's docstring)."""
+    body = source.get(key)
+    if body is None:
+        return None, "the release file is missing"
+    try:
+        found = read_release(body)
+    except BadRelease:
+        return None, "not a release file"
+    held = frozenset(found.held)
+    if not found.names_on:          # the release file's word alone (R11)
+        return Release(key, found.id, False, found.shown, held, {}, {}, None), None
+    names, cause = _fetched(source, found.files["names"], "the names file")
+    if cause is not None:
+        return None, cause
+    try:
+        read = read_names_file(names, covered)
+    except BadNamesFile as error:
+        return None, f"the names file breaks its contract: {error}"
+    card = None
+    if SCORECARD in found.files:
+        card_body, cause = _fetched(source, found.files[SCORECARD], "the scorecard")
+        if cause is not None:
+            return None, cause
+        card = _scorecard(card_body)
+        if card is None:
+            return None, "the scorecard is not a JSON object"
+    return Release(key, found.id, True, found.shown, held, read.readings, read.skipped, card), None
+
+
+def choose(source: NameSource | None, day: date, pinned, covered: Mapping[str, Covered]) -> Names:
+    """The release the build of `day` uses, of the products `covered` holds (the module's docstring): `pinned` is
+    NOT_PINNED, or a published day's release file key, or None when that day names none."""
+    if source is None or pinned is None:
+        return NONE
+    tried, causes = None, []
+    try:
+        keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]
+        for key in keys:
+            tried = tried or key
+            release, cause = _release(source, key, covered)
+            if release is not None:
+                return Names(tried, release, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))
+            causes.append(f"release {key.removeprefix(RELEASES).removesuffix('.json')} not used: {cause}")
+    except (ClientError, BotoCoreError) as error:
+        unread = f"the archive's names/ could not be read ({type(error).__name__})"
+        alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]
+        return Names(tried, None, "; ".join([*causes, unread]), tuple(alerts))
+    return Names(tried, None, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))
+
+
+def pinned_by(published: Mapping | None):
+    """`choose`'s pinned for a day whose published site-day file is `published` (None for none): NOT_PINNED, or the
+    file's inputs' names_used, None when it names none."""
+    return NOT_PINNED if published is None else published["inputs"].get("names_used")
+
+
+def as_published(names: Names, published: Mapping | None) -> Names:
+    """`names` with a published day's record taken as given (the module's docstring, R8)."""
+    if published is None or names.cause is not None:
+        return names
+    return replace(names, tried=published["inputs"].get("names_tried"),
+                   cause=(published.get("names") or {}).get("cause"))
+
+
+def extras(names: Names, covered: Mapping[str, Covered]) -> tuple[dict[str, Extra], dict[str, int]]:
+    """The word index's model names by barcode, and the count's cases (the module's docstring, R5)."""
+    used = names.used
+    if used is None or not used.names_on:
+        return {}, {}
+    found, cases = {}, Counter()
+    for code, reading in used.readings.items():
+        item = covered[code]
+        shown, case = shown_name(reading, item)
+        found[code] = Extra(shown if used.shown and code not in used.held else "",
+                            searched_names(reading, item.names.values()))
+        cases[case] += 1
+    return found, dict(sorted(cases.items()))
+
+
+def english(extras: Mapping[str, Extra], code: str) -> str | None:
+    """The English name a product's page shows (Task 18), or None: no reading, held, search-only or names off."""
+    found = extras.get(code)
+    return found.shown or None if found is not None else None
+
+
+def block(names: Names, covered: Mapping[str, Covered], counts: Mapping[str, int],
+          previous: Mapping | None) -> tuple[dict | None, list[str]]:
+    """The site-day file's names block, None when no release was used and there is no cause, and its alerts against
+    the previous published site-day file `previous` (the module's docstring, R9 and R10)."""
+    used = names.used
+    if used is None and names.cause is None:
+        return None, []
+    if used is None:
+        found = dict.fromkeys(("with", "without", "held", "shown", "skipped", "count_cases"))
+    elif not used.names_on:
+        found = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
+    else:
+        count, held = len(used.readings), len(used.held & used.readings.keys())
+        found = {"with": count, "without": len(covered) - count, "held": held,
+                 "shown": count - held if used.shown else 0, "skipped": dict(used.skipped),
+                 "count_cases": dict(sorted(counts.items()))}
+    found["cause"] = names.cause
+    before = (previous or {}).get("names") or {}
+    alerts = []
+    if found["without"] is not None and found["without"] > UNREAD_LIMIT >= (before.get("without") or 0):
+        alerts.append(f"names: products without an English name passed {UNREAD_LIMIT:,} ({found['without']:,} today)")
+    if found["with"] is not None and before.get("with") is not None and found["with"] < before["with"]:
+        alerts.append(f"names: products with an English name fell from {before['with']:,} to {found['with']:,}")
+    return found, alerts

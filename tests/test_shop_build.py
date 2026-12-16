@@ -46,10 +46,12 @@ from shopper.history import History, covered, covered_path, load
 from shopper.items import items_path
 from shopper.pages import store_path
 from shopper.product import page_path
+from shopper.readings import Reading, names_file
+from shopper.release import ArchiveNames, FolderNames
 from shopper.score import DaySummary, read_summary, summary_json, summary_path
 from shopper.search import PIECE_MAX, SCRIPT
 from shopper.siteday import site_day_path
-from shopper.wordindex import EMPTY_MANIFEST
+from shopper.wordindex import EMPTY_MANIFEST, Extra
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as real_word_files
@@ -58,6 +60,7 @@ from test_build import BASKET, DAY, EGGS, MILK, PASTA, built, golden_tree, ticki
 import test_product as product
 from test_history import _row, _table
 from test_memory import Counting
+from test_release import _key, _put
 
 # Synthetic GS1 codes: A beyond the read, B not listed across its column today, C never listed across it
 A, B, C = "2000000000046", "2000000000053", "2000000000060"
@@ -1091,7 +1094,7 @@ def test_the_build_writes_the_word_index_beside_the_pieces(tmp_path, monkeypatch
     monkeypatch.setattr(shop_build, "word_files", recorded)
     outcome = _build(data, site)
     [(covered_now, extras)] = calls
-    assert extras is None and sorted(covered_now) == sorted([MILK, PASTA, EGGS, A, B])
+    assert extras == {} and sorted(covered_now) == sorted([MILK, PASTA, EGGS, A, B])
     held = _word_files(site)
     assert held == dict(real_word_files(covered_now))
     assert WORD_MANIFEST in held and len(held) > 1
@@ -1139,10 +1142,10 @@ def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
     data, site = tree(tmp_path), tmp_path / "site"
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site)
-    assert list(outcome.seconds) == ["history", "scoring", "pass", "words"]
+    assert list(outcome.seconds) == ["history", "names", "scoring", "pass", "words"]
     assert all(isinstance(took, float) and took >= 0 for took in outcome.seconds.values())
     lines = [re.fullmatch(r"step (\w+): (\d+\.\d) s", record.getMessage()) for record in caplog.records]
-    assert [found[1] for found in lines if found] == ["history", "scoring", "pass", "words"]
+    assert [found[1] for found in lines if found] == ["history", "names", "scoring", "pass", "words"]
     assert [float(found[2]) for found in lines if found and found[1] == "words"] == [
         float(f"{outcome.seconds['words']:.1f}")]
 
@@ -1185,14 +1188,16 @@ def test_each_build_step_reads_memory_as_it_ends(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site, memory=Counting())
     assert outcome.memory == {"history": {"peak": 1, "now": 10, "used": 100, "cache": None},
-                              "scoring": {"peak": 2, "now": 20, "used": 200, "cache": None},
-                              "pass": {"peak": 3, "now": 30, "used": 300, "cache": None},
-                              "words": {"peak": 4, "now": 40, "used": 400, "cache": None}}
-    assert list(outcome.memory) == ["history", "scoring", "pass", "words"]
+                              "names": {"peak": 2, "now": 20, "used": 200, "cache": None},
+                              "scoring": {"peak": 3, "now": 30, "used": 300, "cache": None},
+                              "pass": {"peak": 4, "now": 40, "used": 400, "cache": None},
+                              "words": {"peak": 5, "now": 50, "used": 500, "cache": None}}
+    assert list(outcome.memory) == ["history", "names", "scoring", "pass", "words"]
     lines = [re.match(r"(step|memory) (\w+): ", record.getMessage()) for record in caplog.records]
     assert [(found[1], found[2]) for found in lines if found] == [
-        ("step", "history"), ("memory", "history"), ("step", "scoring"), ("memory", "scoring"),
-        ("step", "pass"), ("memory", "pass"), ("step", "words"), ("memory", "words")]
+        ("step", "history"), ("memory", "history"), ("step", "names"), ("memory", "names"),
+        ("step", "scoring"), ("memory", "scoring"), ("step", "pass"), ("memory", "pass"),
+        ("step", "words"), ("memory", "words")]
 
 
 def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypatch):
@@ -1214,3 +1219,131 @@ def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypa
     monkeypatch.setattr(shop_build, "MANIFEST_MAX", len(real))                # at its cap: published
     data, site = tree(tmp_path / "at"), tmp_path / "at" / "site"
     assert _build(data, site).words.published and _word_files(site)[WORD_MANIFEST] == real
+
+
+# ---- the model's names (q50, the product-names plan's Task 17) ----
+
+# Synthetic readings of two of the tree's covered products, in a names file of a registry before DAY.
+MILK_READING = Reading(MILK, "Milk 3%", ("חלב",), "", None)
+PASTA_READING = Reading(PASTA, "Spaghetti", ("פסטה",), "", None)
+NAMES_FILE = names_file([MILK_READING, PASTA_READING], DAY - timedelta(days=3))
+EARLIER, NEWER = "2025-12-30.1", "2025-12-31.1"        # two releases dated before DAY
+
+
+def test_the_word_entries_carry_the_model_names(tmp_path, monkeypatch):
+    """The build files the model's names of the release it uses in the word index (`shopper.release.extras`): each
+    product's English name and Hebrew names searched, the English shown unless held; the site-day file names the
+    release and holds its names block; no alert."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE, held=(PASTA,))
+    calls = []
+
+    def recorded(covered_now, extras=None):
+        calls.append((covered_now, extras))
+        yield from real_word_files(covered_now, extras)
+
+    monkeypatch.setattr(shop_build, "word_files", recorded)
+    outcome = _build(data, site, names=ArchiveNames(store))
+    [(covered_now, extras)] = calls
+    assert extras == {MILK: Extra("Milk 3%", ("Milk 3%", "חלב")), PASTA: Extra("", ("Spaghetti", "פסטה"))}
+    held = _word_files(site)
+    assert held == dict(real_word_files(covered_now, extras)) != dict(real_word_files(covered_now))
+    found = _site_day(site)
+    assert (found["inputs"]["names_tried"], found["inputs"]["names_used"]) == (_key(NEWER), _key(NEWER))
+    assert found["names"] == {"with": 2, "without": 3, "held": 1, "shown": 1,
+                              "skipped": {"not in the registry": 0, "fails a check": 0}, "count_cases": {"none": 2},
+                              "cause": None}
+    assert outcome.names_alerts == []
+
+
+def test_a_build_with_no_release_writes_no_names(tmp_path):
+    """No names source, or one with no release file: the site-day file and the word index are as before Task 17."""
+    for name, source in (("none", None), ("empty", ArchiveNames(_archive()))):
+        data, site = tree(tmp_path / name), tmp_path / name / "site"
+        outcome = _build(data, site, names=source)
+        found = _site_day(site)
+        assert "names" not in found and set(found["inputs"]) == {"items_tables", "registry"}
+        assert outcome.names_alerts == []
+
+
+def test_the_names_alerts_reach_the_outcome(tmp_path):
+    """The block's alerts, against the latest published site-day file before the day, join the release's in the
+    outcome's `names_alerts`, for the site run's alert: here the products with an English name fell from 5 to 2."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE)
+    earlier = site_day_path(site, DAY - timedelta(days=1))
+    earlier.parent.mkdir(parents=True)
+    earlier.write_text(json.dumps({"out_of_reach": [], "names": {"with": 5, "without": 0}}), encoding="utf-8")
+    outcome = _build(data, site, names=ArchiveNames(store))
+    assert outcome.names_alerts == ["names: products with an English name fell from 5 to 2"]
+
+
+def _fell_back(store):
+    _put(store, EARLIER, NAMES_FILE)
+    _put(store, NEWER, NAMES_FILE, put_names=False)
+
+
+def _none_used(store):
+    _put(store, NEWER, NAMES_FILE, put_names=False)
+
+
+@pytest.mark.parametrize("case", ["clean", "fell back", "a cause, none used"])
+def test_a_same_day_rerun_uses_the_release_its_day_names(tmp_path, case):
+    """R8: a rerun of a published day uses the release its site-day file names, alone, and takes the release tried and
+    the cause as published, so the day compares equal and no alert comes again: a clean day (a newer release since
+    is not used), a day that fell back to an earlier release, and a day with a cause and none used (one passing
+    since is not used)."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    {"clean": lambda: _put(store, EARLIER, NAMES_FILE), "fell back": lambda: _fell_back(store),
+     "a cause, none used": lambda: _none_used(store)}[case]()
+    first = _build(data, site, names=ArchiveNames(store))
+    published = _site_day(site)
+    used = {"clean": EARLIER, "fell back": EARLIER, "a cause, none used": None}[case]
+    assert published["inputs"].get("names_used") == (used and _key(used))
+    assert bool(first.names_alerts) == (case != "clean")
+    if case == "clean":
+        _put(store, NEWER, NAMES_FILE)
+    elif case == "a cause, none used":
+        _put(store, EARLIER, NAMES_FILE)
+    again = _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    assert again.unchanged and _site_day(site) == published
+    assert again.names_alerts == []
+
+
+def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
+    """The release a published day names, failing now, is not replaced by an earlier one: the build goes on with
+    published names and its cause, so the day's names differ and B12 stops the rerun (R8)."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, EARLIER, NAMES_FILE)
+    _put(store, NEWER, NAMES_FILE)
+    _build(data, site, names=ArchiveNames(store))
+    assert _site_day(site)["inputs"]["names_used"] == _key(NEWER)
+    store.objects.pop(f"names/runs/{NEWER[:10]}/000000Z-live-1000/names.jsonl")
+    with pytest.raises(RevisionNeeded, match="inputs, names differ"):
+        _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+
+
+@pytest.mark.parametrize("given, mirror, expected", [
+    (None, "data/names", "data/names"), (None, None, None), ("other", "other", "other"), ("other", None, None)])
+def test_the_command_reads_the_syncs_mirror_of_names(tmp_path, monkeypatch, given, mirror, expected):
+    """The Mac's --names, by default <--data>/names: FolderNames over it when its releases/ is a folder, else None."""
+    seen = []
+
+    def stopped(*args, **kwargs):
+        seen.append(kwargs["names"])
+        raise MissingTable("stopped")
+
+    monkeypatch.setattr(shop_build, "build_site", stopped)
+    if mirror is not None:
+        (tmp_path / mirror / "releases").mkdir(parents=True)
+    args = ["--day", "2026-01-01", "--collected-by", "11:48", "--data", str(tmp_path / "data")]
+    assert main(args + ([] if given is None else ["--names", str(tmp_path / given)]), clock=ticking(AFTER)) == 1
+    [names] = seen
+    if expected is None:
+        assert names is None
+    else:
+        assert type(names) is FolderNames and names.folder == tmp_path / expected

@@ -625,6 +625,8 @@ SHOP_READINGS_FOR_RELEASE = ("src/shopper/readings.py", ["tests/test_names_relea
 RELEASE_FORM = ("src/shopper/release.py", ["tests/test_names_release.py"])
 # No module under src/ imports the offline package `names` (q50 Task 17): the release reader stands for any.
 SHOP_RELEASE_FOR_DEPENDENCIES = ("src/shopper/release.py", ["tests/test_dependencies.py"])
+# The release the site's build uses (q50 Task 17): its choice, its names for the word index, its names block and alerts.
+SHOP_RELEASE = ("src/shopper/release.py", ["tests/test_release.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -2642,7 +2644,7 @@ MUTATIONS = {
     "the forecasts' time not the ledger's (q22 site-day)": (SHOP_SITEDAY, '"frozen_at": utc_text(frozen.frozen_at),', '"frozen_at": frozen.frozen_at.isoformat(),'),
     "the scored days unsorted (q22 site-day)": (SHOP_SITEDAY, '"scored_days": sorted(scored.isoformat() for scored in scored_days),', '"scored_days": [scored.isoformat() for scored in scored_days],'),
     "the days out of reach left out (q22 site-day)": (SHOP_SITEDAY, '"out_of_reach": sorted(far.isoformat() for far in out_of_reach),', '"out_of_reach": [],'),
-    "the registry read left out (q22 site-day)": (SHOP_SITEDAY, '"registry": inputs.registry},', '"registry": None},'),
+    "the registry read left out (q22 site-day)": (SHOP_SITEDAY, '"registry": inputs.registry}\n', '"registry": None}\n'),
     "the site-day file written apart from the day files' form (q22 site-day)": (SHOP_SITEDAY, 'path.write_text(render_day(shown), encoding="utf-8")', 'path.write_text(json.dumps(shown), encoding="utf-8")'),
     # The build (Task 19)
     "scoring through a read-only freezer (q22 build)": (SHOP_BUILD, "    if freezer.writes:\n        for t in due_days:", "    if True:\n        for t in due_days:"),
@@ -2704,7 +2706,7 @@ MUTATIONS = {
     "the site run freezes a day published without forecasts (q22 build)": (SHOP_BUILD, " and not (freezer.writes and published_none):", ":"),
     "a day published without forecasts read from its status's other value (q22 build)": (SHOP_BUILD, '["forecasts"]["status"] == "none"', '["forecasts"]["status"] == "frozen"'),
     "every day out of reach alerted every morning (q22 build)": (SHOP_BUILD, "    return [t for t in far if t.isoformat() not in listed]\n", "    return list(far)\n"),
-    "with no earlier site-day file no day out of reach alerted (q22 build)": (SHOP_BUILD, "    if not earlier:\n        return list(far)\n", "    if not earlier:\n        return []\n"),
+    "with no earlier site-day file no day out of reach alerted (q22 build)": (SHOP_BUILD, "    if previous is None:\n        return list(far)\n", "    if previous is None:\n        return []\n"),
     "the earliest site-day file read as the previous (q22 build)": (SHOP_BUILD, "site_day_path(site_dir, earlier[-1])", "site_day_path(site_dir, earlier[0])"),
     "a file of another name read as a site-day file (q22 build)": (SHOP_BUILD, "        if path == site_day_path(site_dir, seen):\n            found.append(seen)\n", "        found.append(seen)\n"),
     "the day's own site-day file read as the previous (q22 build)": (SHOP_BUILD, "    earlier = [seen for seen in _site_days(site_dir) if seen < day]\n", "    earlier = [seen for seen in _site_days(site_dir) if seen <= day]\n"),
@@ -3346,7 +3348,7 @@ MUTATIONS = {
     "a site write left out (q22 template)": (BASKET_TEMPLATE, '                - !Sub "arn:aws:s3:::${SiteBucketName}/p/*"\n', ""),
     "a fixed page left out of the site writes (q22 template)": (BASKET_TEMPLATE, '                - !Sub "arn:aws:s3:::${SiteBucketName}/search.js"\n', ""),
     "a site read left out (q22 template)": (BASKET_TEMPLATE, '                - !Sub "arn:aws:s3:::${SiteBucketName}/scores/*"\n            # What the build puts up', "            # What the build puts up"),
-    "the archive's forecasts and scores not readable (q22 template)": (BASKET_TEMPLATE, '                - !Sub "${ArchiveBucket.Arn}/forecasts/*"\n                - !Sub "${ArchiveBucket.Arn}/scores/*"\n            # Each chain', "            # Each chain"),
+    "the archive's forecasts and scores not readable (q22 template)": (BASKET_TEMPLATE, '                - !Sub "${ArchiveBucket.Arn}/forecasts/*"\n                - !Sub "${ArchiveBucket.Arn}/scores/*"\n                - !Sub "${ArchiveBucket.Arn}/names/*"\n', '                - !Sub "${ArchiveBucket.Arn}/names/*"\n'),
     "scores not locked (q22 template)": (BASKET_TEMPLATE, '                - !Sub "${ArchiveBucket.Arn}/scores/*"\n            # Lists a day', "            # Lists a day"),
     "forecasts written plain (q22 template)": (BASKET_TEMPLATE, 'Resource: !Sub "${ArchiveBucket.Arn}/tables/*"', 'Resource:\n                - !Sub "${ArchiveBucket.Arn}/tables/*"\n                - !Sub "${ArchiveBucket.Arn}/forecasts/*"'),
     "a delete granted (q22 template)": (BASKET_TEMPLATE, "- Sid: ReadPublished\n              Effect: Allow\n              Action: s3:GetObject\n", "- Sid: ReadPublished\n              Effect: Allow\n              Action: [s3:GetObject, s3:DeleteObject]\n"),
@@ -3977,7 +3979,7 @@ MUTATIONS = {
     "true read as version 1 by the check (q50 check)": (SHOP_CHECK, "version == WORD_VERSION and version is not True else None", "version == WORD_VERSION else None"),
     "a node holding true or false allowed by the check (q50 check)": (SHOP_CHECK, "all(type(value) is int for value in node)", "all(isinstance(value, int) for value in node)"),
     "a big node's file asked as a leaf's (q50 check)": (SHOP_CHECK, "        named += [node_key(prefix)] if parts == 0 else [node_key(prefix, part) for part in range(parts)]\n", "        named += [node_key(prefix)]\n"),
-    "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now):\n", "    for key, body in []:\n"),
+    "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now, extras):\n", "    for key, body in []:\n"),
     "a manifest over its cap published (q50 build)": (SHOP_BUILD, "            if made > MANIFEST_MAX:\n", "            if False:\n"),
     "word files printed among the others (q50 build)": (SHOP_BUILD, "{len(outcome.pages) - products - words:,} others", "{len(outcome.pages) - products:,} others"),
     "the word index's line not printed (q50 build)": (SHOP_BUILD, '    print(f"word index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the manifest "\n          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {outcome.seconds[\'words\']:.1f} s")\n', ""),
@@ -6722,7 +6724,7 @@ MUTATIONS = {
     "the day before read through a hole (q81 alert)": (SHOP_HISTORY, 'if found is None or not found.record or found.weighed is None:', 'if found is None or found.weighed is None:'),
     "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed != 0:', 'if today is None or today.weighed != 0:'),
     "the outcome's counts read from the day before (q81 alert)": (SHOP_BUILD, 'history.column_days[(column.key, day)].weighed', 'history.column_days[(column.key, day - timedelta(days=1))].weighed'),
-    "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day))', 'stopped={})'),
+    "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day), ', 'stopped={}, '),
     "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
     "a store type that stops marking left out of the alerts (q81 alert)": (BASKET_HANDLER, '    if outcome.stopped:\n', '    if False:\n'),
     # The golden's marks (q81 golden: G4 weighed at both Rami Levy stores, U6 at 1 of 3 and G5 at 1 of 2 not) and
@@ -6847,7 +6849,7 @@ MUTATIONS = {
         "    extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)\n"
         "    seconds: dict[str, float] = {}\n    readings: dict[str, dict[str, int | None]] = {}\n"),
     "the hand command's reader not passed by name (q85 build)": (
-        SHOP_BUILD, "min_items=args.min_items, memory=read)", "min_items=args.min_items)"),
+        SHOP_BUILD, "min_items=args.min_items, memory=read,", "min_items=args.min_items,"),
     # The run's steps (q85 handler): a reading as each of the run's six steps ends, on the line after its seconds, the
     # run's reader handed to the build, the build's readings merged after the build's own, and the summary's `memory`.
     "a step of the site run taking no reading (q85 handler)": (
@@ -6855,7 +6857,7 @@ MUTATIONS = {
     "the build's readings not merged into the summary (q85 handler)": (
         BASKET_HANDLER, "        readings |= outcome.memory\n", ""),
     "the run's reader not handed to the build (q85 handler)": (
-        BASKET_HANDLER, "min_items=MIN_ITEMS, memory=deps.memory)", "min_items=MIN_ITEMS)"),
+        BASKET_HANDLER, "min_items=MIN_ITEMS, memory=deps.memory,", "min_items=MIN_ITEMS,"),
     "the summary without memory (q85 handler)": (
         BASKET_HANDLER, '"seconds": seconds, "memory": readings}', '"seconds": seconds}'),
     "a step's memory read before its seconds line (q85 handler)": (
@@ -6878,6 +6880,56 @@ MUTATIONS = {
         SHOP_BUILD,
         '    log.info(STEP_LINE, "scoring", seconds["scoring"])\n    take(readings, "scoring", memory, log)\n',
         '    take(readings, "scoring", memory, log)\n    log.info(STEP_LINE, "scoring", seconds["scoring"])\n'),
+    # The release in the build (q50 Task 17; the plan's Step 5 and the rulings R4 and R13): the choice of release,
+    # its names for the word index, its names block and alerts, and their wiring through the build, the site-day file,
+    # the site run, the sync and the role.
+    "a release of the build's own day used (q50 choose)": (SHOP_RELEASE, '        if on[0] < day:\n', '        if on[0] <= day:\n'),
+    'the pin ignored (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day)\n'),
+    'a hash unchecked (q50 choose)': (SHOP_RELEASE, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
+    'a failing release stopping the build (q50 choose)': (SHOP_RELEASE, '        return None, f"the names file breaks its contract: {error}"\n', '        raise\n'),
+    'no fallback to an earlier release (q50 choose)': (SHOP_RELEASE, '        for key in keys:\n', '        for key in keys[:1]:\n'),
+    'a held product shown (q50 choose)': (SHOP_RELEASE, 'Extra(shown if used.shown and code not in used.held else ""', 'Extra(shown if used.shown else ""'),
+    'a failing name stopping the morning (q50 choose)': (SHOP_RELEASE, '    return Release(key, found.id, True, found.shown, held, read.readings, read.skipped, card), None\n', '    if sum(read.skipped.values()):\n        return None, "a line failed"\n    return Release(key, found.id, True, found.shown, held, read.readings, read.skipped, card), None\n'),
+    'the limit alert every morning (q50 choose)': (SHOP_RELEASE, '> UNREAD_LIMIT >= (before.get("without") or 0):', '> UNREAD_LIMIT:'),
+    'the fall alert on a rise (q50 choose)': (SHOP_RELEASE, 'found["with"] < before["with"]:', 'found["with"] != before["with"]:'),
+    "the raw answers' hash checked by the build (q50 choose)": (SHOP_RELEASE, '    names, cause = _fetched(source, found.files["names"], "the names file")\n', '    _, cause = _fetched(source, found.files["answers"][0], "the raw answers")\n    if cause is not None:\n        return None, cause\n    names, cause = _fetched(source, found.files["names"], "the names file")\n'),
+    'the listing error raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except (ClientError, BotoCoreError) as error:\n', '    except () as error:\n'),
+    'a BotoCoreError raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except (ClientError, BotoCoreError) as error:\n', '    except ClientError as error:\n'),
+    'names off reading its names file (q50 choose)': (SHOP_RELEASE, "    if not found.names_on:          # the release file's word alone (R11)\n", '    if False:\n'),
+    'a failing pinned release replaced by an earlier one (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned, *_candidates(source.keys(RELEASES), day)]\n'),
+    'a non-id key stopping the morning (q50 choose)': (SHOP_RELEASE, '        except BadRelease:\n            log.info(', '        except ():\n            log.info('),
+    'a key of an id without .json read as a release (q50 choose)': (SHOP_RELEASE, '            if f"{RELEASES}{text}.json" != key:\n', '            if False:\n'),
+    'the scorecard not read (q50 choose)': (SHOP_RELEASE, '    if SCORECARD in found.files:\n', '    if False:\n'),
+    'a scorecard not a JSON object used (q50 choose)': (SHOP_RELEASE, '    return found if type(found) is dict else None\n', '    return found\n'),
+    'a missing release file read as another failure (q50 choose)': (SHOP_RELEASE, '        return None, "the release file is missing"\n', '        return None, "not a release file"\n'),
+    'a pinned None read as not pinned (q50 choose)': (SHOP_RELEASE, '    if source is None or pinned is None:\n', '    if source is None:\n'),
+    'the published record not copied on a rerun (q50 choose)': (SHOP_RELEASE, '    if published is None or names.cause is not None:\n        return names\n', '    return names\n'),
+    'a pinned release failing now given the published cause (q50 choose)': (SHOP_RELEASE, '    if published is None or names.cause is not None:\n', '    if published is None:\n'),
+    'held counted as shown (q50 choose)': (SHOP_RELEASE, '"shown": count - held if used.shown else 0', '"shown": count if used.shown else 0'),
+    'a search-only release counted as shown (q50 choose)': (SHOP_RELEASE, '"shown": count - held if used.shown else 0', '"shown": count - held'),
+    'names off counted as none used (q50 choose)': (SHOP_RELEASE, '    elif not used.names_on:\n', '    elif False:\n'),
+    'a block written with no release and no cause (q50 choose)': (SHOP_RELEASE, '    if used is None and names.cause is None:\n        return None, []\n', ''),
+    "english giving a held product's blank (q50 choose)": (SHOP_RELEASE, '    return found.shown or None if found is not None else None\n', '    return found.shown if found is not None else None\n'),
+    "the mirror's keys read as the folder's own paths (q50 choose)": (SHOP_RELEASE, '    path = self.folder / key.removeprefix(NAMES)\n', '    path = self.folder / key\n'),
+    'the pin ignored by the build (q50 choose)': (SHOP_BUILD, 'pinned_by(published_day)', 'pinned_by(None)'),
+    'the published record not taken by the build (q50 choose)': (SHOP_BUILD, 'covered_now), published_day)\n', 'covered_now), None)\n'),
+    'extras not passed to the word index (q50 choose)': (SHOP_BUILD, '    words_written, words = _words(site_dir, covered_now, word_extras)\n', '    words_written, words = _words(site_dir, covered_now, {})\n'),
+    '--names not defaulting under --data (q50 choose)': (SHOP_BUILD, '    mirror = args.data / "names" if args.names is None', '    mirror = args.site / "names" if args.names is None'),
+    "the names step's line and memory not taken (q50 choose)": (SHOP_BUILD, '    log.info(STEP_LINE, "names", seconds["names"])\n    take(readings, "names", memory, log)\n', ''),
+    "the release's alerts left out of the outcome (q50 choose)": (SHOP_BUILD, 'names_alerts=[*chosen.alerts, *block_alerts])', 'names_alerts=[*block_alerts])'),
+    "the block's alerts left out of the outcome (q50 choose)": (SHOP_BUILD, 'names_alerts=[*chosen.alerts, *block_alerts])', 'names_alerts=[*chosen.alerts])'),
+    'the release used left out of the inputs (q50 choose)': (SHOP_BUILD, 'names_used=None if names.used is None else names.used.key)', 'names_used=None)'),
+    'the names block left out of the site-day file (q50 choose)': (SHOP_BUILD, 'far,\n                       names_block)', 'far)'),
+    'ArchiveNames not passed to the build (q50 choose)': (BASKET_HANDLER, 'names=ArchiveNames(deps.archive))', 'names=None)'),
+    'the names alerts not joined (q50 choose)': (BASKET_HANDLER, '    alerts += outcome.names_alerts\n', ''),
+    "the summary's names left out (q50 choose)": (BASKET_HANDLER, '"names": _names(outcome.site_day), ', ''),
+    "the summary's release used read as the one tried (q50 choose)": (BASKET_HANDLER, '"used": inputs.get("names_used")', '"used": inputs.get("names_tried")'),
+    'the names block written with no release (q50 siteday)': (SHOP_SITEDAY, '    if names is not None:\n        found["names"] = names\n', '    found["names"] = names\n'),
+    "inputs' release keys written when unset (q50 siteday)": (SHOP_SITEDAY, '              if key is not None}\n', '              }\n'),
+    "the release used left out of the file's inputs (q50 siteday)": (SHOP_SITEDAY, '(("names_tried", inputs.names_tried), ("names_used", inputs.names_used))', '(("names_tried", inputs.names_tried),)'),
+    'raw answers synced (q50 sync)': (SYNC_SCRIPT, " --exclude '*answers.jsonl.gz' --profile", ' --profile'),
+    'names/ not synced (q50 sync)': (SYNC_SCRIPT, 'aws s3 sync "s3://$BUCKET/names/" data/names/ --exclude \'*answers.jsonl.gz\' --profile "$PROFILE" --region "$REGION"\n', ''),
+    'names/ not readable by the basket function (q50 template)': (BASKET_TEMPLATE, '                - !Sub "${ArchiveBucket.Arn}/names/*"\n', ''),
 }
 
 
