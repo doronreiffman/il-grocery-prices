@@ -6097,6 +6097,9 @@ MUTATIONS = {
     'a run with no --max-usd sent (q50 batch)': (NAMES_BATCH, '    if max_usd is None and not dry_run:\n', '    if False:\n'),
     "a run compared with the other role's fingerprints (q50 batch)": (NAMES_BATCH, '    theirs = [line.fingerprints for line in last if line.role == role]\n', '    theirs = [line.fingerprints for line in last]\n'),
     'a comparison run compared (q50 batch)': (NAMES_BATCH, '    if role != COMPARE and not read_all:\n', '    if not read_all:\n'),
+    # the model each role takes (Task 16, the owner's decision of 16 December 2026): shown only Opus, brands only Sonnet
+    'a shown run with any model (q50 batch)': (NAMES_BATCH, 'ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}', 'ROLE_MODEL = {"brands": "sonnet"}'),
+    'a brands run with any model (q50 batch)': (NAMES_BATCH, 'ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}', 'ROLE_MODEL = {"shown": "opus"}'),
     # the prompt's freeze (Task 14 Step 4): a shown or brands run off it refused, a comparison run never
     'the freeze unchecked (q50 batch)': (NAMES_BATCH, '        if off:\n', '        if False:\n'),
     'a comparison run held to the freeze (q50 batch)': (NAMES_BATCH, '    if role != COMPARE:\n', '    if True:\n'),

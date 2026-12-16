@@ -14,13 +14,17 @@ input fingerprint there differs from the one the snapshot gives now. Each kind i
 snapshot lacks, or whose input holds no name (every name removed), is skipped and counted by reason, never sent.
 
 The refusals before anything is sent (`refuse`): a checkout with uncommitted changes, since the record names the
-commit that reproduces the run; no --max-usd for a run that sends; a run of role "shown" or "brands" whose prompt or
-schema fingerprint is not the frozen one (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256), --read-all
-or not, since a changed prompt means a new full run and a fresh read of 200 names (docs/product-names.md, section 8);
-and a run of role "shown" or "brands" whose prompt, schema or model fingerprint differs from a reading of the same
-role in the last readings file, or that has no such reading, unless --read-all: so no release mixes two prompts'
-readings. A "compare" run is never compared with the last readings (call 32), nor held to the freeze, so tuning and
+commit that reproduces the run; no --max-usd for a run that sends; a run of role "shown" with any model but Opus, or
+of role "brands" with any but Sonnet (ROLE_MODEL, the owner, 16 December 2026), so a slip in typing --model cannot
+make a release's names come from another model; a run of role "shown" or "brands" whose prompt or schema fingerprint
+is not the frozen one (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256), --read-all or not, since a
+changed prompt means a new full run and a fresh read of 200 names (docs/product-names.md, section 8); and a run of role
+"shown" or "brands" whose prompt, schema or model fingerprint differs from a reading of the same role in the last
+readings file, or that has no such reading, unless --read-all: so no release mixes two prompts' readings. A "compare"
+run takes any model, is never compared with the last readings (call 32), nor held to the freeze, so tuning and
 comparison runs stay free to try a changed prompt. A dry run is refused as the run would be, but needs no --max-usd.
+A run taken on with --collect sends the requests its start wrote, under its record's role and model, and takes no
+--model or --role, so the model's tie is checked only when a run starts.
 
 The workspace. Before each slice, the part every request shares is counted with the free counting endpoint, as the
 trial counted it (`_shared`), and its answer's anthropic-workspace-id header names the workspace that pays
@@ -156,6 +160,7 @@ WAIT_MINUTES, POLL_SECONDS, SLICE_CAP = 120, 60, 5000
 POLLS = WAIT_MINUTES * 60 // POLL_SECONDS
 ROLES = ("shown", "brands", "compare")    # call 32: the reader shown, the second brand reader, every other run
 COMPARE = "compare"
+ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}   # the one model, by its MODELS name, each released role takes
 KINDS = ("tuning", "held-out", "sample", "all", "pending")
 SAMPLE_SEED, SAMPLE_MORE = "q50-sample", 2200
 # The trial's pattern (docs/product-names.md, section 10): the share of input read from the cache and written to it,
@@ -378,6 +383,9 @@ def refuse(*, clean: bool, max_usd: Decimal | None, dry_run: bool, role: str, mo
         raise Refused(DIRTY)
     if max_usd is None and not dry_run:
         raise Refused("no --max-usd: a run that sends is capped by it; nothing was sent")
+    if role in ROLE_MODEL and model != MODELS[ROLE_MODEL[role]]:
+        takes = ROLE_MODEL[role]
+        raise Refused(f"a {role} run takes only --model {takes} ({MODELS[takes]}), not {model}; nothing was sent")
     if role != COMPARE:
         off = _off_the_freeze(model)
         if off:

@@ -506,11 +506,12 @@ def test_no_max_usd_is_refused(tmp_path):
 
 def test_a_mixed_run_is_refused_without_read_all(tmp_path):
     fake = FakeClient()
-    for role, earlier in (("shown", last("shown", prompt="0" * 64)), ("brands", last("brands", model=SONNET))):
+    # each role with the one model it takes; the brands readings another model's (Opus's), so the model differs
+    for role, model, earlier in (("shown", OPUS, last("shown", prompt="0" * 64)), ("brands", SONNET, last("brands"))):
         with pytest.raises(Refused, match=f"a {role} run: the .* fingerprint differs"):
-            go(fake, tmp_path, role=role, last=earlier)
+            go(fake, tmp_path, role=role, model=model, last=earlier)
         with pytest.raises(Refused, match="no last readings of role"):
-            go(fake, tmp_path, role=role, last=())                  # the first run reads every product
+            go(fake, tmp_path, role=role, model=model, last=())     # the first run reads every product
     assert fake.calls == []
     assert go(fake, tmp_path / "a", role="shown", last=last("shown", prompt="0" * 64), read_all=True).ended == "sent"
     assert go(fake, tmp_path / "b", role="shown", last=last("shown")).ended == "sent"
@@ -528,6 +529,32 @@ def test_a_comparison_run_is_never_compared(tmp_path):
     fake = FakeClient()
     assert go(fake, tmp_path / "a", role="compare", last=last("compare", prompt="0" * 64)).ended == "sent"
     assert go(fake, tmp_path / "b", role="compare", last=()).ended == "sent"
+
+
+# the model each role takes (the owner, 16 December 2026): a shown run only Opus, a brands run only Sonnet, a
+# comparison run any, so a typing slip cannot make a release's names come from another model
+
+def test_a_shown_or_brands_run_with_another_model_is_refused(tmp_path):
+    fake = FakeClient()
+    for role, alias, model, others in (("shown", "opus", OPUS, (SONNET, MODELS["haiku"])),
+                                       ("brands", "sonnet", SONNET, (OPUS, MODELS["haiku"]))):
+        for other in others:
+            refusal = f"a {role} run takes only --model {alias} ({model}), not {other}; nothing was sent"
+            for kwargs in ({"read_all": True},                                    # the full run
+                           {"read_all": True, "dry_run": True, "max_usd": None},  # its dry run
+                           {"last": last(role, other)}):                          # last readings of the same model
+                with pytest.raises(Refused) as refused:
+                    go(fake, tmp_path, role=role, model=other, **kwargs)
+                assert str(refused.value) == refusal
+    assert fake.calls == [] and not (tmp_path / "run").exists()
+
+
+def test_each_role_runs_with_the_model_it_takes(tmp_path):
+    fake = FakeClient()
+    for role, model in (("shown", OPUS), ("brands", SONNET), *(("compare", model) for model in MODELS.values())):
+        assert go(fake, tmp_path / f"{role}-{model}", role=role, model=model, read_all=True).ended == "sent"
+        assert go(fake, tmp_path / f"{role}-{model}-dry", role=role, model=model, read_all=True, dry_run=True,
+                  max_usd=None).ended == "dry run"
 
 
 # the prompt's freeze: a shown or brands run off it is refused, a comparison run is not
@@ -1232,6 +1259,19 @@ def test_names_batch_refuses_a_prompt_off_the_freeze_before_the_key_is_read(tmp_
             assert main([*argv, *more], **options) == 1
             err = capsys.readouterr().err
             assert f"a {role} run: the prompt fingerprint is " in err and err.rstrip().endswith("nothing was sent")
+    assert not (data / "names" / "runs").exists()
+
+
+def test_names_batch_refuses_a_role_s_other_model_before_the_key_is_read(tmp_path, capsys):
+    data = write_data(tmp_path)
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): "", "connect": no_key}
+    for model, role, takes in (("haiku", "shown", "opus"), ("opus", "brands", "sonnet")):
+        argv = ["--data", str(data), "batch", "--model", model, "--products", "all", "--read-all", "--role", role]
+        for more in (["--dry-run"], ["--max-usd", "5"]):
+            assert main([*argv, *more], **options) == 1
+            err = capsys.readouterr().err
+            assert (f"a {role} run takes only --model {takes} ({MODELS[takes]}), not {MODELS[model]}; nothing was "
+                    "sent") in err
     assert not (data / "names" / "runs").exists()
 
 

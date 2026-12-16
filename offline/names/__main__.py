@@ -120,8 +120,9 @@ from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLES, SLICE_CAP, WAITING, WORKSPACE_HEADER,
-                         BadReadings, Refused, choose, client, collect, read_readings, refuse, run, run_folder, waiting)
+from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, WAITING,
+                         WORKSPACE_HEADER, BadReadings, Refused, choose, client, collect, read_readings, refuse, run,
+                         run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, changed, check_records,
@@ -614,7 +615,9 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     batching.add_argument("--products", choices=KINDS)
     batching.add_argument("--max-usd", type=_dollars, metavar="DOLLARS", help="the run's ceiling on spending")
     batching.add_argument("--role", choices=ROLES, help="shown (the names the site shows), brands (the second brand "
-                          "reader) or compare, the default: every other run, never compared with a release")
+                          "reader) or compare, the default: every other run, never compared with a release; "
+                          + "".join(f"a {role} run takes only --model {alias}, " for role, alias in ROLE_MODEL.items())
+                          + "a compare run any model")
     batching.add_argument("--slice", type=_slice, metavar="N", help=f"products a batch at most ({SLICE_CAP})")
     batching.add_argument("--dry-run", action="store_true", help="count the input (free); send nothing")
     batching.add_argument("--read-all", action="store_true", help="read every product again under a changed prompt, "
