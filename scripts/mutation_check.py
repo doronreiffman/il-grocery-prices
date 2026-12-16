@@ -6100,6 +6100,8 @@ MUTATIONS = {
     # the model each role takes (Task 16, the owner's decision of 16 December 2026): shown only Opus, brands only Sonnet
     'a shown run with any model (q50 batch)': (NAMES_BATCH, 'ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}', 'ROLE_MODEL = {"brands": "sonnet"}'),
     'a brands run with any model (q50 batch)': (NAMES_BATCH, 'ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}', 'ROLE_MODEL = {"shown": "opus"}'),
+    'a dry run with another model let through (q50 batch)': (NAMES_BATCH, '    if role in ROLE_MODEL and model != MODELS[ROLE_MODEL[role]]:\n', '    if not dry_run and role in ROLE_MODEL and model != MODELS[ROLE_MODEL[role]]:\n'),
+    'a --read-all run with another model let through (q50 batch)': (NAMES_BATCH, '    if role in ROLE_MODEL and model != MODELS[ROLE_MODEL[role]]:\n', '    if not read_all and role in ROLE_MODEL and model != MODELS[ROLE_MODEL[role]]:\n'),
     # the prompt's freeze (Task 14 Step 4): a shown or brands run off it refused, a comparison run never
     'the freeze unchecked (q50 batch)': (NAMES_BATCH, '        if off:\n', '        if False:\n'),
     'a comparison run held to the freeze (q50 batch)': (NAMES_BATCH, '    if role != COMPARE:\n', '    if True:\n'),
