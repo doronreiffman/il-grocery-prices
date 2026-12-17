@@ -627,7 +627,8 @@ RELEASE_FORM = ("src/shopper/release.py", ["tests/test_names_release.py"])
 SHOP_RELEASE_FOR_DEPENDENCIES = ("src/shopper/release.py", ["tests/test_dependencies.py"])
 # The release the site's build uses (q50 Task 17): its choice, its names for the word index, its names block and alerts.
 SHOP_RELEASE = ("src/shopper/release.py", ["tests/test_release.py"])
-# The same choice under the rehearsal's eight mornings through the site run (q50 Task 19): the hash check in `_fetched`.
+# The same choice under the rehearsal's eight mornings through the site run (q50 Task 19): the hash check in `_fetched`
+# and the pin in `choose`.
 RELEASE_FOR_REHEARSAL = ("src/shopper/release.py", ["tests/test_names_rehearsal.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).

@@ -7,8 +7,10 @@ five chains' files and tables of 1 January 2026, three products covered); each l
 again under its own day, named for that day, then extracted by the extract mode (`_golden_again`). Each release is put
 the evening before the morning that reads it, as the Mac's release commands put one (offline/names/release.py's
 `put_run`, then `put_release`): its run's names file once, through `put_record` (write-once, under the lock), then the
-release file, last, the same way, its id the Israel date of the upload and 1. A release's other files are named, never
-put (tests/test_release.py's `_release`): the build reads only a release's names file and scorecard.
+release file, last, the same way, its id the Israel date of the upload and 1; through `put_record` alone, without
+`put_release`'s checks, which would refuse release 6, a release whose named file the archive holds other bytes for. A
+release's other files are named, never put (tests/test_release.py's `_release`): the build reads only a release's names
+file and scorecard.
 
 The mornings, 1 to 7 January 2026, and a rerun of the seventh:
   1. A stopped upload: a run's names file put, no release file. Published names only, no alert, no names block.
