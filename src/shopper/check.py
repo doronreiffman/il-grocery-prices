@@ -17,6 +17,11 @@ each chain's promotions error and every day scored to date. Every `.html` under 
   Then it is cut out, so a chain's own words count for no rule below: a product or a store named with a NEVER phrase
   or the word "us" passes, and no phrase a page must carry can come from a chain's text. A span holding markup is
   refused and left in, so what it holds is read as the page's own.
+- The model's span (`shopper.readings.MODEL_SPAN`, the English name a product page shows: q50, the product-names
+  plan's Task 18 and its ruling T18-R1) is read first, as written, against the model's page rules
+  (`shopper.readings.page_problems`: no `<` or `>`, no NEVER phrase as whole words, no "we", "our" or "us"), each
+  problem a line naming the file; then it is cut out as a chain's span is, so "Breaded scampi" passes, its words count
+  for no rule below and no phrase a page must carry can come from it; one holding markup is left in.
 - No NEVER phrase as written or as read, except inside `method.html`'s `<ul id="never-words">`, whose items must be
   NEVER, in order, and which is cut out before the phrases are sought; "we", "our" and "us" never, as whole words in
   the text read.
@@ -132,6 +137,7 @@ from shopper.columns import BY_KEY, COLUMNS
 from shopper.freeze import scores_site_key, site_key
 from shopper.pages import store_path
 from shopper.product import CHAIN_SPAN, MAX_PAGE
+from shopper.readings import MODEL_SPAN, page_problems
 from shopper.search import PIECE_MAX
 from shopper.shell import ADDRESS, SCAN_TAG, SCRIPT_TAG
 from shopper.words import ALWAYS, CREDIT_START, NEVER, ODDS_WORDS, date_line, no_odds_yet, unreadable
@@ -157,6 +163,7 @@ BARE = re.compile(r"""[^:/'"]+""")                             # a bare file nam
 NOTICES = {"the credit line": CREDIT_START, f'"{NOT_ADVICE}"': NOT_ADVICE}   # every page, in the text read
 SPANS = tuple(re.compile("(.*?)".join(map(re.escape, span.split("{}"))), re.S) for span in (CHAIN_SPAN, HE_SPAN))
 MARKUP = re.compile("[<>]")
+MODEL = re.compile("(.*?)".join(map(re.escape, MODEL_SPAN.split("{}"))), re.S)   # the model's span (q50)
 NEVER_LIST = '<ul id="never-words">'                           # method.html's NEVER list (shopper.pages)
 LISTED = re.compile(re.escape(NEVER_LIST) + "(.*?)</ul>", re.S)
 ITEM = re.compile(r"<li>(.*?)</li>", re.S)
@@ -224,6 +231,20 @@ def _cut_spans(raw: str) -> tuple[str, bool]:
     for span in SPANS:
         raw = span.sub(cut, raw)
     return raw, marked
+
+
+def _model_problems(written: str) -> list[str]:
+    """What each model span holds, as written, against the model's page rules (`shopper.readings.page_problems`), each
+    problem once, in the order found."""
+    found: list[str] = []
+    for span in MODEL.finditer(written):
+        found += [problem for problem in page_problems(span.group(1)) if problem not in found]
+    return found
+
+
+def _cut_model(raw: str) -> str:
+    """The page with each model span cut out (a space in its place), as a chain's is; one holding markup left in."""
+    return MODEL.sub(lambda found: found.group(0) if MARKUP.search(found.group(1)) else " ", raw)
 
 
 def _never_list(raw: str) -> tuple[str, list[str]]:
@@ -312,10 +333,13 @@ def _page(site_dir: Path, name: str, path: Path, day: date | None, shown: Mappin
     """The page's own problems (the module's docstring), its links (each `href` and `src` once, in order) and its
     ids; `day` and `shown` the newest site-day file's (None without one), `line` the day's date line."""
     try:
-        raw, marked = _cut_spans(path.read_text(encoding="utf-8"))
+        page_text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         return [f"{name}: not UTF-8"], [], set()
+    model = _model_problems(page_text)
+    raw, marked = _cut_spans(_cut_model(page_text))
     problems = [f"{name}: markup inside a chain's span"] if marked else []
+    problems += [f"{name}: the model's span: {problem}" for problem in model]
     if name == METHOD:
         raw, listed = _never_list(raw)
         problems += listed

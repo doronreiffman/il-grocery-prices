@@ -31,7 +31,9 @@ from pathlib import Path
 import pytest
 
 from basket.check import PRONOUNS, flatten
+from shopper import words as shop_words
 from shopper.columns import COLUMNS
+from shopper.readings import MODEL_SPAN
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key,
                                order_key, pick, step, tokens)
@@ -1422,3 +1424,84 @@ def test_a_list_of_pieces_of_another_shape_answers_as_before():
     responses = {**_served(todays, built), "search/pieces.json": {"status": 200, "body": {"05d7": 1}}}
     html = _search(["חל", "חלב"], responses)["html"]
     assert _listed_codes(html) == _python(built, "חלב", [])["shown"] and FAILED not in html
+
+
+# The model's English name in the results (q50, the product-names plan's Task 18 and its ruling T18-R5)
+
+ROW = re.compile(r'<li><a href="p/([^"]+)\.html">.*?</li>')
+
+
+def _rows(html):
+    """Each result's row, by barcode."""
+    return {found.group(1): found.group(0) for found in ROW.finditer(html)}
+
+
+def _row(code, title, english=None):
+    """A result's row as the script writes it: the chain's name in its span inside the link, then, for a matched
+    English name, its line, still inside the link; then the barcode."""
+    line = "" if english is None else (f'<span class="english">{MODEL_SPAN.format(english)} '
+                                       f"<small>{shop_words.ENGLISH_IN_RESULTS}</small></span>")
+    return (f'<li><a href="p/{code}.html"><span class="as-listed" lang="he" dir="rtl">{title}</span>{line}</a> '
+            f"<small>{code}</small></li>")
+
+
+def test_a_matched_english_name_shows_under_the_chain_s():
+    """T18-R5: a result whose English name (its word entry's third field, the name as its page shows it) holds every
+    word of the search, each the start of one of its words (`tokensOf`, `startsOne`), shows it under the chain's name
+    inside the result's link, so the row stays one tap: in the model's span, escaped, then "in English, by AI" in small
+    print. A match through the Hebrew names, or a search with a word the English name lacks, shows none, though the
+    product has one."""
+    covered, todays, built = _small_index()
+    milk = _rows(_search(["milk"], _served(todays, built))["html"])
+    assert milk == {"7290000000031": _row("7290000000031", "חלב תנובה 3%", "Tnuva milk 3%"),
+                    "7290000000048": _row("7290000000048", "משקה חלב", "Milk drink"),
+                    "7290000000055": _row("7290000000055", "שוקו בשקית", "Chocolate milk")}
+    assert _rows(_search(["Tnu MIL"], _served(todays, built))["html"]) == {   # each word starts one of its words
+        "7290000000031": _row("7290000000031", "חלב תנובה 3%", "Tnuva milk 3%")}
+    for typed in ("חלב", "milk טרי"):                     # a Hebrew match; a word only its Hebrew name holds
+        rows = _rows(_search([typed], _served(todays, built))["html"])
+        assert "7290000000031" in rows and 'class="english"' not in "".join(rows.values()), typed
+    # A word found inside one of the English name's words, not at its start, shows none; the words' starts show it.
+    latin = _item("7290000000109", {"ramilevy": "Milk fresh"})
+    inside = _served(pieces(_catalogue(latin)), dict(files(_catalogue(latin), {
+        latin.code: Extra("Buttermilk fresh", ("Buttermilk fresh",))})))
+    assert _rows(_search(["milk"], inside)["html"]) == {latin.code: _row(latin.code, "Milk fresh")}
+    assert _rows(_search(["fresh butter"], inside)["html"]) == {
+        latin.code: _row(latin.code, "Milk fresh", "Buttermilk fresh")}
+    # Escaped: a name that looks like markup shows as text, and a "$&" as written (no replace() pattern).
+    odd = _item("7290000000093", {"ramilevy": "חלב ביתי"})
+    built = dict(files(_catalogue(odd), {odd.code: Extra('<b>Milk</b> & "co" $&', ('<b>Milk</b> & "co" $&',))}))
+    html = _search(["milk"], _served(pieces(_catalogue(odd)), built))["html"]
+    escaped = "&lt;b&gt;Milk&lt;/b&gt; &amp; &quot;co&quot; $&amp;"
+    assert _rows(html) == {odd.code: _row(odd.code, "חלב ביתי", escaped)}
+    assert "<b>" not in html
+
+
+def test_a_product_shown_from_today_s_entry_shows_no_english_line():
+    """A today's entry holds the chain's normalised title third, a Hebrew name, never an English one: every entry the
+    list shows is in the word layout (Task 1's `Found.shown`), a today's entry with "" there, so a product shown from
+    its today's entry shows no English line. With today's list full no word file is read, and no title is labelled "in
+    English, by AI"; and a product today's list holds that the word files read do not (word files of an earlier build,
+    which lack a product new today) shows none, beside a word file's product that shows its own."""
+    covered, todays, built = _milk_index()
+    html = _search(["שוקו"], _served(todays, built))["html"]
+    assert len(_listed_codes(html)) == 50
+    assert 'class="english"' not in html and shop_words.ENGLISH_IN_RESULTS not in html
+    fresh = _item("7290000000079", {"ramilevy": "Milk fresh"})       # a chain's name in Latin letters, new today
+    tnuva = _item("7290000000086", {"ramilevy": "חלב תנובה"})
+    earlier = dict(files(_catalogue(tnuva), {tnuva.code: Extra("Tnuva milk", ("Tnuva milk",))}))
+    html = _search(["milk"], _served(pieces(_catalogue(fresh, tnuva)), earlier))["html"]
+    assert _rows(html) == {fresh.code: _row(fresh.code, "Milk fresh"),
+                           tnuva.code: _row(tnuva.code, "חלב תנובה", "Tnuva milk")}
+
+
+def test_the_script_s_english_words_are_the_site_s():
+    """The script's copy of the results' words, the JSON between its two /*ENGLISH*/ markers, is the site's: the
+    model's span (`shopper.readings.MODEL_SPAN`) and "in English, by AI" (`shopper.words.ENGLISH_IN_RESULTS`, the
+    design's words, verbatim), as its store names are the columns (test_the_scripts_store_names_are_the_columns)."""
+    script = (ROOT / "src" / "shopper" / "static" / "search.js").read_text(encoding="utf-8")
+    parts = script.split("/*ENGLISH*/")
+    assert len(parts) == 3, "search.js holds its English words between two /*ENGLISH*/ markers"
+    assert json.loads(parts[1]) == {"label": shop_words.ENGLISH_IN_RESULTS, "span": MODEL_SPAN}
+    design = (ROOT / "docs" / "product-names.md").read_text(encoding="utf-8")
+    assert shop_words.ENGLISH_IN_RESULTS == "in English, by AI" and f'"{shop_words.ENGLISH_IN_RESULTS}"' in design

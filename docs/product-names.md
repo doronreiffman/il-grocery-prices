@@ -236,7 +236,7 @@ At 91 days of history (about 30 January 2027), at the ceiling, on the code deplo
 - **Product page.** Under the names as listed (`src/shopper/product.py:284-291`): the English name in its own span, labelled "English name written by AI", outside every store type's part, never the tab's title.
 - **Search results.** A matched English name shows under the chain's, with "in English, by AI". A held or search-only product shows the chain's name alone.
 - **Everyday Hebrew names** are searched and never shown (draft's call). While tuning, the report lists every result found only through one, so a wrong one can be held back.
-- **Method page.** The scorecard and three counts (covered products, with a reading, without), built each morning from the release's scorecard (`render_method`, `src/shopper/pages.py:793-806`). Its words must clear the site's banned phrases.
+- **Method page.** The scorecard, from the release's scorecard, and the counts of the English names the pages show, from the site-day file's names block (owner, 2026-12-17): of the covered products, how many show an English name, how many more wait for a check (held), how many have none yet, in place of three counts (covered products, with a reading, without). Built each morning (`render_method`, `src/shopper/pages.py:886-901`). Its words must clear the site's banned phrases.
 - **Alerts (draft's call).** One line in the run's alerts on the morning the count without a reading first passes a limit the plan sets, and whenever the count with a reading falls from the day before.
 
 The exact words are the plan's. The owner reads the built pages before merge.

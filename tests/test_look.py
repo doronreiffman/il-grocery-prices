@@ -1329,6 +1329,21 @@ def test_print_leaves_out_the_controls():
     assert hidden == {".store", ".search", ".scan", ".letters", ".toc", ".deals>input", ".deals>label", ".yours"}
 
 
+def test_the_english_line_is_styled_and_printed():
+    """The model's English name (q50, the product-names plan's Task 18 and its ruling T18-R9): its line, the product
+    page's `li.english` and a search result's `span.english`, is one rule at the top level, a line of its own, small and
+    muted with the existing --ink-2 token (no new colour) and not bold inside a result's bold link; print keeps it: no
+    rule hides it, and the stylesheet keeps a single print rule."""
+    found = [rule for rule in _rules() if ".english" in rule.selector]
+    assert [(rule.media, rule.selector) for rule in found] == [("", ".english")]
+    assert dict(found[0].declarations) == {"display": "block", "color": "var(--ink-2)", "font-size": ".875rem",
+                                           "font-weight": "400"}
+    hidden = [rule for rule in _rules() if ("display", "none") in rule.declarations
+              and any("english" in part or "by-ai" in part for part in split(rule.selector, ","))]
+    assert hidden == []
+    assert SHEET.read_text(encoding="utf-8").count("@media print{") == 1
+
+
 def test_the_headers_no_deal_is_the_yellow_label():
     """The owner (2026-11-16): the header's name drawn as the front page's headline, "No Deal" on the yellow label,
     with the yellow label's three tokens, so light and dark follow."""

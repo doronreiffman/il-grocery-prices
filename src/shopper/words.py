@@ -135,6 +135,12 @@ line.
 The barcode scanner (q35: docs/barcode-scanner.md, "What the shopper sees"): the button's words (SCAN_BUTTON), which
 are also the title of the camera view; the view's other words are scan.js's own, and tests/test_scan_js.py holds both
 to the design's table.
+
+The model's English names (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its rulings
+T18-R9 and T18-R10): the product page's label before the name, ENGLISH_LABEL, the design's "English name written by
+AI"; the search results' small print after a matched name, ENGLISH_IN_RESULTS, the design's "in English, by AI"
+(search.js holds its own copy, which a test holds to this one); the method page's section heading, NAMES_TITLE, and
+its sentence of the names the pages show (`english_counts`, the owner's of 2026-12-17).
 """
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -204,6 +210,9 @@ NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "
 # The product page's labels (the plan's Task 16, its controller's rulings): the design's and the brief's phrases put
 # together, never a sentence of their own
 BARCODE = "Barcode"
+ENGLISH_LABEL = "English name written by AI"                # before the model's name on a product page (q50)
+ENGLISH_IN_RESULTS = "in English, by AI"                    # after a matched one in the search results
+NAMES_TITLE = "English names written by AI"                 # the method page's section on them
 KILOGRAM = "a kilogram"                                             # W4: after each price of today by the kilogram
 PER = {"unit": "per unit", "kg": "per kilogram"}             # P4: a weighed deal's price is a kilogram's
 BROWSE_LINK = "Browse by first letter"                       # search.js's own "browse by first letter"
@@ -263,6 +272,19 @@ def _day(day: date) -> str:
 
 def _plural(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
+
+
+def english_counts(covered: int, shown: int, held: int, without: int) -> str:
+    """The method page's sentence of the model's English names the pages show (the module's docstring): of the
+    covered products, how many show one, how many more wait for a check (held), how many have none yet; a clause
+    after the first whose number is 0 is left out, and each verb agrees with a 1."""
+    sentence = (f"{shown:,} of the {covered:,} products here {_plural(shown, 'shows', 'show')} an English name "
+                "written by AI")
+    if held:
+        sentence += f"; {held:,} more {_plural(held, 'waits', 'wait')} for a check"
+    if without:
+        sentence += f"; {without:,} {_plural(without, 'has', 'have')} none yet"
+    return sentence + "."
 
 
 def date_line(day: date) -> str:

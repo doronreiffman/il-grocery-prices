@@ -41,7 +41,11 @@ In order:
    (`shopper.release.choose`); the word index's model names (`extras`); and the site-day file's names block and its
    alerts, against the latest published site-day file before the day (`block`). The names reach the word index (11)
    and the site-day file (9), which names the release used alone; the release tried and the cause go to the outcome,
-   for the site run's summary (Task 17's ruling R15); the pages show none yet (the plan's Task 18).
+   for the site run's summary (Task 17's ruling R15). Each product page shows its English name as shown
+   (`shopper.release.english`: none when it has no reading, is held, or the release is search-only or has names off;
+   the plan's Task 18 and its ruling T18-R2), on the one pass (5) and when drawn again (10); the method page counts
+   them from the names block of the site-day file the pages show, only when the release used has names on and is
+   shown (T18-R4).
 3. Scoring, only when `freezer.writes`: each due day (`shopper.score.due`: frozen, its window closed, no summary, its
    window within the read), oldest first, is scored from the history's tables of its window (`window_history`,
    `scores_csv`), its scores file put once through the freezer, and the bytes the archive then holds published; its
@@ -167,17 +171,17 @@ from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiff
 from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
 from shopper.items import HORIZON, items_path
 from shopper.memory import Reading, read, take
-from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket, render_method, render_record,
-                           render_root, render_store, store_path)
+from shopper.pages import (ColumnsToday, NamesShown, StoreFront, column_ready, render_basket, render_method,
+                           render_record, render_root, render_store, store_path)
 from shopper.product import page_path, render_product, running_today, section_keys
 from shopper.record import Gate, scorecard
-from shopper.release import FolderNames, NameSource, block, choose, extras, pinned_by
+from shopper.release import FolderNames, NameSource, Release, block, choose, english, extras, pinned_by
 from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_csv, summarize, summary_json,
                            summary_path, window_history)
 from shopper.search import SCRIPT, browse_pages, pieces
 from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, write_site_day
 from shopper.verdict import DealRow, Verdict, checked, column_days_tracked, front_list, on_list, verdict
-from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX
+from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, Extra
 from shopper.wordindex import files as word_files
 
 __all__ = ["LEDGER", "MARKER", "ForecastsDiffer", "NotFrozenYet", "NotSynced", "SiteOutcome", "WordFigures",
@@ -269,12 +273,14 @@ class _Pages:
     """What the one pass gathers beside the forecasts, a product (its pairs, by code) at a time: each covered product's
     page, drawn into `out` with its verdicts, each given its store type's mark of today (`weighed`, read once here);
     each store type's deals and checked from the same verdicts, and its promotions and products today; the chains
-    marking a restricted promotion today (the module's docstring)."""
+    marking a restricted promotion today (the module's docstring). Each page shows the product's English name as
+    shown, from `extras`, the model's names of the release used (2a)."""
 
     def __init__(self, covered_now: Mapping[str, Covered], history: History, collected_by: str,
-                 gates: Mapping[str, Gate], errors: Mapping[str, str], out: Path):
+                 gates: Mapping[str, Gate], errors: Mapping[str, str], extras: Mapping[str, Extra], out: Path):
         self.covered, self.column_days, self.day = covered_now, history.column_days, history.day
         self.collected_by, self.gates, self.errors, self.out = collected_by, gates, errors, out
+        self.extras = extras
         self.weighed = history.weighed_today()      # q81 W5: (column, code) weighed in today's rows, read once a pass
         self.code: str | None = None
         self.pairs: dict[str, Pair] = {}
@@ -333,7 +339,8 @@ class _Pages:
         verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day, weighed=(key, found.code) in self.weighed)
                     for key in section_keys(found, pairs)}
         (self.out / path).write_text(render_product(found, pairs, verdicts, self.column_days, self.day,
-                                                    self.collected_by, self.gates, self.errors), encoding="utf-8")
+                                                    self.collected_by, self.gates, self.errors,
+                                                    english=english(self.extras, found.code)), encoding="utf-8")
         self.written.append(path)
         return verdicts
 
@@ -543,9 +550,21 @@ def _words(site_dir: Path, covered_now: Mapping[str, Covered], extras: Mapping) 
                                 nodes=nodes, published=published)
 
 
-def _drawn(history: History, covered_now, collected_by: str, gates, errors, out: Path) -> _Pages:
-    """The product pages drawn again, in a pass of their own, at another "collected by" time."""
-    again = _Pages(covered_now, history, collected_by, gates, errors, out)
+def _names_shown(used: Release | None, shown: dict) -> NamesShown | None:
+    """The method page's counts of the English names the pages show (T18-R4 and T18-R10): from the names block of the
+    site-day file the pages show, as every figure on the pages; None unless the release used has names on and is
+    shown."""
+    if used is None or not used.names_on or not used.shown:
+        return None
+    found = shown["names"]
+    return NamesShown(covered=found["with"] + found["without"], shown=found["shown"], held=found["held"],
+                      without=found["without"])
+
+
+def _drawn(history: History, covered_now, collected_by: str, gates, errors, extras, out: Path) -> _Pages:
+    """The product pages drawn again, in a pass of their own, at another "collected by" time, each with its English
+    name as the one pass drew it."""
+    again = _Pages(covered_now, history, collected_by, gates, errors, extras, out)
     for pair in history.pairs():
         again(pair)
     again.finish()
@@ -612,7 +631,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
 
     with tempfile.TemporaryDirectory(prefix="shopper-pages-", dir=site_dir.parent) as staging:
         started = time.perf_counter()
-        pages = _Pages(covered_now, history, collected_by, gates, errors, Path(staging) / "first")
+        pages = _Pages(covered_now, history, collected_by, gates, errors, word_extras, Path(staging) / "first")
         rows = forecasts(_Watched(history, pages), day)
         pages.finish()
         seconds["pass"] = time.perf_counter() - started
@@ -652,7 +671,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
 
         shown_by = shown["collected_by"]
         if shown_by != collected_by:
-            pages = _drawn(history, covered_now, shown_by, gates, errors, Path(staging) / "again")
+            pages = _drawn(history, covered_now, shown_by, gates, errors, word_extras, Path(staging) / "again")
         for path in pages.written:
             target = site_dir / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -670,7 +689,8 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
                                          next(iter(browse), None))
            for key, front in fronts.items()},
         "method.html": render_method(basket, basket_outcome.exclusions, _columns_today(raw_dir, day), day, shown_by,
-                                     shown["code_sha"], basket_outcome.public),
+                                     shown["code_sha"], basket_outcome.public,
+                                     names=_names_shown(chosen.used, shown)),
         "record.html": render_record(shown["scorecard"], ledger_days, files, history.column_days, day, shown_by),
         "basket.html": render_basket(basket_outcome.public, basket, basket_outcome.exclusions, day, shown_by,
                                      set(covered_now)),

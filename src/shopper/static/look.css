@@ -117,6 +117,7 @@ table.front td+td+td{color:var(--ink-2);font-weight:400}
 .t-product h1{font:700 1.875rem/1.15 var(--text);letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
 .t-product .names{margin-top:.6rem;padding:0;list-style:none;color:var(--ink-2);font-size:.875rem;line-height:1.55}
 .names .as-listed{color:var(--ink);font-weight:500}
+.english{display:block;color:var(--ink-2);font-size:.875rem;font-weight:400}
 .names+p{margin-top:.5rem;color:var(--ink-2);font-size:.875rem;font-variant-numeric:tabular-nums}
 .t-product section[data-column]>h2{margin-top:1.75rem;font:600 .75rem/1.35 var(--text);letter-spacing:.09em;color:var(--ink-2)}
 .t-product section[data-column]:has(.verdict b)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

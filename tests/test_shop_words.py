@@ -234,7 +234,10 @@ def _every_sentence() -> list[str]:
             listed_price(Decimal("11.90")), deal_price(Fraction(1), "unit"), deal_price(Fraction(1), "kg"),
             buy(Decimal(3)), stores_range(Decimal(1), Decimal(2)), minimum_spend(Decimal(150)), BROWSE_LINK,
             BARCODE, SEARCH_LABEL, FOLD_INTRO, NONE_YET, NOT_READ_TODAY, STORY_HEADING, *STORE_RULES,
-            words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words()]
+            words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words(),
+            words.ENGLISH_LABEL, words.ENGLISH_IN_RESULTS, words.NAMES_TITLE,
+            words.english_counts(25071, 24549, 11, 511), words.english_counts(3, 1, 1, 1),
+            words.english_counts(2, 0, 2, 0)]
 
 
 def test_no_sentence_says_a_never_phrase_or_we():

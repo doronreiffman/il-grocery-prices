@@ -709,7 +709,7 @@ def test_the_promotions_line_counts_each_store_types_promotions_today(tmp_path):
     restricted promotion today."""
     deal, sheli, express, universe = "shufersal-deal", "shufersal-sheli", "shufersal-express", "shufersal-universe"
     days = product._days(holes={(express, product.DAY)}, promo_holes={(universe, product.DAY)})
-    pages = shop_build._Pages({}, History(product.DAY, days, {}), "12:03", {}, {}, tmp_path)
+    pages = shop_build._Pages({}, History(product.DAY, days, {}), "12:03", {}, {}, {}, tmp_path)
     tomorrow = product.DAY + timedelta(days=1)
 
     def pair(code, column, *structs):
@@ -738,7 +738,8 @@ def test_the_promotions_line_counts_each_store_types_promotions_today(tmp_path):
     assert pages.marking == {"carrefour"}
     assert pages.marking_none() == ["shufersal", "ramilevy", "osherad", "yochananof"]
     unread = product._days(promo_holes={(column.key, product.DAY) for column in COLUMNS if column.slug == "osherad"})
-    assert shop_build._Pages({}, History(product.DAY, unread, {}), "12:03", {}, {}, tmp_path / "x").marking_none() == [
+    assert shop_build._Pages({}, History(product.DAY, unread, {}), "12:03", {}, {}, {},
+                             tmp_path / "x").marking_none() == [
         "shufersal", "ramilevy", "carrefour", "yochananof"]           # never said of a chain not read today
 
 
@@ -753,7 +754,7 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     deal, sheli = "shufersal-deal", "shufersal-sheli"
     codes = ("1", "2", "3", "4", "6", "7")
     covered_now = {code: product._covered({deal: "שם", sheli: "שם"}, code=code) for code in codes}
-    pages = shop_build._Pages(covered_now, History(product.DAY, product._days(), {}), "12:03", {}, {}, tmp_path)
+    pages = shop_build._Pages(covered_now, History(product.DAY, product._days(), {}), "12:03", {}, {}, {}, tmp_path)
 
     def pair(code, column, price, listed=None):
         listed = product._listed("10.00") if listed is None else listed
@@ -786,7 +787,7 @@ def test_the_headline_rests_on_the_store_types_days_not_a_products(tmp_path):
     days = product._days(holes={(deal, product.back(40))},
                          promo_holes={(deal, product.back(5)), (deal, product.back(50))})
     pages = shop_build._Pages({"1": product._covered({deal: "שם"}, code="1")}, History(product.DAY, days, {}), "12:03",
-                              {}, {}, tmp_path)
+                              {}, {}, {}, tmp_path)
     pages(replace(product._pair(deal, product._listed("10.00", 0, 30), promotions=[product._struct("7.00")]),
                   code="1"))
     pages.finish()
@@ -1418,6 +1419,79 @@ def test_a_stopped_rerun_logs_why_its_release_failed(tmp_path, caplog):
               if record.levelno >= logging.WARNING]
     assert warned == [("shopper.build", logging.WARNING,
                        f"names: release {NEWER} not used: the names file's SHA-256 differs")]
+
+
+# The English name on the pages (q50, the product-names plan's Task 18 and its rulings T18-R2 and T18-R4)
+
+ENGLISH_LINE = f'<li class="english">{words.ENGLISH_LABEL} <span class="by-ai" lang="en">Milk 3%</span></li>'
+
+
+def _names_on_pages(site: Path) -> dict[str, bool]:
+    """Whether each covered product's page shows an English line, by barcode."""
+    return {code: 'class="english"' in (site / page_path(code)).read_text(encoding="utf-8")
+            for code in (MILK, PASTA, EGGS, A, B)}
+
+
+def _method_names(site: Path) -> str | None:
+    found = re.search(r'<section id="names">(.*?)</section>', (site / "method.html").read_text(encoding="utf-8"))
+    return found and found.group(1)
+
+
+SHOWN_COUNTS = ("<h2>English names written by AI</h2><p>1 of the 5 products here shows an English name written by AI; "
+                "1 more waits for a check; 3 have none yet.</p>")
+
+
+def test_the_product_pages_show_the_release_s_english_names(tmp_path):
+    """T18-R2: the build gives each product page its English name as shown (`shopper.release.english`): a shown
+    release's, on the product with a reading that is not held, the line the site check passes; none on a held product,
+    a product with no reading, or any product of a search-only release, a release with names off or no release."""
+    cases = {"shown": dict(held=(PASTA,)), "search-only": dict(shown=False), "names off": dict(names_on=False),
+             "no release": None}
+    for case, fields_ in cases.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        assert _names_on_pages(site) == {code: case == "shown" and code == MILK for code in (MILK, PASTA, EGGS, A, B)}
+        if case == "shown":
+            assert ENGLISH_LINE in (site / page_path(MILK)).read_text(encoding="utf-8")
+            assert check_site(site) == []
+
+
+def test_the_pages_drawn_again_keep_the_english_name(tmp_path):
+    """T18-R2: an unchanged rerun given another collected-by time draws the product pages again at the published time
+    (test_the_pages_show_the_day_as_published), each still with its English name."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE, held=(PASTA,))
+    _build(data, site, names=ArchiveNames(store))
+    again = build_site(DAY, data, site, AFTER_LATER, "15:00", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1,
+                       memory=Counting(), names=ArchiveNames(store))
+    assert again.unchanged and _site_day(site)["collected_by"] == "11:48"
+    milk = (site / page_path(MILK)).read_text(encoding="utf-8")
+    assert ENGLISH_LINE in milk and "collected by 11:48 Israel time" in _text(site / page_path(MILK))
+    assert _names_on_pages(site) == {code: code == MILK for code in (MILK, PASTA, EGGS, A, B)}
+
+
+def test_the_method_page_counts_the_names_the_pages_show(tmp_path):
+    """T18-R4 and T18-R10: the method page's names section counts the names of the site-day file the pages show, from
+    its names block: the 5 covered products, 1 shown, 1 held (PASTA), 3 with none; and only when the release used has
+    names on and is shown: a search-only release, a release with names off and no release show no section. A rerun
+    of the published day shows the same counts."""
+    for case, fields_ in {"shown": dict(held=(PASTA,)), "search-only": dict(shown=False),
+                          "names off": dict(names_on=False), "no release": None}.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        assert _method_names(site) == (SHOWN_COUNTS if case == "shown" else None), case
+        if case == "shown":
+            assert _site_day(site)["names"] | {"skipped": None, "count_cases": None} == {
+                "with": 2, "without": 3, "held": 1, "shown": 1, "skipped": None, "count_cases": None}
+            assert _build(data, site, names=ArchiveNames(store), now=AFTER_LATER).unchanged
+            assert _method_names(site) == SHOWN_COUNTS
 
 
 # The Mac's command in a process of its own, as `python -m shopper.build` runs it: `main` with no logging set up, so a

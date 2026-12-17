@@ -5,15 +5,18 @@ Call 10, as kept; the store-first plan's Task 3 and its "Where the design leaves
 Task 16, its questions A, G and M (g), and the second pre-flight's S1, S7, S11 and S12; the look, docs/site-look.md's
 "The label", "A product page" and "The barcode", and the site-look plan's Task 8 and its "The label, call by call").
 Every word is `shopper.words`' or `basket.words`'; every chain-supplied text (a product's names, a programme's) is
-escaped inside `CHAIN_SPAN`, so the site check reads it for markup only. The verdicts are `shopper.verdict`'s, one per
-section, worked by the build's one pass and handed in.
+escaped inside `CHAIN_SPAN`, so the site check reads it for markup only, and the model's English name inside
+`shopper.readings.MODEL_SPAN`, which the site check holds to the model's rules. The verdicts are `shopper.verdict`'s,
+one per section, worked by the build's one pass and handed in.
 
 The page, top to bottom, on the shared shell (`shopper.shell`: the band with the site's name and the date line, the
 footer with the credit line and the links to the product's browse page, the record and the method page). The tab's
 title is the barcode, never a chain's name, which no span can hold there. Then:
 
-- the title, the longest name; each distinct name once, with the columns that list it so (`as_listed`); the barcode
-  and the size the chains state;
+- the title, the longest name; each distinct name once, with the columns that list it so (`as_listed`); then, when
+  the page shows one (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
+  T18-R9), the model's English name as the list's last item, `<li class="english">`, ENGLISH_LABEL before it,
+  outside every store type's part and never in the tab's title; the barcode and the size the chains state;
 - the barcode scanner's button in its block (`shopper.shell.scan_block`, q35: docs/barcode-scanner.md, "Where the
   button sits"), right after the barcode line, on every product page, so the next scan starts from the page the last
   one opened; written hidden, search.js showing it;
@@ -105,15 +108,16 @@ from shopper.chart import render_chart
 from shopper.columns import BY_KEY, COLUMNS
 from shopper.deals import Deal, deal_from_row
 from shopper.history import ColumnDay, Covered, Pair, Point
+from shopper.readings import MODEL_SPAN
 from shopper.record import Gate
 from shopper.search import CHAIN_SPAN, browse_path
 from shopper.shell import page, scan_block, text
 from shopper.verdict import NO_DEAL_CALLS, Verdict
-from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FROM_FIELDS,
-                           KILOGRAM, METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE, SITE_NAME, WORKED_OUT,
-                           as_listed, badge, buy, coming_sale, conditions, deal_price, how_often, last_across, last_low,
-                           listed_price, minimum_spend, no_odds_yet, not_sold, price_line, reason, short_parts,
-                           stores_range, targets, unreadable, verdict_words)
+from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK, ELSEWHERE, ENGLISH_LABEL, FINE_PRINT,
+                           FROM_FIELDS, KILOGRAM, METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE,
+                           SITE_NAME, WORKED_OUT, as_listed, badge, buy, coming_sale, conditions, deal_price, how_often,
+                           last_across, last_low, listed_price, minimum_spend, no_odds_yet, not_sold, price_line,
+                           reason, short_parts, stores_range, targets, unreadable, verdict_words)
 
 __all__ = ["CHAIN_SPAN", "MAX_PAGE", "badge_class", "field_conditions", "page_path", "render_product", "running_today",
            "section_keys"]
@@ -313,22 +317,26 @@ def _row(pairs: Mapping[str, Pair], verdicts: Mapping[str, Verdict], day: date) 
     return [f'<h2 class="elsewhere" hidden>{text(ELSEWHERE)}</h2>', f'<nav class="badges">{badges}</nav>']
 
 
-def _names(covered: Covered) -> str:
-    """Each distinct name once, as published, with the columns that list it so, by its first column's name."""
+def _names(covered: Covered, english: str | None) -> str:
+    """Each distinct name once, as published, with the columns that list it so, by its first column's name; then the
+    model's English name, when the page shows one, labelled, in the model's span (q50, T18-R9)."""
     by_name: dict[str, list[str]] = {}
     for column in COLUMNS:
         if column.key in covered.names:
             by_name.setdefault(covered.names[column.key], []).append(column.key)
     items = "".join(f"<li>{_span(name)} {text(as_listed(columns))}</li>" for name, columns in by_name.items())
+    if english is not None:
+        items += f'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</li>'
     return f'<ul class="names">{items}</ul>'
 
 
 def render_product(covered: Covered, pairs: Mapping[str, Pair], verdicts: Mapping[str, Verdict],
                    column_days: Mapping[tuple[str, date], ColumnDay], day: date, collected_by: str,
-                   gates: Mapping[str, Gate], promotions_errors: Mapping[str, str]) -> str:
+                   gates: Mapping[str, Gate], promotions_errors: Mapping[str, str], english: str | None = None) -> str:
     """The product's page for `day` (the module's docstring): `pairs`, `verdicts` and `gates` by column (a verdict for
-    each of `section_keys`), `promotions_errors` by chain; `column_days` holds every column's day. ValueError for an
-    open gate: step one has no odds line."""
+    each of `section_keys`), `promotions_errors` by chain; `column_days` holds every column's day; `english` the
+    model's English name as shown (`shopper.release.english`), None for none. ValueError for an open gate: step one
+    has no odds line."""
     opened = sorted(key for key, found in gates.items() if found.open)
     if opened:
         raise ValueError(f"the gate is open at {', '.join(opened)}, and step one shows no odds")
@@ -336,7 +344,7 @@ def render_product(covered: Covered, pairs: Mapping[str, Pair], verdicts: Mappin
     keys = section_keys(covered, pairs)
     marked = any(verdicts[key].call not in NO_LABEL for key in keys)      # a label shows the barcode's mark
     bars = drawing(covered.code) if marked else ""
-    main = "\n".join([f"<h1>{_span(covered.title)}</h1>", _names(covered),
+    main = "\n".join([f"<h1>{_span(covered.title)}</h1>", _names(covered, english),
                       f"<p>{text(BARCODE)} {text(covered.code)}{size}</p>",
                       scan_block("../"),
                       *([bars] if bars else []),
