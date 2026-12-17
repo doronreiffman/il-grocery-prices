@@ -1331,17 +1331,32 @@ def test_print_leaves_out_the_controls():
 
 def test_the_english_line_is_styled_and_printed():
     """The model's English name (q50, the product-names plan's Task 18 and its ruling T18-R9): its line, the product
-    page's `li.english` and a search result's `span.english`, is one rule at the top level, a line of its own, small and
-    muted with the existing --ink-2 token (no new colour) and not bold inside a result's bold link; print keeps it: no
-    rule hides it, and the stylesheet keeps a single print rule."""
+    page's `li.english` and a search result's `span.english`, is the top-level rule `.english`, a line of its own,
+    small and muted with the existing --ink-2 token (no new colour) and not bold inside a result's bold link; print
+    keeps it: no rule hides it, and the stylesheet keeps a single print rule."""
     found = [rule for rule in _rules() if ".english" in rule.selector]
-    assert [(rule.media, rule.selector) for rule in found] == [("", ".english")]
+    assert [(rule.media, rule.selector) for rule in found] == [("", ".english"), ("", ".english small")]
     assert dict(found[0].declarations) == {"display": "block", "color": "var(--ink-2)", "font-size": ".875rem",
                                            "font-weight": "400"}
     hidden = [rule for rule in _rules() if ("display", "none") in rule.declarations
               and any("english" in part or "by-ai" in part for part in split(rule.selector, ","))]
     assert hidden == []
     assert SHEET.read_text(encoding="utf-8").count("@media print{") == 1
+
+
+def test_the_results_label_stays_on_the_english_name_s_line():
+    """Search results show only where the search box is, a store page's `<section class="search">`
+    (src/shopper/pages.py:280-285), and search.js puts the results box inside it, after the scanner's button; there
+    `section small` is a line of its own. The label "in English, by AI" stays on the English name's line there
+    (docs/site-look.md, "The English name"): `.english small` is inline at the top level, more specific than
+    `section small`, and no rule for a result's small print sets its display."""
+    found = [(rule.media, rule.selector, dict(rule.declarations)) for rule in _rules()
+             if ".english small" in split(rule.selector, ",")]
+    assert found == [("", ".english small", {"display": "inline"})]
+    section = [dict(rule.declarations) for rule in _rules() if "section small" in split(rule.selector, ",")]
+    assert [declared.get("display") for declared in section] == ["block"]
+    results = [dict(rule.declarations) for rule in _rules() if "#results small" in split(rule.selector, ",")]
+    assert results and all("display" not in declared for declared in results)
 
 
 def test_the_headers_no_deal_is_the_yellow_label():

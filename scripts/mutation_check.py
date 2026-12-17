@@ -6979,6 +6979,10 @@ MUTATIONS = {
     "the method page's covered count without the products with none (q50 pages)": (SHOP_BUILD, 'covered=found["with"] + found["without"]', 'covered=found["with"]'),
     'the English line left out of print (q50 pages)': (LOOK, '@media print{.store,', '@media print{.english,.store,'),
     'the English line not muted (q50 pages)': (LOOK, '.english{display:block;color:var(--ink-2);', '.english{display:block;color:var(--ink);'),
+    # Task 18's fix round 1 (its review: the timing script's calls, and the results' label on the name's line).
+    "the timing script's one pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, staging)', 'gates, {}, staging)'),
+    "the timing script's profiled pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, work / "profiled")', 'gates, {}, work / "profiled")'),
+    "the results' label on a line of its own in a store page's search (q50 pages)": (LOOK, '.english small{display:inline}\n', ''),
 }
 
 
