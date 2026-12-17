@@ -6988,6 +6988,8 @@ MUTATIONS = {
     # Task 19 (q50 rehearsal): the break of "a hash unchecked (q50 choose)", caught by the rehearsal's seventh morning,
     # whose newest release names a names file the archive holds other bytes for.
     'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
+    # The break of "the pin ignored (q50 choose)", caught by the rehearsal's rerun of the seventh morning (T19-R4).
+    'the pin ignored (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day)\n'),
 }
 
 
