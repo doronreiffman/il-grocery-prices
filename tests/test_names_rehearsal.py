@@ -5,12 +5,12 @@ Each morning is the site run, `basket.handler`'s basket mode, at a fixed aware t
 MemorySite kept from morning to morning. The first is tests/test_basket_handler.py's golden morning (`morning`: the
 five chains' files and tables of 1 January 2026, three products covered); each later one is the same files stored
 again under its own day, named for that day, then extracted by the extract mode (`_golden_again`). Each release is put
-the evening before the morning that reads it, as the Mac's release commands put one (offline/names/release.py's
-`put_run`, then `put_release`): its run's names file once, through `put_record` (write-once, under the lock), then the
-release file, last, the same way, its id the Israel date of the upload and 1; through `put_record` alone, without
-`put_release`'s checks, which would refuse release 6, a release whose named file the archive holds other bytes for. A
-release's other files are named, never put (tests/test_release.py's `_release`): the build reads only a release's names
-file and scorecard.
+the evening before the morning that reads it, its id the Israel date of the upload and 1: its run's names file once,
+then the release file, last, each through `put_record` (write-once, under the lock), as the Mac's release commands put
+them (offline/names/release.py's `put_run`, then `put_release`). The release file goes through `put_record` alone,
+without `put_release`'s checks, which would refuse every release here: each names files never put (below), and release
+6's names file holds other bytes in the archive. A release's other files are named, never put (tests/test_release.py's
+`_release`): the build reads only a release's names file and scorecard.
 
 The mornings, 1 to 7 January 2026, and a rerun of the seventh:
   1. A stopped upload: a run's names file put, no release file. Published names only, no alert, no names block.
@@ -209,7 +209,9 @@ def _expected(found: bool, shown: dict[str, str], sentence: str | None) -> dict:
 
 
 def test_the_release_rehearsal(morning, tmp_root, caplog):
-    """The eight mornings of the module's docstring, in order, each step's expectations asserted as it ends."""
+    """The eight mornings of the module's docstring, in order, each step's expectations asserted as it ends. Step 6
+    raises no limit alert as well as no fall: names off at step 5 left the day before's `without` null, which starts the
+    limit alert again (T19-R5), and the day has 1 product without a name, under UNREAD_LIMIT's 1,000."""
     archive, site = morning, MemorySite()
     alerted = "SiteAlert: the site went up, and:\n"
 
@@ -274,8 +276,7 @@ def test_the_release_rehearsal(morning, tmp_root, caplog):
     assert _what_shows(site) == _expected(False, {}, None)
 
     # 6. Release 5, shown, over release 2's names file: the names are back, as on the third morning, word index and
-    # all, and no alert. No limit alert either: names off left yesterday's `without` null, which starts the limit
-    # alert again (T19-R5), and the day has 1 product without a name, under UNREAD_LIMIT's 1,000.
+    # all, and no alert (the docstring says why no limit alert).
     _golden_again(archive, DAYS[5], tmp_root)
     fifth = _put_release(archive, _evening_before(DAYS[5]), NAMES_KEY, NAMES)
     summary, deps, warned = _site_run(archive, site, _at(DAYS[5], 9, 30), tmp_root, caplog)
