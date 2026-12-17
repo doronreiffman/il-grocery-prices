@@ -627,6 +627,8 @@ RELEASE_FORM = ("src/shopper/release.py", ["tests/test_names_release.py"])
 SHOP_RELEASE_FOR_DEPENDENCIES = ("src/shopper/release.py", ["tests/test_dependencies.py"])
 # The release the site's build uses (q50 Task 17): its choice, its names for the word index, its names block and alerts.
 SHOP_RELEASE = ("src/shopper/release.py", ["tests/test_release.py"])
+# The same choice under the rehearsal's eight mornings through the site run (q50 Task 19): the hash check in `_fetched`.
+RELEASE_FOR_REHEARSAL = ("src/shopper/release.py", ["tests/test_names_rehearsal.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -6983,6 +6985,9 @@ MUTATIONS = {
     "the timing script's one pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, staging)', 'gates, {}, staging)'),
     "the timing script's profiled pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, work / "profiled")', 'gates, {}, work / "profiled")'),
     "the results' label on a line of its own in a store page's search (q50 pages)": (LOOK, '.english small{display:inline}\n', ''),
+    # Task 19 (q50 rehearsal): the break of "a hash unchecked (q50 choose)", caught by the rehearsal's seventh morning,
+    # whose newest release names a names file the archive holds other bytes for.
+    'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
 }
 
 
