@@ -41,7 +41,7 @@ A failure even if everything else works: a model's name shown as the chain's, or
 | 3 | The price files' manufacturer field is an input and a brand cross-check. The trial supports keeping it: without it Haiku (thinking off) left 35 of 50 products with no brand, with it 25, in one pair of runs. | Owner, 2026-11-18; kept: agent |
 | 4 | `claude-opus-5-5` [S2] writes the names that ship, picked after a paid trial through Haiku 5.5, Sonnet 5.5 and Opus 5.5. | Owner, 2026-11-23 |
 | 5 | Haiku 5.5 and Sonnet 5.5 stay as small comparison rows on the scorecard. | Agent, 2026-11-23; the owner was not asked |
-| 6 | English names reach pages only after a read of 200 names by two readers, the owner and an AI model that never sees the owner's marks (a fresh Fable subagent; Opus at Fable's limit, named), passes: at most 4 wrong, counting only names that say something the product is not. | Owner, 2026-11-23 |
+| 6 | English names reach pages only after a read of 200 names by two readers, the owner and an AI model that never sees the owner's marks (a fresh Fable subagent; Opus at Fable's limit, named), passes: at most 4 wrong, counting only names that say something the product is not. **Since 2026-12-21:** both readers are AI models, neither the names' writer, and the owner judges only the names either calls wrong and 20 random ones neither did. | Owner, 2026-11-23; the readers, 2026-12-21 |
 | 7 | Sonnet 5.5 also reads every product for its brand. A product where both models name a brand and the two differ is held search-only on a review list until reviewed. | Owner, 2026-11-23 |
 | 8 | The public launch waits for the AI names: all of this release, not the word index alone. | Owner, 2026-11-23 |
 | 9 | The English name may add the kind of product from general knowledge ("Old Spice deodorant"), marked as written by AI. | Owner, 2026-11-23 |
@@ -53,7 +53,7 @@ A failure even if everything else works: a model's name shown as the chain's, or
 | 15 | The score: the product searched for is in the first 10 results. | Owner, 2026-11-23 |
 | 16 | The owner's personal Anthropic API account, under a monthly cap on the project's own workspace: $35 a month after the build. | Owner, 2026-11-23; the workspace and the build month's $75: agent |
 | 17 | The English name: marked as written by AI wherever shown; natural word order; whole English when the input name is cut; a count kept beside a weight; lengths kept. Brand and size scored, not shown. The scorecard on the method page and in the README. The batch by hand. The chains' size also filed in Latin letters. | Agent |
-| 18 | The launch also waits until the review list is cleared: every held product reviewed before the post. | Owner, 2026-11-23 |
+| 18 | The launch also waits until the review list is cleared: every held product reviewed before the post. **Dropped 2026-12-21:** held products stay held, and the launch does not wait. | Owner, 2026-11-23; dropped 2026-12-21 |
 
 ## What the trial measured
 
@@ -230,9 +230,9 @@ At 91 days of history (about 30 January 2027), at the ceiling, on the code deplo
 ## 6. What a shopper sees
 
 - **The bar** is decision 6. Fifty names cannot bound the rate: zero wrong in 50 fits a true rate of up to 5.8% (a one-sided 95% bound).
-- **The read (draft's calls).** 200 products drawn plainly by seed from the frozen prompt's full run, none a trial product, none of the test's in either half (the held-out half by the owner's word, 2026-12-21), none held. Each shows as its page will, beside its published names, manufacturer strings and `brand`. Each reader marks alone: wrong, missing, a guess or style; the brand, as section 1 says; and whether the name adds a kind the names do not state. Wrong means the name says something the product is not. The owner settles marks that differ, and the scorecard gives both readers' counts and the settled one.
+- **The read (draft's calls).** 200 products drawn plainly by seed from the frozen prompt's full run, none a trial product, none of the test's in either half (the held-out half by the owner's word, 2026-12-21), none held. Each shows as its page will, beside its published names, manufacturer strings and `brand`. Each reader marks alone: wrong, missing, a guess or style; the brand, as section 1 says; and whether the name adds a kind the names do not state. Wrong means the name says something the product is not. The owner settles marks that differ, and the scorecard gives both readers' counts and the settled one. Since 2026-12-21 (decision 6) the two readers are AI models and the owner settles `wrong` alone, on the names either calls wrong and 20 random ones neither did; one wrong among those 20 voids a pass. The method page says so.
 - **The pass mark** (owner, 2026-11-23): at most 4 wrong in 200, counting only names that say something the product is not; missing details and guesses are counted and printed, with no limit of their own. A pass fits a true rate of up to 4.5%, about 1,100 names. A failed read leaves every name search-only until a fixed prompt passes a fresh 200. A pass still bounds little, so a wrong name stays cheap to take off (section 4).
-- **The review list** (decision 7). A held product is found through its model names and shown without them. The list is a local page: names, manufacturer strings, both brands, the English name. A reviewed product leaves by a new release file. The launch waits until the list is cleared (decision 18).
+- **The review list** (decision 7). A held product is found through its model names and shown without them. The list is a local page: names, manufacturer strings, both brands, the English name. A reviewed product leaves by a new release file. The launch waited for the list to be cleared until 2026-12-21, when the owner dropped that (decision 18).
 - **Product page.** Under the names as listed (`_names`, `src/shopper/product.py:320-330`): the English name in its own span, labelled "English name written by AI", outside every store type's part, never the tab's title.
 - **Search results.** A matched English name shows under the chain's, with "in English, by AI". A held or search-only product shows the chain's name alone.
 - **Everyday Hebrew names** are searched and never shown (draft's call). While tuning, the report lists every result found only through one, so a wrong one can be held back.
@@ -309,7 +309,7 @@ The plan also holds: a rehearsal, against a test store, of a stopped upload, a h
 
 ## Open questions for the owner
 
-None. The last one, whether the launch waits until the review list is cleared, is answered: it waits (decision 18, owner, 2026-11-23). That is about 500 reviews before the post, at the trial's rate of 1 in 50 (anywhere from about 90 to 2,600), each one look at a local page with both brands, the names and the manufacturer strings.
+None. The last one, whether the launch waits until the review list is cleared, was answered on 2026-11-23 (it waits) and again on 2026-12-21 (it does not: decision 18). As answered first: That is about 500 reviews before the post, at the trial's rate of 1 in 50 (anywhere from about 90 to 2,600), each one look at a local page with both brands, the names and the manufacturer strings.
 
 The owner's answers of 2026-11-23 to the second model (Sonnet, held when both name a brand and they differ), the pass mark (at most 4 wrong in 200), the index's keys (fixed) and the monthly cap ($35) are in the decisions above.
 

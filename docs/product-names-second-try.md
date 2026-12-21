@@ -1,12 +1,12 @@
 # The product names, a second try
 
-Draft of 21 December 2026, for the owner. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway.
+21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway.
 
 **In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial of $1 to $4 tells whether it works.
 
 ## What the check found
 
-Two AI readers (Fable and Sonnet; Opus had written the names) each marked the same 200 names. The owner judged the 9 names either of them called wrong, and 20 random ones neither did. **6 of the 200 are wrong; the limit is 4.** All 20 random ones were fine.
+Two AI readers (Fable and Sonnet; Opus had written the names) each marked the same 200 names. The owner judged the 9 names either of them called wrong, and 20 random ones neither did. **At least 6 of the 200 are wrong; the limit is 4.** All 20 random ones were fine. Two of the 9 stay unsettled: one brand name, and one barcode that two chains use for different products. Nobody has judged the other 171, and 0 wrong in 20 leaves room for some.
 
 | Published name | The AI's name | What went wrong |
 |---|---|---|
@@ -15,32 +15,32 @@ Two AI readers (Fable and Sonnet; Opus had written the names) each marked the sa
 | פריגורט עיזים פרג 500 גר | Goat milk frozen yogurt with poppy seeds | nothing says frozen: a word it did not know |
 | דאו ספריי בריז 150 מ | Dove deodorant spray breeze | דאו is "deo": an ordinary word taken for a brand |
 | פתיתי ש.שועל דקה 400ג | Shual thin rolled oats | half of the word for oats taken for a brand |
-| תמר עוגיות דניות בטע | Date Danish cookies | a brand taken for an ordinary word |
+| תמר עוגיות דניות בטע | Date Danish cookies | a brand taken for an ordinary word (from the same line's other products; the pack not seen) |
 
 One pattern: where the model did not know a short Hebrew word, it guessed. Its instructions never let it leave a name out. It also ran at the lowest effort, where the November trial measured no thinking at all.
 
-About 3% wrong has to fall to about 1% for a fresh 200 to pass reliably: the chance of 4 or fewer wrong is about 29% at 3%, 82% at 1.5% and 95% at 1%.
+About 3% wrong has to fall to about 1% for a fresh 200 to pass reliably: the chance of 4 or fewer wrong is about 28% at 3%, 82% at 1.5% and 95% at 1%.
 
 ## Two fixes
 
-**A. Write the names again,** with an instruction to leave the name empty when a word is not known, and with more effort. New instructions mean new runs of both models: $47 at last week's prices ($32.11 for Opus, $15.10 for Sonnet's brands), and more with more effort. That is over what is left of December's $75, and over January's $35.
+**A. Write the names again,** with an instruction to leave the name empty when a word is not known, and with more effort. New instructions mean new runs of both models: $47 at last week's prices ($32.11 for Opus, $15.10 for Sonnet's brands), and more with more effort. That is over what is left of December's $75, and over January's $35 (B can pass them too: "Costs").
 
 **B. Keep the names and hold back the doubtful ones (recommended).** A second AI looks at each name beside its published names and answers "fits" or "doubtful". A doubtful name is not shown, but search still finds the product through it. The site can already hold a name back, so nothing on it is rebuilt.
 
-- **Why it may work:** given the 200 to read, Fable caught 5 of the 6 wrong names, and questioned only 2 others. Sonnet caught 2 of the 6, so Sonnet is not the checker.
-- **Why it may not:** Fable read them at length in a work session. A short, cheap check of each name may catch less. Only a trial tells.
+- **Why it may work:** given the 200 to read, Fable caught 5 of the 6 known wrong names, and questioned only 2 others. Sonnet caught 2 of the 6, so Sonnet is not the checker. This flatters both: the 6 are known only because one of the two questioned them.
+- **Why it may not:** Fable read them at length in a work session. A short, cheap check of each name may catch less. Only a trial tells. Opus as the checker would be judging names Opus wrote, and may repeat its own mistakes; the trial shows that on the 6.
 - **Which names to check:** about 14,000. In the other 11,000 or so, last week's Opus and Sonnet runs chose the same words, and none of the 6 was among those. Comparing words alone is not enough: to catch 5 of the 6, it would hold back 10,000 names.
 
 ## The trial
 
-On the same 200 names, whose answers are known: B with Opus and with Fable, and A at low and at medium effort, with the new instruction.
+On the same 200 names, 6 known to be wrong and the rest taken as fine: B with Opus and with Fable, and A at low and at medium effort, with the new instruction.
 
 | Fix | It works when |
 |---|---|
 | B | at least 5 of the 6 wrong names are held back, and at most 20 of the others |
 | A | at most 1 of the 6 is still wrong, no new wrong name appears among the 200, and at most 20 are left empty |
 
-Six wrong names are few, so a pass here only earns the full run. The fresh 200 decides.
+Six wrong names are few, so a pass here only earns the full run. The fresh 200 decides, and **the model that checked the names is not one of its two readers**, nor is Opus, which wrote them. With Opus as the checker, the readers stay Fable and Sonnet; with Fable, another reader is needed, and the owner picks it before that check is paid for.
 
 ## Costs
 
@@ -51,19 +51,23 @@ Six wrong names are few, so a pass here only earns the full run. The fresh 200 d
 | B on 14,000 names, with Fable | $19 to $47 |
 | A, both models again | $47 or more |
 
-December has $23.81 left of its $75. The ranges for B run from no thinking to about 100 tokens of it a name, which the trial measures. Before each paid step a free count gives a firmer figure, and the owner sets the limit.
+December has $23.81 left of its $75, and about $16 to $23 after the trial. So B with Opus fits this month only toward its low end, and most of Fable's range does not; Fable's top passes January's $35 too. The full check may have to wait for January or a higher limit. The ranges for B run from no thinking to about 100 tokens of it a name, which the trial measures. Before each paid step a free count gives a firmer figure, and the owner sets the limit.
 
 ## What the owner does
 
 - One go for the trial and one for the full check, each with a dollar limit.
 - After it, a fresh 200 checked as today: two AI readers, and one short list to judge.
 
-## Two decisions
+## What has to be built first
 
-1. **Run the trial?** Recommended, with a limit of $8.
-2. **Leave the held products held.** 656 products are held because the two models named different brands. The launch was to wait until a person had been through all of them. Recommended: drop that condition. Their pages show the chains' own names, as every page does today, search still finds them, and the method page counts them.
+The tools allow one draw of 200 and one stored record a run. That fits A, which makes a new run. B keeps the same run, so its fresh 200 needs a second draw and a second record for it, and the draw must leave out the names B holds back. This comes before today's marks are put in the archive, which cannot be undone for ten years.
 
-If B and A both fail the trial, the names stay what they are now: used in search, never shown, and the launch says so.
+## Decided on 21 December 2026
+
+1. **The trial runs,** with a limit of $8.
+2. **The held products stay held.** 656 products are held because the two models named different brands. The launch was to wait until a person had been through all of them; it no longer does. Their pages show the chains' own names, as every page does today; search will find them by the AI's names once those are released, and the method page will count them.
+
+If B and A both fail the trial, the names would be used in search only, never shown, and the launch says so. (Today the live site uses none of them: no release exists.)
 
 ## Sources
 
