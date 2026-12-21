@@ -41,7 +41,7 @@ from shopper.history import REGISTRY, REGISTRY_NULLABLE, Covered, covered_path, 
 from shopper.product import _names
 from shopper.readings import Reading, page_problems, shown_name
 from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, succeeded
-from test_names_check import CHECKED, REFUSAL, a_check, said
+from test_names_check import CHECKED, REFUSAL, a_check, edit_lines, said
 from test_names_release import a_release
 from test_store import lock_of
 
@@ -984,6 +984,37 @@ def test_a_second_run_s_draw_shares_no_product_with_the_first_s(data, capsys):
     assert not folder_of(data, third.name).exists()
 
 
+def test_the_second_draw_leaves_out_a_name_the_check_never_sent(data, capsys):
+    first = drawn(data)
+    unsent, doubted = ordered(set(CAN_BE_DRAWN) - set(first), READ_SEED)[:2]        # it would draw both
+    # the brands run's name of one in other words, so it is in doubt, and the check sent others alone
+    edit_lines(run_dir(data, BRANDS_RUN),
+               lambda line: line["answer"].update(en="Salted nuts") if line["barcode"] == unsent else None)
+    capsys.readouterr()
+    assert draw_again(data, [doubted]) == 0
+    assert " held back (1 never sent to it), " in capsys.readouterr().out
+    assert not {unsent, doubted} & set(second_codes(data))
+    assert json.loads((folder_of(data, draw=2) / "draw.json").read_bytes())["held_back"]["count"] == 2
+
+
+def test_the_second_draw_reads_the_first_s_file_as_every_command_does(data, capsys):
+    """A file of another run's in its place would leave this run's own first 200 to be drawn again."""
+    drawn(data)
+    drawn(data, SECOND_RUN)
+    first, check = folder_of(data) / "draw.json", check_of_the_runs(data, OUT_ANYWAY)
+    own = json.loads(first.read_bytes())
+    for body, message in ((json.loads((folder_of(data, SECOND_RUN) / "draw.json").read_bytes()),
+                           f"{first}: holds draw 1 of run {SECOND_RUN}, not draw 1 of run {SHOWN_RUN}"),
+                          ({**own, "draw": 2}, f"{first}: holds draw 2 of run {SHOWN_RUN}, not draw 1"),
+                          ({**own, "readings_sha256": "0" * 64}, "not the readings the draw was made from")):
+        first.write_text(json.dumps(body))
+        capsys.readouterr()
+        assert names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--check",
+                     check) == 1
+        assert message in capsys.readouterr().err
+        assert not folder_of(data, draw=2).exists()
+
+
 OUT_ANYWAY = [code(1)]            # a check that changes no draw: the name it holds is left out as the trial's
 CAN_BE_DRAWN = [code(n) for n in EVERY if n not in {*TRIAL, *TUNED, *HELD_BACK, *APART}]        # 404
 
@@ -1005,7 +1036,7 @@ def test_the_second_draw_of_a_run(data, capsys):
         "held_back": {"run": check.name, "count": 3,
                       "readings_sha256": hashlib.sha256((check / "readings.jsonl").read_bytes()).hexdigest()}}
     assert f"200 of 201 products drawn, in {path}: " in out
-    assert f"the 3 the check {check.name} (claude-opus-5-5) held back" in out
+    assert f"the 3 the check {check.name} (claude-opus-5-5) held back (0 never sent to it), and any earlier" in out
     assert set(files(data)) - set(before) == {path}
     body = path.read_bytes()
     assert draw_again(data, held_back) == 0 and path.read_bytes() == body                 # the same again is fine
@@ -1051,7 +1082,7 @@ def test_the_second_draw_needs_the_first_and_a_check_of_the_two_runs(data, capsy
     empty = check_of_the_runs(data, [], "e006")
     others = a_check(run_dir(data, SECOND_RUN), run_dir(data, BRANDS_RUN), {code(301): said("doubtful")}, tag="e007")
     assert names(data, "read", "draw", *runs, "--draw", "2", "--check", check) == 1
-    assert f"{folder_of(data) / 'draw.json'}: no first draw of this run" in capsys.readouterr().err
+    assert f"{folder_of(data) / 'draw.json'}: no draw of this run" in capsys.readouterr().err
     drawn(data)
     kept = files(data)
     capsys.readouterr()

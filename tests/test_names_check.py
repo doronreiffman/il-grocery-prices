@@ -52,6 +52,7 @@ def said(verdict, note="synthetic", **kwargs) -> dict:
 # A check's results: one doubtful, one refused, one with a verdict that is none of the two, and two that fit.
 RESULTS = {code(3): said("doubtful"), code(4): said("fits"), code(7): REFUSAL, code(8): said("unsure"),
            code(9): said("fits")}
+ALL_FIT = {barcode: said("fits") for barcode in IN_DOUBT}
 
 
 @pytest.fixture(autouse=True)
@@ -245,10 +246,10 @@ BAD_ANSWERS = {"no note": {"verdict": "fits"}, "a field more": {"note": "", "ver
 @pytest.mark.parametrize("name", BAD_ANSWERS)
 def test_an_answer_of_another_form_is_dropped_counted_and_holds_the_name(tmp_path, name):
     _, shown, brands = setup(tmp_path)
-    folder = a_check(shown, brands, {code(3): succeeded(BAD_ANSWERS[name]), code(4): said("fits")})
+    folder = a_check(shown, brands, {**ALL_FIT, code(3): succeeded(BAD_ANSWERS[name])})
     record = record_of(folder)
-    assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == [code(4)]
-    assert record["dropped_answers"] == 1 and record["verdicts"] == {"fits": 1, "doubtful": 0}
+    assert [line["barcode"] for line in lines_of(folder / "readings.jsonl")] == IN_DOUBT[1:]
+    assert record["dropped_answers"] == 1 and record["verdicts"] == {"fits": 4, "doubtful": 0}
     assert record["dropped"] == {"answer: not an object of a note and a verdict, fits or doubtful": 1}
     assert held_back(check_of(folder, run_of(shown, "shown"), run_of(brands, "brands"))) == {code(3)}
 
@@ -429,7 +430,27 @@ def test_a_check_holds_back_every_name_it_does_not_say_fits(tmp_path):
     folder = a_check(shown, brands, {**RESULTS, **unfinished})
     assert record_of(folder)["outcomes"]["succeeded"] == 4
     assert held_back(check_of(folder, *runs)) == {code(n) for n in (1, 2, 3, 5, 7, 8)}          # all but 4 and 9
-    assert held_back(check_of(a_check(shown, brands, {code(3): said("fits")}, tag="e006"), *runs)) == set()
+    assert held_back(check_of(a_check(shown, brands, ALL_FIT, tag="e006"), *runs)) == set()
+
+
+def test_a_name_the_check_never_sent_is_held(tmp_path, monkeypatch, capsys):
+    """A check of part of the names clears no more than the part: the names it never sent are held with those it doubts
+    or did not finish, and counted apart."""
+    data, shown, brands = setup(tmp_path)
+    runs = run_of(shown, "shown"), run_of(brands, "brands")
+    folder = a_check(shown, brands, {code(3): said("doubtful"), code(4): said("fits"), code(9): REFUSAL})
+    assert held_back(check_of(folder, *runs)) == {code(n) for n in (3, 7, 8, 9)}                 # 7 and 8 never sent
+    assert names(data, "release", "make", "--shown-run", shown, "--brands-run", brands, "--check", folder) == 0
+    assert draft_of(data).held == tuple(code(n) for n in (3, HELD, 7, 8, 9))
+    capsys.readouterr()
+    assert names(data, "release", "held", shown, brands, "--check", folder) == 0
+    assert capsys.readouterr().out.startswith(
+        f"the check {folder.name} ({OPUS}): 3 sent, 1 fits, 1 doubtful, 1 not finished, 2 never sent\n")
+    # which names are in doubt is asked now, not when the check ran: a rule changed since holds what it adds
+    whole = a_check(shown, brands, ALL_FIT, tag="e006")
+    assert held_back(check_of(whole, *runs)) == set()
+    monkeypatch.setattr(names_check, "JOIN", JOIN - {"pack"})             # "Peanut snack in a pack" now differs
+    assert held_back(check_of(whole, *runs)) == {code(1)}
 
 
 def spoil(folder: Path, name: str) -> None:
@@ -536,7 +557,8 @@ def test_the_held_command_counts_the_check_first(tmp_path, capsys):
     assert names(data, "release", "held", shown, brands) == 0
     today = capsys.readouterr().out
     assert names(data, "release", "held", shown, brands, "--check", folder) == 0
-    assert capsys.readouterr().out == (f"the check {folder.name} ({OPUS}): 5 sent, 2 fits, 1 doubtful, 2 not finished\n"
+    assert capsys.readouterr().out == (f"the check {folder.name} ({OPUS}): 5 sent, 2 fits, 1 doubtful, 2 not finished, "
+                                       "0 never sent\n"
                                        + today)
 
 

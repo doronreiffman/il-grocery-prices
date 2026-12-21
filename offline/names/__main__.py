@@ -132,9 +132,10 @@ not there. `read draw` leaves out the trial's products (names/trial-exclude.txt)
 those held over the two runs, every other run's draws and the same run's earlier one; it reads the halves alone, and
 prints and writes no search. The same draw again is fine, another over it refused. `--draw 2` needs the first draw made
 and `--check`, a check run of the two runs, refused as `release make` refuses one, and when it held nothing back; it
-leaves out the names held back too, and its draw.json names the check run, its model and how many it held. The later
-`read` commands take the draw from its file, refused when it is another run's or another draw's, or when the run's
-readings have changed since. No command writes over a CSV that is there: it leaves it and says so.
+leaves out the names held back too, and its draw.json names the check run, its model and how many it held. It reads the
+first draw's file as the later `read` commands read theirs (`_draw_of`): refused when it is another run's or another
+draw's, or when the run's readings have changed since. No command writes over a CSV that is there: it leaves it and
+says so.
 `--readers` names two different models of READERS, neither the one that wrote the names nor the one that checked them,
 each with its marks file in the draw's folder. `read list`, `read tally` and `read put` each make the owner's list from
 those marks again, so answers to another list are refused. `read tally` ends by saying that the notes go in as typed and
@@ -171,7 +172,7 @@ from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
 from names.batch import (CHECK, COMPARE, KINDS, MODELS, NAMING, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, WAITING,
                          WORKSPACE_HEADER, BadReadings, Refused, choose, client, collect, read_readings, refuse, run,
                          run_folder, waiting)
-from names.check import CHECKING, DOUBTFUL, FITS, check_of, checking, held_back, to_check
+from names.check import CHECKING, DOUBTFUL, FITS, check_of, checking, held_back, never_sent, to_check
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
 from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READERS, STAYS, AlreadyRead, BadMarks,
@@ -624,11 +625,12 @@ def _show(args) -> None:
 
 
 def _check_line(check) -> str:
-    """What a check says of the names it was sent, each counted once."""
+    """What a check says of the names it was sent, each counted once, and how many in doubt it was never sent."""
     said = Counter(check.verdicts.values())
     sent = check.record["sent"]
     return (f"the check {check.record['run']} ({check.record['model']}): {sent} sent, {said[FITS]} {FITS}, "
-            f"{said[DOUBTFUL]} {DOUBTFUL}, {sent - said[FITS] - said[DOUBTFUL]} not finished")
+            f"{said[DOUBTFUL]} {DOUBTFUL}, {sent - said[FITS] - said[DOUBTFUL]} not finished, "
+            f"{len(never_sent(check))} never sent")
 
 
 def _release(args, environ, archive, now) -> None:
@@ -709,9 +711,9 @@ def _read_draw(args) -> None:
         raise Stop("draw 2 needs --check, the run in which a model checked the names; nothing was written")
     shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
     covered, day, _ = _read_sources(args.data, shown)
-    folder, first = _read_folder(args.data, shown, args.draw), _read_folder(args.data, shown) / DRAW
-    if args.draw > 1 and not first.is_file():
-        raise Stop(f"{first}: no first draw of this run, whose products a second leaves out; nothing was written")
+    if args.draw > 1:
+        _draw_of(args.data, shown, 1)          # the first, whose products a second leaves out: the run's own
+    folder = _read_folder(args.data, shown, args.draw)
     exclude = read_exclude((args.data / "names" / "trial-exclude.txt").read_bytes(), covered)
     split = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes()).halves
     exclude |= {code for code, half in split.items() if half in UNREAD_HALVES}
@@ -729,7 +731,8 @@ def _read_draw(args) -> None:
                        "nothing was written")
         exclude |= doubtful
         second = {"draw": args.draw, "checker": checker, "held_back": {**named(check), "count": len(doubtful)}}
-        also = f"the {len(doubtful)} the check {check.record['run']} ({checker}) held back, "
+        also = (f"the {len(doubtful)} the check {check.record['run']} ({checker}) held back ({len(never_sent(check))} "
+                "never sent to it), ")
     codes = draw_read(shown.readings, exclude, known)
     body = draw_body(codes, run_id=shown.record["run"], brands_run=brands.record["run"], registry_day=day,
                      readings_sha256=_sha256((shown.folder / READINGS).read_bytes()), second=second)
@@ -742,22 +745,26 @@ def _read_draw(args) -> None:
           f"the frozen test's, the {len(known)} held, {also}and any earlier read's left out")
 
 
-def _drawn(args):
-    """The shown run, the folder of the draw asked for and that draw; Stop with no draw, or one of another run, of
-    another number or made from other readings."""
-    shown = run_of(args.shown_run, SHOWN)
-    folder = _read_folder(args.data, shown, args.draw)
-    path = folder / DRAW
+def _draw_of(data: Path, shown, draw: int) -> dict:
+    """The run's draw of that number, from its file; Stop with none, or one of another run, of another number or made
+    from other readings."""
+    path = _read_folder(data, shown, draw) / DRAW
     if not path.is_file():
         raise Stop(f"{path}: no draw of this run: names read draw first; nothing was written or put")
     found = json.loads(path.read_bytes())
     holds = found["run"], found.get("draw", 1)
-    if holds != (shown.record["run"], args.draw):
-        raise Stop(f"{path}: holds draw {holds[1]} of run {holds[0]}, not draw {args.draw} of run "
-                   f"{shown.record['run']}: a file copied from another folder; nothing was written or put")
+    if holds != (shown.record["run"], draw):
+        raise Stop(f"{path}: holds draw {holds[1]} of run {holds[0]}, not draw {draw} of run {shown.record['run']}: a "
+                   "file copied from another folder; nothing was written or put")
     if found["readings_sha256"] != _sha256((shown.folder / READINGS).read_bytes()):
         raise Stop(f"{shown.folder / READINGS}: not the readings the draw was made from; nothing was written or put")
-    return shown, folder, found
+    return found
+
+
+def _drawn(args):
+    """The shown run, the folder of the draw asked for and that draw (`_draw_of`)."""
+    shown = run_of(args.shown_run, SHOWN)
+    return shown, _read_folder(args.data, shown, args.draw), _draw_of(args.data, shown, args.draw)
 
 
 def _read_pages(args) -> None:

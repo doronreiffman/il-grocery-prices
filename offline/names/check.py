@@ -22,11 +22,12 @@ of its readings.jsonl is {"barcode", "role": "check", "answer": {"note", "verdic
 fingerprint the SHA-256 of the turn sent. An answer of any other form is dropped and counted. The estimate assumes
 ASSUMED_OUTPUT tokens an answer, the trial's mean on the names whose words differ, which take more thought.
 
-What it holds back (`held_back`): every product it sent but those a line says "fits" of. So an answer refused, cut off,
-failed or dropped holds its name: a check that did not finish clears nothing. `check_of` is the one way a check run is
-read. It refuses one that `names.release.sent_run` refuses (of another role, not ended "sent", off the freeze, or with
-a line that is not its record's), one whose record holds no answer for a product it sent, and one of other runs than
-the two given, or of the same two with other readings.
+What it holds back (`held_back`): every name `to_check` gives for the two runs now, and every name it sent, but those a
+line says "fits" of. So an answer refused, cut off, failed or dropped holds its name, and so does a name never sent
+(`never_sent`: the check covered a part, or a rule of `to_check` has changed since): a check that did not finish clears
+nothing. `check_of` is the one way a check run is read. It refuses one that `names.release.sent_run` refuses (of
+another role, not ended "sent", off the freeze, or with a line that is not its record's), one whose record holds no
+answer for a product it sent, and one of other runs than the two given, or of the same two with other readings.
 """
 import json
 import re
@@ -101,11 +102,13 @@ FROZEN_CHECK_SCHEMA_SHA256 = "06f5bcc97f8d93f49de14c350737d2c05de426988c6c4e8722
 
 @dataclass(frozen=True)
 class Checked:
-    """A check run read by `check_of`: its folder, its record, and the verdict of each line of its readings file by
-    barcode."""
+    """A check run read by `check_of`: its folder, its record, the verdict of each line of its readings file by
+    barcode, the products it sent, and those `to_check` gives for its two runs now."""
     folder: Path
     record: Mapping
     verdicts: Mapping[str, str]
+    sent: frozenset[str]
+    in_doubt: frozenset[str]
 
 
 def fingerprints(model: str) -> dict[str, str]:
@@ -168,18 +171,24 @@ def check_of(run_dir: Path, shown: Run, brands: Run) -> Checked:
     """The check run in `run_dir`, of the shown run and the brands run given (the module's docstring); ReleaseRefused
     for one that is not whole, or not of the two."""
     record, body, _ = sent_run(run_dir, CHECK, CHECKING)
-    answered = len({answer["barcode"] for answer in record["answers"]})
-    if answered != record["sent"]:
-        raise ReleaseRefused(f"{run_dir}: its record holds answers of {answered} of the {record['sent']} products it "
+    sent = frozenset(answer["barcode"] for answer in record["answers"])
+    if len(sent) != record["sent"]:
+        raise ReleaseRefused(f"{run_dir}: its record holds answers of {len(sent)} of the {record['sent']} products it "
                              "sent; nothing was written")
     if (record["checks"], record["against"]) != (named(shown), named(brands)):
         raise ReleaseRefused(f"{run_dir}: a check of the names of run {record['checks']['run']}, against run "
                              f"{record['against']['run']}: not of these two runs with the readings they hold now; "
                              "nothing was written")
     lines = [json.loads(line) for line in body.decode("utf-8").split("\n") if line]
-    return Checked(run_dir, record, {line["barcode"]: line["answer"]["verdict"] for line in lines})
+    return Checked(run_dir, record, {line["barcode"]: line["answer"]["verdict"] for line in lines}, sent,
+                   frozenset(to_check(shown.readings, brands.readings)))
+
+
+def never_sent(check: Checked) -> frozenset[str]:
+    """The names in doubt now that the check never sent."""
+    return check.in_doubt - check.sent
 
 
 def held_back(check: Checked) -> set[str]:
-    """Every product the check sent but those it says fit (the module's docstring)."""
-    return {answer["barcode"] for answer in check.record["answers"] if check.verdicts.get(answer["barcode"]) != FITS}
+    """Every name in doubt now or sent by the check but those it says fit (the module's docstring)."""
+    return {code for code in check.sent | check.in_doubt if check.verdicts.get(code) != FITS}
