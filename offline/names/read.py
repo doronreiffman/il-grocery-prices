@@ -1,14 +1,20 @@
 """The read of 200 and the review list (docs/product-names.md sections 1 and 6, decisions 6 and 7;
-docs/product-names-plan.md Task 20 and its calls 26 and 31): the draw, the two local pages, the marks files, the settled
-tally and the marks' record. Nothing here reaches the public site: the commands (`names read`, `names review`) write
-under --data's names/read/, never under site/, which the upload walks.
+docs/product-names-plan.md Tasks 20 and 21 and its calls 26 and 31): the draw, the two local pages, the readers' marks
+files, the owner's list and answers, the tally and the read's record. Nothing here reaches the public site: the commands
+(`names read`, `names review`) write under --data's names/read/, never under site/, which the upload walks.
+
+Who reads (the owner, 21 December 2026). Two AI models, of READERS, mark the 200 apart; neither wrote the names, and
+neither checked them. The owner judges the owner's list alone.
 
 The draw (`draw_read`). 200 products (READ_SIZE) of the shown run's readings in READ_SEED's order
 (`names.searches.ordered`), less those the command excludes (the trial's, both halves of the frozen test's, by the
-owner's word of 21 December 2026, and every other run's draw, so a second read is a fresh 200) and those held; ShortDraw
-when fewer are left. `draw_body` is its file, the same bytes for the same draw.
+owner's word of 21 December 2026, and every earlier draw, so another read is a fresh 200) and those held; ShortDraw
+when fewer are left. A run has up to two draws (DRAWS): the second, for names a model has since checked, leaves out the
+names that check held back too. `draw_body` is a draw's file, the same bytes for the same draw; the second's says which
+model checked, and the count and SHA-256 of the list it held back. A draw's folder and its record are named for the
+run, the second's with "-2" (`read_name`).
 
-A row, on both pages and in the second reader's data (`read_data`), is the product as its page will show it: the
+A row, on both pages and in the readers' data (`read_data`), is the product as its page will show it: the
 product page's own names block (`shopper.product._names`: each published name with who lists it, then the English name,
 labelled, as `shopper.readings.shown_name` gives it), and beside it any other name the model was given that the
 registry's day lacks (compared once normalised), the manufacturer strings it was given (`names.inputs.given`), the size
@@ -18,25 +24,33 @@ side by side, its rows by brand pair, the largest group first (`by_pair`), and i
 header being row 1, as `names release` counts rows.
 
 The marking is on the pages, by offline/names/marks.js, set inline as each page is made: it gives the CSV's whole text.
-What each mark means stands once, in MARK_WORDS and BRAND_WORDS, at the head of the read's page and in the second
-reader's data.
+What each mark means stands once, in MARK_WORDS and BRAND_WORDS, at the head of the read's page and in the readers'
+data.
 
 The marks files are CSVs of MARKS' columns, a row a product: "x" in either case for a mark, one of BRAND_MARKS for the
-brand, never empty (an empty one is a row not read yet), and a note. A template holds n, the barcode and empty cells,
-never a chain's or a model's text. One reader reads all three (`read_marks`): UTF-8, a byte-order mark or none, its
+brand, never empty (an empty one is a row not read yet), and a note. The owner's answers are a CSV of ANSWER_COLUMNS, a
+row for each of the owner's list: one of ANSWERS, in any case, the spaces round it passed over, never empty (an empty
+one is a row not judged yet), and a note. A template holds n, the barcode and empty cells, never a chain's or a model's
+text. One reader reads them all (`_rows`, for `read_marks` and `read_answers`): UTF-8, a byte-order mark or none, its
 wholly empty rows passed over; a row is found by its n and its barcode then compared with the draw's. BadMarks, naming
 the file, the row and the column, for anything else, a file that cannot be read among them, and for a brand of another
 product or an invented one without `wrong`, since either makes the name wrong (design, section 1).
 
-The tally (`tally`). Each reader's file holds every row of the draw; the settled file exactly the rows the two marked
-apart in any column but the note (`differences`), and it changes no column the two marked alike. The settled count is
-the marks both gave on the other rows and the settled marks on these. The read passes at PASS_WRONG settled wrong or
-fewer; each reader's own counts, and every other mark, are counted and gate nothing.
+The owner's list (`owner_list`). The rows either reader marks `wrong`, in the draw's order, then SPOT_SIZE of the
+others in SPOT_SEED's order, or as many as are left. Nothing else a reader marks asks for the owner. As printed
+(`list_report`), the first show both readers' marks and the random ones none; a name goes in quotes, as Python writes
+one, so no control character in it reaches the screen.
 
-The marks' record (`marks_body`) holds the three files' marks and the tally, and no name and no manufacturer string but
-what a reader's note holds: the run's files in the archive hold them. A note goes in as typed (STAYS says so on the
-page, in the second reader's data and with every tally). `put_marks` puts it once, at names/reads/<the run's Israel
-day>/<run id>.json, under the lock; AlreadyRead, nothing put, when that key is there, of the same body or another.
+The tally (`tally`) counts the owner's answers and each reader's marks. Its result is the first of four that fits:
+"failed", the owner calls more than PASS_WRONG wrong, the random rows' among them; "void", the owner calls a random row
+wrong, which both readers had passed; "open", it would be one of those two with every unsettled row counted as wrong;
+"passed". Only "passed" passes. The readers' marks, `wrong` among them, are counted and gate nothing.
+
+The read's record (`marks_body`) holds the draw's facts, both readers' marks, the owner's answers and the tally, and no
+name and no manufacturer string but what a note holds: the run's files in the archive hold them. A note goes in as typed
+(STAYS says so on the page, in the readers' data and with every tally). `put_marks` puts it once, at names/reads/<the
+run's Israel day>/<the read's name>.json, under the lock; AlreadyRead, nothing put, when that key is there, of the same
+body or another.
 """
 import csv
 import io
@@ -60,14 +74,24 @@ from shopper.readings import Reading, shown_name
 from shopper.search import normalize
 from shopper.shell import text
 
+# Who can read: a model by its family's name, and its id as a run's record gives one.
+READERS = {"fable": "claude-fable-5-2", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
 READ_SIZE, READ_SEED, PASS_WRONG = 200, "q50-read", 4
+SPOT_SIZE, SPOT_SEED = 20, "q50-spot"      # the random rows of the owner's list
+DRAWS = (1, 2)                             # a run's draws: the second after a model's check of its names
 MARKS = ("n", "barcode", "wrong", "missing", "guess", "style", "brand", "adds_kind", "note")
+ANSWER_COLUMNS = ("n", "barcode", "answer", "note")
+WRONG, UNSETTLED = "wrong", "unsettled"
+ANSWERS = ("fine", WRONG, UNSETTLED)
+FLAGGED, SPOT = "flagged", "spot"          # why the owner was asked: a reader called it wrong, or at random
+FAILED, VOID, OPEN, PASSED = "failed", "void", "open", "passed"
 READS = "names/reads/"
-FOLDER = Path("names") / "read"            # under --data, a folder a shown run: the draw, the pages and the CSVs
+FOLDER = Path("names") / "read"            # under --data, a folder a draw: the draw, the pages and the CSVs
 DRAW = "draw.json"
-OWNER_CSV, AGENT_CSV, SETTLED_CSV = "marks-owner.csv", "marks-agent.csv", "marks-settled.csv"
+OWNER_CSV = "marks-owner.csv"              # the read's page's own CSV
+ANSWERS_CSV = "owner-answers.csv"
 SCRIPT = Path(__file__).with_name("marks.js")
-# What each mark means, for both readers.
+# What each mark means, for every reader.
 MARK_WORDS = {
     "wrong": "the name says something the product is not (another product, or another product's brand)",
     "missing": "it leaves out something the names state that matters",
@@ -86,9 +110,7 @@ BRAND_WORDS = {
 }
 BRAND_MARKS = tuple(BRAND_WORDS)
 WRONG_BRANDS = ("other_brand", "invented")
-COMPARED = MARKS[2:-1]                                              # what the readers can differ on: not the note
-TICKS = tuple(column for column in COMPARED if column != "brand")
-OWNER, AGENT, SETTLED = "owner", "agent", "settled"
+TICKS = tuple(column for column in MARKS[2:-1] if column != "brand")
 STAYS = "A note goes into the archive as typed and stays there ten years."
 HOW = ("Several marks on one name are fine. The brand mark judges the brand as the English name and the brand beside "
        f"it give it, and every product needs one: a row without a brand mark counts as not read yet. {STAYS}")
@@ -99,24 +121,25 @@ NONE = "none"
 
 
 class BadMarks(Exception):
-    """A marks file the read refuses; the message names the file and the rule."""
+    """A marks or answers file the read refuses; the message names the file and the rule."""
 
 
 class AlreadyRead(Exception):
-    """The archive holds this run's marks already; nothing was put."""
+    """The archive holds this draw's marks already; nothing was put."""
 
 
 @dataclass(frozen=True)
 class Tally:
-    """The marks counted, each count by reader ("owner", "agent") and "settled"; `brands` by brand mark within; and
-    whether the read passed."""
-    wrong: dict[str, int]
-    missing: dict[str, int]
-    guess: dict[str, int]
-    style: dict[str, int]
-    brands: dict[str, dict[str, int]]
-    adds_kind: dict[str, int]
-    passed: bool
+    """The read counted: how many the owner calls wrong and leaves unsettled, and how many of the wrong are random
+    rows; the owner's list's two sizes; each reader's marks by the reader's name, a count of each of TICKS and, under
+    "brand", of each brand mark; and the result (the module's docstring)."""
+    wrong: int
+    unsettled: int
+    spot_wrong: int
+    flagged: int
+    spot: int
+    readers: dict[str, dict]
+    result: str
 
 
 @dataclass(frozen=True)
@@ -146,12 +169,18 @@ def draw_read(readings: Iterable[str], exclude: set[str], held: set[str]) -> lis
     return left[:READ_SIZE]
 
 
-def draw_body(codes: Sequence[str], *, run_id: str, brands_run: str, registry_day: date,
-              readings_sha256: str) -> bytes:
+def draw_body(codes: Sequence[str], *, run_id: str, brands_run: str, registry_day: date, readings_sha256: str,
+              second: Mapping | None = None) -> bytes:
     """The draw's file: the two runs, the registry's day, the shown run's readings' SHA-256, the seed and the products
-    in order. No time, so the same draw is the same bytes."""
+    in order; for the second draw, `second`'s keys too: its number, the model that checked the names ("checker") and
+    the list it held back ("held_back"). No time, so the same draw is the same bytes."""
     return _json({"v": 1, "run": run_id, "brands_run": brands_run, "registry_day": registry_day.isoformat(),
-                  "readings_sha256": readings_sha256, "seed": READ_SEED, "codes": list(codes)})
+                  "readings_sha256": readings_sha256, "seed": READ_SEED, "codes": list(codes), **(second or {})})
+
+
+def read_name(run_id: str, draw: int) -> str:
+    """What a draw's folder and its record are named: the run's id, "-2" after it for the second."""
+    return run_id if draw == 1 else f"{run_id}-{draw}"
 
 
 # the rows
@@ -270,7 +299,7 @@ def read_page(codes: Sequence[str], covered: Mapping[str, Covered], snapshot: Sn
 
 def read_data(codes: Sequence[str], covered: Mapping[str, Covered], snapshot: Snapshot,
               readings: Mapping[str, Reading]) -> dict:
-    """The page's content for the second reader, with what each mark means and the CSV to answer with; nothing of any
+    """The page's content for the two readers, with what each mark means and the CSV to answer with; nothing of any
     marks file."""
     products = []
     for n, code in enumerate(codes, start=1):
@@ -333,29 +362,40 @@ def review_template(held: Iterable[str]) -> str:
 
 # the marks files
 
-def marks_template(codes: Sequence[str], only: Iterable[str] | None = None) -> str:
-    """A marks file with every mark empty: MARKS' header, then a row a product, or a row for each of `only`, with its n
-    in the draw."""
-    kept = set(codes if only is None else only)
+def marks_csv(reader: str) -> str:
+    """The marks file's name of one of READERS."""
+    return f"marks-{reader}.csv"
+
+
+def marks_template(codes: Sequence[str]) -> str:
+    """A marks file with every mark empty: MARKS' header, then a row a product."""
     empty = "," * (len(MARKS) - 2)
-    rows = [f"{n},{code}{empty}" for n, code in enumerate(codes, start=1) if code in kept]
+    rows = [f"{n},{code}{empty}" for n, code in enumerate(codes, start=1)]
     return "".join(f"{line}\n" for line in [",".join(MARKS), *rows])
+
+
+def answers_template(codes: Sequence[str], listed: Iterable[str]) -> str:
+    """The owner's answers, every one empty: a row for each of the owner's list, in its order, with its n in the
+    draw."""
+    places = {code: n for n, code in enumerate(codes, start=1)}
+    rows = [f"{places[code]},{code},," for code in listed]
+    return "".join(f"{line}\n" for line in [",".join(ANSWER_COLUMNS), *rows])
 
 
 def _refuse(path: Path, rule: str):
     raise BadMarks(f"{path}: {rule}; nothing was written or put")
 
 
-def _cells(path: Path) -> list[list[str]]:
-    """A marks file's rows after its header, the wholly empty ones passed over."""
+def _cells(path: Path, columns: Sequence[str]) -> list[list[str]]:
+    """The rows of a CSV of `columns` after its header, the wholly empty ones passed over."""
     try:
         rows = [row for row in csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"))) if any(row)]
     except OSError as error:
         _refuse(path, f"cannot be read ({error.strerror})")
     except (UnicodeDecodeError, csv.Error) as error:
         _refuse(path, f"not a CSV in UTF-8 ({error}): save it as plain text in UTF-8")
-    if not rows or rows[0] != list(MARKS):
-        _refuse(path, f"the first row is not {','.join(MARKS)}")
+    if not rows or rows[0] != list(columns):
+        _refuse(path, f"the first row is not {','.join(columns)}")
     return rows[1:]
 
 
@@ -376,17 +416,26 @@ def _marks(path: Path, cells: Mapping[str, str]) -> dict:
     return {**marks, "brand": brand, "note": cells["note"]}
 
 
-def read_marks(codes: Sequence[str], path: Path, only: Iterable[str] | None = None) -> dict[str, dict]:
-    """The marks file at `path` over the draw `codes`, by barcode in the draw's order: a row for every product, or for
-    exactly those of `only`, the rows the readers marked apart. BadMarks for anything else (the module's docstring)."""
+def _answer(path: Path, cells: Mapping[str, str]) -> dict:
+    """A row's answer, one of ANSWERS, and its note."""
+    row, answer = f"row {cells['n']}", cells["answer"].strip().lower()
+    if not answer:
+        _refuse(path, f"{row} ({cells['barcode']}) has no answer: it is not judged yet")
+    if answer not in ANSWERS:
+        _refuse(path, f"{row}, answer: {cells['answer']!r} is not one of {', '.join(ANSWERS)}")
+    return {"answer": answer, "note": cells["note"]}
+
+
+def _rows(codes: Sequence[str], path: Path, columns: Sequence[str], wanted: set[str]) -> dict[str, dict[str, str]]:
+    """The cells of the CSV of `columns` at `path` over the draw `codes`, by barcode in the draw's order: a row for
+    exactly the products of `wanted`. BadMarks for anything else (the module's docstring)."""
     places = {str(n): code for n, code in enumerate(codes, start=1)}
-    wanted = set(codes if only is None else only)
     found = {}
-    for row in _cells(path):
-        if len(row) != len(MARKS):
-            _refuse(path, f"the row starting {','.join(row[:2])} has {len(row)} cells, not {len(MARKS)} (a note with a "
-                          "comma goes in double quotes)")
-        cells = dict(zip(MARKS, row))
+    for row in _cells(path, columns):
+        if len(row) != len(columns):
+            _refuse(path, f"the row starting {','.join(row[:2])} has {len(row)} cells, not {len(columns)} (a note with "
+                          "a comma goes in double quotes)")
+        cells = dict(zip(columns, row))
         n, code = cells["n"], cells["barcode"]
         if n not in places:
             _refuse(path, f"{n!r} is no row of the draw")
@@ -396,50 +445,56 @@ def read_marks(codes: Sequence[str], path: Path, only: Iterable[str] | None = No
         if code in found:
             _refuse(path, f"row {n} is there twice")
         if code not in wanted:
-            _refuse(path, f"row {n} ({code}) is marked alike by both readers, so it is not one to settle")
-        found[code] = _marks(path, cells)
+            _refuse(path, f"row {n} ({code}) is not in the owner's list")
+        found[code] = cells
     for n, code in places.items():
         if code in wanted and code not in found:
             _refuse(path, f"no row {n} ({code})")
     return {code: found[code] for code in codes if code in found}
 
 
-def _apart(owner: Mapping[str, Mapping], agent: Mapping[str, Mapping]) -> list[str]:
-    return [code for code in owner if any(owner[code][column] != agent[code][column] for column in COMPARED)]
+def read_marks(codes: Sequence[str], path: Path) -> dict[str, dict]:
+    """The marks file at `path` over the draw `codes`, a row for every product, by barcode in the draw's order.
+    BadMarks for anything else (the module's docstring)."""
+    return {code: _marks(path, cells) for code, cells in _rows(codes, path, MARKS, set(codes)).items()}
 
 
-def differences(codes: Sequence[str], owner_csv: Path, agent_csv: Path) -> list[str]:
-    """The products the two readers marked apart, in the draw's order: any column but the note."""
-    return _apart(read_marks(codes, owner_csv), read_marks(codes, agent_csv))
+def owner_list(codes: Sequence[str], first: Mapping[str, Mapping],
+               second: Mapping[str, Mapping]) -> tuple[list[str], list[str]]:
+    """The owner's list over the draw `codes` and the two readers' marks: the rows either calls wrong, and the random
+    ones of the rest (the module's docstring)."""
+    flagged = [code for code in codes if first[code]["wrong"] or second[code]["wrong"]]
+    return flagged, ordered(set(codes) - set(flagged), SPOT_SEED)[:SPOT_SIZE]
 
 
-def _settled(codes: Sequence[str], owner_csv: Path, agent_csv: Path, settled_csv: Path) -> dict[str, dict[str, dict]]:
-    """Both readers' marks and the settled ones over every product (the module's docstring); a row marked alike settles
-    as both marked it, with no note."""
-    owner, agent = read_marks(codes, owner_csv), read_marks(codes, agent_csv)
-    settled = {code: {**marks, "note": ""} for code, marks in owner.items()}
-    for code, marks in read_marks(codes, settled_csv, _apart(owner, agent)).items():
-        for column in COMPARED:
-            both = owner[code][column]
-            if both == agent[code][column] != marks[column]:
-                said = (f"both readers gave {both}" if column == "brand" else
-                        "both readers marked it" if both else "neither reader marked it")
-                _refuse(settled_csv, f"row {codes.index(code) + 1}, {column}: {said}, and the settled row changes it")
-        settled[code] = marks
-    return {OWNER: owner, AGENT: agent, SETTLED: settled}
+def read_answers(codes: Sequence[str], path: Path, flagged: Sequence[str], spot: Sequence[str]) -> dict[str, dict]:
+    """The owner's answers at `path` to the owner's list, `flagged` and `spot`, by barcode in the draw's order: the
+    answer, the note and which of the two asked for it. BadMarks for anything else (the module's docstring)."""
+    asked = {**dict.fromkeys(flagged, FLAGGED), **dict.fromkeys(spot, SPOT)}
+    return {code: {**_answer(path, cells), "asked": asked[code]}
+            for code, cells in _rows(codes, path, ANSWER_COLUMNS, set(asked)).items()}
 
 
-def _tally(marks: Mapping[str, Mapping[str, Mapping]]) -> Tally:
-    counts = {column: {reader: sum(row[column] for row in rows.values()) for reader, rows in marks.items()}
-              for column in TICKS}
-    brands = {reader: {**dict.fromkeys(BRAND_MARKS, 0), **Counter(row["brand"] for row in rows.values())}
-              for reader, rows in marks.items()}
-    return Tally(**counts, brands=brands, passed=counts["wrong"][SETTLED] <= PASS_WRONG)
+def _judged(wrong: int, spot_wrong: int) -> str:
+    """The result with nothing unsettled."""
+    return FAILED if wrong > PASS_WRONG else VOID if spot_wrong else PASSED
 
 
-def tally(codes: Sequence[str], owner_csv: Path, agent_csv: Path, settled_csv: Path) -> Tally:
-    """The read's tally over the draw `codes` (the module's docstring); BadMarks for a file it refuses."""
-    return _tally(_settled(codes, owner_csv, agent_csv, settled_csv))
+def tally(marks: Mapping[str, Mapping[str, Mapping]], answers: Mapping[str, Mapping]) -> Tally:
+    """The read's tally (the module's docstring), of each reader's marks by the reader's name, as `read_marks` gives
+    them, and the owner's answers, as `read_answers` does."""
+    asked = Counter(row["asked"] for row in answers.values())
+    given = Counter((row["asked"], row["answer"]) for row in answers.values())
+    spot_wrong, spot_unsettled = given[SPOT, WRONG], given[SPOT, UNSETTLED]
+    wrong, unsettled = given[FLAGGED, WRONG] + spot_wrong, given[FLAGGED, UNSETTLED] + spot_unsettled
+    result = _judged(wrong, spot_wrong)
+    if result == PASSED and _judged(wrong + unsettled, spot_wrong + spot_unsettled) != PASSED:
+        result = OPEN
+    readers = {name: {**{column: sum(row[column] for row in rows.values()) for column in TICKS},
+                      "brand": {**dict.fromkeys(BRAND_MARKS, 0), **Counter(row["brand"] for row in rows.values())}}
+               for name, rows in marks.items()}
+    return Tally(wrong=wrong, unsettled=unsettled, spot_wrong=spot_wrong, flagged=asked[FLAGGED], spot=asked[SPOT],
+                 readers=readers, result=result)
 
 
 def said(marks: Mapping) -> str:
@@ -448,39 +503,80 @@ def said(marks: Mapping) -> str:
     return "; ".join([*parts, *([f"note {marks['note']!r}"] if marks["note"] else [])])
 
 
+def list_report(products: Sequence[Mapping], marks: Mapping[str, Mapping[str, Mapping]], flagged: Sequence[str],
+                spot: Sequence[str]) -> str:
+    """The owner's list as printed (the module's docstring), its names those of `products`, the readers' data's."""
+    by_code = {product["barcode"]: product for product in products}
+
+    def named(code: str) -> list[str]:
+        product, listed = by_code[code], {}
+        for store, name in product["names"].items():
+            listed.setdefault(name, []).append(store)
+        return [f"row {product['n']}, {code}", *(f"  {name!r}: {', '.join(stores)}" for name, stores in listed.items()),
+                f"  English: {product['english']!r}"]
+
+    lines = [f"{len(flagged)} called wrong by either reader:"]
+    for code in flagged:
+        lines += [*named(code), *(f"  {reader}: {said(found[code])}" for reader, found in marks.items())]
+    lines.append(f"{len(spot)} at random from the rest, which neither called wrong:")
+    for code in spot:
+        lines += named(code)
+    return "\n".join(lines)
+
+
+def _reason(found: Tally, size: int) -> str:
+    """The result's reason, in plain words."""
+    count, left = f"the owner calls {found.wrong} of {size} wrong, {PASS_WRONG} at most", found.unsettled
+    are, they = ("is", "it is") if left == 1 else ("are", "they are")
+    if found.result == VOID:
+        return (f"the owner calls {found.spot_wrong} of the {found.spot} random names wrong, which both readers had "
+                "passed, so the names the owner never saw may hold more")
+    if found.result == OPEN and found.wrong + left > PASS_WRONG:
+        return f"{count}, and {left} {are} unsettled: {found.wrong + left} if {they} wrong"
+    if found.result == OPEN:
+        return f"an unsettled name is one of the {found.spot} random ones, and the read is void if it is wrong"
+    if found.result == PASSED and left:
+        return f"{count}, and {left} unsettled would not change that"
+    return count
+
+
 def tally_report(found: Tally, size: int) -> str:
-    """The tally as printed: a line a reader and the settled one, then whether the read of `size` passed."""
+    """The tally of the read of `size` as printed: a line a reader, one for the owner, then the result and why."""
     lines = []
-    for reader in (OWNER, AGENT, SETTLED):
-        counted = ", ".join(f"{getattr(found, column)[reader]} {column}" for column in TICKS)
-        brands = ", ".join(f"{count} {brand}" for brand, count in found.brands[reader].items())
-        lines.append(f"{reader}: {counted}; brand: {brands}")
-    return "\n".join([*lines, f"{'passed' if found.passed else 'not passed'}: {found.wrong[SETTLED]} of {size} settled "
-                              f"wrong, {PASS_WRONG} at most"])
+    for reader, counts in found.readers.items():
+        brands = ", ".join(f"{count} {brand}" for brand, count in counts["brand"].items())
+        lines.append(f"{reader}: {', '.join(f'{counts[column]} {column}' for column in TICKS)}; brand: {brands}")
+    lines.append(f"owner: {found.wrong} wrong, {found.unsettled} unsettled, of the {found.flagged} a reader called "
+                 f"wrong and {found.spot} random others ({found.spot_wrong} of those wrong)")
+    return "\n".join([*lines, f"{found.result}: {_reason(found, size)}"])
 
 
-# the marks' record
+# the read's record
 
-def marks_body(codes: Sequence[str], owner_csv: Path, agent_csv: Path, settled_csv: Path, *, run_id: str, run_day: date,
-               readings_sha256: str, brands_run: str, second_reader: str, made: datetime) -> bytes:
-    """The read's record: the shown run, its day and its readings' SHA-256, the brands run, the seed and the size, the
-    second reader's model, each row's marks by reader and settled, the tally and the time (the module's docstring)."""
+def marks_body(drawn: Mapping, marks: Mapping[str, Mapping[str, Mapping]], answers: Mapping[str, Mapping], *,
+               run_day: date, made: datetime) -> bytes:
+    """The read's record: the draw's facts from its file, `drawn` (the run, its readings' SHA-256, the brands run, the
+    seed, which draw and, for the second, the check), the run's day, the readers' models, the owner's list's seed, each
+    row's marks by reader, with the owner's answer on the list's rows alone, the tally and the time (the module's
+    docstring)."""
     if made.tzinfo is None or made.utcoffset() is None:
         raise ValueError("the marks' time must carry a time zone")
-    marks = _settled(codes, owner_csv, agent_csv, settled_csv)
-    rows = [{"n": n, "barcode": code, **{reader: found[code] for reader, found in marks.items()}}
-            for n, code in enumerate(codes, start=1)]
-    return _json({"v": 1, "run": run_id, "run_day": run_day.isoformat(), "readings_sha256": readings_sha256,
-                  "brands_run": brands_run, "seed": READ_SEED, "size": len(codes), "second_reader": second_reader,
-                  "rows": rows, "tally": asdict(_tally(marks)), "made": made.astimezone(timezone.utc).isoformat()})
+    rows = [{"n": n, "barcode": code, **{reader: found[code] for reader, found in marks.items()},
+             **({"owner": answers[code]} if code in answers else {})} for n, code in enumerate(drawn["codes"], start=1)]
+    second = {key: drawn[key] for key in ("draw", "checker", "held_back") if key in drawn}
+    return _json({"v": 2, "run": drawn["run"], "run_day": run_day.isoformat(),
+                  "readings_sha256": drawn["readings_sha256"], "brands_run": drawn["brands_run"], "seed": drawn["seed"],
+                  "size": len(rows), "draw": 1, **second, "readers": {reader: READERS[reader] for reader in marks},
+                  "spot_seed": SPOT_SEED, "rows": rows, "tally": asdict(tally(marks, answers)),
+                  "made": made.astimezone(timezone.utc).isoformat()})
 
 
-def put_marks(store, run_day: date, run_id: str, body: bytes, now: datetime) -> str:
-    """Put the marks of the read drawn from the run once, write-once under the lock; their key. AlreadyRead, nothing
-    put, when the key is there already, of the same body or another."""
-    key = f"{READS}{run_day.isoformat()}/{run_id}.json"
+def put_marks(store, run_day: date, run_id: str, draw: int, body: bytes, now: datetime) -> str:
+    """Put the record of the run's draw once, write-once under the lock; its key. AlreadyRead, nothing put, when the
+    key is there already, of the same body or another."""
+    key = f"{READS}{run_day.isoformat()}/{read_name(run_id, draw)}.json"
     there = sorted(store._keys(key))
     if there:
-        raise AlreadyRead(f"the archive holds {', '.join(there)} already: a run's read is put once; nothing was put")
+        raise AlreadyRead(f"the archive holds {', '.join(there)} already: a draw's marks are put once; nothing was put")
     store.put_record(key, body, now)
     return key

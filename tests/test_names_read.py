@@ -1,6 +1,7 @@
-"""The read of 200 and the review list (docs/product-names.md sections 1 and 6; docs/product-names-plan.md Task 20): the
-draw, the two local pages and their marking script, the marks files, the settled tally, the marks' one put in the
-archive, and the `names read` and `names review` commands.
+"""The read of 200 and the review list (docs/product-names.md sections 1 and 6; docs/product-names-plan.md Tasks 20 and
+21): the draw and a second one of the same run, the two local pages and their marking script, the readers' marks files,
+the owner's list and answers, the tally and its four results, the marks' one put in the archive, and the `names read`
+and `names review` commands.
 
 The marking script, offline/names/marks.js, runs under Node (tests/marks_harness.js) over the page as `names.read` makes
 it, and the CSV it gives goes back through the reader the commands use. The runs behind the commands are made by the
@@ -14,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from html.parser import HTMLParser
@@ -27,11 +29,12 @@ from basket.extract import copy_sql, write_csv
 from collector.store import RETENTION_DAYS, MemoryStore
 from names import searches as names_searches
 from names.__main__ import main
-from names.batch import run
+from names.batch import MODELS, run
 from names.inputs import EMPTY, MAKER, NAME, Seen, Snapshot, grow, write_snapshot
-from names.read import (BRAND_MARKS, BRAND_WORDS, MARK_WORDS, MARKS, PASS_WRONG, READ_SEED, READ_SIZE, AlreadyRead,
-                        BadMarks, Tally, by_pair, differences, draw_read, marks_body, marks_template, put_marks,
-                        read_data, read_marks, read_page, review_page, review_template, tally)
+from names.read import (ANSWER_COLUMNS, BRAND_MARKS, BRAND_WORDS, MARK_WORDS, MARKS, PASS_WRONG, READ_SEED, READ_SIZE,
+                        READERS, SPOT_SEED, SPOT_SIZE, AlreadyRead, BadMarks, Tally, answers_template, by_pair,
+                        draw_read, list_report, marks_body, marks_template, owner_list, put_marks, read_answers,
+                        read_data, read_marks, read_page, review_page, review_template, tally, tally_report)
 from names.release import held, merge_into, release_body, run_of, unheld
 from names.searches import HELD_OUT, TUNING, Search, ShortDraw, freeze_body, ordered
 from shopper.history import REGISTRY, REGISTRY_NULLABLE, Covered, covered_path, read_covered
@@ -46,7 +49,6 @@ DAY = date(2026, 11, 29)                                        # the run's regi
 BEFORE = date(2026, 11, 28)
 NOW = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)        # 01:30 on 2 December in Israel
 LATER = datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc)
-READER = "claude-fable-5-2"
 STAYS = "A note goes into the archive as typed and stays there ten years."
 TICKS = ("wrong", "missing", "guess", "style", "adds_kind")
 
@@ -80,23 +82,40 @@ def snapshot(values) -> Snapshot:
                      for barcode, (names, makers) in values.items()})
 
 
-def write_marks(path, codes, changes=None, only=None, header=MARKS) -> Path:
+def write_marks(path, codes, changes=None) -> Path:
     """A marks file: every row's brand right and nothing else marked, but as `changes` give a barcode's columns."""
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(header)
+        writer.writerow(MARKS)
         for n, barcode in enumerate(codes, start=1):
-            if only is None or barcode in only:
-                cells = {**dict.fromkeys(MARKS, ""), "n": n, "barcode": barcode, "brand": "right",
-                         **(changes or {}).get(barcode, {})}
-                writer.writerow([cells[column] for column in MARKS])
+            cells = {**dict.fromkeys(MARKS, ""), "n": n, "barcode": barcode, "brand": "right",
+                     **(changes or {}).get(barcode, {})}
+            writer.writerow([cells[column] for column in MARKS])
     return path
 
 
-def three(tmp_path, codes, owner=None, agent=None, settled=None) -> tuple[Path, Path, Path]:
-    """Both readers' files and the settled one, which holds the rows `settled` gives."""
-    return (write_marks(tmp_path / "owner.csv", codes, owner), write_marks(tmp_path / "agent.csv", codes, agent),
-            write_marks(tmp_path / "settled.csv", codes, settled, only=settled or {}))
+def write_answers(path, codes, listed, changes=None) -> Path:
+    """The owner's answers to the rows `listed`: every one fine with no note, but as `changes` give a barcode's
+    (answer, note)."""
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(ANSWER_COLUMNS)
+        for barcode in listed:
+            writer.writerow([codes.index(barcode) + 1, barcode, *(changes or {}).get(barcode, ("fine", ""))])
+    return path
+
+
+def marks_of(codes, changes=None) -> dict[str, dict]:
+    """A reader's marks as `read_marks` gives them: nothing marked and the brand right, but as `changes`."""
+    return {barcode: {**dict.fromkeys(TICKS, False), "brand": "right", "note": "", **(changes or {}).get(barcode, {})}
+            for barcode in codes}
+
+
+def answers_of(flagged, spot, wrong=(), unsettled=()) -> dict[str, dict]:
+    """The owner's answers as `read_answers` gives them."""
+    return {barcode: {"answer": "wrong" if barcode in wrong else "unsettled" if barcode in unsettled else "fine",
+                      "note": "", "asked": "flagged" if barcode in flagged else "spot"}
+            for barcode in [*flagged, *spot]}
 
 
 # the draw
@@ -293,10 +312,12 @@ def test_the_review_page_and_its_csv_go_by_brand_pair_the_largest_first():
 
 # the marks files
 
-def test_the_marks_template_holds_numbers_and_empty_cells_alone():
+def test_the_templates_hold_numbers_and_empty_cells_alone():
     assert marks_template([code(9), code(3)]) == (",".join(MARKS) + f"\n1,{code(9)},,,,,,,\n2,{code(3)},,,,,,,\n")
-    assert marks_template([code(9), code(3), code(5)], only=[code(5)]) == ",".join(MARKS) + f"\n3,{code(5)},,,,,,,\n"
     assert MARKS == ("n", "barcode", "wrong", "missing", "guess", "style", "brand", "adds_kind", "note")
+    # the owner's: the list's rows alone, in the list's order, each numbered by the draw
+    assert answers_template([code(9), code(3), code(5)], [code(5), code(9)]) == (
+        f"n,barcode,answer,note\n3,{code(5)},,\n1,{code(9)},,\n")
 
 
 def test_a_marks_file_is_read_by_n_with_its_empty_rows_passed_over(tmp_path):
@@ -352,12 +373,51 @@ def test_a_marks_file_of_another_form_is_refused(tmp_path, name):
     with pytest.raises(BadMarks, match=message) as refused:
         read_marks(codes, path)
     assert str(refused.value).startswith(f"{path}: ")
-    good = write_marks(tmp_path / "good.csv", codes)
-    for owner, agent in ((path, good), (good, path)):
-        with pytest.raises(BadMarks):
-            differences(codes, owner, agent)
-        with pytest.raises(BadMarks):
-            tally(codes, owner, agent, write_marks(tmp_path / "settled.csv", codes, only=[]))
+
+
+BAD_ANSWERS = {
+    "utf-16": (lambda text: text.encode("utf-16"), "not a CSV in UTF-8"),
+    "empty": (lambda text: b"", "the first row is not n,barcode,answer,note"),
+    "a reader's header": (lambda text: text.replace("n,barcode,answer,note", ",".join(MARKS)).encode(),
+                          "the first row is not n,barcode,answer,note"),
+    "a barcode as a number": (lambda text: text.replace(code(2), "7.29E+12").encode(),
+                              r"row 2: barcode '7\.29E\+12' is not the draw's 7290000000002: a spreadsheet may have "
+                              "turned the barcodes into numbers"),
+    "a comma in a note": (lambda text: text.replace("fine,\n", "fine,a, b\n", 1).encode(), "5 cells, not 4"),
+    "a row not judged": (lambda text: text.replace("wrong", "").encode(),
+                         "row 2 .7290000000002. has no answer: it is not judged yet"),
+    "spaces for an answer": (lambda text: text.replace("wrong", "  ").encode(),
+                             "row 2 .7290000000002. has no answer: it is not judged yet"),
+    "another answer": (lambda text: text.replace("wrong", "not sure").encode(),
+                       "row 2, answer: 'not sure' is not one of fine, wrong, unsettled"),
+    "a row missing": (lambda text: re.sub(r"\n2,.*", "", text).encode(), "no row 2 .7290000000002."),
+    "a row twice": (lambda text: (text + text.splitlines()[1] + "\n").encode(), "row 4 is there twice"),
+    "a row not in the list": (lambda text: (text + f"3,{code(3)},fine,\n").encode(),
+                              "row 3 .7290000000003. is not in the owner's list"),
+    "a row of no draw": (lambda text: (text + f"6,{code(6)},fine,\n").encode(), "'6' is no row of the draw"),
+}
+
+
+@pytest.mark.parametrize("name", BAD_ANSWERS)
+def test_an_answers_file_of_another_form_is_refused(tmp_path, name):
+    codes = [code(n) for n in range(1, 6)]
+    path = write_answers(tmp_path / "owner-answers.csv", codes, [code(4), code(2)], {code(2): ("wrong", "")})
+    assert set(read_answers(codes, path, [code(4)], [code(2)])) == {code(4), code(2)}      # the premise
+    change, message = BAD_ANSWERS[name]
+    path.write_bytes(change(path.read_text(encoding="utf-8-sig")))
+    with pytest.raises(BadMarks, match=message) as refused:
+        read_answers(codes, path, [code(4)], [code(2)])
+    assert str(refused.value).startswith(f"{path}: ")
+
+
+def test_the_owner_s_answers_are_read_in_any_case_with_their_notes(tmp_path):
+    codes = [code(n) for n in range(1, 6)]
+    path = write_answers(tmp_path / "owner-answers.csv", codes, [code(5), code(2), code(4)],
+                         {code(5): (" Wrong ", "לא, זה חלב"), code(2): ("UNSETTLED", " x "), code(4): ("fine\t", "")})
+    assert read_answers(codes, path, [code(2), code(4)], [code(5)]) == {
+        code(2): {"answer": "unsettled", "note": " x ", "asked": "flagged"},
+        code(4): {"answer": "fine", "note": "", "asked": "flagged"},
+        code(5): {"answer": "wrong", "note": "לא, זה חלב", "asked": "spot"}}
 
 
 def test_a_marks_file_that_cannot_be_read_is_refused_with_a_plain_line(data, tmp_path, capsys):
@@ -369,136 +429,209 @@ def test_a_marks_file_that_cannot_be_read_is_refused_with_a_plain_line(data, tmp
             read_marks(CODES, path)
         assert str(refused.value) == f"{path}: cannot be read ({reason}); nothing was written or put"
     codes = drawn(data)
-    for name in ("owner", "agent"):
-        write_marks(folder_of(data) / f"marks-{name}.csv", codes)
-    settled = folder_of(data) / "marks-settled.csv"
-    settled.mkdir()
+    write_marks(folder_of(data) / "marks-fable.csv", codes)
     capsys.readouterr()
-    assert names(data, "read", "tally", run_dir(data)) == 1
-    assert f"{settled}: cannot be read (Is a directory)" in capsys.readouterr().err
-    assert names(data, "read", "differences", run_dir(data)) == 1
-    assert f"{settled}: cannot be written (Is a directory)" in capsys.readouterr().err
+    for command in ("list", "tally", "put"):
+        assert names(data, "read", command, run_dir(data), *READ_BY) == 1
+        assert f"{folder_of(data) / 'marks-sonnet.csv'}: cannot be read (No such file" in capsys.readouterr().err
+    write_marks(folder_of(data) / "marks-sonnet.csv", codes)
+    answers = folder_of(data) / "owner-answers.csv"
+    answers.mkdir()
+    assert names(data, "read", "tally", run_dir(data), *READ_BY) == 1
+    assert f"{answers}: cannot be read (Is a directory)" in capsys.readouterr().err
+    assert names(data, "read", "list", run_dir(data), *READ_BY) == 1
+    assert f"{answers}: cannot be written (Is a directory)" in capsys.readouterr().err
 
 
 def test_a_swapped_brand_must_be_wrong(tmp_path):
-    """A swapped or invented brand makes the name wrong (design, section 1): held in all three files."""
+    """A swapped or invented brand makes the name wrong (design, section 1)."""
     codes = CODES[:3]
     for brand in ("other_brand", "invented"):
-        good, bad = {codes[0]: {"brand": brand, "wrong": "x"}}, {codes[0]: {"brand": brand}}
-        assert tally(codes, *three(tmp_path, codes, good, good)).wrong["settled"] == 1
-        for owner, agent, settled in ((bad, good, good), (good, bad, good), (good, {}, bad)):
-            files = three(tmp_path, codes, owner, agent, settled)
-            with pytest.raises(BadMarks, match=f"row 1, brand: {brand} makes the name wrong, and wrong is not marked"):
-                tally(codes, *files)
-            if settled is good:
-                with pytest.raises(BadMarks, match=f"row 1, brand: {brand} makes the name wrong"):
-                    differences(codes, *files[:2])
+        good = write_marks(tmp_path / "marks.csv", codes, {codes[0]: {"brand": brand, "wrong": "x"}})
+        assert read_marks(codes, good)[codes[0]]["brand"] == brand
+        bad = write_marks(tmp_path / "marks.csv", codes, {codes[0]: {"brand": brand}})
+        with pytest.raises(BadMarks, match=f"row 1, brand: {brand} makes the name wrong, and wrong is not marked"):
+            read_marks(codes, bad)
 
 
-def test_differences_list_each_row_the_readers_marked_apart(tmp_path):
-    codes = CODES[:9]
-    owner = {codes[7]: {"wrong": "x"}, codes[6]: {"missing": "x"}, codes[5]: {"guess": "x"}, codes[4]: {"style": "x"},
-             codes[3]: {"adds_kind": "x"}, codes[2]: {"brand": "left_out"}, codes[1]: {"note": "a note alone"},
-             codes[0]: {"wrong": "X", "note": "one"}}
-    agent = {codes[0]: {"wrong": "x", "note": "two"}}
-    first, second, _ = three(tmp_path, codes, owner, agent)
-    assert differences(codes, first, second) == codes[2:8]                    # in the draw's order, the notes apart
-    assert differences(codes, second, first) == codes[2:8]
-    assert differences(codes, first, first) == []
+# the readers and the owner's list
+
+def test_the_readers_are_the_models_the_batch_names():
+    assert READERS == {"fable": "claude-fable-5-2", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
+    # a reader is refused by the id a run's record gives, so the two lists must give one id for one name
+    assert {name: MODELS[name] for name in ("opus", "sonnet")} == {name: READERS[name] for name in ("opus", "sonnet")}
 
 
-def test_the_tally_passes_at_4_wrong_and_fails_at_5(tmp_path):
-    def wrong(count):
-        return {barcode: {"wrong": "x"} for barcode in CODES[:count]}
-
-    assert PASS_WRONG == 4 and len(CODES) == 200
-    four, five = (tally(CODES, *three(tmp_path, CODES, wrong(n), wrong(n))) for n in (4, 5))
-    assert (four.wrong["settled"], four.passed) == (4, True) and (five.wrong["settled"], five.passed) == (5, False)
-    # the settled count gates, never a reader's own: 9 of either reader's settled to 4, and 0 of the owner's to 5
-    settled = {**wrong(4), **{barcode: {} for barcode in CODES[4:9]}}
-    assert tally(CODES, *three(tmp_path, CODES, wrong(9), {}, settled)).passed
-    assert tally(CODES, *three(tmp_path, CODES, {}, wrong(9), settled)).passed
-    assert not tally(CODES, *three(tmp_path, CODES, {}, wrong(5), wrong(5))).passed
-    # missing details and guesses have no limit of their own
-    many = {barcode: {"missing": "x", "guess": "x", "style": "x"} for barcode in CODES}
-    assert tally(CODES, *three(tmp_path, CODES, many, many)).passed
+def test_the_owner_s_list_is_what_either_reader_calls_wrong_and_20_others():
+    every = {"missing": True, "guess": True, "style": True, "adds_kind": True, "brand": "left_out", "note": "odd"}
+    first = marks_of(CODES, {CODES[150]: {"wrong": True}, CODES[3]: {"wrong": True}, CODES[60]: every})
+    second = marks_of(CODES, {CODES[90]: {"wrong": True}, CODES[3]: {"wrong": True}, CODES[61]: every})
+    flagged, spot = owner_list(CODES, first, second)
+    assert flagged == [CODES[3], CODES[90], CODES[150]]                       # in the draw's order, not a barcode's
+    left = [barcode for barcode in CODES if barcode not in flagged]
+    assert (SPOT_SEED, SPOT_SIZE) == ("q50-spot", 20)
+    assert spot == ordered(left, "q50-spot")[:20] and len(spot) == 20
+    assert owner_list(CODES, second, first) == (flagged, spot)                # whichever reader comes first
+    # nothing else asks for the owner: the same list with every other mark on every row
+    assert owner_list(CODES, *(marks_of(CODES, {barcode: {**every, "wrong": marks[barcode]["wrong"]}
+                                                for barcode in CODES}) for marks in (first, second))) == (flagged, spot)
 
 
-def test_the_tally_counts_each_reader_s_marks_and_the_settled_ones(tmp_path):
+def test_the_owner_s_list_takes_fewer_random_rows_when_fewer_are_left():
+    wrong = marks_of(CODES, {barcode: {"wrong": True} for barcode in CODES[:185]})
+    flagged, spot = owner_list(CODES, wrong, marks_of(CODES))
+    assert flagged == CODES[:185] and spot == ordered(CODES[185:], SPOT_SEED) and len(spot) == 15
+
+
+def test_the_list_as_printed():
+    names_of = [{"Rami Levy": "חלב\u202e", "Osher Ad": "חלב טרי", "Yochananof": "חלב טרי"}, {"Rami Levy": "במבה"}]
+    products = [{"n": n, "barcode": code(n), "english": english, "names": published, "also_given": ["אחר"],
+                 "manufacturers": ["יצרן"], "chains_size": "none", "brand": "מותג", "size": "none"}
+                for n, english, published in zip((1, 2), ("Milk", "Peanut\x07 snack"), names_of)]
+    marks = {"fable": marks_of([code(1), code(2)], {code(1): {"wrong": True, "note": "לא חלב"},
+                                                    code(2): {"style": True, "note": "seen"}}),
+             "sonnet": marks_of([code(1), code(2)], {code(1): {"brand": "none"}})}
+    # a name is printed as Python quotes it, as `names tune report` prints one: no control character reaches the screen
+    assert list_report(products, marks, [code(1)], [code(2)]).splitlines() == [
+        "1 called wrong by either reader:",
+        f"row 1, {code(1)}", "  'חלב\\u202e': Rami Levy", "  'חלב טרי': Osher Ad, Yochananof", "  English: 'Milk'",
+        "  fable: brand right; wrong; note 'לא חלב'", "  sonnet: brand none",
+        "1 at random from the rest, which neither called wrong:",
+        f"row 2, {code(2)}", "  'במבה': Rami Levy", "  English: 'Peanut\\x07 snack'"]
+
+
+# the tally
+
+FLAGGED, SPOTS = CODES[:9], CODES[50:70]
+
+
+@pytest.mark.parametrize("wrong, unsettled, spot_wrong, spot_unsettled, result", [
+    (0, 0, 0, 0, "passed"),
+    (4, 0, 0, 0, "passed"),                   # the limit itself
+    (5, 0, 0, 0, "failed"),
+    (5, 4, 0, 0, "failed"),                   # whatever the unsettled come to
+    (4, 0, 1, 0, "failed"),                   # a spot row wrong counts among the 5
+    (3, 0, 1, 0, "void"),                     # 4 wrong in all, one of them a name both readers passed
+    (0, 0, 1, 0, "void"),
+    (0, 9, 1, 0, "void"),                     # void now, though the unsettled could make it failed
+    (0, 0, 1, 1, "void"),
+    (4, 1, 0, 0, "open"),                     # 5 if it is wrong
+    (0, 5, 0, 0, "open"),
+    (3, 1, 0, 0, "passed"),                   # 4 if it is wrong
+    (0, 4, 0, 0, "passed"),
+    (0, 0, 0, 1, "open"),                     # void if it is wrong
+    (4, 0, 0, 1, "open"),                     # failed if it is wrong
+])
+def test_the_tally_s_result(wrong, unsettled, spot_wrong, spot_unsettled, result):
+    assert PASS_WRONG == 4
+    answers = answers_of(FLAGGED, SPOTS, wrong=(*FLAGGED[:wrong], *SPOTS[:spot_wrong]),
+                         unsettled=(*FLAGGED[wrong:wrong + unsettled], *SPOTS[spot_wrong:spot_wrong + spot_unsettled]))
+    marks = {"fable": marks_of(CODES), "sonnet": marks_of(CODES)}
+    found = tally(marks, answers)
+    assert (found.result, found.wrong, found.unsettled, found.spot_wrong, found.flagged, found.spot) == (
+        result, wrong + spot_wrong, unsettled + spot_unsettled, spot_wrong, 9, 20)
+    # the owner's answers alone give it: no mark of a reader's does
+    every = {barcode: {**dict.fromkeys(TICKS, True), "brand": "invented"} for barcode in CODES}
+    assert tally({"fable": marks_of(CODES, every), "sonnet": marks_of(CODES, every)}, answers).result == result
+
+
+def test_the_tally_counts_each_reader_s_marks_by_name():
     codes = CODES[:5]
-    owner = {codes[0]: {"wrong": "x", "brand": "invented"}, codes[1]: {"missing": "x", "guess": "x", "style": "x"},
-             codes[2]: {"adds_kind": "x", "brand": "none"}}
-    agent = {codes[0]: {"wrong": "x"}, codes[1]: {"missing": "x", "guess": "x", "style": "x"},
-             codes[2]: {"adds_kind": "x", "brand": "none"}, codes[3]: {"style": "x", "brand": "common_word"}}
-    settled = {codes[0]: {"wrong": "x", "brand": "other_brand"}, codes[3]: {"brand": "left_out"}}
+    marks = {"sonnet": marks_of(codes, {codes[0]: {"wrong": True, "brand": "invented"},
+                                        codes[1]: {"missing": True, "guess": True, "style": True},
+                                        codes[2]: {"adds_kind": True, "brand": "none"}}),
+             "fable": marks_of(codes, {codes[1]: {"missing": True}, codes[3]: {"style": True, "brand": "common_word"},
+                                       codes[4]: {"style": True}})}
     no_brands = dict.fromkeys(BRAND_MARKS, 0)
-    assert tally(codes, *three(tmp_path, codes, owner, agent, settled)) == Tally(
-        wrong={"owner": 1, "agent": 1, "settled": 1}, missing={"owner": 1, "agent": 1, "settled": 1},
-        guess={"owner": 1, "agent": 1, "settled": 1}, style={"owner": 1, "agent": 2, "settled": 1},
-        brands={"owner": {**no_brands, "invented": 1, "none": 1, "right": 3},
-                "agent": {**no_brands, "common_word": 1, "none": 1, "right": 3},
-                "settled": {**no_brands, "other_brand": 1, "none": 1, "left_out": 1, "right": 2}},
-        adds_kind={"owner": 1, "agent": 1, "settled": 1}, passed=True)
+    assert tally(marks, answers_of(codes[:1], codes[1:], unsettled=codes[:1])) == Tally(
+        wrong=0, unsettled=1, spot_wrong=0, flagged=1, spot=4, result="passed", readers={
+            "sonnet": {"wrong": 1, "missing": 1, "guess": 1, "style": 1, "adds_kind": 1,
+                       "brand": {**no_brands, "invented": 1, "none": 1, "right": 3}},
+            "fable": {"wrong": 0, "missing": 1, "guess": 0, "style": 2, "adds_kind": 0,
+                      "brand": {**no_brands, "common_word": 1, "right": 4}}})
 
 
-def test_the_settled_file_holds_exactly_the_rows_marked_apart(tmp_path):
-    codes = CODES[:4]
-    owner = {codes[0]: {"wrong": "x", "style": "x"}, codes[1]: {"brand": "none"}}
-    settled = {codes[0]: {"style": "x"}, codes[1]: {}}
-    assert tally(codes, *three(tmp_path, codes, owner, {codes[0]: {"style": "x"}}, settled)).passed
-    for changed, message in (
-            ({codes[0]: {"style": "x"}}, f"no row 2 .{codes[1]}."),
-            ({**settled, codes[2]: {}}, f"row 3 .{codes[2]}. is marked alike by both readers"),
-            ({**settled, codes[0]: {}}, "row 1, style: both readers marked it, and the settled row changes it"),
-            ({**settled, codes[1]: {"guess": "x"}}, "row 2, guess: neither reader marked it, and the settled row"),
-            ({**settled, codes[0]: {"style": "x", "brand": "none"}}, "row 1, brand: both readers gave right, and the")):
-        with pytest.raises(BadMarks, match=message):
-            tally(codes, *three(tmp_path, codes, owner, {codes[0]: {"style": "x"}}, changed))
+@pytest.mark.parametrize("wrong, unsettled, said", [
+    (FLAGGED[:6], FLAGGED[6:8], "failed: the owner calls 6 of 200 wrong, 4 at most"),
+    (SPOTS[:1], (), "void: the owner calls 1 of the 20 random names wrong, which both readers had passed, so the names "
+                    "the owner never saw may hold more"),
+    (FLAGGED[:3], FLAGGED[3:5], "open: the owner calls 3 of 200 wrong, 4 at most, and 2 are unsettled: 5 if they are "
+                                "wrong"),
+    ((), SPOTS[:1], "open: an unsettled name is one of the 20 random ones, and the read is void if it is wrong"),
+    (FLAGGED[:4], (), "passed: the owner calls 4 of 200 wrong, 4 at most"),
+    (FLAGGED[:3], FLAGGED[3:4], "passed: the owner calls 3 of 200 wrong, 4 at most, and 1 unsettled would not change "
+                                "that"),
+])
+def test_the_tally_as_printed(wrong, unsettled, said):
+    marks = {"fable": marks_of(CODES, {CODES[0]: {"wrong": True, "brand": "other_brand"}}), "sonnet": marks_of(CODES)}
+    lines = tally_report(tally(marks, answers_of(FLAGGED, SPOTS, wrong, unsettled)), 200).splitlines()
+    assert lines[:2] == [
+        "fable: 1 wrong, 0 missing, 0 guess, 0 style, 0 adds_kind; brand: 199 right, 0 common_word, 1 other_brand, 0 "
+        "left_out, 0 invented, 0 none",
+        "sonnet: 0 wrong, 0 missing, 0 guess, 0 style, 0 adds_kind; brand: 200 right, 0 common_word, 0 other_brand, 0 "
+        "left_out, 0 invented, 0 none"]
+    spots = len(set(wrong) & set(SPOTS))
+    assert lines[2:] == [f"owner: {len(wrong)} wrong, {len(unsettled)} unsettled, of the 9 a reader called wrong and "
+                         f"20 random others ({spots} of those wrong)", said]
 
 
 # the marks' record
 
-def body_of(tmp_path, codes, *marks, **changes) -> bytes:
-    facts = dict(run_id="233000Z-batch-a001", run_day=date(2026, 12, 2), readings_sha256="a" * 64,
-                 brands_run="233100Z-batch-b002", second_reader=READER, made=LATER)
-    return marks_body(codes, *three(tmp_path, codes, *marks), **{**facts, **changes})
+DRAWN = {"v": 1, "run": "233000Z-batch-a001", "brands_run": "233100Z-batch-b002", "registry_day": "2026-11-29",
+         "readings_sha256": "a" * 64, "seed": READ_SEED, "codes": CODES[:3]}
+DRAWN_AGAIN = {**DRAWN, "draw": 2, "checker": "claude-opus-5-5", "held_back": {"count": 3, "sha256": "b" * 64}}
 
 
-def test_the_marks_body_holds_the_three_files_and_the_tally(tmp_path):
-    codes = CODES[:2]
-    owner, agent = {codes[0]: {"wrong": "x", "note": "לא, זה חלב"}, codes[1]: {"note": "fine"}}, {}
-    settled = {codes[0]: {"note": "settled: right"}}
-    body = body_of(tmp_path, codes, owner, agent, settled)
+def body_of(drawn=DRAWN, made=LATER, note="לא, זה חלב") -> bytes:
+    codes = drawn["codes"]
+    marks = {"fable": marks_of(codes, {codes[0]: {"wrong": True, "note": note}}), "sonnet": marks_of(codes)}
+    return marks_body(drawn, marks, answers_of(codes[:1], codes[2:], wrong=codes[:1]), run_day=date(2026, 12, 2),
+                      made=made)
+
+
+def test_the_marks_body_holds_the_marks_the_answers_and_the_tally():
+    codes, body = DRAWN["codes"], body_of()
     record = json.loads(body)
     none = {**dict.fromkeys(TICKS, False), "brand": "right", "note": ""}
-    found = tally(codes, *three(tmp_path, codes, owner, agent, settled))
+    marks = {"fable": marks_of(codes, {codes[0]: {"wrong": True, "note": "לא, זה חלב"}}), "sonnet": marks_of(codes)}
     assert record == {
-        "v": 1, "run": "233000Z-batch-a001", "run_day": "2026-12-02", "readings_sha256": "a" * 64,
-        "brands_run": "233100Z-batch-b002", "seed": "q50-read", "size": 2, "second_reader": READER,
-        "rows": [{"n": 1, "barcode": codes[0], "owner": {**none, "wrong": True, "note": "לא, זה חלב"}, "agent": none,
-                  "settled": {**none, "note": "settled: right"}},
-                 {"n": 2, "barcode": codes[1], "owner": {**none, "note": "fine"}, "agent": none, "settled": none}],
-        "tally": {"wrong": found.wrong, "missing": found.missing, "guess": found.guess, "style": found.style,
-                  "brands": found.brands, "adds_kind": found.adds_kind, "passed": True},
+        "v": 2, "run": "233000Z-batch-a001", "run_day": "2026-12-02", "readings_sha256": "a" * 64,
+        "brands_run": "233100Z-batch-b002", "seed": "q50-read", "size": 3, "draw": 1, "spot_seed": "q50-spot",
+        "readers": {"fable": "claude-fable-5-2", "sonnet": "claude-sonnet-5-5"},
+        "rows": [{"n": 1, "barcode": codes[0], "fable": {**none, "wrong": True, "note": "לא, זה חלב"}, "sonnet": none,
+                  "owner": {"answer": "wrong", "note": "", "asked": "flagged"}},
+                 {"n": 2, "barcode": codes[1], "fable": none, "sonnet": none},            # not on the owner's list
+                 {"n": 3, "barcode": codes[2], "fable": none, "sonnet": none,
+                  "owner": {"answer": "fine", "note": "", "asked": "spot"}}],
+        "tally": asdict(tally(marks, answers_of(codes[:1], codes[2:], wrong=codes[:1]))),
         "made": "2026-12-03T08:00:00+00:00"}
+    assert record["tally"]["result"] == "passed" and record["tally"]["wrong"] == 1
     assert body == (json.dumps(record, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode()
     with pytest.raises(ValueError, match="time zone"):
-        body_of(tmp_path, codes, made=datetime(2026, 12, 3, 8, 0))
-    five = {barcode: {"wrong": "x"} for barcode in CODES[:5]}
-    assert json.loads(body_of(tmp_path, CODES, five, five))["tally"]["passed"] is False     # a failed read has one too
+        body_of(made=datetime(2026, 12, 3, 8, 0))
 
 
-def test_marks_are_put_once_under_the_lock(tmp_path):
+def test_the_second_draw_s_record_names_the_check():
+    first, second = json.loads(body_of()), json.loads(body_of(DRAWN_AGAIN))
+    assert second == {**first, "draw": 2, "checker": "claude-opus-5-5", "held_back": {"count": 3, "sha256": "b" * 64}}
+
+
+def test_marks_are_put_once_under_the_lock():
     store, day, run_id = MemoryStore(), date(2026, 12, 2), "233000Z-batch-a001"
-    first, other = body_of(tmp_path, CODES[:2]), body_of(tmp_path, CODES[:2], second_reader="another")
-    key = put_marks(store, day, run_id, first, LATER)
+    first, other = body_of(), body_of(note="another")
+    key = put_marks(store, day, run_id, 1, first, LATER)
     assert key == "names/reads/2026-12-02/233000Z-batch-a001.json" and store.objects[key].body == first
     assert lock_of(store, key) == ("GOVERNANCE", LATER + timedelta(days=RETENTION_DAYS))
     for body in (first, other):
         with pytest.raises(AlreadyRead, match=f"the archive holds {key} already"):
-            put_marks(store, day, run_id, body, LATER)
+            put_marks(store, day, run_id, 1, body, LATER)
     assert list(store.objects) == [key] and store.objects[key].body == first
-    assert put_marks(store, day, "233200Z-batch-c003", other, LATER) != key                 # another run's read
+    # the run's second draw has a record of its own, put once too
+    again = put_marks(store, day, run_id, 2, other, LATER)
+    assert again == "names/reads/2026-12-02/233000Z-batch-a001-2.json" and store.objects[again].body == other
+    with pytest.raises(AlreadyRead, match=f"the archive holds {again} already"):
+        put_marks(store, day, run_id, 2, first, LATER)
+    assert put_marks(store, day, "233200Z-batch-c003", 1, other, LATER) not in (key, again)     # another run's read
 
 
 # the marking script, under Node
@@ -582,15 +715,14 @@ def test_a_note_comes_back_as_typed(tmp_path, note):
     assert [marks["note"] for marks in read_marks(THREE, path).values()] == ["", note, ""]
 
 
-def test_a_row_not_read_stays_empty_and_is_refused_by_the_tally(tmp_path):
+def test_a_row_not_read_stays_empty_and_is_refused_by_the_reader(tmp_path):
     result = marked(plain_page(THREE), *STEPS[:2], *STEPS[5:], ["copy"])          # code(1) not read
     assert result["progress"] == "2 of 3 read"
     path = tmp_path / "marks-owner.csv"
     path.write_text(result["box"], encoding="utf-8")
     assert f"2,{code(1)},,,,,,,\n" in result["box"]
-    settled = write_marks(tmp_path / "settled.csv", THREE, only=[])
     with pytest.raises(BadMarks, match=f"row 2 .{code(1)}. has no brand mark: it is not read yet"):
-        tally(THREE, path, path, settled)
+        read_marks(THREE, path)
 
 
 def test_marks_kept_are_put_back():
@@ -681,6 +813,8 @@ APART = {71: "בוטנים", 72: "במבה", 73: "במבה", 74: "במבה", 75:
 BY_PAIR = (72, 73, 74, 76, 71, 75)                                        # the held, the larger brand pair first
 EVERY = range(1, 481)                                                     # 404 of them can be drawn: two reads' worth
 SECRET = "חיפוש סודי"                                                     # every synthetic search's text starts so
+READ_BY = ("--readers", "fable", "sonnet")
+OF_THE_READ = ("list", "tally", "put")                                    # the commands that take the readers
 
 
 def registry(day=DAY, numbers=EVERY) -> dict[str, Covered]:
@@ -769,14 +903,26 @@ def run_dir(data, run_id=SHOWN_RUN) -> Path:
     return data / "names" / "runs" / "2026-12-02" / run_id
 
 
-def folder_of(data, run_id=SHOWN_RUN) -> Path:
-    return data / "names" / "read" / run_id
+def folder_of(data, run_id=SHOWN_RUN, draw=1) -> Path:
+    return data / "names" / "read" / (run_id if draw == 1 else f"{run_id}-{draw}")
 
 
 def drawn(data, run_id=SHOWN_RUN) -> list[str]:
     """The run's draw made by its command; its products in order."""
     assert names(data, "read", "draw", run_dir(data, run_id), run_dir(data, BRANDS_RUN)) == 0
     return json.loads((folder_of(data, run_id) / "draw.json").read_text())["codes"]
+
+
+def draw_again(data, held_back, checker="opus") -> int:
+    """`names read draw --draw 2` of the shown run, the check's list written from `held_back`; its exit code."""
+    path = data / "held-back.txt"
+    path.write_text("".join(f"{barcode}\n" for barcode in held_back))
+    return names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--held-back", path,
+                 "--checker", checker)
+
+
+def second_codes(data) -> list[str]:
+    return json.loads((folder_of(data, draw=2) / "draw.json").read_text())["codes"]
 
 
 def files(root) -> dict[Path, bytes]:
@@ -829,6 +975,93 @@ def test_a_second_run_s_draw_shares_no_product_with_the_first_s(data, capsys):
     assert not folder_of(data, third.name).exists()
 
 
+OUT_ANYWAY = [code(1)]            # a check's list that changes no draw: a reading of the run, left out as the trial's
+CAN_BE_DRAWN = [code(n) for n in EVERY if n not in {*TRIAL, *TUNED, *HELD_BACK, *APART}]        # 404
+
+
+def test_the_second_draw_of_a_run(data, capsys):
+    first = drawn(data)
+    held_back = ordered(set(CAN_BE_DRAWN) - set(first), READ_SEED)[:3]       # the first three it would draw
+    before = files(data)
+    capsys.readouterr()
+    assert draw_again(data, held_back) == 0
+    out, codes = capsys.readouterr().out, second_codes(data)
+    assert codes == ordered(set(CAN_BE_DRAWN) - set(first) - set(held_back), READ_SEED)[:READ_SIZE]
+    assert len(codes) == 200 and not set(codes) & {*first, *held_back}
+    path = folder_of(data, draw=2) / "draw.json"
+    assert json.loads(path.read_bytes()) == {
+        **json.loads((folder_of(data) / "draw.json").read_bytes()), "codes": codes, "draw": 2,
+        "checker": "claude-opus-5-5",
+        "held_back": {"count": 3, "sha256": hashlib.sha256((data / "held-back.txt").read_bytes()).hexdigest()}}
+    assert f"200 of 201 products drawn, in {path}: " in out and "the 3 the check held back" in out
+    assert set(files(data)) - set(before) == {path, data / "held-back.txt"}
+    body = path.read_bytes()
+    assert draw_again(data, held_back) == 0 and path.read_bytes() == body                 # the same again is fine
+    capsys.readouterr()
+    for changed in ((held_back[:2],), (held_back, "fable")):                              # another list, another model
+        assert draw_again(data, *changed) == 1
+        assert f"{path}: holds another draw" in capsys.readouterr().err and path.read_bytes() == body
+
+
+def test_the_first_draw_is_the_same_after_the_second(data, capsys):
+    first = drawn(data)
+    body, said = (folder_of(data) / "draw.json").read_bytes(), capsys.readouterr().out
+    assert set(json.loads(body)) == {"v", "run", "brands_run", "registry_day", "readings_sha256", "seed", "codes"}
+    assert draw_again(data, OUT_ANYWAY) == 0
+    capsys.readouterr()
+    assert drawn(data) == first and (folder_of(data) / "draw.json").read_bytes() == body
+    assert capsys.readouterr().out == said and "200 of 404 products drawn" in said        # from as many products
+
+
+def test_the_second_draw_leaves_out_another_run_s_and_another_run_s_leaves_out_both(data, capsys):
+    drawn(data)
+    drawn(data, SECOND_RUN)
+    capsys.readouterr()
+    assert draw_again(data, OUT_ANYWAY) == 1                                         # 404 less two reads' 200
+    assert "4 products to draw from, not 200" in capsys.readouterr().err
+    assert not folder_of(data, draw=2).exists()
+    shutil.rmtree(folder_of(data, SECOND_RUN))
+    assert draw_again(data, OUT_ANYWAY) == 0
+    assert names(data, "read", "draw", run_dir(data, SECOND_RUN), run_dir(data, BRANDS_RUN)) == 1
+    assert "4 products to draw from, not 200" in capsys.readouterr().err
+
+
+def test_the_second_draw_needs_the_first_the_check_s_list_and_its_model(data, capsys):
+    runs, path = (run_dir(data), run_dir(data, BRANDS_RUN)), data / "held-back.txt"
+    path.write_text(f"{code(300)}\n")
+    assert draw_again(data, [code(300)]) == 1
+    assert f"{folder_of(data) / 'draw.json'}: no first draw of this run" in capsys.readouterr().err
+    drawn(data)
+    kept = files(data)
+    capsys.readouterr()
+    for given in (("--draw", "2"), ("--draw", "2", "--held-back", path), ("--draw", "2", "--checker", "opus")):
+        assert names(data, "read", "draw", *runs, *given) == 1
+        assert "draw 2 needs both --held-back" in capsys.readouterr().err
+    for given in (("--held-back", path), ("--checker", "opus"), ("--draw", "1", "--held-back", path)):
+        assert names(data, "read", "draw", *runs, *given) == 1
+        assert "draw 1 takes neither --held-back nor --checker" in capsys.readouterr().err
+    for given in (("--draw", "3"), ("--draw", "2", "--held-back", path, "--checker", "haiku")):
+        with pytest.raises(SystemExit) as stopped:
+            names(data, "read", "draw", *runs, *given)
+        assert stopped.value.code == 2 and "invalid choice" in capsys.readouterr().err
+    # every barcode a reading of the shown run
+    assert draw_again(data, [code(300), code(999), "7.29E+12"]) == 1
+    assert f"{path}: 2 of its lines no reading of the shown run: '7.29E+12', '7290000000999'" in capsys.readouterr().err
+    path.write_text(f"{code(300)}\n")
+    assert files(data) == kept
+
+
+def test_the_check_s_list_is_read_as_the_trial_s_is(data):
+    """One barcode a line, the spaces round it and the blank lines passed over, one there twice counted once."""
+    drawn(data)
+    path = data / "held-back.txt"
+    path.write_bytes(f"{code(300)}\r\n\r\n  {code(301)} \r\n{code(300)}\n".encode())
+    assert names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--held-back", path,
+                 "--checker", "opus") == 0
+    found = json.loads((folder_of(data, draw=2) / "draw.json").read_bytes())
+    assert found["held_back"] == {"count": 2, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
 def test_the_commands_read_a_shown_run_a_brands_run_and_the_run_s_own_snapshot(data, capsys):
     shown, brands = run_dir(data), run_dir(data, BRANDS_RUN)
     for argv in (("read", "draw"), ("review", "page"), ("review", "template")):
@@ -836,15 +1069,18 @@ def test_the_commands_read_a_shown_run_a_brands_run_and_the_run_s_own_snapshot(d
         assert "a run of role brands, not shown" in capsys.readouterr().err
         assert names(data, *argv, shown, shown) == 1
         assert "a run of role shown, not brands" in capsys.readouterr().err
-    drawn(data)
-    for argv in (("page",), ("data",), ("differences",), ("tally",), ("put", "--second-reader", READER)):
+    codes = drawn(data)
+    for argv in (("page",), ("data",), *((command, *READ_BY) for command in OF_THE_READ)):
         assert names(data, "read", argv[0], brands, *argv[1:]) == 1
         assert "a run of role brands, not shown" in capsys.readouterr().err
+    for reader in ("fable", "sonnet"):
+        write_marks(folder_of(data) / f"marks-{reader}.csv", codes)
     kept = files(data)
     (shown / "snapshot.jsonl.gz").write_bytes((data / "names" / "snapshot.jsonl.gz").read_bytes())   # grown since
     changed = files(data)
     for argv in (("read", "draw", shown, brands), ("read", "page", shown), ("read", "data", shown),
-                 ("review", "page", shown, brands), ("review", "template", shown, brands)):
+                 ("read", "list", shown, *READ_BY), ("review", "page", shown, brands),
+                 ("review", "template", shown, brands)):
         assert names(data, *argv) == 1
         assert "its SHA-256 is not the run's record's" in capsys.readouterr().err
     (shown / "snapshot.jsonl.gz").write_bytes(kept[shown / "snapshot.jsonl.gz"])
@@ -901,7 +1137,7 @@ def test_the_data_command_holds_nothing_of_the_marks(data, capsys):
 
 
 def test_the_read_commands_need_the_draw_and_the_readings_it_was_made_from(data, capsys):
-    others = (("page",), ("data",), ("differences",), ("tally",), ("put", "--second-reader", READER))
+    others = (("page",), ("data",), *((command, *READ_BY) for command in OF_THE_READ))
     for argv in others:
         assert names(data, "read", argv[0], run_dir(data), *argv[1:]) == 1
         assert "no draw of this run: names read draw first" in capsys.readouterr().err
@@ -915,88 +1151,198 @@ def test_the_read_commands_need_the_draw_and_the_readings_it_was_made_from(data,
         assert "not the readings the draw was made from" in capsys.readouterr().err
 
 
-def test_the_differences_command(data, capsys):
-    codes, folder = drawn(data), folder_of(data)
-    write_marks(folder / "marks-owner.csv", codes, {codes[4]: {"wrong": "x", "brand": "other_brand", "note": "לא"}})
-    write_marks(folder / "marks-agent.csv", codes, {codes[4]: {"style": "x"}, codes[9]: {"brand": "none"}})
+def test_the_page_and_the_data_of_the_second_draw(data, capsys):
+    first = drawn(data)
+    assert draw_again(data, OUT_ANYWAY) == 0
+    before, codes = files(data), second_codes(data)
+    assert not set(codes) & set(first)
+    for command in ("page", "data"):
+        assert names(data, "read", command, run_dir(data), "--draw", "2") == 0
+    folder = folder_of(data, draw=2)
+    assert set(files(data)) - set(before) == {folder / name for name in ("read.html", "marks-owner.csv",
+                                                                         "read-data.json")}
+    covered, inputs, shown, _ = rows_of(data)
+    assert json.loads((folder / "read-data.json").read_bytes()) == read_data(codes, covered, inputs, shown)
+    assert (folder / "read.html").read_text(encoding="utf-8") == read_page(codes, covered, inputs, shown,
+                                                                           run_id=SHOWN_RUN)
+
+
+def test_the_readers_are_two_and_neither_wrote_or_checked_the_names(data, capsys):
+    codes = drawn(data)
+    assert draw_again(data, OUT_ANYWAY, checker="fable") == 0
+    for folder, own in ((folder_of(data), codes), (folder_of(data, draw=2), second_codes(data))):
+        for reader in READERS:                                    # every file is there: the names alone are refused
+            write_marks(folder / f"marks-{reader}.csv", own)
+    kept = files(data)
     capsys.readouterr()
-    assert names(data, "read", "differences", run_dir(data)) == 0
-    settled = folder / "marks-settled.csv"
-    assert capsys.readouterr().out.splitlines()[:7] == [
-        "2 of 200 rows marked apart",
-        f"row 5, {codes[4]}", "  owner: brand other_brand; wrong; note 'לא'", "  agent: brand right; style",
-        f"row 10, {codes[9]}", "  owner: brand right", "  agent: brand none"]
-    assert settled.read_bytes() == "\ufeff".encode() + marks_template(codes, [codes[4], codes[9]]).encode()
-    settled.write_bytes(b"settled\n")
-    assert names(data, "read", "differences", run_dir(data)) == 0
-    assert f"{settled}: there already, left as it is" in capsys.readouterr().out
-    assert settled.read_bytes() == b"settled\n"
+    for command in OF_THE_READ:
+        for readers, message in ((("fable", "opus"), "opus (claude-opus-5-5) wrote the names"),
+                                 (("opus", "sonnet"), "opus (claude-opus-5-5) wrote the names"),
+                                 (("fable", "fable"), "two different models, not fable twice")):
+            assert names(data, "read", command, run_dir(data), "--readers", *readers) == 1
+            assert message in capsys.readouterr().err
+        for readers in (("fable", "sonnet"), ("sonnet", "fable")):
+            assert names(data, "read", command, run_dir(data), "--draw", "2", "--readers", *readers) == 1
+            assert "fable (claude-fable-5-2) checked the names" in capsys.readouterr().err
+        for given in ((), ("--readers", "fable"), ("--readers", "fable", "haiku")):
+            with pytest.raises(SystemExit) as stopped:
+                names(data, "read", command, run_dir(data), *given)
+            assert stopped.value.code == 2 and "--readers" in capsys.readouterr().err
+    assert files(data) == kept
 
 
-def mark(data, wrong: int) -> list[str]:
-    """Both readers' and the settled marks files of the shown run's draw: `wrong` rows both marked wrong, and one row
-    settled."""
+def test_the_list_command(data, capsys):
     codes, folder = drawn(data), folder_of(data)
-    both = {barcode: {"wrong": "x"} for barcode in codes[:wrong]}
-    write_marks(folder / "marks-owner.csv", codes, {**both, codes[-1]: {"style": "x", "note": "as typed"}})
-    write_marks(folder / "marks-agent.csv", codes, both)
-    write_marks(folder / "marks-settled.csv", codes, only=[codes[-1]])
-    return codes
+    write_marks(folder / "marks-fable.csv", codes, {codes[40]: {"wrong": "x", "note": "לא"}, codes[7]: {"style": "x"}})
+    write_marks(folder / "marks-sonnet.csv", codes, {codes[4]: {"wrong": "x", "brand": "other_brand"}})
+    capsys.readouterr()
+    assert names(data, "read", "list", run_dir(data), *READ_BY) == 0
+    out = capsys.readouterr().out
+    flagged = [codes[4], codes[40]]
+    spot = ordered([barcode for barcode in codes if barcode not in flagged], SPOT_SEED)[:20]
+    n = int(codes[4][3:])
+    assert out.splitlines()[:7] == [
+        "2 called wrong by either reader:", f"row 5, {codes[4]}", f"  'במבה גדול {n}': Rami Levy",
+        f"  'חטיף בוטנים {n}': Shufersal Deal", "  English: 'Peanut snack'", "  fable: brand right",
+        "  sonnet: brand other_brand; wrong"]
+    assert re.findall(r"^row (\d+), (\d+)$", out, re.M) == [(str(codes.index(barcode) + 1), barcode)
+                                                           for barcode in [*flagged, *spot]]
+    head, rest = out.split("20 at random from the rest, which neither called wrong:\n")
+    assert head.count("  fable: ") == head.count("  sonnet: ") == 2 and "brand" not in rest     # no marks on these
+    answers = folder / "owner-answers.csv"
+    assert answers.read_bytes() == "\ufeff".encode() + answers_template(codes, [*flagged, *spot]).encode()
+    assert f"{answers}: written, empty" in out
+    answers.write_bytes(b"answered\n")
+    assert names(data, "read", "list", run_dir(data), *READ_BY) == 0
+    assert f"{answers}: there already, left as it is" in capsys.readouterr().out
+    assert answers.read_bytes() == b"answered\n"
+
+
+def mark(data, wrong=0, spot_wrong=0, unsettled=0, draw=1) -> tuple[list[str], dict, dict]:
+    """Both readers' marks of a draw of the shown run, 9 rows called wrong between them, and the owner's answers: of
+    those, `wrong` wrong and `unsettled` unsettled, and `spot_wrong` of the random ones wrong. The draw's products, the
+    marks and the answers as they are read."""
+    codes, folder = drawn(data), folder_of(data, draw=draw)
+    if draw == 2:
+        assert draw_again(data, OUT_ANYWAY) == 0
+        codes = second_codes(data)
+    changes = {"fable": {barcode: {"wrong": "x"} for barcode in codes[:7]},
+               "sonnet": {codes[7]: {"wrong": "x"}, codes[8]: {"wrong": "x", "brand": "invented"},
+                          codes[9]: {"style": "x", "note": "as typed"}}}
+    marks = {name: read_marks(codes, write_marks(folder / f"marks-{name}.csv", codes, change))
+             for name, change in changes.items()}
+    flagged, spot = owner_list(codes, *marks.values())
+    said = {**dict.fromkeys([*flagged[:wrong], *spot[:spot_wrong]], ("wrong", "לא")),
+            **dict.fromkeys(flagged[wrong:wrong + unsettled], ("unsettled", ""))}
+    path = write_answers(folder / "owner-answers.csv", codes, [*flagged, *spot], said)
+    return codes, marks, read_answers(codes, path, flagged, spot)
 
 
 def test_the_tally_command(data, capsys):
-    mark(data, 4)
+    mark(data, wrong=6, unsettled=2)
     capsys.readouterr()
     before = files(data)
-    assert names(data, "read", "tally", run_dir(data)) == 0
+    assert names(data, "read", "tally", run_dir(data), *READ_BY) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == ("owner: 4 wrong, 0 missing, 0 guess, 1 style, 0 adds_kind; brand: 200 right, 0 common_word, 0 "
+    assert out[0] == ("fable: 7 wrong, 0 missing, 0 guess, 0 style, 0 adds_kind; brand: 200 right, 0 common_word, 0 "
                       "other_brand, 0 left_out, 0 invented, 0 none")
-    assert out[1].startswith("agent: 4 wrong, 0 missing, 0 guess, 0 style")
-    assert out[2].startswith("settled: 4 wrong, 0 missing, 0 guess, 0 style")
-    assert out[3:] == ["passed: 4 of 200 settled wrong, 4 at most", STAYS]       # before a put, while it can be changed
-    mark(data, 5)
-    capsys.readouterr()
-    assert names(data, "read", "tally", run_dir(data)) == 0
-    assert capsys.readouterr().out.splitlines()[3] == "not passed: 5 of 200 settled wrong, 4 at most"
-    assert set(files(data)) == set(before)                                   # printed alone
+    assert out[1].startswith("sonnet: 2 wrong, 0 missing, 0 guess, 1 style")
+    assert out[2:] == [
+        "owner: 6 wrong, 2 unsettled, of the 9 a reader called wrong and 20 random others (0 of those wrong)",
+        "failed: the owner calls 6 of 200 wrong, 4 at most", STAYS]          # before a put, while it can be changed
+    assert files(data) == before                                             # printed alone
+    # the same files, the readers named the other way round
+    assert names(data, "read", "tally", run_dir(data), "--readers", "sonnet", "fable") == 0
+    assert capsys.readouterr().out.splitlines() == [out[1], out[0], *out[2:]]
 
 
-def test_the_put_command(data, capsys):
-    codes, store, asked = mark(data, 5), MemoryStore(), []
+@pytest.mark.parametrize("answers, result", [({"wrong": 4}, "passed"), ({"wrong": 5}, "failed"),
+                                             ({"wrong": 5, "unsettled": 1}, "failed"), ({"spot_wrong": 1}, "void")])
+def test_the_put_command(data, capsys, answers, result):
+    """A read that did not pass is put like one that did."""
+    _, marks, given = mark(data, **answers)
+    store, asked = MemoryStore(), []
 
     def archive(environ, local_env):
         asked.append((environ, local_env, capsys.readouterr().out))
         return store
 
-    put = ("read", "put", run_dir(data), "--second-reader", READER)
-    assert names(data, *put, archive=archive) == 0                           # a failed read is put like a passed one
+    capsys.readouterr()
+    put = ("read", "put", run_dir(data), *READ_BY)
+    assert names(data, *put, archive=archive) == 0
     key = f"names/reads/2026-12-02/{SHOWN_RUN}.json"
     assert list(store.objects) == [key] and f"put {key}, locked" in capsys.readouterr().out
-    folder = folder_of(data)
-    facts = dict(run_id=SHOWN_RUN, run_day=date(2026, 12, 2), brands_run=BRANDS_RUN, second_reader=READER, made=LATER,
-                 readings_sha256=hashlib.sha256((run_dir(data) / "readings.jsonl").read_bytes()).hexdigest())
-    marks = [folder / f"marks-{name}.csv" for name in ("owner", "agent", "settled")]
-    assert store.objects[key].body == marks_body(codes, *marks, **facts)
+    found = json.loads((folder_of(data) / "draw.json").read_bytes())
+    body = store.objects[key].body
+    assert body == marks_body(found, marks, given, run_day=date(2026, 12, 2), made=LATER)
+    assert json.loads(body)["tally"]["result"] == result
+    # no name and no manufacturer string of any product
+    for text in ("חטיף", "במבה", "אסם", "Peanut"):
+        assert text not in body.decode()
     ((environ, local_env, said),) = asked
     assert environ == {} and local_env == data.parent / "scripts" / "local.env"
     # before the archive is asked: the tally, and that the notes go in as typed and stay
-    assert "not passed: 5 of 200 settled wrong" in said and STAYS in said
+    assert f"\n{result}: " in said and STAYS in said
     assert names(data, *put, archive=archive) == 1
-    assert "already: a run's read is put once; nothing was put" in capsys.readouterr().err
+    assert "already: a draw's marks are put once; nothing was put" in capsys.readouterr().err
     assert len(store.objects) == 1
 
 
-def test_put_reads_the_marks_before_the_archive_is_asked(data, capsys):
-    codes = mark(data, 0)
-    write_marks(folder_of(data) / "marks-agent.csv", codes, {codes[7]: {"brand": ""}})
+def test_an_open_read_is_not_put(data, capsys):
+    mark(data, wrong=4, unsettled=1)
     capsys.readouterr()
-    assert names(data, "read", "put", run_dir(data), "--second-reader", READER) == 1      # `nowhere` would raise
+    assert names(data, "read", "tally", run_dir(data), *READ_BY) == 0
+    assert "\nopen: the owner calls 4 of 200 wrong, 4 at most, and 1 is unsettled: 5 if it is wrong\n" in (
+        capsys.readouterr().out)
+    assert names(data, "read", "put", run_dir(data), *READ_BY) == 1                       # `nowhere` would raise
+    assert ("an open read is not put: its answers can still change, and the record cannot; nothing was put"
+            in capsys.readouterr().err)
+
+
+def test_the_second_draw_s_list_tally_and_put(data, capsys):
+    """Each from the second draw's own folder, and a record of its own beside the first's."""
+    store = MemoryStore()
+    mark(data, wrong=5)
+    assert names(data, "read", "put", run_dir(data), *READ_BY, archive=lambda *_, **__: store) == 0
+    codes, marks, given = mark(data, wrong=1, draw=2)
+    folder = folder_of(data, draw=2)
+    capsys.readouterr()
+    assert names(data, "read", "tally", run_dir(data), *READ_BY, "--draw", "2") == 0
+    assert "\npassed: the owner calls 1 of 200 wrong, 4 at most\n" in capsys.readouterr().out
+    (folder / "owner-answers.csv").rename(folder / "answered.csv")
+    assert names(data, "read", "list", run_dir(data), *READ_BY, "--draw", "2") == 0
+    flagged, spot = owner_list(codes, *marks.values())
+    assert (folder / "owner-answers.csv").read_bytes() == (
+        "\ufeff".encode() + answers_template(codes, [*flagged, *spot]).encode())
+    (folder / "answered.csv").rename(folder / "owner-answers.csv")
+    assert names(data, "read", "put", run_dir(data), *READ_BY, "--draw", "2", archive=lambda *_, **__: store) == 0
+    first, second = (f"names/reads/2026-12-02/{SHOWN_RUN}{end}.json" for end in ("", "-2"))
+    assert sorted(store.objects) == sorted((first, second))
+    found = json.loads((folder / "draw.json").read_bytes())
+    assert store.objects[second].body == marks_body(found, marks, given, run_day=date(2026, 12, 2), made=LATER)
+    record = json.loads(store.objects[second].body)
+    assert (record["run"], record["draw"], record["checker"], record["held_back"]["count"]) == (
+        SHOWN_RUN, 2, "claude-opus-5-5", 1)
+    assert json.loads(store.objects[first].body)["draw"] == 1
+
+
+def test_put_reads_the_marks_before_the_archive_is_asked(data, capsys):
+    codes, _, given = mark(data)
+    folder, flagged = folder_of(data), list(given)[:9]
+    good = (folder / "marks-sonnet.csv").read_bytes()
+    write_marks(folder / "marks-sonnet.csv", codes, {codes[7]: {"brand": ""}})
+    capsys.readouterr()
+    assert names(data, "read", "put", run_dir(data), *READ_BY) == 1                       # `nowhere` would raise
     assert f"row 8 ({codes[7]}) has no brand mark" in capsys.readouterr().err
-    for given in ((), ("--second-reader", ""), ("--second-reader", "  ")):             # named, or nothing is put
-        with pytest.raises(SystemExit) as stopped:
-            names(data, "read", "put", run_dir(data), *given)
-        assert stopped.value.code == 2 and "--second-reader" in capsys.readouterr().err
+    (folder / "marks-sonnet.csv").write_bytes(good)
+    write_answers(folder / "owner-answers.csv", codes, given, {flagged[2]: ("", "")})
+    assert names(data, "read", "put", run_dir(data), *READ_BY) == 1
+    assert f"row 3 ({flagged[2]}) has no answer: it is not judged yet" in capsys.readouterr().err
+    # the list is made again from the marks: an answers file of another list's is refused
+    *others, last = given
+    write_answers(folder / "owner-answers.csv", codes, others)
+    assert names(data, "read", "put", run_dir(data), *READ_BY) == 1
+    assert f"owner-answers.csv: no row {codes.index(last) + 1} ({last})" in capsys.readouterr().err
 
 
 def test_the_review_commands(data, capsys):
@@ -1035,14 +1381,11 @@ def test_each_file_is_written_whole(data, monkeypatch):
     renamed, real = [], os.replace
     monkeypatch.setattr(os, "replace", lambda source, target: (renamed.append(Path(target).name), real(source, target)))
     codes = drawn(data)
-    for name in ("owner", "agent"):
+    for name in ("fable", "sonnet"):
         write_marks(folder_of(data) / f"marks-{name}.csv", codes)
-    (folder_of(data) / "marks-owner.csv").unlink()
     shown, brands = run_dir(data), run_dir(data, BRANDS_RUN)
-    assert names(data, "read", "page", shown) == 0
-    write_marks(folder_of(data) / "marks-owner.csv", codes)
-    for argv in (("read", "data", shown), ("read", "differences", shown), ("review", "page", shown, brands),
-                 ("review", "template", shown, brands)):
+    for argv in (("read", "page", shown), ("read", "data", shown), ("read", "list", shown, *READ_BY),
+                 ("review", "page", shown, brands), ("review", "template", shown, brands)):
         assert names(data, *argv) == 0
-    assert renamed == ["draw.json", "read.html", "marks-owner.csv", "read-data.json", "marks-settled.csv",
+    assert renamed == ["draw.json", "read.html", "marks-owner.csv", "read-data.json", "owner-answers.csv",
                        "review.html", "review.csv"]
