@@ -53,6 +53,22 @@ the site run:
                                                             owner's go)
     show <release file>                                     the release's id, names on, shown, held count and files
 
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data read <command>
+
+    draw <shown run> <brands run>                           the 200 products of the read (`names.read`), in draw.json
+    page <shown run>                                        read.html, the owner's page to mark; marks-owner.csv, empty,
+                                                            when there is none
+    data <shown run>                                        read-data.json, the same content for the second reader
+    differences <shown run>                                 the rows the two readers marked apart, printed;
+                                                            marks-settled.csv with those rows, when there is none
+    tally <shown run>                                       the marks by reader and settled, and whether the read passed
+    put <shown run> --second-reader <model>                 the marks put in the archive, once (the owner's go)
+
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data review <command>
+
+    page <shown run> <brands run> [--release <file>]        review.html, the held products with both brands
+    template <shown run> <brands run> [--release <file>]    review.csv, or review-<release id>.csv, for --unhold
+
 `--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
 plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
 and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
@@ -95,12 +111,22 @@ fingerprints give that role, then lists the archive's releases, refuses a draft 
 issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts the file last and
 writes the same bytes to names/releases/<id>.json.
 
+`read` and `review` (`names.read`) keep their files in a folder a shown run, names/read/<its id>/, never under site/.
+They read the runs as `release` does, the snapshot from the shown run's own copy, refused unless its SHA-256 is the
+record's, and the registry of that snapshot's newest day, refused when it is not there. `read draw` leaves out the
+trial's products (names/trial-exclude.txt), both halves of the frozen test's, those held over the two runs, and every
+other run's draw; it reads the halves alone, and prints and writes no search. The same draw again is fine, another over
+it refused. The later `read` commands take the draw from its file, refused when the run's readings have changed since.
+No command writes over a CSV that is there: it leaves it and says so. `read put` checks and tallies the marks, then says
+that the notes stay as typed, and reaches the archive last; a read that did not pass is put too. `review`'s `--release`
+narrows the held list to what that release still holds.
+
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
 test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
 build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes, one a line, each in the registry
-(`names.searches.read_exclude`). `freeze`, `score --put`, `release put-run` and `release put` reach the archive only
-through `names.archive.archive_store`, the expected user's ARN from the environment or from the main checkout's
-`scripts/local.env`, beside `--data`.
+(`names.searches.read_exclude`). `freeze`, `score --put`, `release put-run`, `release put` and `read put` reach the
+archive only through `names.archive.archive_store`, the expected user's ARN from the environment or from the main
+checkout's `scripts/local.env`, beside `--data`.
 """
 import argparse
 import csv
@@ -125,12 +151,17 @@ from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLE_MODEL, R
                          run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
-from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, changed, check_records,
-                           draft_path, held, local_ids, local_release, make_release, merge_into, newest, previous_names,
-                           put_release, put_run, read_release, release_body, release_id, run_of, stored_ids, unheld)
+from names.read import (AGENT_CSV, DRAW, FOLDER, OWNER_CSV, SETTLED_CSV, AlreadyRead, BadMarks, by_pair, differences,
+                        draw_body, draw_read, marks_body, marks_template, put_marks, read_data, read_marks, read_page,
+                        review_csv, review_page, review_template, said, tally, tally_report)
+from names.release import SNAPSHOT as RUN_SNAPSHOT
+from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _newest_day,
+                           changed, check_records, draft_path, held, local_ids, local_release, make_release, merge_into,
+                           newest, previous_names, put_release, put_run, read_release, release_body, release_id, run_of,
+                           stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          run_extras, run_readings, score, scoring_body, scoring_key, weights)
-from names.searches import (GROK_PROMPT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
+from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
 from names.tune import NotATuningRun, refuse_run
@@ -145,6 +176,7 @@ SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: o
 SCORER_PATHS = ("offline", "src")                 # where its code is
 SNAPSHOT = Path("names") / "snapshot.jsonl.gz"     # the model's inputs, under --data
 ISRAEL = ZoneInfo("Asia/Jerusalem")
+UNREAD_HALVES = (TUNING, HELD_OUT)                 # the frozen test's halves whose products no read draws
 
 
 class Stop(Exception):
@@ -153,8 +185,8 @@ class Stop(Exception):
 
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
-         AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove, FileNotFoundError, Refused,
-         BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
+         BadMarks, AlreadyRead, AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove,
+         FileNotFoundError, Refused, BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
 
 
 def _sha256(data: bytes) -> str:
@@ -572,6 +604,150 @@ def _release(args, environ, archive, now) -> None:
         _show(args)
 
 
+def _read_sources(data: Path, shown):
+    """What the pages and the draw read beside the shown run's readings (the module's docstring): the registry of the
+    run's day, that day, and the run's own snapshot."""
+    path = shown.folder / RUN_SNAPSHOT
+    body = path.read_bytes()
+    if _sha256(body) != shown.record["sha256"]["snapshot"]:
+        raise Stop(f"{path}: its SHA-256 is not the run's record's; nothing was written")
+    day = _newest_day(body)
+    if not (registry := covered_path(data / "tables", day)).is_file():
+        raise Stop(f"{registry}: no registry for {day.isoformat()}, the run's day (sync the day first); nothing was "
+                   "written")
+    return read_covered(registry), day, read_snapshot(body)
+
+
+def _read_folder(data: Path, shown) -> Path:
+    return data / FOLDER / shown.record["run"]
+
+
+def _written(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_whole(path, text.encode("utf-8"))
+    return path
+
+
+def _csv_once(path: Path, text: str) -> None:
+    """A CSV to fill in, with a byte-order mark, only when there is none: one there may hold marks."""
+    if path.is_file():
+        print(f"{path}: there already, left as it is")
+        return
+    _written(path, "\ufeff" + text)
+    print(f"{path}: written, empty; to edit it by hand use a text editor, since a spreadsheet may turn the barcodes "
+          "into numbers")
+
+
+def _read_draw(args) -> None:
+    """`names read draw` (the module's docstring)."""
+    shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
+    covered, day, _ = _read_sources(args.data, shown)
+    folder = _read_folder(args.data, shown)
+    exclude = read_exclude((args.data / "names" / "trial-exclude.txt").read_bytes(), covered)
+    split = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes()).halves
+    exclude |= {code for code, half in split.items() if half in UNREAD_HALVES}
+    for path in folder.parent.glob(f"*/{DRAW}"):
+        if path.parent != folder:
+            exclude |= set(json.loads(path.read_bytes())["codes"])
+    held_back = set(held(shown.readings, brands.readings))
+    codes = draw_read(shown.readings, exclude, held_back)
+    body = draw_body(codes, run_id=shown.record["run"], brands_run=brands.record["run"], registry_day=day,
+                     readings_sha256=_sha256((shown.folder / READINGS).read_bytes()))
+    path = folder / DRAW
+    if path.is_file() and path.read_bytes() != body:
+        raise Stop(f"{path}: holds another draw of this run; nothing was written")
+    folder.mkdir(parents=True, exist_ok=True)
+    write_whole(path, body)
+    print(f"{len(codes)} of {len(shown.readings.keys() - exclude - held_back)} products drawn, in {path}: the trial's, "
+          f"the frozen test's, the {len(held_back)} held and any earlier read's left out")
+
+
+def _drawn(args):
+    """The shown run, its read's folder and its draw; Stop with no draw, or one made from other readings."""
+    shown = run_of(args.shown_run, SHOWN)
+    folder = _read_folder(args.data, shown)
+    path = folder / DRAW
+    if not path.is_file():
+        raise Stop(f"{path}: no draw of this run: names read draw first; nothing was written or put")
+    found = json.loads(path.read_bytes())
+    if found["readings_sha256"] != _sha256((shown.folder / READINGS).read_bytes()):
+        raise Stop(f"{shown.folder / READINGS}: not the readings the draw was made from; nothing was written or put")
+    return shown, folder, found
+
+
+def _read_pages(args) -> None:
+    """`names read page` and `names read data` (the module's docstring)."""
+    shown, folder, found = _drawn(args)
+    covered, _, snapshot = _read_sources(args.data, shown)
+    content = (found["codes"], covered, snapshot, shown.readings)
+    if args.command == "data":
+        text = json.dumps(read_data(*content), ensure_ascii=False, indent=1) + "\n"
+        print(f"the second reader's data in {_written(folder / 'read-data.json', text)}")
+        return
+    page = _written(folder / "read.html", read_page(*content, run_id=shown.record["run"]))
+    print(f"the read's page in {page}: open it in a browser, mark every product, then copy its CSV")
+    _csv_once(folder / OWNER_CSV, marks_template(found["codes"]))
+
+
+def _read_differences(args) -> None:
+    """`names read differences` (the module's docstring)."""
+    _, folder, found = _drawn(args)
+    codes, files = found["codes"], (folder / OWNER_CSV, folder / AGENT_CSV)
+    apart = differences(codes, *files)
+    owner, agent = (read_marks(codes, path) for path in files)
+    print(f"{len(apart)} of {len(codes)} rows marked apart")
+    for code in apart:
+        print(f"row {codes.index(code) + 1}, {code}\n  owner: {said(owner[code])}\n  agent: {said(agent[code])}")
+    _csv_once(folder / SETTLED_CSV, marks_template(codes, apart))
+
+
+def _read_tally(args, environ, archive, now) -> None:
+    """`names read tally`, which writes nothing, and `names read put`, which goes on to the archive last (the module's
+    docstring)."""
+    shown, folder, found = _drawn(args)
+    codes, files = found["codes"], (folder / OWNER_CSV, folder / AGENT_CSV, folder / SETTLED_CSV)
+    print(tally_report(tally(codes, *files), len(codes)))
+    if args.command == "tally":
+        return
+    made, run_id, run_day = now(), shown.record["run"], _israel_day(shown.record["made"])
+    body = marks_body(codes, *files, run_id=run_id, run_day=run_day, readings_sha256=found["readings_sha256"],
+                      brands_run=found["brands_run"], second_reader=args.second_reader, made=made)
+    print("the marks' notes go in as typed and stay ten years", flush=True)
+    store = archive(environ, local_env=_local_env(args.data))
+    print(f"put {put_marks(store, run_day, run_id, body, made)}, locked")
+
+
+def _read(args, environ, archive, now) -> None:
+    """`names read <command>` (the module's docstring)."""
+    if args.command == "draw":
+        _read_draw(args)
+    elif args.command in ("page", "data"):
+        _read_pages(args)
+    elif args.command == "differences":
+        _read_differences(args)
+    else:
+        _read_tally(args, environ, archive, now)
+
+
+def _review(args) -> None:
+    """`names review <command>` (the module's docstring)."""
+    shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
+    covered, _, snapshot = _read_sources(args.data, shown)
+    codes, release_id = held(shown.readings, brands.readings), None
+    if args.release is not None:
+        release = read_release(args.release.read_bytes())
+        codes, release_id = [code for code in codes if code in release.held], release.id
+    folder = _read_folder(args.data, shown)
+    if args.command == "page":
+        page = _written(folder / "review.html", review_page(codes, covered, snapshot, shown.readings, brands.readings,
+                                                            run_id=shown.record["run"], release_id=release_id))
+        print(f"the review page in {page}: {_counted(len(codes), 'held product')}; its CSV's text goes in "
+              f"{review_csv(release_id)}")
+        return
+    order = [code for group in by_pair(codes, shown.readings, brands.readings) for code in group]
+    _csv_once(folder / review_csv(release_id), review_template(order))
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
          now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status, connect=client,
          sleep=time.sleep) -> int:
@@ -653,6 +829,26 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     putting.add_argument("draft", type=Path, help="a draft, under names/drafts/")
     acts.add_parser("show", help="a release file's id, flags, held count and files").add_argument(
         "release", type=Path, help="a release file or a draft")
+    reading = groups.add_parser("read", help="the read of 200 English names by two readers: draw, page and marks")
+    acts = reading.add_subparsers(dest="command", required=True)
+    for name, told in (("draw", "draw the 200 products, once a run"), ("page", "the owner's page to mark"),
+                       ("data", "the same content for the second reader"),
+                       ("differences", "the rows the two readers marked apart, and the CSV to settle them in"),
+                       ("tally", "the marks counted, and whether the read passed; it writes nothing"),
+                       ("put", "the marks put in the archive, once (the owner's go)")):
+        act = acts.add_parser(name, help=told)
+        act.add_argument("shown_run", type=Path, metavar="SHOWN_RUN", help="the shown run's folder, under names/runs/")
+        if name == "draw":
+            act.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
+        if name == "put":
+            act.add_argument("--second-reader", required=True, metavar="MODEL", help="the model that read second")
+    reviewing = groups.add_parser("review", help="the review list: the held products, for the owner's show or hold")
+    acts = reviewing.add_subparsers(dest="command", required=True)
+    for name, told in (("page", "the held products with both brands"), ("template", "the CSV --unhold takes, empty")):
+        act = acts.add_parser(name, help=told)
+        act.add_argument("shown_run", type=Path, metavar="SHOWN_RUN")
+        act.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
+        act.add_argument("--release", type=Path, metavar="FILE", help="only the products this release still holds")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
@@ -664,6 +860,10 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
             _tune(args)
         elif args.group == "release":
             _release(args, environ, archive, now)
+        elif args.group == "read":
+            _read(args, environ, archive, now)
+        elif args.group == "review":
+            _review(args)
         elif args.command == "grow":
             _grow(args)
         elif args.command == "remove":
