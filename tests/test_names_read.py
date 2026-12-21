@@ -47,6 +47,7 @@ BEFORE = date(2026, 11, 28)
 NOW = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)        # 01:30 on 2 December in Israel
 LATER = datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc)
 READER = "claude-fable-5-2"
+STAYS = "A note goes into the archive as typed and stays there ten years."
 TICKS = ("wrong", "missing", "guess", "style", "adds_kind")
 
 
@@ -211,6 +212,8 @@ def test_the_definitions_stand_at_the_head_of_the_page_and_in_the_data():
     head = page[:page.index("<article")]
     for mark, words in {**MARK_WORDS, **BRAND_WORDS}.items():
         assert f"<dt>{mark}</dt><dd>{words}</dd>" in head
+    assert STAYS in head and STAYS in data["how"]                            # said where the notes are typed
+    assert 'name="note" rows="1" placeholder="stays ten years, as typed"' in page
     assert MARK_WORDS["wrong"].startswith("the name says something the product is not")
     assert "also mark wrong" in BRAND_WORDS["other_brand"] and "also mark wrong" in BRAND_WORDS["invented"]
 
@@ -355,6 +358,26 @@ def test_a_marks_file_of_another_form_is_refused(tmp_path, name):
             differences(codes, owner, agent)
         with pytest.raises(BadMarks):
             tally(codes, owner, agent, write_marks(tmp_path / "settled.csv", codes, only=[]))
+
+
+def test_a_marks_file_that_cannot_be_read_is_refused_with_a_plain_line(data, tmp_path, capsys):
+    """Missing, or an error of the disk's (a folder in its place stands for a permission refused)."""
+    folder = tmp_path / "marks.csv"
+    folder.mkdir()
+    for path, reason in ((folder, "Is a directory"), (tmp_path / "none.csv", "No such file or directory")):
+        with pytest.raises(BadMarks) as refused:
+            read_marks(CODES, path)
+        assert str(refused.value) == f"{path}: cannot be read ({reason}); nothing was written or put"
+    codes = drawn(data)
+    for name in ("owner", "agent"):
+        write_marks(folder_of(data) / f"marks-{name}.csv", codes)
+    settled = folder_of(data) / "marks-settled.csv"
+    settled.mkdir()
+    capsys.readouterr()
+    assert names(data, "read", "tally", run_dir(data)) == 1
+    assert f"{settled}: cannot be read (Is a directory)" in capsys.readouterr().err
+    assert names(data, "read", "differences", run_dir(data)) == 1
+    assert f"{settled}: cannot be written (Is a directory)" in capsys.readouterr().err
 
 
 def test_a_swapped_brand_must_be_wrong(tmp_path):
@@ -629,6 +652,17 @@ def test_a_pair_s_menu_leaves_a_decided_row_alone():
     assert result["progress"] == "3 of 6 decided"                         # the other pairs' rows as they were
     assert marked(page, *steps, ["pair", 0, "hold"], ["pair", 0, ""], ["copy"])["box"] == result["box"]
     assert marked(page, ["copy"], storage=result["stored"])["box"] == result["box"]        # kept, as a row's own is
+
+
+def test_a_pair_s_menu_never_shows_a_decision_its_rows_do_not_hold():
+    """The menu goes back to its first choice once applied: "hold" after "show" sets nothing, so it must not read
+    "hold" over rows the CSV gives as "show"."""
+    page, order = review_of()
+    for steps in ((), (["pair", 0, "show"],), (["pair", 0, "show"], ["pair", 0, "hold"]), (["pair", 2, "hold"],)):
+        assert marked(page, *steps)["pairs"] == ["", "", ""]
+    # so the same choice can be made again, for a row cleared since
+    again = marked(page, ["pair", 0, "show"], ["mark", code(3), "decision", ""], ["pair", 0, "show"], ["copy"])
+    assert unheld(again["box"].encode(), order) == {code(1), code(3), code(5)}
 
 
 def test_the_review_page_s_marks_are_kept_by_run_and_release():
@@ -920,7 +954,7 @@ def test_the_tally_command(data, capsys):
                       "other_brand, 0 left_out, 0 invented, 0 none")
     assert out[1].startswith("agent: 4 wrong, 0 missing, 0 guess, 0 style")
     assert out[2].startswith("settled: 4 wrong, 0 missing, 0 guess, 0 style")
-    assert out[3] == "passed: 4 of 200 settled wrong, 4 at most"
+    assert out[3:] == ["passed: 4 of 200 settled wrong, 4 at most", STAYS]       # before a put, while it can be changed
     mark(data, 5)
     capsys.readouterr()
     assert names(data, "read", "tally", run_dir(data)) == 0
@@ -947,7 +981,7 @@ def test_the_put_command(data, capsys):
     ((environ, local_env, said),) = asked
     assert environ == {} and local_env == data.parent / "scripts" / "local.env"
     # before the archive is asked: the tally, and that the notes go in as typed and stay
-    assert "not passed: 5 of 200 settled wrong" in said and "notes go in as typed and stay ten years" in said
+    assert "not passed: 5 of 200 settled wrong" in said and STAYS in said
     assert names(data, *put, archive=archive) == 1
     assert "already: a run's read is put once; nothing was put" in capsys.readouterr().err
     assert len(store.objects) == 1
@@ -959,9 +993,10 @@ def test_put_reads_the_marks_before_the_archive_is_asked(data, capsys):
     capsys.readouterr()
     assert names(data, "read", "put", run_dir(data), "--second-reader", READER) == 1      # `nowhere` would raise
     assert f"row 8 ({codes[7]}) has no brand mark" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as stopped:
-        names(data, "read", "put", run_dir(data))
-    assert stopped.value.code == 2 and "--second-reader" in capsys.readouterr().err
+    for given in ((), ("--second-reader", ""), ("--second-reader", "  ")):             # named, or nothing is put
+        with pytest.raises(SystemExit) as stopped:
+            names(data, "read", "put", run_dir(data), *given)
+        assert stopped.value.code == 2 and "--second-reader" in capsys.readouterr().err
 
 
 def test_the_review_commands(data, capsys):

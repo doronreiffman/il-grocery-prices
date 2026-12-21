@@ -25,17 +25,18 @@ The marks files are CSVs of MARKS' columns, a row a product: "x" in either case 
 brand, never empty (an empty one is a row not read yet), and a note. A template holds n, the barcode and empty cells,
 never a chain's or a model's text. One reader reads all three (`read_marks`): UTF-8, a byte-order mark or none, its
 wholly empty rows passed over; a row is found by its n and its barcode then compared with the draw's. BadMarks, naming
-the file, the row and the column, for anything else, and for a brand of another product or an invented one without
-`wrong`, since either makes the name wrong (design, section 1).
+the file, the row and the column, for anything else, a file that cannot be read among them, and for a brand of another
+product or an invented one without `wrong`, since either makes the name wrong (design, section 1).
 
 The tally (`tally`). Each reader's file holds every row of the draw; the settled file exactly the rows the two marked
 apart in any column but the note (`differences`), and it changes no column the two marked alike. The settled count is
 the marks both gave on the other rows and the settled marks on these. The read passes at PASS_WRONG settled wrong or
 fewer; each reader's own counts, and every other mark, are counted and gate nothing.
 
-The marks' record (`marks_body`) holds the three files' marks and the tally, no name and no manufacturer string: the
-run's files in the archive hold them. `put_marks` puts it once, at names/reads/<the run's Israel day>/<run id>.json,
-under the lock; AlreadyRead, nothing put, when that key is there, of the same body or another.
+The marks' record (`marks_body`) holds the three files' marks and the tally, and no name and no manufacturer string but
+what a reader's note holds: the run's files in the archive hold them. A note goes in as typed (STAYS says so on the
+page, in the second reader's data and with every tally). `put_marks` puts it once, at names/reads/<the run's Israel
+day>/<run id>.json, under the lock; AlreadyRead, nothing put, when that key is there, of the same body or another.
 """
 import csv
 import io
@@ -88,8 +89,9 @@ WRONG_BRANDS = ("other_brand", "invented")
 COMPARED = MARKS[2:-1]                                              # what the readers can differ on: not the note
 TICKS = tuple(column for column in COMPARED if column != "brand")
 OWNER, AGENT, SETTLED = "owner", "agent", "settled"
+STAYS = "A note goes into the archive as typed and stays there ten years."
 HOW = ("Several marks on one name are fine. The brand mark judges the brand as the English name and the brand beside "
-       "it give it, and every product needs one: a row without a brand mark counts as not read yet.")
+       f"it give it, and every product needs one: a row without a brand mark counts as not read yet. {STAYS}")
 HOW_CSV = ("Answer with a CSV and nothing else: the columns as its first row, then a row a product, in order. A mark "
            "is x, and empty when it does not apply; brand is one of the brand marks; note is free text, in double "
            "quotes when it holds a comma, a quote or a line break. ")
@@ -254,7 +256,8 @@ def read_page(codes: Sequence[str], covered: Mapping[str, Covered], snapshot: Sn
     shown run, which the marks kept in the browser are filed under."""
     controls = (f"<label>Brand {_menu('name="brand"', BRAND_MARKS, 'not read yet')}</label> "
                 + " ".join(f'<label><input type="checkbox" name="{mark}"> {mark}</label>' for mark in TICKS)
-                + ' <label>Note <textarea name="note" rows="1"></textarea></label>')
+                + ' <label>Note <textarea name="note" rows="1" placeholder="stays ten years, as typed"></textarea>'
+                  '</label>')
     rows = []
     for n, code in enumerate(codes, start=1):
         row = _row(covered[code], snapshot, readings[code])
@@ -347,6 +350,8 @@ def _cells(path: Path) -> list[list[str]]:
     """A marks file's rows after its header, the wholly empty ones passed over."""
     try:
         rows = [row for row in csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"))) if any(row)]
+    except OSError as error:
+        _refuse(path, f"cannot be read ({error.strerror})")
     except (UnicodeDecodeError, csv.Error) as error:
         _refuse(path, f"not a CSV in UTF-8 ({error}): save it as plain text in UTF-8")
     if not rows or rows[0] != list(MARKS):

@@ -15,7 +15,8 @@
    ["copy"]                         the button clicked, and what the click starts waited for
 
    The answer: {box: the CSV box's value, copied: the clipboard's text (null for none), progress, kept, told: the three
-   lines' text, stored: the storage's {key: value} after}. A throw anywhere in the script fails the run (exit 1). */
+   lines' text, pairs: what each pair menu shows, stored: the storage's {key: value} after}. A throw anywhere in the
+   script fails the run (exit 1). */
 const fs = require("fs");
 const path = require("path");
 
@@ -135,7 +136,7 @@ async function main() {
   const line = (id) => document.getElementById(id).textContent;
   process.stdout.write(JSON.stringify({
     box: document.getElementById("csv").value, copied, progress: line("progress"), kept: line("kept"),
-    told: line("told"), stored: held,
+    told: line("told"), pairs: body.querySelectorAll("select[data-pair]").map((menu) => menu.value), stored: held,
   }));
 }
 

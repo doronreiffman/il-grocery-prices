@@ -117,8 +117,9 @@ record's, and the registry of that snapshot's newest day, refused when it is not
 trial's products (names/trial-exclude.txt), both halves of the frozen test's, those held over the two runs, and every
 other run's draw; it reads the halves alone, and prints and writes no search. The same draw again is fine, another over
 it refused. The later `read` commands take the draw from its file, refused when the run's readings have changed since.
-No command writes over a CSV that is there: it leaves it and says so. `read put` checks and tallies the marks, then says
-that the notes stay as typed, and reaches the archive last; a read that did not pass is put too. `review`'s `--release`
+No command writes over a CSV that is there: it leaves it and says so. `read tally` ends by saying that the notes go in
+as typed and stay ten years, while they can still be changed; `read put` checks and tallies the marks, says the same
+and reaches the archive last, the second reader named; a read that did not pass is put too. `review`'s `--release`
 narrows the held list to what that release still holds.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
@@ -151,9 +152,9 @@ from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLE_MODEL, R
                          run_folder, waiting)
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
-from names.read import (AGENT_CSV, DRAW, FOLDER, OWNER_CSV, SETTLED_CSV, AlreadyRead, BadMarks, by_pair, differences,
-                        draw_body, draw_read, marks_body, marks_template, put_marks, read_data, read_marks, read_page,
-                        review_csv, review_page, review_template, said, tally, tally_report)
+from names.read import (AGENT_CSV, DRAW, FOLDER, OWNER_CSV, SETTLED_CSV, STAYS, AlreadyRead, BadMarks, by_pair,
+                        differences, draw_body, draw_read, marks_body, marks_template, put_marks, read_data, read_marks,
+                        read_page, review_csv, review_page, review_template, said, tally, tally_report)
 from names.release import SNAPSHOT as RUN_SNAPSHOT
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _newest_day,
                            changed, check_records, draft_path, held, local_ids, local_release, make_release, merge_into,
@@ -425,6 +426,12 @@ def _slice(text: str) -> int:
     return int(text)
 
 
+def _model(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError("name the model that read second: once put, it cannot be corrected")
+    return text
+
+
 def _batch_report(made) -> str:
     """What a batch run printed: a dry run's three figures and the workspace that would pay, or what was sent, spent,
     read and dropped."""
@@ -633,7 +640,10 @@ def _csv_once(path: Path, text: str) -> None:
     if path.is_file():
         print(f"{path}: there already, left as it is")
         return
-    _written(path, "\ufeff" + text)
+    try:
+        _written(path, "\ufeff" + text)
+    except OSError as error:
+        raise Stop(f"{path}: cannot be written ({error.strerror})") from None
     print(f"{path}: written, empty; to edit it by hand use a text editor, since a spreadsheet may turn the barcodes "
           "into numbers")
 
@@ -706,13 +716,12 @@ def _read_tally(args, environ, archive, now) -> None:
     docstring)."""
     shown, folder, found = _drawn(args)
     codes, files = found["codes"], (folder / OWNER_CSV, folder / AGENT_CSV, folder / SETTLED_CSV)
-    print(tally_report(tally(codes, *files), len(codes)))
+    print(f"{tally_report(tally(codes, *files), len(codes))}\n{STAYS}", flush=True)
     if args.command == "tally":
         return
     made, run_id, run_day = now(), shown.record["run"], _israel_day(shown.record["made"])
     body = marks_body(codes, *files, run_id=run_id, run_day=run_day, readings_sha256=found["readings_sha256"],
                       brands_run=found["brands_run"], second_reader=args.second_reader, made=made)
-    print("the marks' notes go in as typed and stay ten years", flush=True)
     store = archive(environ, local_env=_local_env(args.data))
     print(f"put {put_marks(store, run_day, run_id, body, made)}, locked")
 
@@ -841,7 +850,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
         if name == "draw":
             act.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
         if name == "put":
-            act.add_argument("--second-reader", required=True, metavar="MODEL", help="the model that read second")
+            act.add_argument("--second-reader", type=_model, required=True, metavar="MODEL",
+                             help="the model that read second")
     reviewing = groups.add_parser("review", help="the review list: the held products, for the owner's show or hold")
     acts = reviewing.add_subparsers(dest="command", required=True)
     for name, told in (("page", "the held products with both brands"), ("template", "the CSV --unhold takes, empty")):

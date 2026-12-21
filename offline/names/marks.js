@@ -6,7 +6,8 @@
    tells a row is done (data-done) and the word for that ("read" or "decided", data-word). Each product is an `article`
    with its n and barcode as attributes, the only things read from it, and a control named as each other column: a tick
    box, which is "x" or empty in the CSV, a menu or a text box. A pair's menu (select[data-pair], the review page's)
-   sets that section's rows that are still empty, and leaves a decided one alone.
+   sets that section's rows that are still empty, leaves a decided one alone, and goes back to its first choice, so it
+   never shows a decision its rows do not hold.
 
    The CSV: the header, then every row in the page's order, a field quoted when it holds a comma, a quote or a line
    break (a line feed: a text box holds no other), as Python's csv module reads it. The button puts it in the box and on
@@ -92,6 +93,7 @@ function start() {
       const pair = Array.from(menu.closest("section").querySelectorAll("article"));
       const empty = pair.filter((row) => valueOf(row, done) === "");
       for (const row of empty) putBack(row, done, menu.value);
+      menu.value = "";
       keep(empty);
     });
   }
