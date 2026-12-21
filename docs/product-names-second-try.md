@@ -1,6 +1,6 @@
 # The product names, a second try
 
-21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway. It ran the same evening: [what it found](#what-the-trial-found).
+21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway. It ran the same evening: [what it found](#what-the-trial-found); then the full check and a fresh 200, which passed: [the full check](#the-full-check-and-a-fresh-200).
 
 **In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial for $1.86 says it works: the check held back all 6 of the known wrong names. Running it on every name in doubt costs about $29 with Opus, more than the $10 to $24 first estimated, and waits for the owner's word.
 
@@ -70,7 +70,18 @@ The 14,242 are the 13,995 names where the two models' words differ and the 247 t
 
 **What a shopper would notice:** about 2,400 more products, 1 in 10 of those with an English name, would show the chains' own names alone. Search would still find them by the AI's names.
 
-December has $21.95 left of its $75, so the check with Opus does not fit this month as measured. It fits January's $35.
+December had $21.95 left of its $75, so the check with Opus did not fit this month as measured. The owner raised the month's limit to $100.
+
+## The full check and a fresh 200
+
+Run on 21 December 2026, the owner's go at a limit of $45, from 20:34 to 22:16 Israel time. The tool is `names batch --role check`; a release holds what the check holds (`names release make --check`).
+
+- **The check:** 14,242 names sent in 15 batches, all answered, for $25.28 (the free count's estimate was $28.29). 12,300 fit; 1,942 are held back. With the 656 held for their brands, 23,020 English names would show, on the registry of covered products the names were read from (15 December 2026).
+- **A fresh 200,** drawn from the names left to show, none of the first 200 among them. Fable and Sonnet marked them apart, neither told of the check. Fable called 2 wrong, Sonnet none. The owner judged those 2 and 20 random others: both wrong, "Dao Bio Carline breathable panty liners gel" for a Careline deodorant gel, and "Barry frozen salmon fillet", where בארי is most likely the start of a word cut off, not a brand.
+- **One of the 20 was doubtful:** "Twinings Earl Grey tea bags, 50 pack", for a box the chains list at 50 g, sold abroad under the same barcode as 25 bags. Opus's name was right; its size reading took the 50 grams for 50 items, and the site's code added the ending from that reading. The check never saw the ending, since it reads the model's name alone. The rule set before any marks were read says one wrong name among the 20 voids a pass.
+- **The owner's choice:** the code no longer adds a count to any name (397 of 23,020 names carried one; the count always stands in the chains' own names on the same page), and the read is judged on the names as they now show. **2 wrong of 200: passed.** This changed a rule after a result was seen. It removes a whole kind of mistake from every name, not one row.
+
+**What a pass here says.** Two AI readers read all 200; the owner saw 22. A name both readers miss is seen by a person only if it is among the 20 random ones, so this read says less than a full read by people would. The 1,942 held names keep their published names on their pages and are found by search through the AI's names.
 
 ## Costs, as estimated before the trial
 
@@ -88,9 +99,9 @@ December has $23.81 left of its $75, and about $16 to $23 after the trial. So B 
 - One go for the trial and one for the full check, each with a dollar limit.
 - After it, a fresh 200 checked as today: two AI readers, and one short list to judge.
 
-## What has to be built first
+## What had to be built first
 
-The tools allow one draw of 200 and one stored record a run. That fits A, which makes a new run. B keeps the same run, so its fresh 200 needs a second draw and a second record for it, and the draw must leave out the names B holds back. This comes before today's marks are put in the archive, which cannot be undone for ten years.
+Built on 21 December 2026, before the read was put. The tools allowed one draw of 200 and one stored record a run. That fits A, which makes a new run. B keeps the same run, so its fresh 200 needs a second draw and a second record for it, and the draw must leave out the names B holds back. This comes before today's marks are put in the archive, which cannot be undone for ten years.
 
 ## Decided on 21 December 2026
 

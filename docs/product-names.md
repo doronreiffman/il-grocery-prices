@@ -25,7 +25,7 @@ The second reason is the owner's job search: the roles carry AI in the title, an
 ## Non-goals
 
 - Release 2: the shopping-list agent and its live endpoint (owner, 2026-11-18).
-- Showing the model's brand or size, but for a count beside the English name; using its size in any price, verdict or basket rule; splitting grams from millilitres.
+- Showing the model's brand or size (a count beside the English name was shown until 21 December 2026, decision 20); using its size in any price, verdict or basket rule; splitting grams from millilitres.
 - Promotions' fine print, a schedule, hand-written test searches, spelling correction, a search server.
 
 ## Anti-goals
@@ -52,8 +52,10 @@ A failure even if everything else works: a model's name shown as the chain's, or
 | 14 | No hand-written test searches. Source 2: 300 products, written once in Cursor by Grok 4.7. | Owner, 2026-11-23 |
 | 15 | The score: the product searched for is in the first 10 results. | Owner, 2026-11-23 |
 | 16 | The owner's personal Anthropic API account, under a monthly cap on the project's own workspace: $35 a month after the build. | Owner, 2026-11-23; the workspace and the build month's $75: agent |
-| 17 | The English name: marked as written by AI wherever shown; natural word order; whole English when the input name is cut; a count kept beside a weight; lengths kept. Brand and size scored, not shown. The scorecard on the method page and in the README. The batch by hand. The chains' size also filed in Latin letters. | Agent |
+| 17 | The English name: marked as written by AI wherever shown; natural word order; whole English when the input name is cut; a count kept beside a weight (**dropped 2026-12-21:** decision 20); lengths kept. Brand and size scored, not shown. The scorecard on the method page and in the README. The batch by hand. The chains' size also filed in Latin letters. | Agent |
 | 18 | The launch also waits until the review list is cleared: every held product reviewed before the post. **Dropped 2026-12-21:** held products stay held, and the launch does not wait. | Owner, 2026-11-23; dropped 2026-12-21 |
+| 19 | A second AI model (Opus) checks each English name whose words differ from Sonnet's, or that Sonnet did not read, beside the product's own names: a name it doubts, or does not finish checking, is held, as a held brand is. Chosen after a failed read of 200 and a trial ([product-names-second-try.md](product-names-second-try.md)). | Owner, 2026-12-21 |
+| 20 | An English name is shown exactly as the model wrote it: no count is added. | Owner, 2026-12-21 |
 
 ## What the trial measured
 
@@ -88,7 +90,7 @@ One reading per product. The code enforces the bounds, not the schema.
 
 **Numbers (draft's call).** Every number in `en` must stand in the product's input, and a number followed by a weight or volume unit fails. So a count, a length or a percentage in a name is the chains' own.
 
-**The count (agent's call; the conditions are the draft's).** When the registry's size is a weight or a volume and the model's `size` is a count, the code adds it to the shown name ("Whole wheat tortillas, 6 pack"): a whole number from 2 to 999 that stands in a published name and is not in the name already. The longer name must pass every check. Otherwise nothing is added, and the case is counted.
+**No count is added (decision 20, the owner, 21 December 2026).** Until then the code added the model's count of items to the shown name when the chains state a weight ("Whole wheat tortillas, 6 pack"). In the second read of 200 one such ending was untrue: "Twinings Earl Grey tea bags, 50 pack" for a box the chains list at 50 g, which shops abroad sell under the same barcode as 25 bags. The model had read the grams as items, and the check of decision 19 never saw the ending, since it reads the model's name. The count always stood in one of the chains' own names, which the same page shows, so nothing is lost; every name shown is now a name the check read. 397 of the 23,020 names a release would show carried one.
 
 **Whole English (agent's call).** In the trial Haiku read a cut-off "שוואר" (shawarma) as sour cream, and Sonnet wrote "Candy gift set in shape of". The prompt asks for whole English, and a check drops a name that ends in a joining word such as "of" (draft's call).
 
@@ -231,7 +233,7 @@ At 91 days of history (about 30 January 2027), at the ceiling, on the code deplo
 
 - **The bar** is decision 6. Fifty names cannot bound the rate: zero wrong in 50 fits a true rate of up to 5.8% (a one-sided 95% bound).
 - **The read (draft's calls).** 200 products drawn plainly by seed from the frozen prompt's full run, none a trial product, none of the test's in either half (the held-out half by the owner's word, 2026-12-21), none held. Each shows as its page will, beside its published names, manufacturer strings and `brand`. Each reader marks alone: wrong, missing, a guess or style; the brand, as section 1 says; and whether the name adds a kind the names do not state. Wrong means the name says something the product is not. The owner settles marks that differ, and the scorecard gives both readers' counts and the settled one. Since 2026-12-21 (decision 6) the two readers are AI models and the owner settles `wrong` alone, on the names either calls wrong and 20 random ones neither did; one wrong among those 20 voids a pass. The method page says so.
-- **The pass mark** (owner, 2026-11-23): at most 4 wrong in 200, counting only names that say something the product is not; missing details and guesses are counted and printed, with no limit of their own. A pass fits a true rate of up to 4.5%, about 1,100 names. A failed read leaves every name search-only until a fixed prompt passes a fresh 200. A pass still bounds little, so a wrong name stays cheap to take off (section 4).
+- **The pass mark** (owner, 2026-11-23): at most 4 wrong in 200, counting only names that say something the product is not; missing details and guesses are counted and printed, with no limit of their own. A pass fits a true rate of up to 4.5%, about 1,100 names, when all 200 are judged. Since decision 6 changed, a name both AI readers pass is seen by a person only if it is among the 20 random ones: 6 such names among the 191 or so unflagged would all slip past the 20 about half the time. A failed read leaves every name search-only until a fixed prompt passes a fresh 200. A pass still bounds little, so a wrong name stays cheap to take off (section 4).
 - **The review list** (decision 7). A held product is found through its model names and shown without them. The list is a local page: names, manufacturer strings, both brands, the English name. A reviewed product leaves by a new release file. The launch waited for the list to be cleared until 2026-12-21, when the owner dropped that (decision 18).
 - **Product page.** Under the names as listed (`_names`, `src/shopper/product.py:320-330`): the English name in its own span, labelled "English name written by AI", outside every store type's part, never the tab's title.
 - **Search results.** A matched English name shows under the chain's, with "in English, by AI". A held or search-only product shows the chain's name alone.
