@@ -2,7 +2,7 @@
 
 21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway. It ran the same evening: [what it found](#what-the-trial-found); then the full check and a fresh 200, which passed: [the full check](#the-full-check-and-a-fresh-200).
 
-**In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial for $1.86 says it works: the check held back all 6 of the known wrong names. Running it on every name in doubt costs about $29 with Opus, more than the $10 to $24 first estimated, and waits for the owner's word.
+**In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial for $1.86 says it works: the check held back all 6 of the known wrong names. Running it on every name in doubt cost $25.28 with Opus on 21 December 2026, more than the $10 to $24 first estimated, and a fresh 200 then passed.
 
 ## What the check found
 
@@ -112,4 +112,4 @@ If B and A both fail the trial, the names would be used in search only, never sh
 
 ## Sources
 
-The runs' records and readings of 16 December 2026; the 200's marks of 21 December 2026; prices from https://platform.claude.com/docs/en/about-claude/pricing, read 21 December 2026 (batch prices: Opus 5.5 $2 in and $10 out per million tokens, Fable 5.2 $4 and $20). The figures for B assume 110 tokens of a product's own text, 40 of answer and 1,000 of cached instructions a name; none of the three is measured yet.
+The runs' records and readings of 16 December 2026; the 200's marks of 21 December 2026; prices from https://platform.claude.com/docs/en/about-claude/pricing, read 21 December 2026 (batch prices: Opus 5.5 $2 in and $10 out per million tokens, Fable 5.2 $4 and $20). The figures for B assume 110 tokens of a product's own text, 40 of answer and 1,000 of cached instructions a name; the trial then measured B's output and thinking ("What the trial found"), and the full check its cost.
