@@ -1,8 +1,8 @@
 # The product names, a second try
 
-21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway.
+21 December 2026. The owner's go the same day: the trial, at a limit of $8, and the held products left held. The full check is his to decide after the trial. Corrected after a fresh review, the same day. Grade: production, as the design's ([product-names.md](product-names.md)); the trial below is a throwaway. It ran the same evening: [what it found](#what-the-trial-found).
 
-**In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial of $1 to $4 tells whether it works.
+**In short:** the first full set of AI-written English names failed its check, so none is shown. The cheapest likely fix is to keep the names and have a second AI check hold back the doubtful ones. A trial for $1.86 says it works: the check held back all 6 of the known wrong names. Running it on every name in doubt costs about $29 with Opus, more than the $10 to $24 first estimated, and waits for the owner's word.
 
 ## What the check found
 
@@ -42,7 +42,37 @@ On the same 200 names, 6 known to be wrong and the rest taken as fine: B with Op
 
 Six wrong names are few, so a pass here only earns the full run. The fresh 200 decides, and **the model that checked the names is not one of its two readers**, nor is Opus, which wrote them. With Opus as the checker, the readers stay Fable and Sonnet; with Fable, another reader is needed, and the owner picks it before that check is paid for.
 
-## Costs
+## What the trial found
+
+Run on 21 December 2026, 18:45 to 18:52 Israel time, for $1.86 of its $8: four batches of 200, every one of the 800 requests answered. The code and its rules, fixed before any answer was in, are in `experiments/names_second_try/`.
+
+| Variant | Of the 6 wrong names | Of the other 194 | Result | Paid |
+|---|---|---|---|---|
+| B, Opus checks | all 6 held back | 15 held back | works | $0.31 |
+| B, Fable checks | all 6 held back | 13 held back | works | $0.59 |
+| A, Opus writes again, low effort | 2 still wrong, 1 left empty | 6 with no name | fails: the limit is 1 still wrong | $0.29 |
+| A, Opus writes again, medium effort | none wrong, 3 left empty | 2 with no name | not settled: 103 changed names not read | $0.67 |
+
+- **Both checkers gave the right reason** for all 6: "לפתניות are small dessert bowls, not lollipops". Many of the other names they held have a real doubt too: "Sliced smoked turkey breast", where no published name says turkey.
+- **Opus did not repeat its own mistakes** when it checked its own names, the worry above. So Opus can be the checker, and Fable and Sonnet stay the two readers of the fresh 200.
+- **A at medium effort is ruled out by its cost,** about $90 for Opus alone, so its 103 changed names were not read for new mistakes.
+- **What this does not show:** 6 wrong names are few, and the instructions were written knowing what kinds of mistake they were. The fresh 200 decides.
+
+The full check costs more than estimated, because the names in doubt take more thought. On the names where Opus and Sonnet had chosen different words (120 of the 200, all 6 wrong ones among them), Opus spent 116 tokens of thinking a name, against 16 on the others.
+
+| Step, measured | Likely cost | Range |
+|---|---|---|
+| B with Opus, on 14,242 names | $29 | $26 to $33 |
+| B with Fable, on 14,242 names | $55 | $47 to $63 |
+| A at medium effort, both models | $105 or more | not worked out |
+
+The 14,242 are the 13,995 names where the two models' words differ and the 247 that have no reading from Sonnet to compare. The ranges cover the spread in the answers' length alone, and assume the shared instructions are read from the cache for nearly every request, as they were here and in the full run of 16 December.
+
+**What a shopper would notice:** about 2,400 more products, 1 in 10 of those with an English name, would show the chains' own names alone. Search would still find them by the AI's names.
+
+December has $21.95 left of its $75, so the check with Opus does not fit this month as measured. It fits January's $35.
+
+## Costs, as estimated before the trial
 
 | Step | Estimate |
 |---|---|
