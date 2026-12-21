@@ -31,6 +31,9 @@ the site run:
                                                             the model's readings (`names.batch`), a paid step on the
                                                             owner's go; --dry-run counts the input (free) and prints
                                                             the three figures and the workspace that would pay
+    --role check --checks <shown run> --against <brands run> --model opus --max-usd <dollars> [--slice <n>] [--dry-run]
+                                                            a check of the shown run's names (`names.check`), a paid
+                                                            step too: those whose words are not the brands run's
     --collect <run folder>                                  a waiting run's batch collected, then its remaining slices
                                                             sent under what is left of its --max-usd (the owner's go)
 
@@ -44,9 +47,11 @@ the site run:
     merge <shown run>                                       the complete names.jsonl and the run's snapshot written
                                                             into its folder
     put-run <run>                                           the run's files put in the archive, once (the owner's go)
-    held <shown run> <brands run>                           the held count, then the barcodes, one a line
-    make --shown-run <run> --brands-run <run> [--shown] [--scorecard <file>] [--unhold <csv>]
-                                                            a draft release, names on, in names/drafts/
+    held <shown run> <brands run> [--check <check run>]     the held count, then the barcodes, one a line; before
+                                                            them, with a check, what it says of the names it was sent
+    make --shown-run <run> --brands-run <run> [--check <run>] [--shown] [--scorecard <file>] [--unhold <csv>]
+                                                            a draft release, names on, in names/drafts/, the names the
+                                                            check held back held too
     change <release file> [--unhold <csv>] [--hold <barcode>] [--off] [--shown]
                                                             a draft over the same files, in names/drafts/
     put <draft>                                             the draft put as a release, its id the upload's (the
@@ -56,9 +61,8 @@ the site run:
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data read <command>
 
     draw <shown run> <brands run>                           the 200 products of the read (`names.read`), in draw.json
-        [--draw 2 --held-back <file> --checker <reader>]    a second 200 of the same run, once a model has checked its
-                                                            names: the file is the barcodes that check held back, one
-                                                            a line, and the reader the model that checked
+        [--draw 2 --check <check run>]                      a second 200 of the same run, once a model has checked its
+                                                            names, those it held back left out
     page <shown run> [--draw N]                             read.html, a page to mark the 200 on; marks-owner.csv,
                                                             empty, when there is none
     data <shown run> [--draw N]                             read-data.json, the same content for the two readers, whose
@@ -100,7 +104,10 @@ given, and `--slice` SLICE_CAP. It refuses before the key is read: `--collect` w
 sends under its own arguments), no `--model` or `--products`, `--read-all` with products other than "all" (it reads
 every product again), and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
 run writes under names/runs/ (`names.batch.run_folder`), and its folder is printed before anything is sent, so a run
-that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found.
+that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found. `--role check` reads its
+two runs as `release` does and its products' inputs from the shown run's own snapshot copy, refused unless its SHA-256
+is the record's, never the living snapshot; it chooses its products itself (`names.check.to_check`), so --products,
+--read-all and --last-readings are refused with it, and --checks and --against with any other role.
 
 `tune report` reads the freeze and the registry of its day, refused unless its SHA-256 is the freeze's, and the run's
 record.json and readings.jsonl, refused unless it is a whole tuning run (`names.tune.refuse_run`). It is a group of
@@ -109,22 +116,25 @@ its own, dispatched before the commands of the other groups, whose last is `rate
 `release` (`names.release`) reads runs under names/runs/ and the release files under names/releases/, whose newest is
 the previous release: `merge` starts from its names file, unless its shown fingerprints are not the run's; `make`
 carries its held list over, together with `held` over the two runs, less the barcodes the --unhold file unholds (a
-CSV, `barcode,decision`, "show" unholding); `make` and `change` write a draft, names/drafts/<the Israel day it was
-made>.json, with the id that day would give, and ask nothing of the archive. `put` alone puts a release file: it reads
-the draft's run records, each of the role the release gives it and with the prompt, schema and model its
-fingerprints give that role, then lists the archive's releases, refuses a draft made over another than the newest,
-issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts the file last and
-writes the same bytes to names/releases/<id>.json.
+CSV, `barcode,decision`, "show" unholding). Its `--check` adds the names a check of the two runs holds back, refused
+unless it is a whole check of these very readings (`names.check.check_of`); without one it says so on its last line and
+holds the rest as ever, since whether names are shown unchecked is the owner's to say. `make` and `change` write a
+draft, names/drafts/<the Israel day it was made>.json, with the id that day would give, and ask nothing of the archive.
+`put` alone puts a release file: it reads the draft's run records, each of the role the release gives it and with the
+prompt, schema and model its fingerprints give that role, then lists the archive's releases, refuses a draft made over
+another than the newest, issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts
+the file last and writes the same bytes to names/releases/<id>.json.
 
 `read` and `review` (`names.read`) keep their files in a folder a shown run, names/read/<its id>/, never under site/,
 and a second draw's in names/read/<its id>-2/. They read the runs as `release` does, the snapshot from the shown run's
 own copy, refused unless its SHA-256 is the record's, and the registry of that snapshot's newest day, refused when it is
 not there. `read draw` leaves out the trial's products (names/trial-exclude.txt), both halves of the frozen test's,
 those held over the two runs, every other run's draws and the same run's earlier one; it reads the halves alone, and
-prints and writes no search. The same draw again is fine, another over it refused. `--draw 2` needs `--held-back`, every
-barcode in it a reading of the shown run, `--checker`, and the first draw made; it leaves out the names held back too,
-and its draw.json says who checked and what was held. The later `read` commands take the draw from its file, refused
-when the run's readings have changed since. No command writes over a CSV that is there: it leaves it and says so.
+prints and writes no search. The same draw again is fine, another over it refused. `--draw 2` needs the first draw made
+and `--check`, a check run of the two runs, refused as `release make` refuses one, and when it held nothing back; it
+leaves out the names held back too, and its draw.json names the check run, its model and how many it held. The later
+`read` commands take the draw from its file, refused when it is another run's or another draw's, or when the run's
+readings have changed since. No command writes over a CSV that is there: it leaves it and says so.
 `--readers` names two different models of READERS, neither the one that wrote the names nor the one that checked them,
 each with its marks file in the draw's folder. `read list`, `read tally` and `read put` each make the owner's list from
 those marks again, so answers to another list are refused. `read tally` ends by saying that the notes go in as typed and
@@ -148,6 +158,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, timezone
@@ -157,9 +168,10 @@ from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.batch import (COMPARE, KINDS, MODELS, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, WAITING,
+from names.batch import (CHECK, COMPARE, KINDS, MODELS, NAMING, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, WAITING,
                          WORKSPACE_HEADER, BadReadings, Refused, choose, client, collect, read_readings, refuse, run,
                          run_folder, waiting)
+from names.check import CHECKING, DOUBTFUL, FITS, check_of, checking, held_back, to_check
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
 from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READERS, STAYS, AlreadyRead, BadMarks,
@@ -169,8 +181,8 @@ from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READE
 from names.release import SNAPSHOT as RUN_SNAPSHOT
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _newest_day,
                            changed, check_records, draft_path, held, local_ids, local_release, make_release, merge_into,
-                           newest, previous_names, put_release, put_run, read_release, release_body, release_id, run_of,
-                           stored_ids, unheld)
+                           named, newest, previous_names, put_release, put_run, read_release, release_body, release_id,
+                           run_of, stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -188,6 +200,7 @@ SCORER = Path(__file__).resolve().parents[2]      # the scorer's own checkout: o
 SCORER_PATHS = ("offline", "src")                 # where its code is
 SNAPSHOT = Path("names") / "snapshot.jsonl.gz"     # the model's inputs, under --data
 ISRAEL = ZoneInfo("Asia/Jerusalem")
+QUESTIONS = {**dict.fromkeys(ROLES, NAMING), CHECK: CHECKING}      # what a waiting run asks, by its record's role
 UNREAD_HALVES = (TUNING, HELD_OUT)                 # the frozen test's halves whose products no read draws
 
 
@@ -467,40 +480,55 @@ def _batch(args, now, head, status, connect, sleep) -> None:
     """`names batch` (the module's docstring): the batch's checkout is the scorer's, SCORER, whose commit the record
     names."""
     if args.collect is not None:
-        given = (args.model, args.products, args.max_usd, args.role, args.slice, args.last_readings)
+        given = (args.model, args.products, args.max_usd, args.role, args.slice, args.last_readings, args.checks,
+                 args.against)
         if any(value is not None for value in given) or args.dry_run or args.read_all:
             raise Stop("--collect takes only the run folder: a waiting run sends under its own arguments; nothing was "
                        "sent")
         waited = waiting(args.collect, commit=head(SCORER), clean=not status(SCORER))
-        print(_batch_report(collect(connect(), waited, sleep=sleep)))
+        print(_batch_report(collect(connect(), waited, sleep=sleep, question=QUESTIONS[waited.record["role"]])))
         return
-    if args.model is None or args.products is None:
+    if args.role == CHECK:
+        if args.products is not None or args.read_all or args.last_readings is not None:
+            raise Stop("--role check takes its products from --checks: no --products, --read-all or --last-readings; "
+                       "nothing was sent")
+        if args.checks is None or args.against is None or args.model is None:
+            raise Stop("--role check needs --checks <shown run>, --against <brands run> and --model; nothing was sent")
+    elif args.checks is not None or args.against is not None:
+        raise Stop("--checks and --against go with --role check alone; nothing was sent")
+    elif args.model is None or args.products is None:
         raise Stop("batch: give --model and --products, or --collect <run folder>; nothing was sent")
     if args.read_all and args.products != "all":
         raise Stop("--read-all reads every product again: give --products all; nothing was sent")
     model, role, cap = MODELS[args.model], args.role or COMPARE, args.slice or SLICE_CAP
     body = None if args.last_readings is None else args.last_readings.read_bytes()
     last = [] if body is None else read_readings(body)
-    snapshot = read_snapshot((args.data / SNAPSHOT).read_bytes())
-    halves = {}
-    if args.products in ("tuning", "held-out", "sample"):
-        halves = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes()).halves
-    products = choose(args.products, snapshot, halves, last, role)
+    if role == CHECK:
+        shown, brands = run_of(args.checks, SHOWN), run_of(args.against, BRANDS)
+        snapshot, question = read_snapshot(_run_snapshot(shown)), checking(shown, brands)
+        products = to_check(shown.readings, brands.readings)
+    else:
+        snapshot, question, halves = read_snapshot((args.data / SNAPSHOT).read_bytes()), NAMING, {}
+        if args.products in ("tuning", "held-out", "sample"):
+            halves = read_freeze((args.data / "names" / "searches" / "freeze.json").read_bytes()).halves
+        products = choose(args.products, snapshot, halves, last, role)
     commit, clean = head(SCORER), not status(SCORER)
     refuse(clean=clean, max_usd=args.max_usd, dry_run=args.dry_run, role=role, model=model, last=last,
-           read_all=args.read_all)
+           read_all=args.read_all, question=question)
     made = now()
     arguments = {"model": args.model, "products": args.products,
                  "max_usd": None if args.max_usd is None else str(args.max_usd), "role": role, "slice": cap,
                  "dry_run": args.dry_run, "read_all": args.read_all,
                  "last_readings": None if args.last_readings is None else str(args.last_readings),
                  "last_readings_sha256": None if body is None else _sha256(body)}
+    if role == CHECK:
+        arguments |= {"checks": str(args.checks), "against": str(args.against)}
     folder, connected = run_folder(args.data, made), connect()
     if not args.dry_run:          # before anything is sent: a run that ends in a traceback prints no last line
         print(f"the run's folder: {folder}", flush=True)
     print(_batch_report(run(connected, products, snapshot, model, role, args.max_usd, folder, lambda: made,
                             commit=commit, clean=clean, read_all=args.read_all, dry_run=args.dry_run, last=last,
-                            sleep=sleep, cap=cap, arguments=arguments)))
+                            sleep=sleep, cap=cap, arguments=arguments, question=question)))
 
 
 def _merge(args) -> None:
@@ -537,11 +565,14 @@ def _draft_line(path: Path, draft) -> str:
 def _make(args, now) -> None:
     """`names release make` (the module's docstring): a draft, nothing remote."""
     shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
+    checked = () if args.check is None else held_back(check_of(args.check, shown, brands))
     unhold = None if args.unhold is None else args.unhold.read_bytes()
     made = now()
     draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,
-                         show=args.shown, now=made, stored=local_ids(args.data))
+                         show=args.shown, now=made, stored=local_ids(args.data), checked=checked)
     print(_draft_line(_write_draft(args.data, draft, made), draft))
+    if args.check is None:
+        print("no check run given (--check): no name is held back for a model's doubt of it")
 
 
 def _change(args, now) -> None:
@@ -592,6 +623,14 @@ def _show(args) -> None:
             print(f"{name}: {ref.key} {ref.sha256}")
 
 
+def _check_line(check) -> str:
+    """What a check says of the names it was sent, each counted once."""
+    said = Counter(check.verdicts.values())
+    sent = check.record["sent"]
+    return (f"the check {check.record['run']} ({check.record['model']}): {sent} sent, {said[FITS]} {FITS}, "
+            f"{said[DOUBTFUL]} {DOUBTFUL}, {sent - said[FITS] - said[DOUBTFUL]} not finished")
+
+
 def _release(args, environ, archive, now) -> None:
     """`names release <command>` (the module's docstring)."""
     if args.command == "merge":
@@ -602,7 +641,10 @@ def _release(args, environ, archive, now) -> None:
             print(f"{ref.key} {ref.sha256}")
         print("each in the archive once, locked for ten years")
     elif args.command == "held":
-        found = held(run_of(args.shown_run, SHOWN).readings, run_of(args.brands_run, BRANDS).readings)
+        shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
+        if args.check is not None:
+            print(_check_line(check_of(args.check, shown, brands)))
+        found = held(shown.readings, brands.readings)
         print(f"{len(found)} held: both runs name a brand, and the two differ once normalised")
         for code in found:
             print(code)
@@ -616,13 +658,19 @@ def _release(args, environ, archive, now) -> None:
         _show(args)
 
 
-def _read_sources(data: Path, shown):
-    """What the pages and the draw read beside the shown run's readings (the module's docstring): the registry of the
-    run's day, that day, and the run's own snapshot."""
+def _run_snapshot(shown) -> bytes:
+    """The shown run's own copy of the snapshot it read; Stop unless its SHA-256 is the record's."""
     path = shown.folder / RUN_SNAPSHOT
     body = path.read_bytes()
     if _sha256(body) != shown.record["sha256"]["snapshot"]:
-        raise Stop(f"{path}: its SHA-256 is not the run's record's; nothing was written")
+        raise Stop(f"{path}: its SHA-256 is not the run's record's; nothing was written or sent")
+    return body
+
+
+def _read_sources(data: Path, shown):
+    """What the pages and the draw read beside the shown run's readings (the module's docstring): the registry of the
+    run's day, that day, and the run's own snapshot."""
+    body = _run_snapshot(shown)
     day = _newest_day(body)
     if not (registry := covered_path(data / "tables", day)).is_file():
         raise Stop(f"{registry}: no registry for {day.isoformat()}, the run's day (sync the day first); nothing was "
@@ -653,26 +701,12 @@ def _csv_once(path: Path, text: str) -> None:
           "into numbers")
 
 
-def _held_back(path: Path, readings) -> tuple[set[str], dict]:
-    """The names a model's check held back, read as `names.searches.read_exclude` reads the trial's, and what the draw's
-    file says of the list; Stop for a barcode that is no reading of the shown run."""
-    body = path.read_bytes()
-    lines = [line.strip() for line in body.decode("utf-8", errors="replace").splitlines()]
-    codes = {line for line in lines if line}
-    unread = sorted(codes - readings.keys())
-    if unread:
-        raise Stop(f"{path}: {len(unread)} of its lines no reading of the shown run: {', '.join(map(repr, unread))} "
-                   "(one barcode a line; a spreadsheet may turn the barcodes into numbers); nothing was written")
-    return codes, {"count": len(codes), "sha256": _sha256(body)}
-
-
 def _read_draw(args) -> None:
     """`names read draw` (the module's docstring)."""
-    if args.draw == 1 and (args.held_back is not None or args.checker is not None):
-        raise Stop("draw 1 takes neither --held-back nor --checker: they are the second draw's; nothing was written")
-    if args.draw > 1 and (args.held_back is None or args.checker is None):
-        raise Stop("draw 2 needs both --held-back, the names a model's check held back, and --checker, that model; "
-                   "nothing was written")
+    if args.draw == 1 and args.check is not None:
+        raise Stop("draw 1 takes no --check: it is the second draw's; nothing was written")
+    if args.draw > 1 and args.check is None:
+        raise Stop("draw 2 needs --check, the run in which a model checked the names; nothing was written")
     shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
     covered, day, _ = _read_sources(args.data, shown)
     folder, first = _read_folder(args.data, shown, args.draw), _read_folder(args.data, shown) / DRAW
@@ -685,14 +719,18 @@ def _read_draw(args) -> None:
     for path in folder.parent.glob(f"*/{DRAW}"):
         if path.parent not in not_earlier:
             exclude |= set(json.loads(path.read_bytes())["codes"])
-    held_back = set(held(shown.readings, brands.readings))
+    known = set(held(shown.readings, brands.readings))
     second, also = None, ""
     if args.draw > 1:
-        doubtful, listed = _held_back(args.held_back, shown.readings)
+        check = check_of(args.check, shown, brands)
+        doubtful, checker = held_back(check), check.record["model"]
+        if not doubtful:
+            raise Stop(f"{args.check}: the check held no name back, so a second draw would read the same names; "
+                       "nothing was written")
         exclude |= doubtful
-        second = {"draw": args.draw, "checker": READERS[args.checker], "held_back": listed}
-        also = f"the {listed['count']} the check held back, "
-    codes = draw_read(shown.readings, exclude, held_back)
+        second = {"draw": args.draw, "checker": checker, "held_back": {**named(check), "count": len(doubtful)}}
+        also = f"the {len(doubtful)} the check {check.record['run']} ({checker}) held back, "
+    codes = draw_read(shown.readings, exclude, known)
     body = draw_body(codes, run_id=shown.record["run"], brands_run=brands.record["run"], registry_day=day,
                      readings_sha256=_sha256((shown.folder / READINGS).read_bytes()), second=second)
     path = folder / DRAW
@@ -700,19 +738,23 @@ def _read_draw(args) -> None:
         raise Stop(f"{path}: holds another draw of this run; nothing was written")
     folder.mkdir(parents=True, exist_ok=True)
     write_whole(path, body)
-    print(f"{len(codes)} of {len(shown.readings.keys() - exclude - held_back)} products drawn, in {path}: the trial's, "
-          f"the frozen test's, the {len(held_back)} held, {also}and any earlier read's left out")
+    print(f"{len(codes)} of {len(shown.readings.keys() - exclude - known)} products drawn, in {path}: the trial's, "
+          f"the frozen test's, the {len(known)} held, {also}and any earlier read's left out")
 
 
 def _drawn(args):
-    """The shown run, the folder of the draw asked for and that draw; Stop with no draw, or one made from other
-    readings."""
+    """The shown run, the folder of the draw asked for and that draw; Stop with no draw, or one of another run, of
+    another number or made from other readings."""
     shown = run_of(args.shown_run, SHOWN)
     folder = _read_folder(args.data, shown, args.draw)
     path = folder / DRAW
     if not path.is_file():
         raise Stop(f"{path}: no draw of this run: names read draw first; nothing was written or put")
     found = json.loads(path.read_bytes())
+    holds = found["run"], found.get("draw", 1)
+    if holds != (shown.record["run"], args.draw):
+        raise Stop(f"{path}: holds draw {holds[1]} of run {holds[0]}, not draw {args.draw} of run "
+                   f"{shown.record['run']}: a file copied from another folder; nothing was written or put")
     if found["readings_sha256"] != _sha256((shown.folder / READINGS).read_bytes()):
         raise Stop(f"{shown.folder / READINGS}: not the readings the draw was made from; nothing was written or put")
     return shown, folder, found
@@ -764,6 +806,8 @@ def _read_tally(args, environ, archive, now) -> None:
     shown, folder, found, marks, listed = _marked(args)
     answers = read_answers(found["codes"], folder / ANSWERS_CSV, *listed)
     counted = tally(marks, answers)
+    if args.draw > 1:
+        print(f"draw {args.draw}, of the names left after a check by {found['checker']}")
     print(f"{tally_report(counted, len(found['codes']))}\n{STAYS}", flush=True)
     if args.command == "tally":
         return
@@ -848,8 +892,9 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     batching.add_argument("--model", choices=sorted(MODELS))
     batching.add_argument("--products", choices=KINDS)
     batching.add_argument("--max-usd", type=_dollars, metavar="DOLLARS", help="the run's ceiling on spending")
-    batching.add_argument("--role", choices=ROLES, help="shown (the names the site shows), brands (the second brand "
-                          "reader) or compare, the default: every other run, never compared with a release; "
+    batching.add_argument("--role", choices=(*ROLES, CHECK), help="shown (the names the site shows), brands (the "
+                          "second brand reader), check (a second look at a shown run's names) or compare, the default: "
+                          "every other run, never compared with a release; "
                           + "".join(f"a {role} run takes only --model {alias}, " for role, alias in ROLE_MODEL.items())
                           + "a compare run any model")
     batching.add_argument("--slice", type=_slice, metavar="N", help=f"products a batch at most ({SLICE_CAP})")
@@ -857,6 +902,10 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     batching.add_argument("--read-all", action="store_true", help="read every product again under a changed prompt, "
                           "schema or model")
     batching.add_argument("--last-readings", type=Path, metavar="FILE", help="the last release's readings.jsonl")
+    batching.add_argument("--checks", type=Path, metavar="SHOWN_RUN",
+                          help="--role check: the run whose names it checks")
+    batching.add_argument("--against", type=Path, metavar="BRANDS_RUN",
+                          help="--role check: the run whose names those are compared with")
     batching.add_argument("--collect", type=Path, metavar="RUN_FOLDER", help="take on a waiting run")
     tuning = groups.add_parser("tune", help="what a tuning run read, for the next change to the prompt")
     reporting = tuning.add_subparsers(dest="command", required=True).add_parser(
@@ -871,9 +920,12 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     holding = acts.add_parser("held", help="the barcodes held back: both runs name a brand, and the two differ")
     holding.add_argument("shown_run", type=Path, metavar="SHOWN_RUN")
     holding.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
+    holding.add_argument("--check", type=Path, metavar="CHECK_RUN", help="a check of the two runs, counted first")
     making = acts.add_parser("make", help="a draft release over a shown run and a brands run; nothing remote")
     making.add_argument("--shown-run", type=Path, required=True, metavar="RUN_FOLDER")
     making.add_argument("--brands-run", type=Path, required=True, metavar="RUN_FOLDER")
+    making.add_argument("--check", type=Path, metavar="CHECK_RUN",
+                        help="a check of the two runs, whose doubtful and unfinished names are held too")
     making.add_argument("--shown", action="store_true", help="the names shown on the pages, not search-only")
     making.add_argument("--scorecard", type=Path, metavar="FILE", help="the scorecard the release names")
     making.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
@@ -900,9 +952,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                          help="the run's first 200 (1, the default) or the second, after a model's check of its names")
         if name == "draw":
             act.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
-            act.add_argument("--held-back", type=Path, metavar="FILE",
-                             help="draw 2: the names the check held back, one barcode a line")
-            act.add_argument("--checker", choices=READERS, help="draw 2: the model that checked the names")
+            act.add_argument("--check", type=Path, metavar="CHECK_RUN",
+                             help="draw 2: the check of the two runs, whose held-back names are left out")
         if name in ("list", "tally", "put"):
             act.add_argument("--readers", nargs=2, choices=READERS, required=True,
                              help="the two models that read, neither the names' writer nor their checker")

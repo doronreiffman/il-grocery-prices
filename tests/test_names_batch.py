@@ -10,6 +10,8 @@ import gzip
 import hashlib
 import json
 import os
+import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -27,10 +29,10 @@ from names import batch as names_batch
 from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
-from names.batch import (CACHE_TTL, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE, MODELS,
-                         POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
-                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost, keychain,
-                         next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
+from names.batch import (CACHE_TTL, COUNTING, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE,
+                         MODELS, POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
+                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost,
+                         keychain, next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
 from names.inputs import MAKER, NAME, Removal, Seen, Snapshot, given, write_snapshot
 from names.prompt import (EXAMPLES, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, SCHEMA, SYSTEM, fingerprints, given_of,
                           input_fingerprint, user_turn)
@@ -109,17 +111,17 @@ class FakeClient:
     `messages.with_raw_response.count_tokens` (its headers name `workspace`, a list giving one a call),
     `messages.batches.with_raw_response.create` (its headers name `creation_workspace`), `retrieve` and `results`,
     each answering with the SDK's own types; and `with_options(max_retries=...)`, a client whose calls are this one's,
-    each call's retries recorded in `retries`. A batch reports in_progress for `polls` retrieves, then ended; its
-    results replay `answers` by barcode, or a passing answer. A call named in `lost` ("create <batch id>", "results
-    <batch id>", "count <n>" or "raw count <n>", the nth call of its kind) raises Lost, once: a creation before it makes
-    the batch, a results stream after its first result, a count before it answers."""
+    each call's retries recorded in `retries`; safe to call from several threads. A batch reports in_progress for
+    `polls` retrieves, then ended; its results replay `answers` by barcode, or a passing answer. A call named in `lost`
+    ("create <batch id>", "results <batch id>", "count <n>" or "raw count <n>", the nth call of its kind) raises Lost,
+    once: a creation before it makes the batch, a results stream after its first result, a count before it answers."""
 
     def __init__(self, answers=(), count=COUNTED, polls=0, shared=SHARED, workspace=WORKSPACE,
                  creation_workspace=WORKSPACE):
         self.calls, self.answers, self.count, self.polls, self.shared = [], dict(answers), count, polls, shared
         self.workspace, self.creation_workspace = workspace, creation_workspace
         self.sent, self.retrieved, self.stuck, self.lost = {}, {}, set(), set()   # stuck: batch ids that never end
-        self.retries = []
+        self.retries, self.lock = [], threading.Lock()
         self.messages = self._messages(OWN)
 
     def _messages(self, retries):
@@ -148,8 +150,9 @@ class FakeClient:
         return MessageTokensCount(input_tokens=self.count if isinstance(self.count, int) else self.count[content])
 
     def _count_tokens(self, **params):
-        self.calls.append(("count", params))
-        self._lose(f"count {self.kinds().count('count')}")
+        with self.lock:                        # asked from several threads: each call its own number
+            self.calls.append(("count", params))
+            self._lose(f"count {self.kinds().count('count')}")
         return self._tokens(params)
 
     def _raw_count(self, **params):
@@ -483,6 +486,68 @@ def test_the_last_slice_sent_ends_the_run_whatever_its_share(tmp_path):
     low = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 1000}
     made = go(FakeClient({code(n): succeeded(usage=low) for n in (1, 2)}), tmp_path, numbers=(1, 2))
     assert made.ended == "sent"
+
+
+# the counts, eight at a time
+
+class Slow(FakeClient):
+    """The counting endpoint taking its time: `wait` is called with each product's number before its count answers."""
+
+    def __init__(self, wait, **kwargs):
+        super().__init__(**kwargs)
+        self.wait = wait
+
+    def _count_tokens(self, **params):
+        number = int(json.loads(params["messages"][0]["content"])["names"][0].removeprefix("במבה "))
+        found = super()._count_tokens(**params)
+        self.wait(number)
+        return found
+
+
+def test_the_counts_are_asked_eight_at_a_time(tmp_path):
+    assert COUNTING == 8
+    for how in ("dry", "sent"):                     # a dry run's counts, and a slice's
+        together, out, most, lock = threading.Barrier(8), [], [], threading.Lock()
+
+        def wait(number):
+            with lock:
+                out.append(number)
+                most.append(len(out))
+            together.wait(timeout=5)                # broken unless eight are asked at once
+            with lock:
+                out.remove(number)
+
+        fake = Slow(wait)
+        dry = {"dry_run": True, "max_usd": None} if how == "dry" else {}
+        assert go(fake, tmp_path / how, numbers=range(1, 25), **dry).ended == ("dry run" if dry else "sent")
+        assert fake.kinds().count("count") == 24 and max(most) == 8
+
+
+def test_each_count_is_its_own_product_s(tmp_path):
+    """The first product's input is by far the longest and its count the last to answer: taken for another's, the first
+    slice would hold more than its reserve allows."""
+    numbers, snapshot = range(1, 9), snap(range(1, 9))
+    turns = {user_turn(given(snapshot, code(n))): 100 * COUNTED if n == 1 else COUNTED for n in numbers}
+    long = reserve(100 * COUNTED, OPUS)
+    fake = Slow(lambda number: time.sleep(0.05 if number == 1 else 0), count=turns)
+    made = go(fake, tmp_path, numbers=numbers, max_usd=long + ONE)
+    assert fake.created()[0] == [code(1), code(2)] and made.ended == "sent"
+    dry = go(Slow(lambda number: time.sleep(0.05 if number == 1 else 0), count=turns), tmp_path, numbers=numbers,
+             max_usd=None, dry_run=True).figures
+    assert dry.tokens == 107 * COUNTED and dry.reserve == long + 7 * ONE
+
+
+def test_an_error_in_a_count_stops_the_run_with_nothing_more_sent(tmp_path):
+    def wait(number):
+        if number == 1:
+            raise Lost("a count")
+        time.sleep(0.05)
+
+    for how in ({}, {"dry_run": True, "max_usd": None}):
+        fake = Slow(wait)
+        with pytest.raises(Lost):
+            go(fake, tmp_path / str(len(how)), numbers=range(1, 100), **how)
+        assert fake.created() == [] and fake.kinds().count("count") < 50           # those not asked yet never are
 
 
 # the refusals before anything is sent
@@ -1129,8 +1194,9 @@ def test_the_dry_run_sends_nothing(tmp_path):
     fake = FakeClient(count=174_700)
     made = go(fake, tmp_path, max_usd=None, dry_run=True)
     assert fake.kinds() == ["count"] * 3 + ["raw count"] and made.folder is None and not (tmp_path / "run").exists()
-    assert fake.calls[0][1] == {k: v for k, v in request(code(1), given(snap((1, 2, 3)), code(1)), OPUS)["params"].items()
-                                if k != "max_tokens"}
+    first = {k: v for k, v in request(code(1), given(snap((1, 2, 3)), code(1)), OPUS)["params"].items()
+             if k != "max_tokens"}
+    assert first in [call[1] for call in fake.calls[:3]]          # asked at once, so in any order
     assert fake.calls[3][1] == shared_params()
     figures = made.figures
     tokens = Decimal(174_700)
@@ -1358,7 +1424,8 @@ def test_a_half_comes_from_the_freeze(tmp_path, monkeypatch, capsys):
         fake = FakeClient()
         argv = ["--data", str(data), "batch", "--model", "haiku", "--products", kind, "--dry-run"]
         assert main(argv, connect=lambda: fake, **options) == 0
-        assert [given_of(call[1]["messages"][0]["content"]) for call in fake.calls if call[0] == "count"] == [
+        asked = [given_of(call[1]["messages"][0]["content"]) for call in fake.calls if call[0] == "count"]
+        assert sorted(asked, key=lambda found: found.names) == [                    # asked at once, so in any order
             given(snap((1, 2, 3, 4)), code(n)) for n in numbers]
         assert all(call[1]["model"] == MODELS["haiku"] for call in fake.calls)
     capsys.readouterr()

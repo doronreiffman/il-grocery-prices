@@ -7,22 +7,31 @@ MAX_TOKENS; the shared instructions (`names.prompt.SYSTEM`) as one text block ca
 product's input (`names.prompt.user_turn`); and output_config, effort EFFORT and the answer's JSON schema. Nothing else:
 no thinking field (Opus 5.5 always thinks adaptively and refuses "disabled") and no sampling parameter.
 
+The question (`Question`) is all that a role changes in a run: the request's instructions, schema, effort, max_tokens
+and user turn, their fingerprints and the frozen ones, how an answer becomes a line of readings.jsonl, the output the
+estimate assumes and what more the record holds. NAMING, the default and what this docstring describes, is what the
+roles that read names ask; `names.check` holds a check's. Everything else here is one path for both: the refusals, the
+reserve, the slices, the stops, the one try at a creation, the lock, the files and --collect. A run given another
+role's question is refused, and so is a run taken on with one.
+
 The products. `choose` takes a kind: "tuning" and "held-out", the frozen test's halves; "sample", the 800 test
 products and SAMPLE_MORE more of the snapshot's by SAMPLE_SEED's order (`names.searches.ordered`); "all", every
 product in the snapshot; "pending", those with no reading of the run's own role in the last readings file, or whose
 input fingerprint there differs from the one the snapshot gives now. Each kind is in barcode order. A product the
 snapshot lacks, or whose input holds no name (every name removed), is skipped and counted by reason, never sent.
 
-The refusals before anything is sent (`refuse`): a checkout with uncommitted changes, since the record names the
-commit that reproduces the run; no --max-usd for a run that sends; a run of role "shown" with any model but Opus, or
-of role "brands" with any but Sonnet (ROLE_MODEL, the owner, 16 December 2026), so a slip in typing --model cannot
-make a release's names come from another model; a run of role "shown" or "brands" whose prompt or schema fingerprint
-is not the frozen one (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256), --read-all or not, since a
-changed prompt means a new full run and a fresh read of 200 names (docs/product-names.md, section 8); and a run of role
-"shown" or "brands" whose prompt, schema or model fingerprint differs from a reading of the same role in the last
-readings file, or that has no such reading, unless --read-all: so no release mixes two prompts' readings. A "compare"
-run takes any model, is never compared with the last readings (call 32), nor held to the freeze, so tuning and
-comparison runs stay free to try a changed prompt. A dry run is refused as the run would be, but needs no --max-usd.
+The refusals before anything is sent (`refuse`): a checkout with uncommitted changes, since the record names the commit
+that reproduces the run; no --max-usd for a run that sends; a run of role "shown" or "check" with any model but Opus,
+or of role "brands" with any but Sonnet (ROLE_MODEL, the owner, 16 and 21 December 2026), so a slip in typing --model
+cannot make a release's names come from another model; a run of role "shown", "brands" or "check" whose prompt or
+schema fingerprint is not the frozen one (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256, a check's its
+own), --read-all or not, since a changed prompt means a new full run and a fresh read of 200 names
+(docs/product-names.md, section 8); and a run of role "shown" or "brands" whose prompt, schema or model fingerprint
+differs from a reading of the same role in the last readings file, or that has no such reading, unless --read-all: so
+no release mixes two prompts' readings. A check is of one run's names, so it is compared with no last readings. A
+"compare" run takes any model, is never compared with the last readings (call 32), nor held to the freeze, so tuning
+and comparison runs stay free to try a changed prompt. A dry run is refused as the run would be, but needs no
+--max-usd.
 A run taken on with --collect sends the requests its start wrote, under its record's role and model, and takes no
 --model or --role, so the model's tie is checked only when a run starts.
 
@@ -32,13 +41,14 @@ trial counted it (`_shared`), and its answer's anthropic-workspace-id header nam
 
 The ceiling. Before each slice, the input of the next products is counted with the free counting endpoint, and
 `next_slice` takes the most of them, in order, whose reserve fits what is left of --max-usd: a product's reserve is
-its full MAX_TOKENS at the output price and its counted input, plus INPUT_MARGIN, at the one-hour cache-write price
-(`reserve`), since counting is an estimate and max_tokens is the only bound on a request's cost. The slice is sent;
-the next is sent only after this one's results and usage are recorded and its dollars subtracted. When the next
-product's reserve passes what is left, the run stops. After a slice that read under MIN_CACHE_SHARE of its input from
-the cache (or counted no input at all), the run stops; a run whose last slice is sent ends whatever its share. The
-share is kept in the record at the slice's collection, so a run taken on after it stops as the run would have. A
-slice holds at most --slice products (SLICE_CAP).
+its question's full max_tokens at the output price and its counted input, plus INPUT_MARGIN, at the one-hour
+cache-write price (`reserve`), since counting is an estimate and max_tokens is the only bound on a request's cost. The
+slice is sent; the next is sent only after this one's results and usage are recorded and its dollars subtracted. When
+the next product's reserve passes what is left, the run stops. After a slice that read under MIN_CACHE_SHARE of its
+input from the cache (or counted no input at all), the run stops; a run whose last slice is sent ends whatever its
+share. The share is kept in the record at the slice's collection, so a run taken on after it stops as the run would
+have. A slice holds at most --slice products (SLICE_CAP). The counts, a slice's and a dry run's, are asked COUNTING at
+a time (`_counts`) and kept in the products' order; an error in any stops the run, with nothing more sent.
 
 The wait. A batch is polled every POLL_SECONDS, at most WAIT_MINUTES. A batch not ended by then leaves the run
 "waiting" with its files on disk, and the command exits. The record says "running" while a slice is created, from the
@@ -115,8 +125,9 @@ import json
 import os
 import subprocess
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -158,9 +169,12 @@ INPUT_MARGIN, MIN_CACHE_SHARE = Decimal("1.05"), Decimal("0.5")
 KEY_SERVICE = "il-grocery-anthropic"
 WAIT_MINUTES, POLL_SECONDS, SLICE_CAP = 120, 60, 5000
 POLLS = WAIT_MINUTES * 60 // POLL_SECONDS
+COUNTING = 8                    # the free token counts asked at a time
 ROLES = ("shown", "brands", "compare")    # call 32: the reader shown, the second brand reader, every other run
 COMPARE = "compare"
-ROLE_MODEL = {"shown": "opus", "brands": "sonnet"}   # the one model, by its MODELS name, each released role takes
+CHECK = "check"                 # a check of a shown run's names (`names.check`): its lines are no readings
+# The one model, by its MODELS name, each released role and the check take.
+ROLE_MODEL = {"shown": "opus", "brands": "sonnet", "check": "opus"}
 KINDS = ("tuning", "held-out", "sample", "all", "pending")
 SAMPLE_SEED, SAMPLE_MORE = "q50-sample", 2200
 # The trial's pattern (docs/product-names.md, section 10): the share of input read from the cache and written to it,
@@ -223,6 +237,27 @@ class RunRecord:
     figures: Figures | None = None
 
 
+@dataclass(frozen=True)
+class Question:
+    """What a run's role asks of the model, and how its answers are kept (the module's docstring). The roles that ask
+    it; the instructions, the answer's schema, the effort and max_tokens; a product's user turn, from its barcode and
+    its input, None where a run is only taken on; the prompt's, the schema's and the model's fingerprints, for a model;
+    the first two as frozen, and the module that pins them; the readings file's line for an answer, as `_reading` gives
+    it; the output tokens a product the estimate assumes, by model; and what its record holds beside every run's."""
+    roles: tuple[str, ...]
+    system: str
+    schema: Mapping
+    effort: str
+    max_tokens: int
+    turn: Callable[[str, ReadingInput], str] | None
+    fingerprints: Callable[[str], dict[str, str]]
+    frozen: Mapping[str, str]
+    pinned: str
+    line: Callable[[str, object, dict, str, Mapping[str, str], dict], str | None]
+    output: Mapping[str, int]
+    facts: Mapping = field(default_factory=dict)
+
+
 @dataclass
 class Waiting:
     """A run waiting for its batch: its folder, its record, its batches, its requests by barcode, and its lock, held
@@ -238,30 +273,66 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def request(barcode: str, given_input: ReadingInput, model: str) -> dict:
+def _reading(barcode: str, answer, sent: dict, role: str, marks: Mapping[str, str], record: dict) -> str | None:
+    """The readings file's line for an answer, its Hebrew names that break a rule of their own left out first and
+    counted (the module's docstring), when it then passes every check against the input sent; None for one that fails,
+    dropped whole and each rule it breaks counted."""
+    given_input = given_of(sent["params"]["messages"][0]["content"])
+    reading = from_answer(barcode, answer)
+    if isinstance(reading, str):
+        problems = [reading]
+    else:
+        names = hebrew_names(reading, given_input.names)
+        reading = replace(reading, he=names.kept)
+        problems = [*text_problems(reading), *input_problems(reading, given_input),
+                    *he_problems(reading, given_input.names)]
+        for _, rule in names.left_out:
+            record["he_left_out"][rule] = record["he_left_out"].get(rule, 0) + 1
+        if names.left_out:
+            record["he_left_out_dropped" if problems else "he_left_out_kept"] += 1
+    if problems:
+        record["dropped_answers"] += 1
+        for problem in problems:
+            record["dropped"][problem] = record["dropped"].get(problem, 0) + 1
+        return None
+    answer = {**answer, "he": list(reading.he)}         # the names left; answers.jsonl.gz keeps the model's
+    line = {"barcode": barcode, "role": role, "answer": answer,
+            "fingerprints": {"input": input_fingerprint(given_input), **marks}}
+    return json.dumps(line, ensure_ascii=False) + "\n"
+
+
+# What a run of ROLES asks, each the same: a product's names.
+NAMING = Question(roles=ROLES, system=SYSTEM, schema=SCHEMA, effort=EFFORT, max_tokens=MAX_TOKENS,
+                  turn=lambda barcode, given_input: user_turn(given_input), fingerprints=fingerprints,
+                  frozen={"prompt": FROZEN_PROMPT_SHA256, "schema": FROZEN_SCHEMA_SHA256}, pinned="names.prompt",
+                  line=_reading, output=TRIAL_OUTPUT)
+
+
+def request(barcode: str, given_input: ReadingInput, model: str, question: Question = NAMING) -> dict:
     """The request for one product (the module's docstring)."""
     return {"custom_id": barcode, "params": {
         "model": model,
-        "max_tokens": MAX_TOKENS,
-        "system": [{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral", "ttl": CACHE_TTL}}],
-        "messages": [{"role": "user", "content": user_turn(given_input)}],
-        "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
+        "max_tokens": question.max_tokens,
+        "system": [{"type": "text", "text": question.system,
+                    "cache_control": {"type": "ephemeral", "ttl": CACHE_TTL}}],
+        "messages": [{"role": "user", "content": question.turn(barcode, given_input)}],
+        "output_config": {"effort": question.effort, "format": {"type": "json_schema", "schema": question.schema}},
     }}
 
 
-def reserve(counted: int, model: str) -> Decimal:
-    """What one request can cost at most: MAX_TOKENS at the output price, and its counted input with INPUT_MARGIN at
-    the one-hour cache-write price."""
+def reserve(counted: int, model: str, question: Question = NAMING) -> Decimal:
+    """What one request can cost at most: the question's max_tokens at the output price, and its counted input with
+    INPUT_MARGIN at the one-hour cache-write price."""
     price = PRICES[model]
-    return (MAX_TOKENS * price.output + counted * INPUT_MARGIN * price.cache_write) / MILLION
+    return (question.max_tokens * price.output + counted * INPUT_MARGIN * price.cache_write) / MILLION
 
 
-def next_slice(pending: Sequence[str], counted: Mapping[str, int], left: Decimal, model: str,
-               cap: int = SLICE_CAP) -> list[str]:
+def next_slice(pending: Sequence[str], counted: Mapping[str, int], left: Decimal, model: str, cap: int = SLICE_CAP,
+               question: Question = NAMING) -> list[str]:
     """The most of `pending`, in order and at most `cap`, whose reserves together fit `left`."""
     chosen, total = [], Decimal(0)
     for barcode in pending[:cap]:
-        total += reserve(counted[barcode], model)
+        total += reserve(counted[barcode], model, question)
         if total > left:
             break
         chosen.append(barcode)
@@ -335,8 +406,9 @@ def choose(kind: str, snapshot: Snapshot, halves: Mapping[str, str] | None = Non
     return [code for code in sorted(snapshot.seen) if read.get(code) != input_fingerprint(given(snapshot, code))]
 
 
-def read_readings(body: bytes) -> list[LastReading]:
-    """A readings file's readings, as `run` writes them; BadReadings names the first line that is no reading."""
+def read_readings(body: bytes, roles: Sequence[str] = ROLES) -> list[LastReading]:
+    """A readings file's lines of `roles`, as `run` writes them, the readings' alone when not given; BadReadings names
+    the first line that is none."""
     found = []
     for number, line in enumerate(body.decode("utf-8").split("\n"), start=1):
         if not line:
@@ -347,7 +419,7 @@ def read_readings(body: bytes) -> list[LastReading]:
             entry = None
         marks = entry.get("fingerprints") if isinstance(entry, dict) else None
         if (not isinstance(entry, dict) or set(entry) != READING_KEYS or not isinstance(entry["barcode"], str)
-                or entry["role"] not in ROLES or not isinstance(marks, dict) or set(marks) != FINGERPRINT_KEYS
+                or entry["role"] not in roles or not isinstance(marks, dict) or set(marks) != FINGERPRINT_KEYS
                 or not all(isinstance(value, str) for value in marks.values())):
             raise BadReadings(f"line {number}: not a reading of a barcode, a role, an answer and four fingerprints")
         found.append(LastReading(entry["barcode"], entry["role"], marks))
@@ -366,19 +438,25 @@ def _mixed(role: str, model: str, last: Sequence[LastReading]) -> str | None:
     return None
 
 
-def _off_the_freeze(model: str) -> str | None:
-    """Each of the prompt's and the schema's fingerprints that is not the frozen one (`names.prompt`), with both
-    values, or None."""
-    mine = fingerprints(model)
+def _off_the_freeze(model: str, question: Question) -> str | None:
+    """Each of the question's prompt and schema fingerprints that is not the frozen one, with both values, or None."""
+    mine = question.fingerprints(model)
     differ = [f"the {name} fingerprint is {mine[name]}, the frozen one {frozen}"
-              for name, frozen in (("prompt", FROZEN_PROMPT_SHA256), ("schema", FROZEN_SCHEMA_SHA256))
-              if mine[name] != frozen]
+              for name, frozen in question.frozen.items() if mine[name] != frozen]
     return "; ".join(differ) or None
 
 
+def _asks(role: str, question: Question) -> None:
+    """Refused for a role that asks another question: every answer would be paid for and then dropped."""
+    if role not in question.roles:
+        raise Refused(f"a {role} run does not ask this question (the {', '.join(question.roles)} run's); nothing was "
+                      "sent")
+
+
 def refuse(*, clean: bool, max_usd: Decimal | None, dry_run: bool, role: str, model: str,
-           last: Sequence[LastReading], read_all: bool) -> None:
+           last: Sequence[LastReading], read_all: bool, question: Question = NAMING) -> None:
     """Refused for a run that must not send (the module's docstring); nothing when it may."""
+    _asks(role, question)
     if not clean:
         raise Refused(DIRTY)
     if max_usd is None and not dry_run:
@@ -387,12 +465,12 @@ def refuse(*, clean: bool, max_usd: Decimal | None, dry_run: bool, role: str, mo
         takes = ROLE_MODEL[role]
         raise Refused(f"a {role} run takes only --model {takes} ({MODELS[takes]}), not {model}; nothing was sent")
     if role != COMPARE:
-        off = _off_the_freeze(model)
+        off = _off_the_freeze(model, question)
         if off:
             raise Refused(f"a {role} run: {off}: the prompt is frozen, and a changed prompt means a new full run "
-                          "and a fresh read of 200 names, with its fingerprints pinned anew in names.prompt; nothing "
-                          "was sent")
-    if role != COMPARE and not read_all:
+                          f"and a fresh read of 200 names, with its fingerprints pinned anew in {question.pinned}; "
+                          "nothing was sent")
+    if role not in (COMPARE, CHECK) and not read_all:
         mixed = _mixed(role, model, last)
         if mixed:
             raise Refused(f"a {role} run: {mixed}; give --read-all to read every product again, so no release mixes "
@@ -406,18 +484,18 @@ def run_folder(data: Path, made: datetime) -> Path:
     return data / RUNS / made.astimezone(ISRAEL).date().isoformat() / new_run_id(made, "batch")
 
 
-def figures(counted: Sequence[int], model: str, shared: int) -> Figures:
+def figures(counted: Sequence[int], model: str, shared: int, question: Question = NAMING) -> Figures:
     """The dry run's three figures for products of these counted inputs, `shared` the tokens of the part every
     request shares (the module's docstring)."""
     price = PRICES[model]
-    output = TRIAL_OUTPUT[model] * price.output
+    output = question.output[model] * price.output
     per_token = (TRIAL_READ * price.cache_read + TRIAL_WRITE * price.cache_write
                  + (1 - TRIAL_READ - TRIAL_WRITE) * price.input)
     written = shared * price.cache_write
     return Figures(products=len(counted), tokens=sum(counted),
                    estimate=sum((n * per_token + output for n in counted), Decimal(0)) / MILLION,
                    no_cache=sum((written + (n - shared) * price.input + output for n in counted), Decimal(0)) / MILLION,
-                   reserve=sum((reserve(n, model) for n in counted), Decimal(0)))
+                   reserve=sum((reserve(n, model, question) for n in counted), Decimal(0)))
 
 
 def _inputs(products: Sequence[str], snapshot: Snapshot) -> tuple[dict[str, ReadingInput], dict[str, int]]:
@@ -440,16 +518,17 @@ def _counting(made: dict) -> dict:
     return {key: value for key, value in made["params"].items() if key != "max_tokens"}
 
 
-def _count(client, made: dict) -> int:
-    """A request's input tokens, from the free counting endpoint."""
-    return client.messages.count_tokens(**_counting(made)).input_tokens
+def _counts(client, asked: Iterable[dict]) -> list[int]:
+    """Each request's input tokens, in the requests' order, from the free counting endpoint, COUNTING asked at a time;
+    an error in any is raised, those not asked by then left unasked."""
+    with ThreadPoolExecutor(COUNTING) as pool:
+        return list(pool.map(lambda made: client.messages.count_tokens(**_counting(made)).input_tokens, asked))
 
 
-def _shared(client, model: str) -> tuple[int, str | None]:
-    """The input tokens every request shares (SYSTEM, the schema and an empty product, as the trial counted them),
-    and the workspace the counting endpoint's answer names in its WORKSPACE_HEADER, or None."""
-    made = request("", ReadingInput((), ()), model)
-    made["params"]["messages"] = [{"role": "user", "content": SHARED_TURN}]
+def _shared(client, model: str, question: Question) -> tuple[int, str | None]:
+    """The input tokens every request shares (the question's instructions, its schema and an empty product, as the
+    trial counted them), and the workspace the counting endpoint's answer names in its WORKSPACE_HEADER, or None."""
+    made = request("", ReadingInput((), ()), model, replace(question, turn=lambda *_: SHARED_TURN))
     raw = client.messages.with_raw_response.count_tokens(**_counting(made))
     return raw.parse().input_tokens, raw.headers.get(WORKSPACE_HEADER)
 
@@ -508,34 +587,6 @@ def _ended(client, batch_id: str, sleep) -> bool:
     return client.messages.batches.retrieve(batch_id).processing_status == "ended"
 
 
-def _reading(barcode: str, answer, sent: dict, role: str, marks: Mapping[str, str], record: dict) -> str | None:
-    """The readings file's line for an answer, its Hebrew names that break a rule of their own left out first and
-    counted (the module's docstring), when it then passes every check against the input sent; None for one that fails,
-    dropped whole and each rule it breaks counted."""
-    given_input = given_of(sent["params"]["messages"][0]["content"])
-    reading = from_answer(barcode, answer)
-    if isinstance(reading, str):
-        problems = [reading]
-    else:
-        names = hebrew_names(reading, given_input.names)
-        reading = replace(reading, he=names.kept)
-        problems = [*text_problems(reading), *input_problems(reading, given_input),
-                    *he_problems(reading, given_input.names)]
-        for _, rule in names.left_out:
-            record["he_left_out"][rule] = record["he_left_out"].get(rule, 0) + 1
-        if names.left_out:
-            record["he_left_out_dropped" if problems else "he_left_out_kept"] += 1
-    if problems:
-        record["dropped_answers"] += 1
-        for problem in problems:
-            record["dropped"][problem] = record["dropped"].get(problem, 0) + 1
-        return None
-    answer = {**answer, "he": list(reading.he)}         # the names left; answers.jsonl.gz keeps the model's
-    line = {"barcode": barcode, "role": role, "answer": answer,
-            "fingerprints": {"input": input_fingerprint(given_input), **marks}}
-    return json.dumps(line, ensure_ascii=False) + "\n"
-
-
 def _custom_ids(body: bytes) -> set[str]:
     """The products an answers file holds results of."""
     return {json.loads(line)["custom_id"] for line in gzip.decompress(body).decode("utf-8").split("\n") if line}
@@ -555,11 +606,11 @@ def _add_once(path: Path, products: set[str], held: Callable[[bytes], set[str]],
 
 
 def _collect_batch(client, folder: Path, record: dict, batches: list[dict], entry: dict,
-                   requests: Mapping[str, dict]) -> Decimal:
+                   requests: Mapping[str, dict], question: Question) -> Decimal:
     """An ended batch's results recorded and its dollars subtracted; the share of its input read from the cache (0
     when it counted none)."""
     model = record["model"]
-    marks = fingerprints(model)
+    marks = question.fingerprints(model)
     raws, lines, spent, read, total = [], [], Decimal(0), 0, 0
     for item in client.messages.batches.results(entry["id"]):
         answer, status = outcome(item)
@@ -574,7 +625,7 @@ def _collect_batch(client, folder: Path, record: dict, batches: list[dict], entr
         record["outcomes"][status] += 1
         raws.append(json.dumps(item.to_dict(mode="json"), ensure_ascii=False) + "\n")
         if status == "succeeded":
-            line = _reading(item.custom_id, answer, requests[item.custom_id], record["role"], marks, record)
+            line = question.line(item.custom_id, answer, requests[item.custom_id], record["role"], marks, record)
             if line is not None:
                 lines.append(line)
     products = set(entry["products"])
@@ -588,8 +639,8 @@ def _collect_batch(client, folder: Path, record: dict, batches: list[dict], entr
     return share
 
 
-def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: Mapping[str, dict],
-             sleep) -> RunRecord:
+def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: Mapping[str, dict], sleep,
+             question: Question) -> RunRecord:
     """The run from where it stands: a batch still to collect waited for and recorded, then one slice at a time under
     what is left of --max-usd (the module's docstring)."""
     share = None if record["cache_share"] is None else Decimal(record["cache_share"])    # the last slice's, if any
@@ -598,7 +649,7 @@ def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: 
         if answered.isdisjoint(entry["products"]):        # not counted in the record, the one source: collect it
             if not _ended(client, entry["id"], sleep):
                 return _end(folder, record, batches, WAITING)
-            share = _collect_batch(client, folder, record, batches, entry, requests)
+            share = _collect_batch(client, folder, record, batches, entry, requests, question)
     counted: dict[str, int] = {}
     sent = {code for entry in batches for code in entry["products"]}
     model, cap, ceiling = record["model"], record["cap"], Decimal(record["max_usd"])
@@ -610,19 +661,18 @@ def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: 
             return _end(folder, record, batches, f"stopped: the last slice read {share:.0%} of its input from the "
                                                  f"cache, under half; {len(remaining)} products unsent")
         left = ceiling - Decimal(record["spent_usd"])
-        _, workspace = _shared(client, model)
+        _, workspace = _shared(client, model, question)
         if workspace is None:
             return _end(folder, record, batches, f"stopped: the counting endpoint's answer named no workspace (no "
                                                  f"{WORKSPACE_HEADER} header), so the record could not name the one "
                                                  f"that pays; nothing more was sent, {len(remaining)} products unsent")
-        for code in remaining[:cap]:
-            if code not in counted:
-                counted[code] = _count(client, requests[code])
-        chosen = next_slice(remaining, counted, left, model, cap)
+        uncounted = [code for code in remaining[:cap] if code not in counted]
+        counted.update(zip(uncounted, _counts(client, [requests[code] for code in uncounted])))
+        chosen = next_slice(remaining, counted, left, model, cap, question)
         if not chosen:
             return _end(folder, record, batches, f"stopped: the next product's reserve, "
-                                                 f"${reserve(counted[remaining[0]], model)}, passes the ${left} left "
-                                                 f"of --max-usd; {len(remaining)} products unsent")
+                                                 f"${reserve(counted[remaining[0]], model, question)}, passes the "
+                                                 f"${left} left of --max-usd; {len(remaining)} products unsent")
         record["ended"] = RUNNING             # a slice being created: a run stopped from here to the save after it
         _save(folder, record, batches)        # is not taken on, since a lost answer may have made a batch no file holds
         entry = _send(client, chosen, requests, record, workspace)
@@ -632,28 +682,29 @@ def _proceed(client, folder: Path, record: dict, batches: list[dict], requests: 
         _save(folder, record, batches)
         if not _ended(client, entry["id"], sleep):
             return _end(folder, record, batches, WAITING)
-        share = _collect_batch(client, folder, record, batches, entry, requests)
+        share = _collect_batch(client, folder, record, batches, entry, requests, question)
 
 
 def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: str, max_usd: Decimal | None,
         run_dir: Path, now: Callable[[], datetime], *, commit: str, clean: bool, read_all: bool = False,
         dry_run: bool = False, last: Sequence[LastReading] = (), sleep=time.sleep, cap: int = SLICE_CAP,
-        arguments: Mapping | None = None) -> RunRecord:
+        arguments: Mapping | None = None, question: Question = NAMING) -> RunRecord:
     """A run of the products in `products` (the module's docstring): refused before anything is sent, or counted
-    only (a dry run), or sent slice by slice into `run_dir`, a new folder."""
-    refuse(clean=clean, max_usd=max_usd, dry_run=dry_run, role=role, model=model, last=last, read_all=read_all)
+    only (a dry run), or sent slice by slice into `run_dir`, a new folder; `question` its role's."""
+    refuse(clean=clean, max_usd=max_usd, dry_run=dry_run, role=role, model=model, last=last, read_all=read_all,
+           question=question)
     inputs, skipped = _inputs(products, snapshot)
-    requests = {code: request(code, found, model) for code, found in inputs.items()}
+    requests = {code: request(code, found, model, question) for code, found in inputs.items()}
     if dry_run:
-        counted = [_count(client, made) for made in requests.values()]
-        shared, workspace = _shared(client, model)
+        counted = _counts(client, requests.values())
+        shared, workspace = _shared(client, model, question)
         return RunRecord(None, "dry run", {"products": len(requests), "skipped": skipped, "workspace": workspace},
-                         figures(counted, model, shared))
+                         figures(counted, model, shared, question))
     run_dir.mkdir(parents=True)
     with _lock(run_dir):                  # held until the run ends: a --collect beside it is refused
         (run_dir / REQUESTS).write_text("".join(json.dumps(made, ensure_ascii=False) + "\n"
                                                 for made in requests.values()), encoding="utf-8")
-        marks = fingerprints(model)
+        marks = question.fingerprints(model)
         record = {
             "run": run_dir.name, "made": now().isoformat(), "commit": commit, "role": role, "model": model,
             "arguments": dict(arguments or {}), "seeds": {"sample": SAMPLE_SEED}, "max_usd": str(max_usd), "cap": cap,
@@ -666,9 +717,10 @@ def run(client, products: Sequence[str], snapshot: Snapshot, model: str, role: s
             "products": len(requests), "skipped": skipped, "sent": 0, "batches": [], "spent_usd": "0",
             "outcomes": dict.fromkeys(OUTCOMES, 0), "dropped_answers": 0, "dropped": {}, "he_left_out": {},
             "he_left_out_kept": 0, "he_left_out_dropped": 0, "answers": [], "cache_share": None, "ended": RUNNING,
+            **question.facts,
         }
         _save(run_dir, record, [])
-        return _proceed(client, run_dir, record, [], requests, sleep)
+        return _proceed(client, run_dir, record, [], requests, sleep, question)
 
 
 def waiting(folder: Path, *, commit: str, clean: bool) -> Waiting:
@@ -702,8 +754,9 @@ def _taken_on(folder: Path, held: IO[str], *, commit: str, clean: bool) -> Waiti
     return Waiting(folder, record, batches, {made["custom_id"]: made for made in lines}, held)
 
 
-def collect(client, waited: Waiting, *, sleep=time.sleep) -> RunRecord:
+def collect(client, waited: Waiting, *, sleep=time.sleep, question: Question = NAMING) -> RunRecord:
     """A waiting run (`waiting`) taken on: its batch waited for and recorded, then its remaining slices sent under
-    what is left of its --max-usd, its lock held until it ends."""
+    what is left of its --max-usd, its lock held until it ends; `question` its role's, refused when it is another's."""
     with waited.lock:
-        return _proceed(client, waited.folder, waited.record, waited.batches, waited.requests, sleep)
+        _asks(waited.record["role"], question)
+        return _proceed(client, waited.folder, waited.record, waited.batches, waited.requests, sleep, question)

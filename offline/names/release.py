@@ -6,12 +6,15 @@ A run read for a release (`run_of`). Its record must give the role asked for ("s
 shows, or "brands", the second brand reader; never "compare", the role of tuning and comparison runs), end "sent", and
 every line of its readings file must carry that role and the record's fingerprints (its prompt, schema and model); the
 prompt and the schema must be the frozen ones (`names.prompt.FROZEN_PROMPT_SHA256` and FROZEN_SCHEMA_SHA256), so a
-run made before a later change of the prompt is refused. Its readings are read as the scorer reads them
+run made before a later change of the prompt is refused. Those refusals are `sent_run`'s, which a check run is read
+through too, held to its own freeze (`names.check.check_of`). The readings are read as the scorer reads them
 (`names.score.run_readings`): a line failing `from_answer` or `text_problems` is left out and counted. `held`, `make`
 and `merge` read their runs through it.
 
 The held list (`held`). A product is held when both runs read it, both name a brand and the two brands differ, each
-judged after normalising (`shopper.search.normalize`): a brand that normalises to nothing names none.
+judged after normalising (`shopper.search.normalize`): a brand that normalises to nothing names none. `make_release`
+adds the names a check holds back (`names.check.held_back`) and the previous release's list. The release file does not
+name the check run: its held list is all the site needs of it.
 
 The complete names file (`merge_into`, call 13). A shown run's folder gains names.jsonl, the previous release's names
 with this run's readings over them (`merged`), and snapshot.jsonl.gz, a copy of the snapshot the run read, refused
@@ -56,9 +59,8 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from names.batch import ANSWERS, READINGS, RECORD, _lock, read_readings
+from names.batch import ANSWERS, CHECK, NAMING, READINGS, RECORD, ROLES, Question, _lock, read_readings
 from names.inputs import read_snapshot, write_whole
-from names.prompt import FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256
 from names.score import run_readings
 from shopper.readings import SCHEMA_VERSION, BadNamesFile, NamesFile, Reading, names_file, read_names_file
 from shopper.release import (BRANDS, LISTS, MARKS, RELEASED, RELEASES, SCORECARD, SHOWN, BadRelease, FileRef,
@@ -128,31 +130,43 @@ def _marks(record: Mapping) -> dict[str, str]:
     return {"prompt": record["sha256"]["prompt"], "schema": record["sha256"]["schema"], "model": record["model"]}
 
 
-def run_of(run_dir: Path, role: str) -> Run:
-    """The run in `run_dir`, read for a release as a run of `role` (the module's docstring); ReleaseRefused for one
-    that is not."""
+def sent_run(run_dir: Path, role: str, question: Question = NAMING) -> tuple[dict, bytes, dict[str, str]]:
+    """The record, the readings file and the fingerprints of the run in `run_dir`, a whole run of `role` whose
+    `question` is as frozen (the module's docstring); ReleaseRefused for one that is not."""
     record = _record(run_dir)
     if record["role"] != role:
-        raise ReleaseRefused(f"{run_dir}: a run of role {record['role']}, not {role}: a release names a shown run and "
-                             "a brands run, never a comparison run; nothing was written")
+        raise ReleaseRefused(f"{run_dir}: a run of role {record['role']}, not {role}: a release is made of a shown "
+                             "run, a brands run and a check of the two, never of a comparison run; nothing was written")
     if record["ended"] != SENT:
         raise ReleaseRefused(f"{run_dir}: the run ended {record['ended']!r}, not {SENT!r}; nothing was written")
     body = (run_dir / READINGS).read_bytes()
     marks = _marks(record)
-    for number, line in enumerate(read_readings(body), start=1):
+    for number, line in enumerate(read_readings(body, (*ROLES, CHECK)), start=1):
         if line.role != role:
             raise ReleaseRefused(f"{run_dir}: readings line {number} is of role {line.role}, not the record's {role}; "
                                  "nothing was written")
         if {name: line.fingerprints[name] for name in MARKS} != marks:
             raise ReleaseRefused(f"{run_dir}: readings line {number}'s fingerprints are not the record's; nothing was "
                                  "written")
-    off = [name for name, frozen in (("prompt", FROZEN_PROMPT_SHA256), ("schema", FROZEN_SCHEMA_SHA256))
-           if marks[name] != frozen]
+    off = [name for name, frozen in question.frozen.items() if marks[name] != frozen]
     if off:
         raise ReleaseRefused(f"{run_dir}: the run's {' and '.join(off)} fingerprint is not the frozen one: a run made "
                              "before the prompt changed is no release's; nothing was written")
+    return record, body, marks
+
+
+def run_of(run_dir: Path, role: str) -> Run:
+    """The run in `run_dir`, read for a release as a run of `role`, "shown" or "brands" (the module's docstring);
+    ReleaseRefused for one that is not."""
+    record, body, marks = sent_run(run_dir, role)
     readings, failing = run_readings(body)
     return Run(run_dir, record, readings, failing, marks)
+
+
+def named(run) -> dict[str, str]:
+    """What names a run and the readings it holds: its id and its readings file's SHA-256; `run` anything with a folder
+    and a record."""
+    return {"run": run.record["run"], "readings_sha256": _sha256((run.folder / READINGS).read_bytes())}
 
 
 def held(opus: Mapping[str, Reading], sonnet: Mapping[str, Reading]) -> list[str]:
@@ -349,12 +363,15 @@ def _ref(data: Path, path: Path) -> FileRef:
 
 
 def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | None, unhold: bytes | None, *,
-                 scorecard: Path | None, show: bool, now: datetime, stored: Iterable[str]) -> ReleaseFile:
+                 scorecard: Path | None, show: bool, now: datetime, stored: Iterable[str],
+                 checked: Iterable[str] = ()) -> ReleaseFile:
     """A release over a shown run and a brands run, names on: held, the previous release's held list together with
-    `held` over the two runs, less the barcodes `unhold` (an --unhold file) unholds; its id the one `now` would give
-    against `stored`; files and fingerprints by role (the module's docstring)."""
+    `held` over the two runs and `checked`, the names a check of them holds back (`names.check.held_back`), less the
+    barcodes `unhold` (an --unhold file) unholds; its id the one `now` would give against `stored`; files and
+    fingerprints by role (the module's docstring)."""
     _needs(shown.folder, SHOWN_FILES)
     candidates = set(held(shown.readings, brands.readings)) | set(previous.held if previous is not None else ())
+    candidates |= set(checked)
     cleared = unheld(unhold, candidates) if unhold is not None else set()
     files: dict[str, FileRef | list[FileRef]] = {"names": _ref(data, shown.folder / NAMES),
                                                  "snapshot": _ref(data, shown.folder / SNAPSHOT)}

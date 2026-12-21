@@ -10,9 +10,9 @@ The draw (`draw_read`). 200 products (READ_SIZE) of the shown run's readings in 
 (`names.searches.ordered`), less those the command excludes (the trial's, both halves of the frozen test's, by the
 owner's word of 21 December 2026, and every earlier draw, so another read is a fresh 200) and those held; ShortDraw
 when fewer are left. A run has up to two draws (DRAWS): the second, for names a model has since checked, leaves out the
-names that check held back too. `draw_body` is a draw's file, the same bytes for the same draw; the second's says which
-model checked, and the count and SHA-256 of the list it held back. A draw's folder and its record are named for the
-run, the second's with "-2" (`read_name`).
+names that check held back too. `draw_body` is a draw's file, the same bytes for the same draw; the second's names the
+model that checked, the check run and its readings' SHA-256, and how many names it held back. A draw's folder and its
+record are named for the run, the second's with "-2" (`read_name`).
 
 A row, on both pages and in the readers' data (`read_data`), is the product as its page will show it: the
 product page's own names block (`shopper.product._names`: each published name with who lists it, then the English name,
@@ -172,8 +172,9 @@ def draw_read(readings: Iterable[str], exclude: set[str], held: set[str]) -> lis
 def draw_body(codes: Sequence[str], *, run_id: str, brands_run: str, registry_day: date, readings_sha256: str,
               second: Mapping | None = None) -> bytes:
     """The draw's file: the two runs, the registry's day, the shown run's readings' SHA-256, the seed and the products
-    in order; for the second draw, `second`'s keys too: its number, the model that checked the names ("checker") and
-    the list it held back ("held_back"). No time, so the same draw is the same bytes."""
+    in order; for the second draw, `second`'s keys too: its number, the model that checked the names ("checker"), and
+    the check run, its readings' SHA-256 and the count it held back ("held_back"). No time, so the same draw is the
+    same bytes."""
     return _json({"v": 1, "run": run_id, "brands_run": brands_run, "registry_day": registry_day.isoformat(),
                   "readings_sha256": readings_sha256, "seed": READ_SEED, "codes": list(codes), **(second or {})})
 
@@ -484,9 +485,9 @@ def tally(marks: Mapping[str, Mapping[str, Mapping]], answers: Mapping[str, Mapp
     """The read's tally (the module's docstring), of each reader's marks by the reader's name, as `read_marks` gives
     them, and the owner's answers, as `read_answers` does."""
     asked = Counter(row["asked"] for row in answers.values())
-    given = Counter((row["asked"], row["answer"]) for row in answers.values())
-    spot_wrong, spot_unsettled = given[SPOT, WRONG], given[SPOT, UNSETTLED]
-    wrong, unsettled = given[FLAGGED, WRONG] + spot_wrong, given[FLAGGED, UNSETTLED] + spot_unsettled
+    tallied = Counter((row["asked"], row["answer"]) for row in answers.values())
+    spot_wrong, spot_unsettled = tallied[SPOT, WRONG], tallied[SPOT, UNSETTLED]
+    wrong, unsettled = tallied[FLAGGED, WRONG] + spot_wrong, tallied[FLAGGED, UNSETTLED] + spot_unsettled
     result = _judged(wrong, spot_wrong)
     if result == PASSED and _judged(wrong + unsettled, spot_wrong + spot_unsettled) != PASSED:
         result = OPEN

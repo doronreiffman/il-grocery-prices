@@ -41,6 +41,7 @@ from shopper.history import REGISTRY, REGISTRY_NULLABLE, Covered, covered_path, 
 from shopper.product import _names
 from shopper.readings import Reading, page_problems, shown_name
 from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, succeeded
+from test_names_check import CHECKED, REFUSAL, a_check, said
 from test_names_release import a_release
 from test_store import lock_of
 
@@ -579,7 +580,8 @@ def test_the_tally_as_printed(wrong, unsettled, said):
 
 DRAWN = {"v": 1, "run": "233000Z-batch-a001", "brands_run": "233100Z-batch-b002", "registry_day": "2026-11-29",
          "readings_sha256": "a" * 64, "seed": READ_SEED, "codes": CODES[:3]}
-DRAWN_AGAIN = {**DRAWN, "draw": 2, "checker": "claude-opus-5-5", "held_back": {"count": 3, "sha256": "b" * 64}}
+CHECK = {"run": "233500Z-batch-e005", "readings_sha256": "b" * 64, "count": 3}
+DRAWN_AGAIN = {**DRAWN, "draw": 2, "checker": "claude-opus-5-5", "held_back": CHECK}
 
 
 def body_of(drawn=DRAWN, made=LATER, note="לא, זה חלב") -> bytes:
@@ -613,7 +615,7 @@ def test_the_marks_body_holds_the_marks_the_answers_and_the_tally():
 
 def test_the_second_draw_s_record_names_the_check():
     first, second = json.loads(body_of()), json.loads(body_of(DRAWN_AGAIN))
-    assert second == {**first, "draw": 2, "checker": "claude-opus-5-5", "held_back": {"count": 3, "sha256": "b" * 64}}
+    assert second == {**first, "draw": 2, "checker": "claude-opus-5-5", "held_back": CHECK}
 
 
 def test_marks_are_put_once_under_the_lock():
@@ -913,12 +915,19 @@ def drawn(data, run_id=SHOWN_RUN) -> list[str]:
     return json.loads((folder_of(data, run_id) / "draw.json").read_text())["codes"]
 
 
-def draw_again(data, held_back, checker="opus") -> int:
-    """`names read draw --draw 2` of the shown run, the check's list written from `held_back`; its exit code."""
-    path = data / "held-back.txt"
-    path.write_text("".join(f"{barcode}\n" for barcode in held_back))
-    return names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--held-back", path,
-                 "--checker", checker)
+def check_of_the_runs(data, held_back, tag="e005") -> Path:
+    """A check run of the shown run's names that doubts those of `held_back` and passes one other, made once a tag."""
+    folder = run_dir(data, f"{CHECKED:%H%M%S}Z-batch-{tag}")
+    if not folder.exists():
+        a_check(run_dir(data), run_dir(data, BRANDS_RUN), {**{barcode: said("doubtful") for barcode in held_back},
+                                                          code(300): said("fits")}, tag=tag)
+    return folder
+
+
+def draw_again(data, held_back, tag="e005") -> int:
+    """`names read draw --draw 2` of the shown run, after a check that holds `held_back`; its exit code."""
+    return names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--check",
+                 check_of_the_runs(data, held_back, tag))
 
 
 def second_codes(data) -> list[str]:
@@ -975,13 +984,14 @@ def test_a_second_run_s_draw_shares_no_product_with_the_first_s(data, capsys):
     assert not folder_of(data, third.name).exists()
 
 
-OUT_ANYWAY = [code(1)]            # a check's list that changes no draw: a reading of the run, left out as the trial's
+OUT_ANYWAY = [code(1)]            # a check that changes no draw: the name it holds is left out as the trial's
 CAN_BE_DRAWN = [code(n) for n in EVERY if n not in {*TRIAL, *TUNED, *HELD_BACK, *APART}]        # 404
 
 
 def test_the_second_draw_of_a_run(data, capsys):
     first = drawn(data)
     held_back = ordered(set(CAN_BE_DRAWN) - set(first), READ_SEED)[:3]       # the first three it would draw
+    check = check_of_the_runs(data, held_back)
     before = files(data)
     capsys.readouterr()
     assert draw_again(data, held_back) == 0
@@ -992,15 +1002,25 @@ def test_the_second_draw_of_a_run(data, capsys):
     assert json.loads(path.read_bytes()) == {
         **json.loads((folder_of(data) / "draw.json").read_bytes()), "codes": codes, "draw": 2,
         "checker": "claude-opus-5-5",
-        "held_back": {"count": 3, "sha256": hashlib.sha256((data / "held-back.txt").read_bytes()).hexdigest()}}
-    assert f"200 of 201 products drawn, in {path}: " in out and "the 3 the check held back" in out
-    assert set(files(data)) - set(before) == {path, data / "held-back.txt"}
+        "held_back": {"run": check.name, "count": 3,
+                      "readings_sha256": hashlib.sha256((check / "readings.jsonl").read_bytes()).hexdigest()}}
+    assert f"200 of 201 products drawn, in {path}: " in out
+    assert f"the 3 the check {check.name} (claude-opus-5-5) held back" in out
+    assert set(files(data)) - set(before) == {path}
     body = path.read_bytes()
     assert draw_again(data, held_back) == 0 and path.read_bytes() == body                 # the same again is fine
     capsys.readouterr()
-    for changed in ((held_back[:2],), (held_back, "fable")):                              # another list, another model
-        assert draw_again(data, *changed) == 1
+    for changed, tag in ((held_back[:2], "e006"), (held_back, "e007")):                   # another list, another check
+        assert draw_again(data, changed, tag) == 1
         assert f"{path}: holds another draw" in capsys.readouterr().err and path.read_bytes() == body
+
+
+def test_the_second_draw_leaves_out_a_name_the_check_did_not_finish(data):
+    first = drawn(data)
+    refused, passed = ordered(set(CAN_BE_DRAWN) - set(first), READ_SEED)[:2]        # it would draw both
+    check = a_check(run_dir(data), run_dir(data, BRANDS_RUN), {refused: REFUSAL, passed: said("fits")})
+    assert names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--check", check) == 0
+    assert refused not in second_codes(data) and passed in second_codes(data)
 
 
 def test_the_first_draw_is_the_same_after_the_second(data, capsys):
@@ -1026,40 +1046,48 @@ def test_the_second_draw_leaves_out_another_run_s_and_another_run_s_leaves_out_b
     assert "4 products to draw from, not 200" in capsys.readouterr().err
 
 
-def test_the_second_draw_needs_the_first_the_check_s_list_and_its_model(data, capsys):
-    runs, path = (run_dir(data), run_dir(data, BRANDS_RUN)), data / "held-back.txt"
-    path.write_text(f"{code(300)}\n")
-    assert draw_again(data, [code(300)]) == 1
+def test_the_second_draw_needs_the_first_and_a_check_of_the_two_runs(data, capsys):
+    runs, check = (run_dir(data), run_dir(data, BRANDS_RUN)), check_of_the_runs(data, [code(301)])
+    empty = check_of_the_runs(data, [], "e006")
+    others = a_check(run_dir(data, SECOND_RUN), run_dir(data, BRANDS_RUN), {code(301): said("doubtful")}, tag="e007")
+    assert names(data, "read", "draw", *runs, "--draw", "2", "--check", check) == 1
     assert f"{folder_of(data) / 'draw.json'}: no first draw of this run" in capsys.readouterr().err
     drawn(data)
     kept = files(data)
     capsys.readouterr()
-    for given in (("--draw", "2"), ("--draw", "2", "--held-back", path), ("--draw", "2", "--checker", "opus")):
+    for given, message in ((("--draw", "2"), "draw 2 needs --check"),
+                           (("--check", check), "draw 1 takes no --check"),
+                           (("--draw", "1", "--check", check), "draw 1 takes no --check"),
+                           (("--draw", "2", "--check", empty), f"{empty}: the check held no name back"),
+                           (("--draw", "2", "--check", others), f"{others}: a check of the names of run {SECOND_RUN}"),
+                           (("--draw", "2", "--check", runs[0]), "a run of role shown, not check")):
         assert names(data, "read", "draw", *runs, *given) == 1
-        assert "draw 2 needs both --held-back" in capsys.readouterr().err
-    for given in (("--held-back", path), ("--checker", "opus"), ("--draw", "1", "--held-back", path)):
-        assert names(data, "read", "draw", *runs, *given) == 1
-        assert "draw 1 takes neither --held-back nor --checker" in capsys.readouterr().err
-    for given in (("--draw", "3"), ("--draw", "2", "--held-back", path, "--checker", "haiku")):
-        with pytest.raises(SystemExit) as stopped:
-            names(data, "read", "draw", *runs, *given)
-        assert stopped.value.code == 2 and "invalid choice" in capsys.readouterr().err
-    # every barcode a reading of the shown run
-    assert draw_again(data, [code(300), code(999), "7.29E+12"]) == 1
-    assert f"{path}: 2 of its lines no reading of the shown run: '7.29E+12', '7290000000999'" in capsys.readouterr().err
-    path.write_text(f"{code(300)}\n")
+        assert message in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stopped:
+        names(data, "read", "draw", *runs, "--draw", "3")
+    assert stopped.value.code == 2 and "invalid choice" in capsys.readouterr().err
     assert files(data) == kept
 
 
-def test_the_check_s_list_is_read_as_the_trial_s_is(data):
-    """One barcode a line, the spaces round it and the blank lines passed over, one there twice counted once."""
+def test_a_draw_file_of_another_run_or_of_another_draw_is_refused(data, capsys):
+    """As one copied from another folder would be: a record of its marks would be locked for ten years under a run or a
+    draw that is not its own."""
     drawn(data)
-    path = data / "held-back.txt"
-    path.write_bytes(f"{code(300)}\r\n\r\n  {code(301)} \r\n{code(300)}\n".encode())
-    assert names(data, "read", "draw", run_dir(data), run_dir(data, BRANDS_RUN), "--draw", "2", "--held-back", path,
-                 "--checker", "opus") == 0
-    found = json.loads((folder_of(data, draw=2) / "draw.json").read_bytes())
-    assert found["held_back"] == {"count": 2, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    drawn(data, SECOND_RUN)
+    others = (("page",), ("data",), *((command, *READ_BY) for command in OF_THE_READ))
+    first, second = folder_of(data) / "draw.json", folder_of(data, draw=2) / "draw.json"
+    own = first.read_bytes()
+    second.parent.mkdir()
+    again = {**json.loads(own), "draw": 2, "checker": "claude-opus-5-5", "held_back": CHECK}
+    for path, body, draw, message in (
+            (first, (folder_of(data, SECOND_RUN) / "draw.json").read_bytes(), "1", f"holds draw 1 of run {SECOND_RUN}"),
+            (second, own, "2", f"holds draw 1 of run {SHOWN_RUN}, not draw 2"),
+            (first, json.dumps(again).encode(), "1", f"holds draw 2 of run {SHOWN_RUN}, not draw 1")):
+        path.write_bytes(body)
+        capsys.readouterr()
+        for argv in others:
+            assert names(data, "read", argv[0], run_dir(data), *argv[1:], "--draw", draw) == 1
+            assert f"{path}: {message}" in capsys.readouterr().err
 
 
 def test_the_commands_read_a_shown_run_a_brands_run_and_the_run_s_own_snapshot(data, capsys):
@@ -1169,7 +1197,10 @@ def test_the_page_and_the_data_of_the_second_draw(data, capsys):
 
 def test_the_readers_are_two_and_neither_wrote_or_checked_the_names(data, capsys):
     codes = drawn(data)
-    assert draw_again(data, OUT_ANYWAY, checker="fable") == 0
+    check = check_of_the_runs(data, OUT_ANYWAY)                  # by Fable, as its record and its lines then say
+    for name in ("record.json", "readings.jsonl"):
+        (check / name).write_text((check / name).read_text().replace("claude-opus-5-5", "claude-fable-5-2"))
+    assert draw_again(data, OUT_ANYWAY) == 0
     for folder, own in ((folder_of(data), codes), (folder_of(data, draw=2), second_codes(data))):
         for reader in READERS:                                    # every file is there: the names alone are refused
             write_marks(folder / f"marks-{reader}.csv", own)
@@ -1308,14 +1339,18 @@ def test_the_second_draw_s_list_tally_and_put(data, capsys):
     folder = folder_of(data, draw=2)
     capsys.readouterr()
     assert names(data, "read", "tally", run_dir(data), *READ_BY, "--draw", "2") == 0
-    assert "\npassed: the owner calls 1 of 200 wrong, 4 at most\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "\npassed: the owner calls 1 of 200 wrong, 4 at most\n" in out
+    assert out.startswith("draw 2, of the names left after a check by claude-opus-5-5\n")
     (folder / "owner-answers.csv").rename(folder / "answered.csv")
     assert names(data, "read", "list", run_dir(data), *READ_BY, "--draw", "2") == 0
     flagged, spot = owner_list(codes, *marks.values())
     assert (folder / "owner-answers.csv").read_bytes() == (
         "\ufeff".encode() + answers_template(codes, [*flagged, *spot]).encode())
     (folder / "answered.csv").rename(folder / "owner-answers.csv")
+    capsys.readouterr()
     assert names(data, "read", "put", run_dir(data), *READ_BY, "--draw", "2", archive=lambda *_, **__: store) == 0
+    assert capsys.readouterr().out.startswith("draw 2, of the names left after a check by claude-opus-5-5\n")
     first, second = (f"names/reads/2026-12-02/{SHOWN_RUN}{end}.json" for end in ("", "-2"))
     assert sorted(store.objects) == sorted((first, second))
     found = json.loads((folder / "draw.json").read_bytes())
