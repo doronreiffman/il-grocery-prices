@@ -600,7 +600,7 @@ OFFLINE_FOR_DEV_PINS = ("offline/requirements.txt", [_OFFLINE_READ_IN])
 OFFLINE_PINS_READER = ("tests/test_dev_pins.py", [_OFFLINE_READ_IN])
 DBT_PINS_READER = ("tests/test_dbt_project.py",
                    ["tests/test_dbt_project.py::test_a_pin_s_version_is_read_without_the_comment_after_it"])
-# A model's reading: its checks, the count beside a weight, the page rules and the names file (q50 Task 11).
+# A model's reading: its checks, the page rules and the names file (q50 Task 11).
 SHOP_READINGS = ("src/shopper/readings.py", ["tests/test_readings.py"])
 # The model's inputs: the manufacturer strings of a day's price files, the snapshot that only grows, the owner's
 # removals and what the model is given (q50 Task 12); and the two commands' rules, which the same tests must catch.
@@ -5969,9 +5969,6 @@ MUTATIONS = {
     "a Hebrew name equal to a published one allowed (q50 readings)": (SHOP_READINGS, "    if any(normalize(name) in seen for name in reading.he):\n", "    if False:\n"),
     "banned phrases inside words (q50 readings)": (SHOP_READINGS, r'rf"\b{re.escape(flatten(phrase))}\b"', r'rf"{re.escape(flatten(phrase))}"'),
     "the pronoun rule off (q50 readings)": (SHOP_READINGS, '    return problems + [f"the word {word!r}" for word in words]\n', "    return problems\n"),
-    "a count of 1 added (q50 readings)": (SHOP_READINGS, "FEWEST, MOST = 2, 999\n", "FEWEST, MOST = 1, 999\n"),
-    "a count not in a published name added (q50 readings)": (SHOP_READINGS, "    if count not in set().union(*map(_numbers, item.names.values())):\n", "    if False:\n"),
-    "the longer name unchecked (q50 readings)": (SHOP_READINGS, "    if text_problems(replace(reading, en=longer)):\n", "    if False:\n"),
     "the 1% bound at 2% (q50 readings)": (SHOP_READINGS, "failing / len(rest) > MAX_FAILING:", "failing / len(rest) > 2 * MAX_FAILING:"),
     "a duplicate barcode read (q50 readings)": (SHOP_READINGS, "barcode <= previous", "barcode < previous"),
     # the answer's shape (from_answer)
@@ -6030,12 +6027,6 @@ MUTATIONS = {
     "a number inside a longer one taken as standing in the input (q50 readings)": (SHOP_READINGS, r'NUMBER = re.compile(r"\d+(?:[.,]\d+)?")', r'NUMBER = re.compile(r"\d(?:[.,]\d+)?")'),
     "a brand compared before normalising (q50 readings)": (SHOP_READINGS, "    brand = normalize(reading.brand)\n", "    brand = reading.brand\n"),
     "Hebrew names compared with published ones before normalising (q50 readings)": (SHOP_READINGS, "    seen = {normalize(name) for name in published}\n", "    seen = set(published)\n"),
-    # the count (shown_name)
-    "the count added beside a count (q50 readings)": (SHOP_READINGS, 'item.size[1] != "gml"', 'item.size[1] not in ("gml", "unit")'),
-    "the count added from a weight (q50 readings)": (SHOP_READINGS, 'reading.size[1] != "units"', "reading.size[1] not in UNITS"),
-    "a count of 1000 added (q50 readings)": (SHOP_READINGS, "FEWEST, MOST = 2, 999\n", "FEWEST, MOST = 2, 1000\n"),
-    "a count that is not whole added (q50 readings)": (SHOP_READINGS, "    if count != int(count) or not FEWEST", "    if not FEWEST"),
-    "a count already in the name added (q50 readings)": (SHOP_READINGS, "    if count in _numbers(en):\n", "    if False:\n"),
     # the names file (names_file, read_names_file)
     "lines written in the order given (q50 readings)": (SHOP_READINGS, "    ordered = sorted(readings, key=lambda reading: reading.barcode)\n", "    ordered = list(readings)\n"),
     "a barcode written twice (q50 readings)": (SHOP_READINGS, "    if twice:\n", "    if False:\n"),
@@ -6903,7 +6894,9 @@ MUTATIONS = {
     'a hash unchecked (q50 choose)': (SHOP_RELEASE, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
     'a failing release stopping the build (q50 choose)': (SHOP_RELEASE, '        return None, f"the names file breaks its contract: {error}"\n', '        raise\n'),
     'no fallback to an earlier release (q50 choose)': (SHOP_RELEASE, '        for key in keys:\n', '        for key in keys[:1]:\n'),
-    'a held product shown (q50 choose)': (SHOP_RELEASE, 'Extra(shown if used.shown and code not in used.held else ""', 'Extra(shown if used.shown else ""'),
+    'a held product shown (q50 choose)': (SHOP_RELEASE, 'Extra(reading.en if used.shown and code not in used.held else ""', 'Extra(reading.en if used.shown else ""'),
+    # Task 21, the count: a page and a search entry show the model's en alone; the count's words put back
+    'the count put back on a page and a search entry (q50 choose)': (SHOP_RELEASE, 'Extra(reading.en if used.shown and', 'Extra((f"{reading.en}, {int(reading.size[0])} pack" if reading.size and reading.size[1] == "units" and item.size and item.size[1] == "gml" else reading.en) if used.shown and'),
     'a failing name stopping the morning (q50 choose)': (SHOP_RELEASE, '    return Release(key, found.id, True, found.shown, held, read.readings, read.skipped, card), None\n', '    if sum(read.skipped.values()):\n        return None, "a line failed"\n    return Release(key, found.id, True, found.shown, held, read.readings, read.skipped, card), None\n'),
     'the limit alert every morning (q50 choose)': (SHOP_RELEASE, '> UNREAD_LIMIT >= (before.get("without") or 0):', '> UNREAD_LIMIT:'),
     'the fall alert on a rise (q50 choose)': (SHOP_RELEASE, 'found["with"] < before["with"]:', 'found["with"] != before["with"]:'),
@@ -6945,7 +6938,7 @@ MUTATIONS = {
     # Task 17's ruling R15 (the owner's decision of 16 December 2026): the site-day file names the release used and
     # its counts alone; the release tried and the cause are the run's, in the outcome and the summary.
     'the cause written into the site-day file (q50 choose)': (SHOP_RELEASE, '    before = (previous or {}).get("names") or {}\n', '    found["cause"] = names.cause\n    before = (previous or {}).get("names") or {}\n'),
-    'a block written with no release used (q50 choose)': (SHOP_RELEASE, '    if used is None:\n        return None, []\n', '    if used is None:\n        return dict.fromkeys(("with", "without", "held", "shown", "skipped", "count_cases")), []\n'),
+    'a block written with no release used (q50 choose)': (SHOP_RELEASE, '    if used is None:\n        return None, []\n', '    if used is None:\n        return dict.fromkeys(("with", "without", "held", "shown", "skipped")), []\n'),
     'a published day naming no release listing releases (q50 choose)': (SHOP_RELEASE, '.get("names_used")\n', '.get("names_used", NOT_PINNED)\n'),
     "the outcome's release tried left out (q50 choose)": (SHOP_BUILD, 'names_tried=chosen.tried,', 'names_tried=None,'),
     "the outcome's release used left out (q50 choose)": (SHOP_BUILD, 'names_used=names_used, names_cause', 'names_used=None, names_cause'),
@@ -7032,7 +7025,6 @@ MUTATIONS = {
     'an unescaped brand (q50 read)': (NAMES_READ, '((label, _bdi(brand)) for label, brand in brands)', '((label, f"<bdi>{brand}</bdi>") for label, brand in brands)'),
     'an unescaped name the registry lacks (q50 read)': (NAMES_READ, '", ".join(map(_span, row.also))', '", ".join(row.also)'),
     'the English name left off the page (q50 read)': (NAMES_READ, '_names(row.item, row.english)', '_names(row.item, None)'),
-    'the English name shown without its count (q50 read)': (NAMES_READ, 'english=shown_name(reading, item)[0]', 'english=reading.en'),
     'a name the registry holds shown as another, unlike only before normalising (q50 read)': (NAMES_READ, 'if normalize(name) not in published)', 'if name not in item.names.values())'),
     'a name the registry lacks left out (q50 read)': (NAMES_READ, ' if row.also else []\n', ' if False else []\n'),
     "the chains' size left out (q50 read)": (NAMES_READ, 'chains_size=NONE if item.size is None else size_text(Size(*item.size))', 'chains_size=NONE'),

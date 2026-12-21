@@ -219,8 +219,7 @@ def test_the_names_block_and_inputs_only_with_a_release():
     B12 compares them, as every key but the provenance."""
     assert [field.name for field in fields(Inputs)] == ["items_tables", "registry", "names_used"]
     used = "names/releases/2026-12-08.1.json"
-    block = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": {"not in the registry": 0, "fails a check": 0},
-             "count_cases": {"none": 2}}
+    block = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": {"not in the registry": 0, "fails a check": 0}}
     found = _site_day(inputs=replace(INPUTS, names_used=used), names=block)
     assert found["inputs"] == {"items_tables": list(INPUTS.items_tables), "registry": INPUTS.registry,
                                "names_used": used}

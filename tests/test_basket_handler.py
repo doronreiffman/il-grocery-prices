@@ -1688,7 +1688,7 @@ def test_the_summary_names_the_release_it_used(morning, tmp_root, outcomes):
     assert summary["alerts"] == [] and ("list", "names/releases/") in morning.reads
     published = json.loads(deps.site.objects["site-days/2026-01-01.json"][0])
     assert published["inputs"]["names_used"] == _key(RELEASE) and "names_tried" not in published["inputs"]
-    assert set(published["names"]) == {"with", "without", "held", "shown", "skipped", "count_cases"}
+    assert set(published["names"]) == {"with", "without", "held", "shown", "skipped"}
 
 
 def test_names_alerts_reach_the_fail_body(morning, tmp_root):

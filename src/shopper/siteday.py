@@ -43,8 +43,8 @@ facts of one run, for the site run's summary and alerts, never this file's: Task
   every day scored to date, for the site check's links to past scores files (the second pre-flight's B2); and
   `out_of_reach`, the frozen days whose window the build's read no longer holds, left unscored (Task 13's ruling).
 - `names`, only when the build used a release of the model's names (`shopper.release.block`): the products with an
-  English name and without, held, shown, the names file's lines skipped and the count's cases. Left out when no
-  release was used, for a cause or none at all (R15).
+  English name and without, held, shown and the names file's lines skipped. Left out when no release was used, for a
+  cause or none at all (R15).
 
 Every value is JSON-ready, as the file reads back: lists, text, numbers, None. The file is written as the basket's day
 files are (`basket.page.render_day`: keys sorted, Hebrew as written).

@@ -1,5 +1,5 @@
-"""A model's reading and the checks it must pass, the count beside a weight, the page rules for the model's span and
-the names file (`shopper.readings`; the product-names plan's Task 11). Names, makers and barcodes are synthetic."""
+"""A model's reading and the checks it must pass, the page rules for the model's span and the names file
+(`shopper.readings`; the product-names plan's Task 11). Names, makers and barcodes are synthetic."""
 import json
 import re
 from dataclasses import replace
@@ -10,10 +10,9 @@ from types import MappingProxyType
 import pytest
 
 from shopper.history import Covered
-from shopper.readings import (COUNT_FORM, JOINING, MAX_FAILING, MODEL_SPAN, SCHEMA_VERSION, UNITS, BadNamesFile,
-                              HebrewNames, NamesFile, Reading, ReadingInput, from_answer, he_problems, hebrew_names,
-                              input_problems, names_file, page_problems, read_names_file, searched_names, shown_name,
-                              text_problems)
+from shopper.readings import (JOINING, MAX_FAILING, MODEL_SPAN, SCHEMA_VERSION, UNITS, BadNamesFile, HebrewNames,
+                              NamesFile, Reading, ReadingInput, from_answer, he_problems, hebrew_names, input_problems,
+                              names_file, page_problems, read_names_file, searched_names, text_problems)
 from shopper.search import normalize
 
 DAY = date(2026, 11, 23)
@@ -68,7 +67,6 @@ def test_the_constants_are_the_plans():
     assert SCHEMA_VERSION == 1
     assert UNITS == ("g", "kg", "ml", "l", "units")
     assert MODEL_SPAN == '<span class="by-ai" lang="en">{}</span>'
-    assert COUNT_FORM == "{en}, {count} pack"
     assert JOINING == ("a", "an", "and", "&", "for", "in", "of", "on", "or", "the", "to", "with")
     assert MAX_FAILING == 0.01
 
@@ -338,46 +336,6 @@ def test_an_ampersand_stays_itself_in_every_rule_that_reads_he_or_the_brand():
 ])
 def test_page_problems_match_whole_words(text, expected):
     assert page_problems(text) == expected
-
-
-TORTILLAS = _covered(names={"ramilevy": "טורטיות מחיטה מלאה 6 יח' 360 גרם", "osherad": "טורטיה מלאה 360 גרם"},
-                     size=(Decimal("360"), "gml"))
-
-
-def _counted(count):
-    """A product sold by weight whose published name states `count` items."""
-    return _covered(names={"ramilevy": f"קיסמים {count} יח' 50 גרם"}, size=(Decimal("50"), "gml"))
-
-
-def _count(en="Whole wheat tortillas", amount="6", unit="units"):
-    return _reading(en=en, size=(Decimal(amount), unit))
-
-
-@pytest.mark.parametrize("reading, item, expected", [
-    (_count(), TORTILLAS, ("Whole wheat tortillas, 6 pack", "added")),
-    (_count(amount="6.0"), TORTILLAS, ("Whole wheat tortillas, 6 pack", "added")),
-    # not a count beside a weight or a volume
-    (_count(), replace(TORTILLAS, size=None), ("Whole wheat tortillas", "none")),
-    (_count(), replace(TORTILLAS, size=(Decimal("6"), "unit")), ("Whole wheat tortillas", "none")),
-    (_count(amount="360", unit="g"), TORTILLAS, ("Whole wheat tortillas", "none")),
-    (replace(_count(), size=None), TORTILLAS, ("Whole wheat tortillas", "none")),
-    # a whole number from 2 to 999
-    (_count(en="Toothpicks", amount="1"), _counted("1"), ("Toothpicks", "not a whole number from 2 to 999")),
-    (_count(en="Toothpicks", amount="2"), _counted("2"), ("Toothpicks, 2 pack", "added")),
-    (_count(en="Toothpicks", amount="999"), _counted("999"), ("Toothpicks, 999 pack", "added")),
-    (_count(en="Toothpicks", amount="1000"), _counted("1000"), ("Toothpicks", "not a whole number from 2 to 999")),
-    (_count(en="Toothpicks", amount="2.5"), _counted("2.5"), ("Toothpicks", "not a whole number from 2 to 999")),
-    # standing as a number in a published name
-    (_count(amount="8"), TORTILLAS, ("Whole wheat tortillas", "not in a published name")),
-    (_count(amount="36"), TORTILLAS, ("Whole wheat tortillas", "not in a published name")),    # inside 360
-    # not already in the name
-    (_count(en="6 whole wheat tortillas"), TORTILLAS, ("6 whole wheat tortillas", "already in the name")),
-    # the longer name passing every check: 60 characters, then 61
-    (_count(en="W" * 52), TORTILLAS, ("W" * 52 + ", 6 pack", "added")),
-    (_count(en="W" * 53), TORTILLAS, ("W" * 53, "fails a check")),
-])
-def test_shown_name(reading, item, expected):
-    assert shown_name(reading, item) == expected
 
 
 def test_names_file_round_trip():

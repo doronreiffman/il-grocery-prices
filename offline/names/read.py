@@ -16,7 +16,7 @@ record are named for the run, the second's with "-2" (`read_name`).
 
 A row, on both pages and in the readers' data (`read_data`), is the product as its page will show it: the
 product page's own names block (`shopper.product._names`: each published name with who lists it, then the English name,
-labelled, as `shopper.readings.shown_name` gives it), and beside it any other name the model was given that the
+labelled, the reading's `en` as the model wrote it), and beside it any other name the model was given that the
 registry's day lacks (compared once normalised), the manufacturer strings it was given (`names.inputs.given`), the size
 the chains state, as the product page writes it, and the brand and size the model read; "none" for an empty one. Every
 chain's and model's value is escaped, in an element of its own with a direction. The review page shows both runs' brands
@@ -70,7 +70,7 @@ from names.searches import ShortDraw, ordered
 from shopper.columns import COLUMNS
 from shopper.history import Covered
 from shopper.product import _names, _span
-from shopper.readings import Reading, shown_name
+from shopper.readings import Reading
 from shopper.search import normalize
 from shopper.shell import text
 
@@ -189,7 +189,7 @@ def read_name(run_id: str, draw: int) -> str:
 def _row(item: Covered, snapshot: Snapshot, reading: Reading) -> _Row:
     found = given(snapshot, item.code)
     published = {normalize(name) for name in item.names.values()}
-    return _Row(item=item, english=shown_name(reading, item)[0],
+    return _Row(item=item, english=reading.en,
                 also=tuple(name for name in found.names if normalize(name) not in published), makers=found.makers,
                 chains_size=NONE if item.size is None else size_text(Size(*item.size)), brand=reading.brand or NONE,
                 size=NONE if reading.size is None else f"{reading.size[0]:f} {reading.size[1]}")

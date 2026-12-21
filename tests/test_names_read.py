@@ -39,7 +39,7 @@ from names.release import held, merge_into, release_body, run_of, unheld
 from names.searches import HELD_OUT, TUNING, Search, ShortDraw, freeze_body, ordered
 from shopper.history import REGISTRY, REGISTRY_NULLABLE, Covered, covered_path, read_covered
 from shopper.product import _names
-from shopper.readings import Reading, page_problems, shown_name
+from shopper.readings import Reading, page_problems
 from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, succeeded
 from test_names_check import CHECKED, REFUSAL, a_check, edit_lines, said
 from test_names_release import a_release
@@ -180,7 +180,7 @@ def test_a_page_is_one_file_with_nothing_fetched():
 
 def full_row():
     """A product with everything a row can show: two published names, one the registry lacks, two manufacturer strings,
-    a size from the chains, and a reading with a count the page adds."""
+    a size from the chains, and a reading that counts six of a product sold by weight."""
     item = product(code(1), {"shufersal-deal": "טורטיה 6 יחידות", "ramilevy": "טורטיה מלאה 6",
                              "osherad": "טורטיה מלאה 6"}, (Decimal("480"), "gml"))
     snap = snapshot({code(1): (["טורטיה 6 יחידות", "טורטיה מלאה 6", "טורטיה  מלאה 6", "טורטיות מקמח מלא"],
@@ -201,11 +201,9 @@ def one_page(row) -> str:
 def test_a_row_shows_the_product_as_its_page_will():
     item, _, found = row = full_row()
     page = one_page(row)
-    shown = shown_name(found, item)[0]
-    assert shown == "Whole wheat tortillas, 6 pack"                          # the premise: a count added
-    assert page.count(_names(item, shown)) == 1                              # the product page's own string
-    assert ('<li class="english">English name written by AI <span class="by-ai" lang="en">Whole wheat tortillas, 6 '
-            "pack</span></li>") in page
+    assert page.count(_names(item, found.en)) == 1                           # the product page's own string
+    assert ('<li class="english">English name written by AI <span class="by-ai" lang="en">Whole wheat tortillas'
+            "</span></li>") in page                                         # the model's en, no count added
     # beside it: the name the registry lacks (once normalised, so not the one with a second space), the makers (no
     # placeholder), the chains' size and the reading's brand and size
     assert ('<div><dt>Another name also given to the model</dt><dd><span class="as-listed" lang="he" dir="rtl">'
@@ -260,7 +258,7 @@ def test_the_data_holds_the_page_s_content():
     assert data["products"] == [
         {"n": 1, "barcode": bare.code, "english": "Milk", "names": {"Rami Levy": "חלב"}, "also_given": [],
          "manufacturers": [], "chains_size": "none", "brand": "none", "size": "none"},
-        {"n": 2, "barcode": item.code, "english": "Whole wheat tortillas, 6 pack",
+        {"n": 2, "barcode": item.code, "english": "Whole wheat tortillas",
          "names": {"Osher Ad": "טורטיה מלאה 6", "Rami Levy": "טורטיה מלאה 6", "Shufersal Deal": "טורטיה 6 יחידות"},
          "also_given": ["טורטיות מקמח מלא"], "manufacturers": ["Osem", "אסם השקעות"], "chains_size": "480 g/ml",
          "brand": "אסם", "size": "6 units"}]

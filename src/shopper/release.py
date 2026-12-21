@@ -45,23 +45,22 @@ and no block, and B12 then stops the run unless the day is revised.
 
 The model's names (`extras`, R5), for each product with a reading of a release with names on: the names the word index
 files, `shopper.readings.searched_names` (the English name, then the Hebrew names `hebrew_names` keeps against the
-product's published names, as the scorer's row C files them); the English name as shown, `shown_name`'s, when the
-release is shown and the product is not held, else ""; and the count's cases, `shown_name`'s, over every product with a
-reading. `english` gives a page's English name, or None.
+product's published names, as the scorer's row C files them); and the English name a page and a search entry show, the
+reading's `en` as the model wrote it, nothing added (the owner's decision of 21 December 2026: the check reads `en`
+alone), when the release is shown and the product is not held, else "". `english` gives a page's English name, or None.
 
 The site-day file's names block (`block`, R9 and R10 as R15 changed them), written only when a release was used: with
 (the covered products with a reading, held ones among them), held, shown (with less held when the release is shown,
-else 0), without (the covered less with), skipped (the names file's) and the count's cases. Names off: with, held and
-shown 0, the others null. None used, for a cause or none at all: no block. Its alerts, against the latest published
-site-day file before the day: "names: products without an English name passed 1,000 (<n> today)" on the morning
-`without` first passes UNREAD_LIMIT (the previous file's null, absent or at most the limit); "names: products with an
-English name fell from <before> to <now>" when `with` falls, both numbers.
+else 0), without (the covered less with) and skipped (the names file's). Names off: with, held and shown 0, the others
+null. None used, for a cause or none at all: no block. Its alerts, against the latest published site-day file before
+the day: "names: products without an English name passed 1,000 (<n> today)" on the morning `without` first passes
+UNREAD_LIMIT (the previous file's null, absent or at most the limit); "names: products with an English name fell from
+<before> to <now>" when `with` falls, both numbers.
 """
 import hashlib
 import json
 import logging
 import re
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
@@ -71,7 +70,7 @@ from typing import Protocol
 from botocore.exceptions import BotoCoreError, ClientError
 
 from shopper.history import Covered
-from shopper.readings import SCHEMA_VERSION, BadNamesFile, Reading, read_names_file, searched_names, shown_name
+from shopper.readings import SCHEMA_VERSION, BadNamesFile, Reading, read_names_file, searched_names
 from shopper.wordindex import Extra
 
 NAMES = "names/"
@@ -363,19 +362,17 @@ def pinned_by(published: Mapping | None):
     return NOT_PINNED if published is None else published["inputs"].get("names_used")
 
 
-def extras(names: Names, covered: Mapping[str, Covered]) -> tuple[dict[str, Extra], dict[str, int]]:
-    """The word index's model names by barcode, and the count's cases (the module's docstring, R5)."""
+def extras(names: Names, covered: Mapping[str, Covered]) -> dict[str, Extra]:
+    """The word index's model names by barcode (the module's docstring, R5)."""
     used = names.used
     if used is None or not used.names_on:
-        return {}, {}
-    found, cases = {}, Counter()
+        return {}
+    found = {}
     for code, reading in used.readings.items():
         item = covered[code]
-        shown, case = shown_name(reading, item)
-        found[code] = Extra(shown if used.shown and code not in used.held else "",
+        found[code] = Extra(reading.en if used.shown and code not in used.held else "",
                             searched_names(reading, item.names.values()))
-        cases[case] += 1
-    return found, dict(sorted(cases.items()))
+    return found
 
 
 def english(extras: Mapping[str, Extra], code: str) -> str | None:
@@ -384,20 +381,18 @@ def english(extras: Mapping[str, Extra], code: str) -> str | None:
     return found.shown or None if found is not None else None
 
 
-def block(names: Names, covered: Mapping[str, Covered], counts: Mapping[str, int],
-          previous: Mapping | None) -> tuple[dict | None, list[str]]:
+def block(names: Names, covered: Mapping[str, Covered], previous: Mapping | None) -> tuple[dict | None, list[str]]:
     """The site-day file's names block, None when no release was used, and its alerts against the previous published
     site-day file `previous` (the module's docstring, R9, R10 and R15)."""
     used = names.used
     if used is None:
         return None, []
     if not used.names_on:
-        found = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
+        found = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None}
     else:
         count, held = len(used.readings), len(used.held & used.readings.keys())
         found = {"with": count, "without": len(covered) - count, "held": held,
-                 "shown": count - held if used.shown else 0, "skipped": dict(used.skipped),
-                 "count_cases": dict(sorted(counts.items()))}
+                 "shown": count - held if used.shown else 0, "skipped": dict(used.skipped)}
     before = (previous or {}).get("names") or {}
     alerts = []
     if found["without"] is not None and found["without"] > UNREAD_LIMIT >= (before.get("without") or 0):

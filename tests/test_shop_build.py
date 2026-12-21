@@ -1255,7 +1255,7 @@ def test_the_word_entries_carry_the_model_names(tmp_path, monkeypatch):
     found = _site_day(site)
     assert found["inputs"]["names_used"] == _key(NEWER) and "names_tried" not in found["inputs"]
     assert found["names"] == {"with": 2, "without": 3, "held": 1, "shown": 1,
-                              "skipped": {"not in the registry": 0, "fails a check": 0}, "count_cases": {"none": 2}}
+                              "skipped": {"not in the registry": 0, "fails a check": 0}}
     assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (_key(NEWER), _key(NEWER), None)
     assert outcome.names_alerts == []
 
@@ -1488,8 +1488,8 @@ def test_the_method_page_counts_the_names_the_pages_show(tmp_path):
         _build(data, site, names=ArchiveNames(store))
         assert _method_names(site) == (SHOWN_COUNTS if case == "shown" else None), case
         if case == "shown":
-            assert _site_day(site)["names"] | {"skipped": None, "count_cases": None} == {
-                "with": 2, "without": 3, "held": 1, "shown": 1, "skipped": None, "count_cases": None}
+            assert _site_day(site)["names"] | {"skipped": None} == {
+                "with": 2, "without": 3, "held": 1, "shown": 1, "skipped": None}
             assert _build(data, site, names=ArchiveNames(store), now=AFTER_LATER).unchanged
             assert _method_names(site) == SHOWN_COUNTS
 

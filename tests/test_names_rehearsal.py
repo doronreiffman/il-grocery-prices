@@ -82,10 +82,10 @@ NDJSON = "application/x-ndjson"
 # The site-day file's names block for each kind of release used here, and the method page's sentence for each shown one
 # (the owner's of 2026-12-17, T19-R2).
 SKIPPED = {"not in the registry": 0, "fails a check": 0}
-SHOWN_BLOCK = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": SKIPPED, "count_cases": {"none": 2}}
+SHOWN_BLOCK = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": SKIPPED}
 SEARCH_ONLY_BLOCK = SHOWN_BLOCK | {"shown": 0}
 HELD_BLOCK = SHOWN_BLOCK | {"held": 1, "shown": 1}
-OFF_BLOCK = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
+OFF_BLOCK = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None}
 SHOWN_SENTENCE = "2 of the 3 products here show an English name written by AI; 1 has none yet."
 HELD_SENTENCE = ("1 of the 3 products here shows an English name written by AI; 1 more waits for a check; 1 has none "
                  "yet.")

@@ -598,8 +598,8 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     published_day, previous = _published_day(site_dir, day), _previous(site_dir, day)
     chosen = choose(names, day, pinned_by(published_day), covered_now)
     names_used = None if chosen.used is None else chosen.used.key
-    word_extras, cases = extras(chosen, covered_now)
-    names_block, block_alerts = block(chosen, covered_now, cases, previous)
+    word_extras = extras(chosen, covered_now)
+    names_block, block_alerts = block(chosen, covered_now, previous)
     for alert in [*chosen.alerts, *block_alerts]:   # into the log now: a rerun B12 stops never returns the outcome
         log.warning("%s", alert)
     seconds["names"] = time.perf_counter() - started

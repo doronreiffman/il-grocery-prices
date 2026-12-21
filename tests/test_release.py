@@ -18,10 +18,11 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 
 from basket.archive import MemoryArchive
 from shopper.history import Covered
-from shopper.readings import Reading, names_file
+from shopper.product import _names
+from shopper.readings import MODEL_SPAN, Reading, names_file
 from shopper.release import (NOT_PINNED, RELEASES, UNREAD_LIMIT, ArchiveNames, FileRef, FolderNames, Names, Release,
                              ReleaseFile, block, choose, english, extras, pinned_by, release_body)
-from shopper.wordindex import Extra
+from shopper.wordindex import Extra, entry
 
 DAY = date(2026, 12, 10)                    # the build's day
 REGISTRY_DAY = date(2026, 12, 7)            # the names files' registry
@@ -345,7 +346,7 @@ def test_names_off_is_the_release_file_alone():
     found = choose(ArchiveNames(store), DAY, NOT_PINNED, REGISTRY)
     assert found.used == Release(key=_key("2026-12-09.1"), id="2026-12-09.1", names_on=False, shown=True,
                                  held=frozenset(), readings={}, skipped={}, scorecard=None)
-    assert extras(found, REGISTRY) == ({}, {})
+    assert extras(found, REGISTRY) == {}
 
 
 def test_a_key_not_of_a_release_is_passed_over(caplog):
@@ -380,7 +381,7 @@ def test_a_name_the_check_refuses_is_skipped_not_fatal():
     assert (found.used.id, found.cause, found.alerts) == ("2026-12-09.1", None, ())
     assert found.used.skipped == {"not in the registry": 0, "fails a check": 1}
     assert len(found.used.readings) == 99 and codes[7] not in found.used.readings
-    names_block, alerts = block(found, registry, extras(found, registry)[1], None)
+    names_block, alerts = block(found, registry, None)
     assert (names_block["skipped"], names_block["with"], names_block["without"], alerts) == (
         {"not in the registry": 0, "fails a check": 1}, 99, 1, [])
 
@@ -399,49 +400,58 @@ def _chosen(used: Release | None, cause: str | None = None) -> Names:
 def test_held_products_are_searched_not_shown():
     """Each product with a reading files its English name and the Hebrew names `hebrew_names` keeps
     (`searched_names`, as the scorer's row C does); a held product, or every one of a search-only release, shows
-    none. The count's cases are counted over every product with a reading, held ones too."""
-    found, cases = extras(_chosen(_used(held=frozenset({B}))), REGISTRY)
+    none."""
+    found = extras(_chosen(_used(held=frozenset({B}))), REGISTRY)
     assert found == {A: Extra("Cottage cheese", ("Cottage cheese", "קוטג")),
                      B: Extra("", ("Whole wheat tortillas", "טורטיה"))}
-    assert cases == {"added": 1, "none": 1}
-    shown, _ = extras(_chosen(_used()), REGISTRY)
-    assert shown[B] == Extra("Whole wheat tortillas, 6 pack", ("Whole wheat tortillas", "טורטיה"))
-    search_only, _ = extras(_chosen(_used(shown=False)), REGISTRY)
+    shown = extras(_chosen(_used()), REGISTRY)
+    assert shown[B] == Extra("Whole wheat tortillas", ("Whole wheat tortillas", "טורטיה"))
+    search_only = extras(_chosen(_used(shown=False)), REGISTRY)
     assert {code: extra.shown for code, extra in search_only.items()} == {A: "", B: ""}
     assert {code: extra.names for code, extra in search_only.items()} == {code: extra.names for code, extra in
                                                                          found.items()}
-    assert extras(_chosen(None, "a cause"), REGISTRY) == ({}, {})
+    assert extras(_chosen(None, "a cause"), REGISTRY) == {}
+
+
+def test_a_page_and_a_search_entry_show_the_model_s_english_name_alone():
+    """The English name a product page and its search entry show is the model's `en`, as the model wrote it and the
+    check read it: nothing is added to it, not even a count, for the tortillas, sold by weight, whose reading counts
+    six and whose published name says 6."""
+    found = extras(_chosen(_used()), REGISTRY)
+    assert english(found, B) == TORTILLAS.en == "Whole wheat tortillas"
+    on_page = _names(REGISTRY[B], english(found, B))                    # the product page's list of names
+    assert f'{MODEL_SPAN.format("Whole wheat tortillas")}</li>' in on_page
+    assert entry(REGISTRY[B], found[B])[2] == "Whole wheat tortillas"   # the search entry's English name
 
 
 def test_a_hebrew_name_equal_to_a_published_one_is_not_filed():
     reading = replace(COTTAGE, he=("גבינת קוטג 5% 250 גרם", "קוטג"))
-    found, _ = extras(_chosen(_used(readings={A: reading})), REGISTRY)
+    found = extras(_chosen(_used(readings={A: reading})), REGISTRY)
     assert found[A].names == ("Cottage cheese", "קוטג")
 
 
 def test_english_is_the_name_as_shown_or_none():
-    found, _ = extras(_chosen(_used(held=frozenset({B}))), REGISTRY)
+    found = extras(_chosen(_used(held=frozenset({B}))), REGISTRY)
     assert [english(found, code) for code in (A, B, C)] == ["Cottage cheese", None, None]
 
 
 def test_the_names_block_counts():
     """with: the products with a reading, held ones among them; held; shown, with less held when shown, else 0;
-    without, the covered less with; skipped, the names file's; the count's cases; no cause, even beside one (R15).
+    without, the covered less with; skipped, the names file's; no cause, even beside one (R15).
     Names off: with, held and shown 0, the rest null. No release used, for a cause or none at all: no block, no alert
     (R9 and R10, as R15 changed them)."""
     used = _used(held=frozenset({B}))
-    found, alerts = block(Names(used.key, used, "a cause", ()), REGISTRY, {"added": 1, "none": 1}, None)
+    found, alerts = block(Names(used.key, used, "a cause", ()), REGISTRY, None)
     assert found == {"with": 2, "without": 1, "held": 1, "shown": 1,
-                     "skipped": {"not in the registry": 0, "fails a check": 0},
-                     "count_cases": {"added": 1, "none": 1}}
+                     "skipped": {"not in the registry": 0, "fails a check": 0}}
     assert alerts == []
-    assert block(_chosen(replace(used, shown=False)), REGISTRY, {}, None)[0]["shown"] == 0
+    assert block(_chosen(replace(used, shown=False)), REGISTRY, None)[0]["shown"] == 0
     off = _used(names_on=False, readings={}, skipped={})
-    assert block(Names(off.key, off, "a cause", ()), REGISTRY, {}, None)[0] == {
-        "with": 0, "without": None, "held": 0, "shown": 0, "skipped": None, "count_cases": None}
+    assert block(Names(off.key, off, "a cause", ()), REGISTRY, None)[0] == {
+        "with": 0, "without": None, "held": 0, "shown": 0, "skipped": None}
     before = {"names": {"with": 5, "without": 2000}}
-    assert block(Names("k", None, "a cause", ()), REGISTRY, {}, before) == (None, [])
-    assert block(Names(None, None, None, ()), REGISTRY, {}, before) == (None, [])
+    assert block(Names("k", None, "a cause", ()), REGISTRY, before) == (None, [])
+    assert block(Names(None, None, None, ()), REGISTRY, before) == (None, [])
 
 
 def _registry_of(count: int) -> dict[str, Covered]:
@@ -453,7 +463,7 @@ def _morning(with_count: int, without: int, previous: dict | None) -> tuple[dict
     alerts after the previous site-day file `previous`."""
     registry = _registry_of(with_count + without)
     used = _used(readings={code: replace(COTTAGE, barcode=code) for code in list(registry)[:with_count]})
-    return block(_chosen(used), registry, {}, previous)
+    return block(_chosen(used), registry, previous)
 
 
 def test_the_alert_on_the_limit_fires_once():
@@ -474,15 +484,15 @@ def test_the_alert_when_with_falls():
     (names off counts 0): a rise or an equal count, or no count on either side, gives none."""
     previous = {"names": {"with": 24560, "without": 283}}
     off = _used(names_on=False, readings={}, skipped={})
-    assert block(_chosen(off), REGISTRY, {}, previous)[1] == ["names: products with an English name fell from 24,560 "
-                                                              "to 0"]
+    assert block(_chosen(off), REGISTRY, previous)[1] == ["names: products with an English name fell from 24,560 "
+                                                          "to 0"]
     assert _morning(3, 1, {"names": {"with": 2, "without": 2}})[1] == []                  # a rise
     assert _morning(3, 1, {"names": {"with": 3, "without": 1}})[1] == []                  # equal
     assert _morning(2, 1, {"names": {"with": 3, "without": 0}})[1] == ["names: products with an English name fell "
                                                                        "from 3 to 2"]
     assert _morning(2, 1, {"names": {"with": None, "without": None}})[1] == []           # none used before
     assert _morning(2, 1, {})[1] == []                                                   # no names block before
-    assert block(Names("k", None, "a cause", ()), REGISTRY, {}, previous)[1] == []      # none used today
+    assert block(Names("k", None, "a cause", ()), REGISTRY, previous)[1] == []          # none used today
 
 
 def test_the_pin_is_the_published_days_release():

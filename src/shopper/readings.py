@@ -1,7 +1,7 @@
-"""A model's reading of a product: the checks it must pass before any of its names is used, the count shown beside a
-weight, the page rules for the model's span and the names file (docs/product-names.md, sections 1 and 3; the
-product-names plan's Task 11 and its calls 14 to 18). It runs in the site's build on Lambda as well as in the batch on
-the Mac, so it imports nothing from the model's SDK (tests/test_dependencies.py).
+"""A model's reading of a product: the checks it must pass before any of its names is used, the page rules for the
+model's span and the names file (docs/product-names.md, sections 1 and 3; the product-names plan's Task 11 and its calls
+14 to 17). It runs in the site's build on Lambda as well as in the batch on the Mac, so it imports nothing from the
+model's SDK (tests/test_dependencies.py).
 
 A reading. `from_answer` reads a model's answer, or a names file's line less its barcode, into a `Reading`, or returns
 the shape rule it breaks: an object of exactly en, he, brand and size; en and brand strings; he a list of strings; size
@@ -48,12 +48,6 @@ Read raw, a name would be unescaped once more than on the page: an entity name w
 allows, would turn into a letter ("scam&aacute" into "scam" and an accented a) and hide a phrase that the site check
 then finds.
 
-The count (`shown_name`, call 18). When the registry's size is a weight or a volume ("gml") and the reading's size is
-in "units", its amount is added to the English name as COUNT_FORM ("Whole wheat tortillas, 6 pack") when it is a
-whole number from 2 to 999, stands as a number in one of the product's published names, is not a number in en
-already, and the longer name passes `text_problems`. The case names which: "none" (no count beside a weight), "added",
-or the first condition failed.
-
 The names file: line 1 exactly `{"schema": 1, "registry": "<day>", "lines": N}`, the registry's day written
 YYYY-MM-DD; then N lines in barcode order, none twice, each `{"barcode", "en", "he", "brand", "size"}`, the size as an
 answer writes it; JSON with every letter as itself, in UTF-8, each line ending in a new line. `read_names_file`
@@ -67,7 +61,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -82,7 +76,6 @@ UNITS = ("g", "kg", "ml", "l", "units")
 # The model's English name on a page: escaped, in a span of its own, which the site check reads for `page_problems`
 # and then cuts out, as it cuts a chain's (docs/product-names.md, section 3).
 MODEL_SPAN = '<span class="by-ai" lang="en">{}</span>'
-COUNT_FORM = "{en}, {count} pack"
 JOINING = ("a", "an", "and", "&", "for", "in", "of", "on", "or", "the", "to", "with")
 MAX_FAILING = 0.01
 
@@ -106,7 +99,6 @@ WEB_ADDRESS = re.compile(r"www\.|\w\.(?:com|net|org|il|io|co|info|biz)\b", re.I)
 WEIGHT_OR_VOLUME = re.compile(r"\d ?(?:mg|g|gr|grams?|kg|kilos?|kilograms?|ml|cl|l|lt|liters?|litres?|oz)\b", re.I)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 NEVER_WHOLE = tuple((phrase, re.compile(rf"\b{re.escape(flatten(phrase))}\b")) for phrase in NEVER)
-FEWEST, MOST = 2, 999
 HEAD = re.compile(r'\{"schema": (?P<schema>0|[1-9][0-9]*), "registry": "(?P<day>[0-9]{4}-[0-9]{2}-[0-9]{2})", '
                   r'"lines": (?P<count>0|[1-9][0-9]*)\}')
 
@@ -287,24 +279,6 @@ def page_problems(text: str) -> list[str]:
     problems += [f"a never phrase: {phrase!r}" for phrase, whole in NEVER_WHOLE if whole.search(flat)]
     words = sorted({found.group(0) for found in PRONOUNS.finditer(flat)})
     return problems + [f"the word {word!r}" for word in words]
-
-
-def shown_name(reading: Reading, item: Covered) -> tuple[str, str]:
-    """The English name as a page shows it for `item`, and the count's case (the module's docstring)."""
-    en = reading.en
-    if item.size is None or item.size[1] != "gml" or reading.size is None or reading.size[1] != "units":
-        return en, "none"
-    count = reading.size[0]
-    if count != int(count) or not FEWEST <= count <= MOST:
-        return en, "not a whole number from 2 to 999"
-    if count not in set().union(*map(_numbers, item.names.values())):
-        return en, "not in a published name"
-    if count in _numbers(en):
-        return en, "already in the name"
-    longer = COUNT_FORM.format(en=en, count=int(count))
-    if text_problems(replace(reading, en=longer)):
-        return en, "fails a check"
-    return longer, "added"
 
 
 def _line(reading: Reading) -> dict:
