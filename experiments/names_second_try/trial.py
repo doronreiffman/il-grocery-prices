@@ -98,8 +98,8 @@ CHECK_SYSTEM = "\n\n".join((
     "borne out by the names, or by common knowledge of a product or brand they plainly name.",
 
     "These alone are no reason for doubt: a detail, a size or a count left out; plain or clumsy wording; how a Hebrew "
-    "brand is spelled in English letters; a cut-off word completed the one way that makes sense. Most of the names are "
-    "right.",
+    "brand is spelled in English letters; a brand you have not met, where the names or the manufacturer field show it as "
+    "one; a cut-off word completed the one way that makes sense. Most of the names are right.",
 
     "Examples.",
     *(f"Input: {json.dumps(asked, ensure_ascii=False)}\nAnswer: {json.dumps(answer, ensure_ascii=False)}"
@@ -107,9 +107,11 @@ CHECK_SYSTEM = "\n\n".join((
 ))
 
 _LENGTH = "3 to 60 characters: the letters A to Z"
-_EMPTY = ("When a Hebrew word or abbreviation in the names is one you do not know, or could mean two different things "
-          'here, and nothing in the input settles it, "en" is an empty string: a missing name is better than a guessed '
-          "one. Otherwise ")
+_EMPTY = ("A piece of a name the English can do without (a cut-off end, a code) is left out, and a brand you have not met "
+          "is still a brand where the names or the manufacturer field show it as one. But when the English name would "
+          "rest on a Hebrew word or abbreviation you do not know, or one that could mean two different things here, and "
+          'nothing in the input settles it, "en" is an empty string: a missing name is better than a guessed one. '
+          "Otherwise ")
 
 
 def changed_once(text: str, old: str, new: str) -> str:
@@ -337,6 +339,8 @@ def collect(api, out: Path, name: str) -> None:
                 used[token] += usage.get(token) or 0
             used["thinking_tokens"] += line["thinking_tokens"]
         lines.append(line)
+    if sorted(line["barcode"] for line in lines) != sorted(made["custom_id"] for made in _lines(folder / "requests.jsonl")):
+        raise Stop(f"{name}: {len(lines)} results, not one for each request; nothing was recorded, collect it again")
     (folder / "answers.jsonl").write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines),
                                           encoding="utf-8")
     state.update(status="collected", spent=str(cost(used, state["model"])), tokens=used, answers=len(lines))
@@ -359,6 +363,7 @@ def score(out: Path, products) -> None:
         print(f"\n{name} ({arm.model}, {arm.effort}): ${Decimal(state['spent']):.4f}, thinking "
               f"{state['tokens']['thinking_tokens'] / len(products):.0f} and output "
               f"{state['tokens']['output_tokens'] / len(products):.0f} tokens a name; {statuses}")
+        print(f"  not finished: {[n for n, (*_, line) in enumerate(found, start=1) if line['status'] != 'succeeded']}")
         if arm.fix == "B":
             wrong, others = tally([held(line["answer"], line["status"]) for *_, line in found])
             works = len(wrong) >= HELD_AT_LEAST and len(others) <= OTHERS_AT_MOST
@@ -371,6 +376,7 @@ def score(out: Path, products) -> None:
         changed = [{"n": n, "barcode": code, **json.loads(given), "was": was, "en": en}
                    for n, ((code, given, was, _), (en, _)) in enumerate(zip(found, new), start=1)
                    if en and en.casefold() != was.casefold()]
+        print(f"  why there is none: {[(n, why) for n, (en, why) in enumerate(new, start=1) if not en]}")
         for n in WRONG:
             print(f"  {n}: {found[n - 1][2]!r} -> {new[n - 1][0] or 'none: ' + new[n - 1][1]!r}")
         path = out / f"changed-{name}.json"

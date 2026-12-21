@@ -66,7 +66,7 @@ def test_the_tally_keeps_the_six_wrong_apart():
 def test_the_shipped_instructions_change_in_one_place():
     added = 'is an empty string: a missing name is better than a guessed one. Otherwise '
     assert added in WRITE_SYSTEM and added not in SYSTEM
-    before, after = WRITE_SYSTEM.split("When a Hebrew word or abbreviation in the names is one you do not know")
+    before, after = WRITE_SYSTEM.split("A piece of a name the English can do without")
     assert before + after.split("Otherwise ", 1)[1] == SYSTEM
     with pytest.raises(ValueError):
         changed_once("a a", "a", "b")
