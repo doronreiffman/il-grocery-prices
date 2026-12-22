@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge.
 
-**Status:** approved by the owner on 9 December 2026, with the answers to its questions (decisions 7 to 9; section 8); its plan [weighed-prices-plan.md](weighed-prices-plan.md); built on 9 December 2026, not yet deployed. Sections 1 to 3 rest on the owner's decisions of that day. The calls this document adds are listed in section 8, and the owner can overturn any. It changes one sentence of [site-look.md](site-look.md) ("The label", line 162: when "a kilogram" follows the price) and the rule behind those words in [honest-verdicts.md](honest-verdicts.md), section 2. No price, verdict, count or forecast changes.
+**Status:** approved by the owner on 9 December 2026, with the answers to its questions (decisions 7 to 9; section 8); its plan [weighed-prices-plan.md](weighed-prices-plan.md); built on 9 December 2026 and deployed on 10 December 2026 (the code of 7667db2). Sections 1 to 3 rest on the owner's decisions of 9 December. The calls this document adds are listed in section 8, and the owner can overturn any. It changes one sentence of [site-look.md](site-look.md) ("The label", line 162: when "a kilogram" follows the price) and the rule behind those words in [honest-verdicts.md](honest-verdicts.md), section 2. No price, verdict, count or forecast changes.
 
 ## Why
 
@@ -144,7 +144,7 @@ What follows:
 
 **The deploy's hour, and a published day.** Every forecast row names its code (forecast.py:100; basket/record.py:168-171). A published day run again on new code stops with ForecastsDiffer and nothing goes up (freeze.py:71, :178-182; basket/handler.py:178). So the words reach the site with the first day whose 12:03 extraction and 12:33 run (template.yaml:759) both ran the new code. A deploy between the two is safe by the rules above: every flag reads as not known and the pages come out as today's. Nothing switches on a date and no number changes meaning, so there is no dated note and no first-day constant, unlike S9's (verdict.py:129).
 
-**Lambda.** The function has 3,008 MB, DuckDB 1,200 MB of it, and 900 s (template.yaml:584-586, :610).
+**Lambda.** The function had 3,008 MB when this was written, 4,096 MB since 15 December 2026, DuckDB 1,200 MB of it, and 900 s (template.yaml:615, :617, :641).
 
 - The extraction holds one file's items at a time (pricefile.py:46-48): one more short string an item. The rows' temporary CSV grows by a quoted "true" or "false" a row. Worked out, not measured: under 20 MB more for Shufersal's 2.3 million rows, of a `/tmp` of 10,240 MB ([operations.md](operations.md), "Sizing").
 - The items step gains one grouping over `column_rows`. That step once ran out of DuckDB's memory at Lambda's thread count after passing on the build machine (rules.py:205-208; operations.md, "Sizing"). So the new query is run on Shufersal's day at 1 and at 2 threads with 1,200 MB before it ships.
