@@ -213,6 +213,22 @@ def test_the_product_pages_labels():
     assert (BROWSE_LINK, BARCODE) == ("Browse by first letter", "Barcode")
 
 
+def test_the_english_names_sentences_word_for_word():
+    """The method page's four sentences on the model's English names (q50, the product-names plan's Task 22), the
+    owner's of 2026-12-22, word for word: the counts, how the names were read, the read before it, what they cost."""
+    assert words.english_counts(26000, 23020, 2598, 382) == (
+        "23,020 of the 26,000 products here show an English name written by AI; 2,598 more have one that is not shown, "
+        "because an AI check doubted it; 382 have none yet.")
+    assert words.NAMES_READ == (
+        "Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the 2 that "
+        "either model called wrong, and 20 more picked at random. 2 of the 200 said something the product is not. That "
+        "is a sample: other names here can be wrong too.")
+    assert words.NAMES_FIRST_READ == (
+        "An earlier 200 had 6 wrong, over the limit of 4 set beforehand, so a check of the doubtful names was added and "
+        "a new 200 read.")
+    assert words.NAMES_COST == "The names cost $72 to write and check, and about $8 a month to keep up."
+
+
 # Every sentence
 
 def _every_sentence() -> list[str]:
@@ -237,7 +253,7 @@ def _every_sentence() -> list[str]:
             words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words(),
             words.ENGLISH_LABEL, words.ENGLISH_IN_RESULTS, words.NAMES_TITLE,
             words.english_counts(25071, 24549, 11, 511), words.english_counts(3, 1, 1, 1),
-            words.english_counts(2, 0, 2, 0)]
+            words.english_counts(2, 0, 2, 0), words.NAMES_READ, words.NAMES_FIRST_READ, words.NAMES_COST]
 
 
 def test_no_sentence_says_a_never_phrase_or_we():

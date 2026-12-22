@@ -1437,8 +1437,9 @@ def _method_names(site: Path) -> str | None:
     return found and found.group(1)
 
 
-SHOWN_COUNTS = ("<h2>English names written by AI</h2><p>1 of the 5 products here shows an English name written by AI; "
-                "1 more waits for a check; 3 have none yet.</p>")
+SHOWN_SECTION = ("<h2>English names written by AI</h2><p>1 of the 5 products here shows an English name written by AI; "
+                 "1 more has one that is not shown, because an AI check doubted it; 3 have none yet.</p>"
+                 f"<p>{words.NAMES_READ}</p><p>{words.NAMES_FIRST_READ}</p><p>{words.NAMES_COST}</p>")
 
 
 def test_the_product_pages_show_the_release_s_english_names(tmp_path):
@@ -1486,12 +1487,12 @@ def test_the_method_page_counts_the_names_the_pages_show(tmp_path):
         if fields_ is not None:
             _put(store, NEWER, NAMES_FILE, **fields_)
         _build(data, site, names=ArchiveNames(store))
-        assert _method_names(site) == (SHOWN_COUNTS if case == "shown" else None), case
+        assert _method_names(site) == (SHOWN_SECTION if case == "shown" else None), case
         if case == "shown":
             assert _site_day(site)["names"] | {"skipped": None} == {
                 "with": 2, "without": 3, "held": 1, "shown": 1, "skipped": None}
             assert _build(data, site, names=ArchiveNames(store), now=AFTER_LATER).unchanged
-            assert _method_names(site) == SHOWN_COUNTS
+            assert _method_names(site) == SHOWN_SECTION
 
 
 # The Mac's command in a process of its own, as `python -m shopper.build` runs it: `main` with no logging set up, so a

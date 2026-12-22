@@ -79,16 +79,16 @@ SIXTH = names_file([replace(MILK_READ, en="Whole milk 3%"), PASTA_READ], REGISTR
 NOT_SIXTH = names_file([replace(MILK_READ, en="Fresh milk 3%"), PASTA_READ], REGISTRY_DAY)
 NDJSON = "application/x-ndjson"
 
-# The site-day file's names block for each kind of release used here, and the method page's sentence for each shown one
-# (the owner's of 2026-12-17, T19-R2).
+# The site-day file's names block for each kind of release used here, and the method page's counts for each shown one
+# (the owner's of 2026-12-17 and 2026-12-22, T19-R2).
 SKIPPED = {"not in the registry": 0, "fails a check": 0}
 SHOWN_BLOCK = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": SKIPPED}
 SEARCH_ONLY_BLOCK = SHOWN_BLOCK | {"shown": 0}
 HELD_BLOCK = SHOWN_BLOCK | {"held": 1, "shown": 1}
 OFF_BLOCK = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None}
 SHOWN_SENTENCE = "2 of the 3 products here show an English name written by AI; 1 has none yet."
-HELD_SENTENCE = ("1 of the 3 products here shows an English name written by AI; 1 more waits for a check; 1 has none "
-                 "yet.")
+HELD_SENTENCE = ("1 of the 3 products here shows an English name written by AI; 1 more has one that is not shown, "
+                 "because an AI check doubted it; 1 has none yet.")
 
 ENGLISH_LINE = re.compile(re.escape(f'<li class="english">{words.ENGLISH_LABEL} ')
                           + re.escape(MODEL_SPAN).replace(re.escape("{}"), "([^<]*)") + "</li>")
@@ -199,13 +199,14 @@ def _what_shows(site: MemorySite) -> dict:
 def _expected(found: bool, shown: dict[str, str], sentence: str | None) -> dict:
     """What a morning shows (`_what_shows`) when the model's names are `found` by SEARCHES' words and the English
     names `shown` show: on their pages, and in a result for a search of the English word (a matched English name), never
-    for the Hebrew one; the method page's section holding `sentence`."""
+    for the Hebrew one; the method page's section: `sentence`, then the three that are the same every day."""
     results = {}
     for code, (english, hebrew) in SEARCHES.items():
         results[english] = {code: _row(code, TITLES[code], shown.get(code))} if found else {}
         results[hebrew] = {code: _row(code, TITLES[code])} if found else {}
     return {"pages": {code: shown.get(code) for code in COVERED},
-            "method": sentence and f"<h2>{words.NAMES_TITLE}</h2><p>{sentence}</p>", "results": results}
+            "method": sentence and (f"<h2>{words.NAMES_TITLE}</h2><p>{sentence}</p><p>{words.NAMES_READ}</p>"
+                                    f"<p>{words.NAMES_FIRST_READ}</p><p>{words.NAMES_COST}</p>"), "results": results}
 
 
 def test_the_release_rehearsal(morning, tmp_root, caplog):

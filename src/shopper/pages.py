@@ -80,9 +80,10 @@ first's S0 to S8, the front page's list, the pick, the barcode scanner and when 
 stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11
 (FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is measured and
 what is inferred; when the pages show the model's English names (q50: `NamesShown`, given only when the release
-used has names on and is shown), the section NAMES_TITLE, their counts in one sentence (`shopper.words.english_counts`,
-T18-R10); the law; how to reproduce a page; and the headline basket's method, `basket.page.method_parts` byte
-for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
+used has names on and is shown), the section NAMES_TITLE, four paragraphs of `shopper.words`' (T18-R10, Task 22): their
+counts (`english_counts`), how they were read before any showed (NAMES_READ), the read before that one
+(NAMES_FIRST_READ) and what they cost (NAMES_COST); the law; how to reproduce a page; and the headline basket's method,
+`basket.page.method_parts` byte for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
 
 The record page: `scorecard_section`, a function of the scorecard alone, so the guard can render it again from the
 site-day file (Task 21): how many columns are tested at once, the model versions scored so far (the scorecard's
@@ -133,8 +134,8 @@ from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS,
 from shopper.shell import band, head, page, scan_block, scan_button, text
 from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
 from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
-                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT,
-                           NONE_YET, NUMBER_WORDS,
+                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST, NAMES_FIRST_READ, NAMES_READ,
+                           NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET, NUMBER_WORDS,
                            RECORD_TITLE, ROOT_LINE, ROOT_TITLE, RUN_LIMIT, RUN_START, SCAN_BUTTON, SEARCH_LABEL,
                            SITE_NAME, STORE_RULES, STORY_HEADING,
                            badge, columns_tested, conditions, credit, date_range, english_counts, formats_note,
@@ -203,8 +204,8 @@ class StoreFront:
 @dataclass(frozen=True)
 class NamesShown:
     """The method page's counts of the model's English names the pages show (q50, T18-R10), from the names block of
-    the site-day file the pages show: the covered products, those showing an English name, those held for a check,
-    those with none."""
+    the site-day file the pages show: the covered products, those showing an English name, those whose name is held
+    back, those with none."""
     covered: int
     shown: int
     held: int
@@ -877,10 +878,12 @@ def _reproduce_section(day: date, code_sha: str) -> str:
 
 
 def _names_section(names: NamesShown) -> str:
-    """The model's English names the pages show, counted (q50, the product-names plan's Task 18 and its rulings T18-R3
-    and T18-R10): the counts alone; the read, the scorecard and the cost wait for Task 22."""
-    return _section("names", NAMES_TITLE,
-                    f"<p>{text(english_counts(names.covered, names.shown, names.held, names.without))}</p>")
+    """The model's English names the pages show (q50, the product-names plan's Tasks 18 and 22, T18-R3 and T18-R10):
+    their counts, how they were read, the read before it and what they cost, a paragraph each; the scorecard alone
+    waits, for a release that names one."""
+    said = (english_counts(names.covered, names.shown, names.held, names.without), NAMES_READ, NAMES_FIRST_READ,
+            NAMES_COST)
+    return _section("names", NAMES_TITLE, *(f"<p>{text(sentence)}</p>" for sentence in said))
 
 
 def render_method(basket: Basket, exclusions: Mapping[str, Sequence[Store]], columns: ColumnsToday, day: date,

@@ -1275,13 +1275,24 @@ def _names_section(page: str) -> str | None:
     return found and found.group(1)
 
 
+# The names section's three sentences after the counts, as the page writes them (q50, the owner's of 2026-12-22)
+NAMES_SAID = (
+    "<p>Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the 2 that "
+    "either model called wrong, and 20 more picked at random. 2 of the 200 said something the product is not. That is "
+    "a sample: other names here can be wrong too.</p>"
+    "<p>An earlier 200 had 6 wrong, over the limit of 4 set beforehand, so a check of the doubtful names was added and "
+    "a new 200 read.</p>"
+    "<p>The names cost $72 to write and check, and about $8 a month to keep up.</p>")
+
+
 def test_the_method_page_s_names_section():
-    """The model's names (q50, the product-names plan's Task 18; its rulings T18-R3 and T18-R10, the owner's pick of
-    2026-12-17): a section "English names written by AI", after "measured", holding the counts of the names the pages
-    show, each with thousands separators, as one sentence: how many of the covered products show an English name, how
-    many more wait for a check (held), how many have none yet. A clause whose number is 0 is left out, a verb agrees
-    with a 1, and with no names (`names` None: no release, names off, a search-only release) the page is the one drawn
-    without the argument, byte for byte. No NEVER phrase, no "we", "our" or "us"."""
+    """The model's names (q50, the product-names plan's Tasks 18 and 22; the owner's words of 2026-12-17 and
+    2026-12-22): a section "English names written by AI", after "measured", of four paragraphs in order: the counts of
+    the names the pages show, how the names were read, the read before it, and what they cost. The counts, each with
+    thousands separators, are one sentence: how many of the covered products show an English name, how many more have
+    one not shown, because an AI check doubted it (held), how many have none yet. A clause whose number is 0 is left
+    out, a verb agrees with a 1, and with no names (`names` None: no release, names off, a search-only release) the
+    page is the one drawn without the argument, byte for byte. No NEVER phrase, no "we", "our" or "us"."""
     assert words_module.NAMES_TITLE == "English names written by AI"
     plain = _method()
     assert _names_section(plain) is None and words_module.NAMES_TITLE not in plain
@@ -1291,7 +1302,7 @@ def test_the_method_page_s_names_section():
                          names=NamesShown(covered=25071, shown=24549, held=11, without=511))
     assert _names_section(page) == (
         "<h2>English names written by AI</h2><p>24,549 of the 25,071 products here show an English name written by "
-        "AI; 11 more wait for a check; 511 have none yet.</p>")
+        "AI; 11 more have one that is not shown, because an AI check doubted it; 511 have none yet.</p>" + NAMES_SAID)
     top = _TopSections()
     top.feed(page)
     assert top.ids == ["columns", "carrefour", "outside", "floor", "rules", "never", "measured", "names", "law",
@@ -1302,16 +1313,17 @@ def test_the_method_page_s_names_section():
             ((25071, 24560, 0, 511), "24,560 of the 25,071 products here show an English name written by AI; 511 "
                                      "have none yet."),
             ((25071, 25060, 11, 0), "25,060 of the 25,071 products here show an English name written by AI; 11 more "
-                                    "wait for a check."),
+                                    "have one that is not shown, because an AI check doubted it."),
             ((1500, 1500, 0, 0), "1,500 of the 1,500 products here show an English name written by AI."),
-            ((3, 1, 1, 1), "1 of the 3 products here shows an English name written by AI; 1 more waits for a check; "
-                           "1 has none yet."),
-            ((2, 0, 2, 0), "0 of the 2 products here show an English name written by AI; 2 more wait for a check.")):
+            ((3, 1, 1, 1), "1 of the 3 products here shows an English name written by AI; 1 more has one that is not "
+                           "shown, because an AI check doubted it; 1 has none yet."),
+            ((2, 0, 2, 0), "0 of the 2 products here show an English name written by AI; 2 more have one that is not "
+                           "shown, because an AI check doubted it.")):
         names = NamesShown(*counts)
         assert words_module.english_counts(*counts) == sentence
         found = _names_section(render_method(BASKET, METHOD_EXCLUSIONS, _columns(), BASKET_DAY, "12:03",
                                              "0123456789ab", a_public(), names=names))
-        assert found == f"<h2>English names written by AI</h2><p>{sentence}</p>", counts
+        assert found == f"<h2>English names written by AI</h2><p>{sentence}</p>{NAMES_SAID}", counts
         _no_never_phrase_and_no_pronoun(f"<p>{sentence}</p>")
     assert [field.name for field in fields(NamesShown)] == ["covered", "shown", "held", "without"]
 

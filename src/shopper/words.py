@@ -140,7 +140,17 @@ The model's English names (q50: docs/product-names.md, section 6; the product-na
 T18-R9 and T18-R10): the product page's label before the name, ENGLISH_LABEL, the design's "English name written by
 AI"; the search results' small print after a matched name, ENGLISH_IN_RESULTS, the design's "in English, by AI"
 (search.js holds its own copy, which a test holds to this one); the method page's section heading, NAMES_TITLE, and
-its sentence of the names the pages show (`english_counts`, the owner's of 2026-12-17).
+its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
+names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
+(NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December 2026 and checked
+and read on 21 December; names from a changed prompt need a new read, and new sentences with it. Where each figure comes
+from: the two reads, their records in the archive, filed under the day the names were written,
+names/reads/2026-12-16/085112Z-batch-7cd0.json (the first: 6 wrong of 200, failed) and
+names/reads/2026-12-16/085112Z-batch-7cd0-2.json (the second: 2 wrong of 200, passed; the owner's 22 are the 2 a model
+flagged and 20 random ones); the limit of 4, docs/product-names.md, section 6, "The pass mark"; the $72, spent_usd in
+the records of the three runs behind the names, 32.108066 (the names), 15.101808 (the brands) and 25.2848755 (the
+check), 72.49 together; the $8 a month, an estimate, docs/product-names.md, section 10: 3.41, 1.72 and 2.70 for the
+same three.
 """
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -213,6 +223,13 @@ BARCODE = "Barcode"
 ENGLISH_LABEL = "English name written by AI"                # before the model's name on a product page (q50)
 ENGLISH_IN_RESULTS = "in English, by AI"                    # after a matched one in the search results
 NAMES_TITLE = "English names written by AI"                 # the method page's section on them
+# the section's sentences after the counts: fixed text, true of the names read in December 2026 (the module's docstring)
+NAMES_READ = ("Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the "
+              "2 that either model called wrong, and 20 more picked at random. 2 of the 200 said something the product "
+              "is not. That is a sample: other names here can be wrong too.")
+NAMES_FIRST_READ = ("An earlier 200 had 6 wrong, over the limit of 4 set beforehand, so a check of the doubtful names "
+                    "was added and a new 200 read.")
+NAMES_COST = "The names cost $72 to write and check, and about $8 a month to keep up."
 KILOGRAM = "a kilogram"                                             # W4: after each price of today by the kilogram
 PER = {"unit": "per unit", "kg": "per kilogram"}             # P4: a weighed deal's price is a kilogram's
 BROWSE_LINK = "Browse by first letter"                       # search.js's own "browse by first letter"
@@ -276,12 +293,14 @@ def _plural(count: int, one: str, many: str) -> str:
 
 def english_counts(covered: int, shown: int, held: int, without: int) -> str:
     """The method page's sentence of the model's English names the pages show (the module's docstring): of the
-    covered products, how many show one, how many more wait for a check (held), how many have none yet; a clause
-    after the first whose number is 0 is left out, and each verb agrees with a 1."""
+    covered products, how many show one, how many more have one that is not shown, because an AI check doubted it
+    (held), how many have none yet; a clause after the first whose number is 0 is left out, and each verb agrees with a
+    1."""
     sentence = (f"{shown:,} of the {covered:,} products here {_plural(shown, 'shows', 'show')} an English name "
                 "written by AI")
     if held:
-        sentence += f"; {held:,} more {_plural(held, 'waits', 'wait')} for a check"
+        sentence += (f"; {held:,} more {_plural(held, 'has', 'have')} one that is not shown, because an AI check "
+                     "doubted it")
     if without:
         sentence += f"; {without:,} {_plural(without, 'has', 'have')} none yet"
     return sentence + "."

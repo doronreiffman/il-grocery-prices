@@ -6978,7 +6978,7 @@ MUTATIONS = {
     'a model span refused for its markup cut out anyway (q50 pages)': (SHOP_CHECK, 'found.group(0) if MARKUP.search(found.group(1)) else " ", raw)', '" ", raw)'),
     'the method section with no release (q50 pages)': (SHOP_PAGES, '*([] if names is None else [_names_section(names)]),', '*([_names_section(names or NamesShown(0, 0, 0, 0))]),'),
     'the count sentence without thousands separators (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, '{shown:,} of the {covered:,} products here', '{shown} of the {covered} products here'),
-    'a clause of 0 waiting for a check shown (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, '    if held:\n        sentence +=', '    if True:\n        sentence +='),
+    'a clause of 0 held back shown (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, '    if held:\n        sentence +=', '    if True:\n        sentence +='),
     'a clause of 0 with none yet shown (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, '    if without:\n        sentence +=', '    if True:\n        sentence +='),
     "the count's verb plural for a 1 (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, "_plural(shown, 'shows', 'show')", "'show'"),
     'the English name not passed to the pages (q50 pages)': (SHOP_BUILD, 'english=english(self.extras, found.code)', 'english=None'),
@@ -6993,6 +6993,18 @@ MUTATIONS = {
     "the timing script's one pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, staging)', 'gates, {}, staging)'),
     "the timing script's profiled pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, work / "profiled")', 'gates, {}, work / "profiled")'),
     "the results' label on a line of its own in a store page's search (q50 pages)": (LOOK, '.english small{display:inline}\n', ''),
+    # Task 22, the words (q50 pages): the method page's names section of four paragraphs, in order, and its words, the
+    # owner's of 2026-12-22. "a clause of 0 held back shown" above was "a clause of 0 waiting for a check shown".
+    'the read left out of the names section (q50 pages)': (SHOP_PAGES, 'names.without), NAMES_READ, NAMES_FIRST_READ,\n', 'names.without), NAMES_FIRST_READ,\n'),
+    'the first read left out of the names section (q50 pages)': (SHOP_PAGES, 'names.without), NAMES_READ, NAMES_FIRST_READ,\n', 'names.without), NAMES_READ,\n'),
+    'the cost left out of the names section (q50 pages)': (SHOP_PAGES, 'NAMES_FIRST_READ,\n            NAMES_COST)\n', 'NAMES_FIRST_READ)\n'),
+    'the first read before the read (q50 pages)': (SHOP_PAGES, 'names.without), NAMES_READ, NAMES_FIRST_READ,\n', 'names.without), NAMES_FIRST_READ, NAMES_READ,\n'),
+    'the names section one paragraph (q50 pages)': (SHOP_PAGES, '*(f"<p>{text(sentence)}</p>" for sentence in said))', 'f"<p>{text(chr(32).join(said))}</p>")'),
+    "the held clause's verb plural for a 1 (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, "_plural(held, 'has', 'have')", "'have'"),
+    'the held clause without its reason (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, 'one that is not shown, because an AI check "\n                     "doubted it")\n', 'one that is not shown")\n'),
+    "the read's count of wrong names changed (q50 pages)": (SHOP_WORDS, '20 more picked at random. 2 of the 200 said', '20 more picked at random. 1 of the 200 said'),
+    "the first read's limit changed (q50 pages)": (SHOP_WORDS, 'over the limit of 4 set beforehand', 'over the limit of 5 set beforehand'),
+    "the names' cost changed (q50 pages)": (SHOP_WORDS, 'The names cost $72 to write and check', 'The names cost $47 to write and check'),
     # Task 19 (q50 rehearsal): the break of "a hash unchecked (q50 choose)", caught by the rehearsal's seventh morning,
     # whose newest release names a names file the archive holds other bytes for.
     'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
