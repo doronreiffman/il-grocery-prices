@@ -108,7 +108,7 @@ Built on 21 December 2026, before the read was put. The tools allowed one draw o
 1. **The trial runs,** with a limit of $8.
 2. **The held products stay held.** 656 products are held because the two models named different brands. The launch was to wait until a person had been through all of them; it no longer does. Their pages show the chains' own names, as every page does today; search will find them by the AI's names once those are released, and the method page will count them.
 
-If B and A both fail the trial, the names would be used in search only, never shown, and the launch says so. (Today the live site uses none of them: no release exists.)
+If B and A both fail the trial, the names would be used in search only, never shown, and the launch says so. (On that day the live site used none of them: no release existed. The first was put on 22 December 2026.)
 
 ## Sources
 
