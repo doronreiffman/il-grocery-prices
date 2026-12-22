@@ -202,8 +202,8 @@ def test_a_row_shows_the_product_as_its_page_will():
     item, _, found = row = full_row()
     page = one_page(row)
     assert page.count(_names(item, found.en)) == 1                           # the product page's own string
-    assert ('<li class="english">English name written by AI <span class="by-ai" lang="en">Whole wheat tortillas'
-            "</span></li>") in page                                         # the model's en, no count added
+    assert ('<li class="english"><span class="by-ai" lang="en">Whole wheat tortillas</span> (translated by AI)</li>'
+            ) in page                                                       # the model's en, no count added
     # beside it: the name the registry lacks (once normalised, so not the one with a second space), the makers (no
     # placeholder), the chains' size and the reading's brand and size
     assert ('<div><dt>Another name also given to the model</dt><dd><span class="as-listed" lang="he" dir="rtl">'

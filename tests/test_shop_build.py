@@ -1423,7 +1423,7 @@ def test_a_stopped_rerun_logs_why_its_release_failed(tmp_path, caplog):
 
 # The English name on the pages (q50, the product-names plan's Task 18 and its rulings T18-R2 and T18-R4)
 
-ENGLISH_LINE = f'<li class="english">{words.ENGLISH_LABEL} <span class="by-ai" lang="en">Milk 3%</span></li>'
+ENGLISH_LINE = f'<li class="english"><span class="by-ai" lang="en">Milk 3%</span> {words.ENGLISH_LABEL}</li>'
 
 
 def _names_on_pages(site: Path) -> dict[str, bool]:
@@ -1438,7 +1438,7 @@ def _method_names(site: Path) -> str | None:
 
 
 SHOWN_SECTION = ("<h2>English names written by AI</h2><p>1 of the 5 products here shows an English name written by AI; "
-                 "1 more has one that is not shown, because an AI check doubted it; 3 have none yet.</p>"
+                 "1 more has one that is not shown, because it did not pass a check; 3 have none yet.</p>"
                  f"<p>{words.NAMES_READ}</p><p>{words.NAMES_FIRST_READ}</p><p>{words.NAMES_COST}</p>")
 
 
@@ -1458,6 +1458,26 @@ def test_the_product_pages_show_the_release_s_english_names(tmp_path):
         if case == "shown":
             assert ENGLISH_LINE in (site / page_path(MILK)).read_text(encoding="utf-8")
             assert check_site(site) == []
+
+
+def test_the_store_pages_say_ai_translated_the_names_only_when_names_show(tmp_path):
+    """The owner's read of 2026-12-22: each store type's front page carries the line under its search box, once, on a
+    day whose release has names on and is shown; with a search-only release, one with names off or no release every
+    store page is the one without it, byte for byte."""
+    line = f"<small>{words.ENGLISH_NOTE}</small>"
+    drawn = {}
+    for case, fields_ in {"no release": None, "search-only": dict(shown=False), "names off": dict(names_on=False),
+                          "shown": dict(held=(PASTA,))}.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        drawn[case] = {column.key: (site / store_path(column.key)).read_text(encoding="utf-8") for column in COLUMNS}
+    for key, plain in drawn["no release"].items():
+        assert words.ENGLISH_NOTE not in plain, key
+        assert drawn["search-only"][key] == drawn["names off"][key] == plain, key
+        assert drawn["shown"][key].count(line) == 1 and drawn["shown"][key].replace(line, "") == plain, key
 
 
 def test_the_pages_drawn_again_keep_the_english_name(tmp_path):

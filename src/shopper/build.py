@@ -44,8 +44,8 @@ In order:
    for the site run's summary (Task 17's ruling R15). Each product page shows its English name as shown
    (`shopper.release.english`: none when it has no reading, is held, or the release is search-only or has names off;
    the plan's Task 18 and its ruling T18-R2), on the one pass (5) and when drawn again (10); the method page counts
-   them from the names block of the site-day file the pages show, only when the release used has names on and is
-   shown (T18-R4).
+   them from the names block of the site-day file the pages show, and each store page says under its search box that
+   AI translated them, both only when the release used has names on and is shown (T18-R4; the owner, 2026-12-22).
 3. Scoring, only when `freezer.writes`: each due day (`shopper.score.due`: frozen, its window closed, no summary, its
    window within the read), oldest first, is scored from the history's tables of its window (`window_history`,
    `scores_csv`), its scores file put once through the freezer, and the bytes the archive then holds published; its
@@ -553,7 +553,7 @@ def _words(site_dir: Path, covered_now: Mapping[str, Covered], extras: Mapping) 
 def _names_shown(used: Release | None, shown: dict) -> NamesShown | None:
     """The method page's counts of the English names the pages show (T18-R4 and T18-R10): from the names block of the
     site-day file the pages show, as every figure on the pages; None unless the release used has names on and is
-    shown."""
+    shown. The store pages' line under the search box goes by the same."""
     if used is None or not used.names_on or not used.shown:
         return None
     found = shown["names"]
@@ -683,14 +683,15 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     files = ([LEDGER] if new_ledger is not None else []) + [site_key(seen) for seen in ledger_days]
     files += [scores_site_key(summary.day) for summary in known]
     browse = browse_pages(covered_now, day, shown_by)
+    names_shown = _names_shown(chosen.used, shown)
     fixed = {
         "index.html": render_root(day, shown_by, fronts, history.column_days),
         **{store_path(key): render_store(front, history.column_days, day, shown_by, pages.marking_none(),
-                                         next(iter(browse), None))
+                                         next(iter(browse), None), english=names_shown is not None)
            for key, front in fronts.items()},
         "method.html": render_method(basket, basket_outcome.exclusions, _columns_today(raw_dir, day), day, shown_by,
                                      shown["code_sha"], basket_outcome.public,
-                                     names=_names_shown(chosen.used, shown)),
+                                     names=names_shown),
         "record.html": render_record(shown["scorecard"], ledger_days, files, history.column_days, day, shown_by),
         "basket.html": render_basket(basket_outcome.public, basket, basket_outcome.exclusions, day, shown_by,
                                      set(covered_now)),

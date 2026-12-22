@@ -15,8 +15,9 @@ title is the barcode, never a chain's name, which no span can hold there. Then:
 
 - the title, the longest name; each distinct name once, with the columns that list it so (`as_listed`); then, when
   the page shows one (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
-  T18-R9), the model's English name as the list's last item, `<li class="english">`, ENGLISH_LABEL before it,
-  outside every store type's part and never in the tab's title; the barcode and the size the chains state;
+  T18-R9), the model's English name as the list's last item, `<li class="english">`, in the shape and the ink of the
+  names above it: the name, then ENGLISH_LABEL, "(translated by AI)" (the owner, 2026-12-22); outside every store
+  type's part and never in the tab's title; the barcode and the size the chains state;
 - the barcode scanner's button in its block (`shopper.shell.scan_block`, q35: docs/barcode-scanner.md, "Where the
   button sits"), right after the barcode line, on every product page, so the next scan starts from the page the last
   one opened; written hidden, search.js showing it;
@@ -319,14 +320,14 @@ def _row(pairs: Mapping[str, Pair], verdicts: Mapping[str, Verdict], day: date) 
 
 def _names(covered: Covered, english: str | None) -> str:
     """Each distinct name once, as published, with the columns that list it so, by its first column's name; then the
-    model's English name, when the page shows one, labelled, in the model's span (q50, T18-R9)."""
+    model's English name, when the page shows one, in the model's span, its label after it (q50, T18-R9)."""
     by_name: dict[str, list[str]] = {}
     for column in COLUMNS:
         if column.key in covered.names:
             by_name.setdefault(covered.names[column.key], []).append(column.key)
     items = "".join(f"<li>{_span(name)} {text(as_listed(columns))}</li>" for name, columns in by_name.items())
     if english is not None:
-        items += f'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</li>'
+        items += f'<li class="english">{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>'
     return f'<ul class="names">{items}</ul>'
 
 

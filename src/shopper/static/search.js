@@ -83,9 +83,9 @@
    T18-R5). A result whose word entry holds an English name, its third field (the name as the product's page shows it,
    "" for none, and "" in every entry read from today's pieces, which asWordEntry puts in the word layout), shows that
    name under the chain's when every word of the query starts one of its words (tokensOf, startsOne): inside the
-   result's link, so the row stays one tap, in the model's span with the name escaped, then "in English, by AI" in
-   small print. The span and the words are the JSON between the two ENGLISH markers below; a test holds them to
-   shopper/readings.py's MODEL_SPAN and shopper/words.py's ENGLISH_IN_RESULTS.
+   result's link, so the row stays one tap, in the model's span with the name escaped, and nothing after it: the page
+   says once, under the search box, that AI translated the names (shopper/pages.py). The span is in the JSON between
+   the two ENGLISH markers below; a test holds it to shopper/readings.py's MODEL_SPAN.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -118,7 +118,7 @@ const PICKER = "index.html#pick";   // the picker, from the site's root
 const CHANGE = "change";
 const YOURS = "Your store";          // the root's shortcut to the picked store type, before its name
 const ENGLISH = /*ENGLISH*/{
-  "label": "in English, by AI", "span": "<span class=\"by-ai\" lang=\"en\">{}</span>"
+  "span": "<span class=\"by-ai\" lang=\"en\">{}</span>"
 }/*ENGLISH*/;
 
 // search
@@ -352,8 +352,7 @@ function englishLine(english, words) {   // a word entry's English name under th
   const tokens = tokensOf(normalize(english));
   if (!words.every((word) => startsOne(word, tokens))) return "";
   const [open, close] = ENGLISH.span.split("{}");
-  return "<span class=\"english\">" + open + escapeHtml(english) + close + " <small>" + ENGLISH.label +
-    "</small></span>";
+  return "<span class=\"english\">" + open + escapeHtml(english) + close + "</span>";
 }
 
 function listing(root, found, words, flagged = false) {   // words: the query's; flagged: the 50 end with FLAGGED_FULL
@@ -495,7 +494,7 @@ function resultsAfter(element) {   // the box results and failure lines go in, r
 
 function startSearch(box, root) {
   const scan = document.querySelector("button[data-scan]");
-  const results = resultsAfter(scan === null ? box : scan);   // the scan button sits right under the box
+  const results = resultsAfter(scan === null ? box : scan);   // under the scan button, which follows the box
   const kept = {};
   const answered = new Map();   // url -> JSON, for each kept request answered
   let latest = 0;

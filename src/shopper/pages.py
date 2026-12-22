@@ -41,9 +41,12 @@ rows, and none when today is a hole or a promotion hole there (`shown_rows`), wh
 the owner's plain
 words: the store type's name as a small label over the title, the owner's question (`shopper.words.FRONT_TITLE`), its
 last word on the green label (`class="yes"`); the line under it (`shopper.words.FRONT_SUBTITLE`); the search box,
-`<input id="q">` (`shopper.words.SEARCH_LABEL`), the barcode scanner's button directly under it
-(`shopper.shell.scan_button`, q35), and a link to the browse pages, which need no script; the lead line
-(`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet" until `column_ready`,
+`<input id="q">` (`shopper.words.SEARCH_LABEL`), directly under it, on a day whose pages show the model's English
+names (`english`: the release used has names on and is shown), one line of small print saying who translated them
+(`shopper.words.ENGLISH_NOTE`, q50, the owner, 2026-12-22), then the barcode scanner's button
+(`shopper.shell.scan_button`, q35), after which search.js puts the results, and a link to the browse pages, which need
+no script; the lead line (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet"
+until `column_ready`,
 else the headline, "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.",
 whose N is every deal of the front, never only those shown, its two numbers, "533 of 2,340", in bold); the filters,
 CSS only: two checkboxes,
@@ -133,9 +136,10 @@ from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
 from shopper.shell import band, head, page, scan_block, scan_button, text
 from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
-from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
-                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST, NAMES_FIRST_READ, NAMES_READ,
-                           NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET, NUMBER_WORDS,
+from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, ENGLISH_NOTE, FINE_PRINT, FOLD_INTRO,
+                           FROM_FIELDS, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST,
+                           NAMES_FIRST_READ, NAMES_READ, NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
+                           NUMBER_WORDS,
                            RECORD_TITLE, ROOT_LINE, ROOT_TITLE, RUN_LIMIT, RUN_START, SCAN_BUTTON, SEARCH_LABEL,
                            SITE_NAME, STORE_RULES, STORY_HEADING,
                            badge, columns_tested, conditions, credit, date_range, english_counts, formats_note,
@@ -278,12 +282,14 @@ def checked_shown(front: StoreFront, today: ColumnDay) -> int | None:
     return None
 
 
-def _search(browse: str | None) -> str:
-    """The search box (search.js, the shell's one script, finds it), the scanner's button directly under it (q35) and
-    the browse link, each from the site's root."""
+def _search(browse: str | None, english: bool) -> str:
+    """The search box (search.js, the shell's one script, finds it), directly under it the line on the English names
+    when the pages show any (`english`), the scanner's button (q35), after which the script puts the results, and the
+    browse link, the last two from the site's root."""
+    note = f"<small>{text(ENGLISH_NOTE)}</small>" if english else ""
     link = f'<p><a href="{UP}{escape(browse)}">{text(BROWSE_LINK)}</a></p>' if browse else ""
     return (f'<section class="search"><label for="q">{text(SEARCH_LABEL)}</label>'
-            f'<input id="q" type="search" autocomplete="off">{scan_button(UP)}{link}</section>')
+            f'<input id="q" type="search" autocomplete="off">{note}{scan_button(UP)}{link}</section>')
 
 
 def _filters() -> str:
@@ -393,10 +399,11 @@ def _lead(front: StoreFront, today: ColumnDay) -> str:
 
 
 def render_store(front: StoreFront, column_days: Mapping[tuple[str, date], ColumnDay], day: date, collected_by: str,
-                 marking_none: Sequence[str], browse: str | None = None) -> str:
+                 marking_none: Sequence[str], browse: str | None = None, english: bool = False) -> str:
     """`store/<column>.html` (the module's docstring): `front` the store type's, as the build hands it in;
     `column_days` holding the store type's day; `marking_none` the chains (slugs) whose files mark no restricted
-    promotion today; `browse` a browse page's path from the root for the link to them, None when there is none."""
+    promotion today; `browse` a browse page's path from the root for the link to them, None when there is none;
+    `english` whether the day's pages show the model's English names, for the line under the search box."""
     column = front.column
     name = BY_KEY[column].name
     today = column_days[(column, day)]
@@ -404,7 +411,7 @@ def render_store(front: StoreFront, column_days: Mapping[tuple[str, date], Colum
     asked, last = FRONT_TITLE.rsplit(" ", 1)          # its last word on the green label
     parts = [f'<p class="at">{text(name)}</p>',
              f'<h1 id="deals">{text(asked)} <span class="yes">{text(last)}</span></h1>',
-             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(browse),
+             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(browse, english),
              f'<p class="lede">{_lead(front, today)}</p>', _deals(shown),
              _rules(front, today, shown, marking_none)]
     links = [(BROWSE_LINK, browse)] if browse else []

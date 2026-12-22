@@ -776,18 +776,19 @@ def test_row_c_counts_are_plural_unless_one():
                                                                                     "2 lines"]
 
 
-HELD_OUT_REFUSED = ("the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when everything is "
-                    "frozen (docs/product-names.md, section 8: looking spends it); until then it is refused, whatever "
-                    "the rows; nothing was read")
+HELD_OUT_REFUSED = ("the held-out half is scored once, with rows A, B and C, when everything is frozen, after the "
+                    "names are live and search takes small connecting words (docs/product-names.md, section 8: looking "
+                    "spends it); until then it is refused, whatever the rows; nothing was read")
 
 
-def test_score_refuses_the_held_out_half_until_task_22(tmp_path, monkeypatch, capsys, checkout):
-    """The held-out half is scored once, at the plan's Task 22, rows A, B and C together, when everything is frozen
-    (docs/product-names.md, section 8: "Looking spends it"; the plan's call 23). Until then every held-out scoring is
-    refused, whatever the rows (Task 14's row C must not open it), with that reason, before anything is read: no commit
-    or status asked, no scoring written, and the same refusal with no freeze or registry there at all. Every spelling
-    of --rows that the command takes is tried, and none, each with and without --extras (a run folder that is not
-    there): the refusal comes before row C's and --extras' own."""
+def test_score_refuses_the_held_out_half_until_everything_is_frozen(tmp_path, monkeypatch, capsys, checkout):
+    """The held-out half is scored once, rows A, B and C together, when everything is frozen, after the names are live
+    and search takes small connecting words (docs/product-names.md, section 8: "Looking spends it"; the plan's call
+    23, and the owner, 2026-12-22). Until then every held-out scoring is refused, whatever the rows (Task 14's row C
+    must not open it), with that reason, before anything is read: no commit or status asked, no scoring written, and
+    the same refusal with no freeze or registry there at all. Every spelling of --rows that the command takes is tried,
+    and none, each with and without --extras (a run folder that is not there): the refusal comes before row C's and
+    --extras' own."""
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
     asked = []
 

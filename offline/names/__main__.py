@@ -79,11 +79,12 @@ the site run:
     page <shown run> <brands run> [--release <file>]        review.html, the held products with both brands
     template <shown run> <brands run> [--release <file>]    review.csv, or review-<release id>.csv, for --unhold
 
-`--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, at the
-plan's Task 22, with rows A, B and C, when everything is frozen (docs/product-names.md, section 8: looking spends it),
-and Task 22 lifts the refusal. `--put` takes only a scoring, a JSON object whose "made" is an ISO time with its zone and
-whose "id" is of `collector.run.new_run_id`'s form for a scoring (SCORING_ID: HHMMSSZ-score- and four lower-case hex
-digits): any other file stops with a plain line, nothing put and the archive not asked for.
+`--half held_out` is refused, whatever the rows, before anything is read: the held-out half is scored once, with rows
+A, B and C, when everything is frozen, after the names are live and search takes small connecting words
+(docs/product-names.md, section 8: looking spends it), and the task that scores it lifts the refusal. `--put` takes
+only a scoring, a JSON object whose "made" is an ISO time with its zone and whose "id" is of
+`collector.run.new_run_id`'s form for a scoring (SCORING_ID: HHMMSSZ-score- and four lower-case hex digits): any other
+file stops with a plain line, nothing put and the archive not asked for.
 
 `score` reads the freeze (freeze.json, only at its committed SHA-256) and the registry of its day, refused unless its
 SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit
@@ -352,10 +353,10 @@ def _score(args, environ, archive, now, head, status) -> None:
         return
     if args.half is None or args.checkout is None:
         raise Stop("score: give --half and --checkout, or --put <scoring file>")
-    if args.half == "held_out":   # until the plan's Task 22, whatever the rows
-        raise Stop("score: the held-out half is scored once, at the plan's Task 22, with rows A, B and C, when "
-                   "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "
-                   "refused, whatever the rows; nothing was read")
+    if args.half == "held_out":   # until everything is frozen, whatever the rows
+        raise Stop("score: the held-out half is scored once, with rows A, B and C, when everything is frozen, after "
+                   "the names are live and search takes small connecting words (docs/product-names.md, section 8: "
+                   "looking spends it); until then it is refused, whatever the rows; nothing was read")
     if "C" in args.rows and args.extras is None:
         raise Stop("score: row C is scored on a run's readings: give --extras <run folder>; nothing was read")
     if args.extras is not None and "C" not in args.rows:
@@ -883,7 +884,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     scoring.add_argument("--rows", type=_rows, default=list(DEFAULT_ROWS),
                          help="A,B (the default), or with C: the rows scored")
     scoring.add_argument("--half", choices=("tuning", "held_out"),
-                         help="tuning; held_out is refused until the plan's Task 22, which scores it once")
+                         help="tuning; held_out is refused: it is scored once, when everything is frozen, after the "
+                              "names are live and search takes small connecting words")
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
     scoring.add_argument("--extras", type=Path, metavar="RUN_FOLDER",
                          help="row C's names: a run's folder, its readings.jsonl read")

@@ -137,9 +137,10 @@ are also the title of the camera view; the view's other words are scan.js's own,
 to the design's table.
 
 The model's English names (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its rulings
-T18-R9 and T18-R10): the product page's label before the name, ENGLISH_LABEL, the design's "English name written by
-AI"; the search results' small print after a matched name, ENGLISH_IN_RESULTS, the design's "in English, by AI"
-(search.js holds its own copy, which a test holds to this one); the method page's section heading, NAMES_TITLE, and
+T18-R9 and T18-R10; who translated them is said once a page, the owner, 2026-12-22): the line under a store page's
+search box on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for every search result, so a
+result says nothing of its own; the product page's label after the name, ENGLISH_LABEL, "(translated by AI)", in the
+form of the names above it, "(as Rami Levy lists it)"; the method page's section heading, NAMES_TITLE, and
 its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
 names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
 (NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December 2026 and checked
@@ -220,8 +221,8 @@ NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "
 # The product page's labels (the plan's Task 16, its controller's rulings): the design's and the brief's phrases put
 # together, never a sentence of their own
 BARCODE = "Barcode"
-ENGLISH_LABEL = "English name written by AI"                # before the model's name on a product page (q50)
-ENGLISH_IN_RESULTS = "in English, by AI"                    # after a matched one in the search results
+ENGLISH_LABEL = "(translated by AI)"                        # after the model's name on a product page (q50)
+ENGLISH_NOTE = "English translations done by AI"            # under a store page's search box, when names show
 NAMES_TITLE = "English names written by AI"                 # the method page's section on them
 # the section's sentences after the counts: fixed text, true of the names read in December 2026 (the module's docstring)
 NAMES_READ = ("Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the "
@@ -293,14 +294,14 @@ def _plural(count: int, one: str, many: str) -> str:
 
 def english_counts(covered: int, shown: int, held: int, without: int) -> str:
     """The method page's sentence of the model's English names the pages show (the module's docstring): of the
-    covered products, how many show one, how many more have one that is not shown, because an AI check doubted it
-    (held), how many have none yet; a clause after the first whose number is 0 is left out, and each verb agrees with a
-    1."""
+    covered products, how many show one, how many more have one that is not shown, because it did not pass a check
+    (held: a check doubted it, two models named different brands, or the owner holds it), how many have none yet; a
+    clause after the first whose number is 0 is left out, and each verb agrees with a 1."""
     sentence = (f"{shown:,} of the {covered:,} products here {_plural(shown, 'shows', 'show')} an English name "
                 "written by AI")
     if held:
-        sentence += (f"; {held:,} more {_plural(held, 'has', 'have')} one that is not shown, because an AI check "
-                     "doubted it")
+        sentence += (f"; {held:,} more {_plural(held, 'has', 'have')} one that is not shown, because it did not pass "
+                     "a check")
     if without:
         sentence += f"; {without:,} {_plural(without, 'has', 'have')} none yet"
     return sentence + "."
