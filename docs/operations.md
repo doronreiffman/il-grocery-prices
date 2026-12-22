@@ -926,7 +926,7 @@ About $8 at the usual cache share; about $41 with no cache hit, past the workspa
 4. `release merge <the shown run>`.
 5. The owner's go: `batch --role check --checks <the shown run> --against <the brands run> --model opus --max-usd <dollars>`.
 6. `release held <the shown run> <the brands run> --check <the check run>` prints the check's counts, then the barcodes held because the two runs name different brands; the names the check held are counted, not listed.
-7. `release make --shown-run <the shown run> --brands-run <the brands run> --check <the check run> --shown` writes a draft in `data/names/drafts/` and prints how many names it holds in all, the earlier release's held list among them. To clear names a reader found right, `--unhold <file>`: a CSV whose first row is `barcode,decision`, then a row a barcode, `show` to clear it. Every row must be of a name held now, or the whole file is refused.
+7. `release make --shown-run <the shown run> --brands-run <the brands run> --check <the check run> --shown` writes a draft in `data/names/drafts/` and prints how many names it holds in all, the earlier release's held list among them. To clear names a reader found right, `--unhold <file>`: a CSV whose first row is `barcode,decision`, then a row a barcode, `show` to clear it. Every row must be of a name held now, or the whole file is refused. `--hold <barcode>`, once for each, holds a name by hand in the same release.
 8. The owner's go: `release put-run <run>` for the three runs, then `release put <the draft>`, last.
 
 The read of 200 names is not repeated while the prompt is unchanged.
@@ -940,7 +940,7 @@ The read of 200 names is not repeated while the prompt is unchanged.
 
 ### Taking one name off the pages
 
-`release change <the newest file in data/names/releases/> --hold <barcode>`, then, on the owner's go, `release put <the draft>`. Copy the barcode from the product page's address: the command takes any text, and a mistyped one makes a release that takes nothing off. One barcode a change; each next change starts from the release just put. Search still finds the product by the held name.
+`release change <the newest file in data/names/releases/> --hold <barcode>`, then, on the owner's go, `release put <the draft>`. The barcode is the one in the product page's address; `--hold` is given once for each name, and a barcode with no reading in the release is refused, with nothing written. Search still finds the product by the held name.
 
 ### All English names off, and on again
 
