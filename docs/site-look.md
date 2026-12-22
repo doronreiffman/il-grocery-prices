@@ -370,9 +370,9 @@ Product names are wrapped in `<span class="as-listed" lang="he" dir="rtl">` (`CH
 
 A product's English name written by an AI model ([product-names.md](product-names.md), section 6) shows only when the release of names the day uses shows names and the product is not held for a check. It sits in its own span, `<span class="by-ai" lang="en">` (`MODEL_SPAN`), never in a chain's.
 
-- **A product page.** The last item of the names as each chain lists them: "English name written by AI", then the name. It is outside every store type's part and never the tab's title. The page's main box keeps its four parts above the badge row (the name, the names, the barcode line, the scanner's block), so the desktop grid places the row as before.
-- **Search results.** Under the chain's name, inside the result's link, so a row stays one tap: the name, then "in English, by AI" in small print on the same line. It shows only when every word typed starts one of the name's words; a product found through its Hebrew names shows the chain's name alone.
-- **The look.** Two rules. `.english`: a line of its own, small (.875rem, as the names list), in the second ink (`--ink-2`), no new colour, and not bold inside a result's bold link. Print keeps it. `.english small`: inline, so "in English, by AI" stays on the name's line. Search results show only on a store page, inside its search section, where small print is otherwise a line of its own (`section small`).
+- **A product page.** The last item of the names as each chain lists them, in their form and ink: the name, then "(translated by AI)" in the second ink, as "(as Rami Levy lists it)" stands after a chain's (the owner, 22 December 2026). It is outside every store type's part and never the tab's title. The page's main box keeps its four parts above the badge row (the name, the names, the barcode line, the scanner's block), so the desktop grid places the row as before.
+- **Search results.** Under the chain's name, inside the result's link, so a row stays one tap: the name alone. Who translated it is said once, not on every row (the owner, 22 December 2026): one line of small print, "English translations done by AI", directly under the search box, above the "Scan a barcode" button and the results, on a day whose pages show the names. A name shows only when every word typed starts one of the name's words; a product found through its Hebrew names shows the chain's name alone.
+- **The look.** Three rules. `.english`: a line of its own, small (.875rem, as the names list), in the second ink (`--ink-2`), no new colour, and not bold inside a result's bold link. Print keeps it. `.names .by-ai`, with `.names .as-listed`: on a product page the name in full ink and its weight, as the listed names. `.search>small`: the line under the search box, a line of its own in the second ink as all small print in a section (`section small`), with .6rem above it.
 
 ## The dark theme
 
@@ -669,6 +669,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .sub{max-width:34rem;margin-top:1rem;font-size:1.0625rem}
 .search{margin-top:1.75rem}
 .search label{display:block;margin-bottom:.4rem;font-weight:700}
+.search>small{margin-top:.6rem}
 .search input{width:100%;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
@@ -694,9 +695,8 @@ table.front td+td{font-weight:700}
 table.front td+td+td{color:var(--ink-2);font-weight:400}
 .t-product h1{font:700 1.875rem/1.15 var(--text);letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
 .t-product .names{margin-top:.6rem;padding:0;list-style:none;color:var(--ink-2);font-size:.875rem;line-height:1.55}
-.names .as-listed{color:var(--ink);font-weight:500}
+.names .as-listed,.names .by-ai{color:var(--ink);font-weight:500}
 .english{display:block;color:var(--ink-2);font-size:.875rem;font-weight:400}
-.english small{display:inline}
 .names+p{margin-top:.5rem;color:var(--ink-2);font-size:.875rem;font-variant-numeric:tabular-nums}
 .t-product section[data-column]>h2{margin-top:1.75rem;font:600 .75rem/1.35 var(--text);letter-spacing:.09em;color:var(--ink-2)}
 .t-product section[data-column]:has(.verdict b)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

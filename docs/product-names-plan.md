@@ -73,7 +73,7 @@ Phases 1, 3 and 8 each ship from a branch of their own, cut from main when the p
 
 ## Questions for the owner
 
-None open. The one this plan carried is answered: **the launch waits until the review list is cleared** (the owner, 2026-11-23; the design's decision 18). That is about 500 reviews before the post, at the trial's rate of 1 in 50 (anywhere from about 90 to 2,600). Nothing before Task 25 waits on it: Task 21 builds the review list, and the owner may start clearing it as soon as it exists.
+None open. The one this plan carried was answered on 23 November 2026, **the launch waits until the review list is cleared**, and that answer was dropped on 21 December (the design's decision 18): held products stay held, and the launch does not wait. That is about 500 reviews before the post, at the trial's rate of 1 in 50 (anywhere from about 90 to 2,600). Nothing before Task 25 waits on it: Task 21 builds the review list, and the owner may start clearing it as soon as it exists.
 
 ## Where the design leaves room, this plan decides
 
@@ -884,7 +884,7 @@ def put_marks(store, run_day: date, run_id: str, body: bytes, now: datetime) -> 
 - [ ] **Step 3:** `names read differences`; the owner settles each row into `marks-settled.csv`; `names read tally`.
 - [ ] **Step 4: On the owner's go:** `names read put` (one locked object, under a cent).
 - [ ] **Step 5: Gate B.** *Passed* (4 wrong or fewer): release 1 will be shown. *Failed*: every name stays search-only. The prompt goes back to tuning (Task 14, on the tuning half only), then a new full run (Task 16) and a fresh 200 drawn anew. Each step is on the owner's go and costs what those tasks say.
-- [ ] **Step 6: The review list:** `names review page` and `review_template`. The launch waits until it is cleared (the owner, 2026-11-23); the owner may start now. Rows cleared before the first release is put go into `names release make --unhold <csv>`; after it, each cleared batch becomes a shorter held list in a new release file (`names release change --unhold <csv>`, the owner's go).
+- [ ] **Step 6: The review list:** `names review page` and `review_template`. The launch no longer waits for it (the design's decision 18, dropped 2026-12-21); the owner may clear names at any time. Rows cleared before the first release is put go into `names release make --unhold <csv>`; after it, each cleared batch becomes a shorter held list in a new release file (`names release change --unhold <csv>`, the owner's go).
 - [ ] **Step 7:** `names release make --check <the check run> --shown --unhold <Step 6's csv>` locally (not put): names on; shown as Gate B says; the held list; the files of Task 16. Write the release's counts in "Deviations".
 
 ## Phase 8: the names live
@@ -928,7 +928,7 @@ def put_scorecard(store, body: bytes, now: datetime) -> str   # names/scorecards
 Cost: the deploy, none; the index at full names about $1.10 a month of S3 (section 10); the release's puts under a cent.
 
 - [ ] **Step 1: On the owner's go:** merge `q50-names`, push. Without a rebase: the paid runs' records name the branch's commits (Global Constraints, "A paid call"), so `git fetch`, then a merge commit (`git merge --no-ff q50-names`), with `origin/main` merged in first if it moved; never a rebase, never a force-push.
-- [ ] **Step 2: On the owner's go:** `sam deploy`. Expected change set: `BasketFunction` and `CollectorFunction` modified; the role SAM builds from `BasketFunction`'s `Policies` modified (`ReadArchive` gains `names/*`); the DuckDB layer's churn; nothing else. The site-day file gains its `names` block from the first day this code builds. A hand rebuild of an earlier day would differ and need `--revise` (B12): leave old days alone.
+- [ ] **Step 2: On the owner's go:** `sam deploy`. Expected change set: `BasketFunction` and `CollectorFunction` modified; the role SAM builds from `BasketFunction`'s `Policies` modified (`ReadArchive` gains `names/*`); the DuckDB layer's churn; nothing else. The site-day file gains its `names` block from the first day a release is used (R15), not from the deploy. A hand rebuild of an earlier day would differ and need `--revise` (B12): leave old days alone.
 - [ ] **Step 3: On the owner's go:** `names release put <Task 22's draft>` (the release file last, its id issued at the upload). It counts from the next morning.
 - [ ] **Step 4: The next morning (read-only):** the summary's `names` (used, with, without, held), no alert, the `step total` and `Max Memory Used` against Task 5's figures; then the owner reads the live site on the phone: the reading list of Task 23 Step 4.
 - [ ] **Step 5: Taking a wrong name off** (the runbook): one more held barcode in a new release file, on the owner's go; names off is a release file too. Neither needs a deploy.
@@ -937,7 +937,7 @@ Cost: the deploy, none; the index at full names about $1.10 a month of S3 (secti
 
 ### Task 25: The review list cleared, then the launch
 
-- [ ] **Step 1: The review list cleared** (the owner, 2026-11-23: the launch waits for it). Every held product reviewed (Task 21 Step 6), each cleared batch a new release file on the owner's go, and the morning after the last one read live: no product held, or only those the owner chose to keep held after review.
+- [ ] **Step 1: The review list cleared** (dropped, 2026-12-21: the launch does not wait for it; this step is only what clearing it takes). Every held product reviewed (Task 21 Step 6), each cleared batch a new release file on the owner's go, and the morning after the last one read live: no product held, or only those the owner chose to keep held after review.
 - [ ] **Step 2: Readiness, checked live, after Step 1:** the names shown on the live site the morning after a release; the method page's scorecard matching the scorecard file; README's copy matching it; no open finding; the alerts quiet for three mornings.
 - [ ] **Step 3: On the owner's go,** once the review list is cleared and readiness holds: the launch post (q20), its own work. Whether `noindex` goes is decided there (call 27).
 
@@ -1105,3 +1105,5 @@ The runbook in `docs/operations.md` (Task 22). When the limit's alert fires, or 
   - The method page's four sentences are the owner's of 22 December 2026, in place of the counts' sentence of 17 December ("wait for a check", which nobody will do) and of the read's and the cost's under "Words this plan adds".
   - Ten planted bugs added and one renamed: 4,956, none stale. The golden is unchanged.
   - The runbook is docs/operations.md, "The English names, by hand". The fault of `--last-readings` noted under Task 15's deviations (one run's file, so a second month would read almost every product again) is met there by joining the readings files of the runs the releases were made from; tried with 2,700 of the full run's readings standing in for a month, no second month being there yet: 283 products chosen, against 23,201 with the month's file alone. No code changed for it.
+- **2026-12-21, decision 18 dropped.** The launch does not wait for the review list: held products stay held, found by search and shown without their English name. The questions, Task 21 Step 6 and Task 25 Step 1 say so since 22 December; Task 25 Step 2's readiness stands.
+- **2026-12-22, Task 23 Step 4: the owner's read of the built pages** (9181804). 22 December 2026 built on the Mac with the local draft's twin dated the day before and the two names of the second read held: 23,018 of 26,110 products show an English name, 2,600 are held, 492 have none; 102 s, the site check clean, the word index 152.7 MB in 4,906 files, its manifest 73,419 bytes of 150,000. The owner refused a note on every search result and a label in front of the name on the product page. Now a store page says "English translations done by AI" once, under its search box, on a day whose pages show the names; a product page shows "<name> (translated by AI)" in the form of the names above it; and the method page's held clause ends "because it did not pass a check", true of every name held (656 for their brands, 1,942 by the check, and any held by hand). 13 planted bugs added and two retired: 4,967, none stale. The golden's pin moved for look.css and search.js alone: no page of a day with no names changed.
