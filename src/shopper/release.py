@@ -31,9 +31,11 @@ passes is used. The other files a release names (the raw answers among them, whi
 read: `names release put` checked them in the archive. A release with names off is used on its release file alone,
 neither its names file nor its scorecard read. Each release not used is the cause "release <id> not used: <what
 failed>" and an alert, "names: " and the cause; a pinned release that fails is never replaced by an earlier one, which
-would change a published day. A listing or a read that fails (ClientError, BotoCoreError, or an OSError from the
-Mac's mirror) leaves no release used, with the cause "the archive's names/ could not be read (<error type>)" and the
-alert "names: <cause>: published names only". The causes in order, joined by "; ", are the run's cause.
+would change a published day. Any other error a release raises (a line nested deeper than the JSON reader goes) is its
+cause too, "could not be read (<error type>)": nothing its files hold stops a morning. A listing or a read that
+fails (ClientError, BotoCoreError, or an OSError from the Mac's mirror) leaves no release used, with the cause "the
+archive's names/ could not be read (<error type>)" and the alert "names: <cause>: published names only". The causes in
+order, joined by "; ", are the run's cause.
 
 The release tried first and the cause are facts of one run, never the site-day file's (R15, the owner's): the cause
 goes to the run's log, each alert a warning as the build's names step ends (`shopper.build`), and, on a run that
@@ -77,6 +79,7 @@ NAMES = "names/"
 RELEASES = "names/releases/"
 UNREAD_LIMIT = 1000     # products without an English name: the alert's limit (the plan's call 24)
 NOT_PINNED = object()   # `choose`'s pinned for a day with no published site-day file
+UNREADABLE = (ClientError, BotoCoreError, OSError)      # names/ not read; OSError: the Mac's mirror (FolderNames)
 SHOWN, BRANDS = "shown", "brands"
 RELEASED = (SHOWN, BRANDS)          # the roles a release names, in its lists' order
 MARKS = ("prompt", "schema", "model")
@@ -345,11 +348,16 @@ def choose(source: NameSource | None, day: date, pinned, covered: Mapping[str, C
         keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]
         for key in keys:
             tried = tried or key
-            release, cause = _release(source, key, covered)
+            try:
+                release, cause = _release(source, key, covered)
+            except UNREADABLE:
+                raise
+            except Exception as error:      # whatever its files hold, the morning goes on without them
+                release, cause = None, f"could not be read ({type(error).__name__})"
             if release is not None:
                 return Names(tried, release, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))
             causes.append(f"release {key.removeprefix(RELEASES).removesuffix('.json')} not used: {cause}")
-    except (ClientError, BotoCoreError, OSError) as error:     # OSError: the Mac's mirror (FolderNames)
+    except UNREADABLE as error:
         unread = f"the archive's names/ could not be read ({type(error).__name__})"
         alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]
         return Names(tried, None, "; ".join([*causes, unread]), tuple(alerts))

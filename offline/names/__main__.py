@@ -50,9 +50,9 @@ the site run:
     held <shown run> <brands run> [--check <check run>]     the held count, then the barcodes, one a line; before
                                                             them, with a check, what it says of the names it was sent
     make --shown-run <run> --brands-run <run> --check <run> [--shown] [--scorecard <file>] [--unhold <csv>]
-                                                            a draft release, names on, in names/drafts/, the names the
+        [--hold <barcode>]...                               a draft release, names on, in names/drafts/, the names the
                                                             check held back held too and its counts printed first
-    change <release file> [--unhold <csv>] [--hold <barcode>] [--off]
+    change <release file> [--unhold <csv>] [--hold <barcode>]... [--off]
                                                             a draft over the same files, in names/drafts/, shown or
                                                             search-only as that release is
     put <draft>                                             the draft put as a release, its id the upload's (the
@@ -120,14 +120,17 @@ carries its held list over, together with `held` over the two runs and the names
 barcodes the --unhold file unholds (a CSV, `barcode,decision`, "show" unholding). Every release, shown or search-only,
 is made with a check of its runs: `--check` is required, and refused unless it is a whole check of these very readings
 (`names.check.check_of`). So a name in doubt that `merge` carries over from an earlier release was passed by that
-release's check, or is held, or was unheld by hand. `make` prints the check's counts before the draft's line. `change`
-takes no `--shown`: a release file does not name its check, so a shown release comes from `make --shown` alone, and a
-change leaves a release shown or search-only as it was. `make` and `change` write a draft,
-names/drafts/<the Israel day it was made>.json, with the id that day would give, and ask nothing of the archive.
-`put` alone puts a release file: it reads the draft's run records, each of the role the release gives it and with the
-prompt, schema and model its fingerprints give that role, then lists the archive's releases, refuses a draft made over
-another than the newest, issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts
-the file last and writes the same bytes to names/releases/<id>.json.
+release's check, or is held, or was unheld by hand. `make` prints the check's counts before the draft's line. `--hold`,
+on `make` and `change`, holds a barcode by hand, once the --unhold file is applied, and is given once for each. Each
+must have a reading in the names file the release names, for `make` the shown run's names.jsonl, for `change` the local
+copy at the release's key, held to its SHA-256; one with none, or one the same command's --unhold file unholds, is
+refused, and nothing is written. One held already changes nothing. `change` takes no `--shown`: a release file does not
+name its check, so a shown release comes from `make --shown` alone, and a change leaves a release shown or search-only
+as it was. `make` and `change` write a draft, names/drafts/<the Israel day it was made>.json, with the id that day would
+give, and ask nothing of the archive. `put` alone puts a release file: it reads the draft's run records, each of the
+role the release gives it and with the prompt, schema and model its fingerprints give that role, then lists the
+archive's releases, refuses a draft made over another than the newest, issues the id anew from the upload's own time, so
+a draft's id never reaches the archive, puts the file last and writes the same bytes to names/releases/<id>.json.
 
 `read` and `review` (`names.read`) keep their files in a folder a shown run, names/read/<its id>/, never under site/,
 and a second draw's in names/read/<its id>-2/. They read the runs as `release` does, the snapshot from the shown run's
@@ -185,9 +188,9 @@ from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READE
                         read_page, review_csv, review_page, review_template, tally, tally_report)
 from names.release import SNAPSHOT as RUN_SNAPSHOT
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _newest_day,
-                           changed, check_records, draft_path, held, local_ids, local_release, make_release, merge_into,
-                           named, newest, previous_names, put_release, put_run, read_release, release_body, release_id,
-                           run_of, stored_ids, unheld)
+                           changed, check_records, draft_path, held, held_by_hand, local_ids, local_release,
+                           make_release, merge_into, named, newest, previous_names, put_release, put_run, read_release,
+                           release_body, release_id, run_of, stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring, report,
                          run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
@@ -574,7 +577,8 @@ def _make(args, now) -> None:
     unhold = None if args.unhold is None else args.unhold.read_bytes()
     made = now()
     draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,
-                         show=args.shown, now=made, stored=local_ids(args.data), checked=held_back(check))
+                         show=args.shown, now=made, stored=local_ids(args.data), hold=args.hold,
+                         checked=held_back(check))
     print(_check_line(check))
     print(_draft_line(_write_draft(args.data, draft, made), draft))
 
@@ -582,12 +586,9 @@ def _make(args, now) -> None:
 def _change(args, now) -> None:
     """`names release change` (the module's docstring): a draft over the same files, nothing remote."""
     base = read_release(args.release.read_bytes())
-    left = set(base.held)
-    if args.unhold is not None:
-        left -= unheld(args.unhold.read_bytes(), base.held)
-    if args.hold is not None:
-        left.add(args.hold)
-    changes = {"held": left}
+    cleared = set() if args.unhold is None else unheld(args.unhold.read_bytes(), base.held)
+    by_hand = held_by_hand(args.data, base, args.hold, cleared)
+    changes = {"held": (set(base.held) - cleared) | by_hand}
     if args.off:
         changes["names_on"] = False
     made = now()
@@ -940,8 +941,10 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     changing = acts.add_parser("change", help="a draft over a release's files; nothing remote")
     changing.add_argument("release", type=Path, help="a release file, under names/releases/")
     changing.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
-    changing.add_argument("--hold", metavar="BARCODE", help="one more barcode held")
     changing.add_argument("--off", action="store_true", help="names off")
+    for act in (making, changing):
+        act.add_argument("--hold", action="append", default=[], metavar="BARCODE",
+                         help="one more barcode held, given once for each; it must have a reading in the names file")
     putting = acts.add_parser("put", help="a draft put as a release, its id from the upload's time (the owner's go)")
     putting.add_argument("draft", type=Path, help="a draft, under names/drafts/")
     acts.add_parser("show", help="a release file's id, flags, held count and files").add_argument(

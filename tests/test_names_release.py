@@ -654,6 +654,79 @@ def test_make_with_no_previous_release_holds_the_runs_list_less_those_unheld(tmp
     assert draft_of(data).held == (code(2),)
 
 
+def runs_over_a_release(tmp_path):
+    """--data with an earlier release that names products 7, 8 and 9 and holds 8, and the two runs, the shown one merged
+    over it: its names.jsonl holds 1, 2, 3, 7, 8 and 9, and a release of the runs holds 1, 2 and 8."""
+    data, shown, brands = setup(tmp_path)
+    previous_release(data, [reading(code(n)) for n in (7, 8, 9)], held=[code(8)])
+    assert release(data, "merge", shown) == 0
+    return data, shown, brands
+
+
+HELD_ALREADY = {"make": (1, 2, 8), "change": (8,)}         # what a draft of `runs_over_a_release` holds with no --hold
+
+
+def drafted(command, data, shown, brands, *more) -> int:
+    """`names release make` of the two runs, or `change` of the earlier release."""
+    if command == "make":
+        return make(data, shown, brands, *more)
+    return release(data, "change", data / "names" / "releases" / "2026-12-01.1.json", *more)
+
+
+@pytest.mark.parametrize("command", HELD_ALREADY)
+def test_hold_is_given_once_for_each_barcode(tmp_path, command):
+    """Each barcode given is held, one the shown run did not read but the names file carries over too; one held already
+    changes nothing."""
+    data, *runs = runs_over_a_release(tmp_path)
+    held_already = HELD_ALREADY[command]
+    assert drafted(command, data, *runs, "--hold", code(7), "--hold", code(9)) == 0
+    assert draft_of(data).held == tuple(code(n) for n in sorted((*held_already, 7, 9)))
+    assert drafted(command, data, *runs, "--hold", code(8)) == 0
+    assert draft_of(data).held == tuple(code(n) for n in held_already)
+
+
+@pytest.mark.parametrize("command", HELD_ALREADY)
+def test_hold_refuses_a_barcode_with_no_reading_in_the_names_file(tmp_path, capsys, command):
+    """A mistyped barcode would hold nothing and say it had."""
+    data, *runs = runs_over_a_release(tmp_path)
+    capsys.readouterr()
+    assert drafted(command, data, *runs, "--hold", code(7), "--hold", code(70)) == 1
+    said = capsys.readouterr()
+    assert f"--hold: no reading of '{code(70)}' in names/runs/" in said.err
+    assert said.out == "" and not (data / "names" / "drafts").exists()
+
+
+def test_change_hold_reads_the_names_file_the_release_names(tmp_path, capsys):
+    """The local copy of the names file is held to the release's SHA-256 before a barcode is looked up in it; a change
+    that holds nothing by hand does not read it."""
+    data, *runs = runs_over_a_release(tmp_path)
+    found = local_release(data)
+    names = data / found.files["names"].key
+    names.write_bytes(names_file([reading(code(n)) for n in (7, 8)], date(2026, 11, 2)))      # changed since the put
+    capsys.readouterr()
+    assert drafted("change", data, *runs, "--hold", code(7)) == 1
+    assert f"{names}: its SHA-256 is not release 2026-12-01.1's" in capsys.readouterr().err
+    assert not (data / "names" / "drafts").exists()
+    names.unlink()
+    assert drafted("change", data, *runs, "--off") == 0
+    assert draft_of(data).held == found.held and not draft_of(data).names_on
+
+
+@pytest.mark.parametrize("command", HELD_ALREADY)
+def test_a_barcode_held_and_shown_by_one_command_is_refused(tmp_path, capsys, command):
+    data, *runs = runs_over_a_release(tmp_path)
+    csv_file = tmp_path / "review.csv"
+    csv_file.write_text(f"barcode,decision\n{code(8)},show\n")
+    capsys.readouterr()
+    assert drafted(command, data, *runs, "--unhold", csv_file, "--hold", code(7), "--hold", code(8)) == 1
+    said = capsys.readouterr()
+    assert f"--hold and the --unhold file's show both name '{code(8)}'; nothing was written" in said.err
+    assert said.out == "" and not (data / "names" / "drafts").exists()
+    csv_file.write_text(f"barcode,decision\n{code(8)},hold\n")                  # the two agree
+    assert drafted(command, data, *runs, "--unhold", csv_file, "--hold", code(8)) == 0
+    assert draft_of(data).held == tuple(code(n) for n in HELD_ALREADY[command])
+
+
 def test_make_keeps_the_fingerprints_by_role(tmp_path):
     data, shown, brands = merged_runs(tmp_path)
     assert make(data, shown, brands) == 0
@@ -867,9 +940,9 @@ def test_a_change_never_shows_a_release_and_one_over_a_shown_release_stays_shown
     assert not (data / "names" / "drafts").exists()
     for shown in (True, False):
         base.write_bytes(release_body(a_release(shown=shown)))
-        assert release(data, "change", base, "--hold", code(3), now=LATER) == 0
+        assert release(data, "change", base, "--off", now=LATER) == 0
         assert draft_of(data, "2026-12-03") == a_release(id="2026-12-03.1", base="2026-12-02.1", shown=shown,
-                                                         held=(code(1), code(2), code(3)), made_at=LATER.isoformat())
+                                                         names_on=False, made_at=LATER.isoformat())
 
 
 def test_the_show_command(tmp_path, capsys):

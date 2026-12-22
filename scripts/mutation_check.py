@@ -609,6 +609,8 @@ NAMES_MAIN_FOR_INPUTS = ("offline/names/__main__.py", ["tests/test_names_inputs.
 # The prompt and the batch (q50 Task 13): the prompt's tests are the batch's, and the batch command's rules in
 # __main__.py, which the same tests must catch.
 NAMES_PROMPT = ("offline/names/prompt.py", ["tests/test_names_batch.py"])
+# The method page's fixed sentences, true of the names of one prompt (the whole-branch review, 2026-12-22).
+PROMPT_FOR_SHOP_WORDS = ("offline/names/prompt.py", ["tests/test_shop_words.py"])
 NAMES_BATCH = ("offline/names/batch.py", ["tests/test_names_batch.py"])
 NAMES_MAIN_FOR_BATCH = ("offline/names/__main__.py", ["tests/test_names_batch.py"])
 # The tuning report (q50 Task 14): its module, and the tune command's rules in __main__.py, which the same tests must
@@ -6127,6 +6129,7 @@ MUTATIONS = {
     "the freeze's refusal without the frozen value (q50 batch)": (NAMES_BATCH, '"the {name} fingerprint is {mine[name]}, the frozen one {frozen}"', '"the {name} fingerprint is {mine[name]}"'),
     "the freeze's refusal naming the first difference alone (q50 batch)": (NAMES_BATCH, '    return "; ".join(differ) or None\n', '    return differ[0] if differ else None\n'),
     "the frozen prompt's fingerprint moved (q50 batch)": (NAMES_PROMPT, 'FROZEN_PROMPT_SHA256 = "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafc"', 'FROZEN_PROMPT_SHA256 = "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafd"'),
+    "the prompt frozen anew under the method page's old sentences (q50 batch)": (PROMPT_FOR_SHOP_WORDS, 'FROZEN_PROMPT_SHA256 = "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafc"', 'FROZEN_PROMPT_SHA256 = "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafd"'),
     "the frozen schema's fingerprint moved (q50 batch)": (NAMES_PROMPT, 'FROZEN_SCHEMA_SHA256 = "53140e037415c0805cee42a8cc6e7ac337be60f27d81abecd89eec158c2a2a1d"', 'FROZEN_SCHEMA_SHA256 = "53140e037415c0805cee42a8cc6e7ac337be60f27d81abecd89eec158c2a2a1e"'),
     'a word of the prompt changed after the freeze (q50 batch)': (NAMES_PROMPT, 'Shoppers search on a phone, "', 'Shoppers search on a mobile phone, "'),
     '--collect leaving the remaining slices unsent (q50 batch)': (NAMES_BATCH, '            share = _collect_batch(client, folder, record, batches, entry, requests, question)\n    counted', '            share = _collect_batch(client, folder, record, batches, entry, requests, question)\n            return _end(folder, record, batches, "collected")\n    counted'),
@@ -6422,8 +6425,8 @@ MUTATIONS = {
     'make over no previous release (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'shown, brands, local_release(args.data), unhold,', 'shown, brands, None, unhold,'),
     'make --scorecard ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'scorecard=args.scorecard,', 'scorecard=None,'),
     'a merge over the previous release dropped (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    merge_into(args.run, previous, args.data / SNAPSHOT)\n', '    merge_into(args.run, None, args.data / SNAPSHOT)\n'),
-    '--unhold ignored by change (q50 release)': (NAMES_MAIN_FOR_RELEASE, '        left -= unheld(args.unhold.read_bytes(), base.held)\n', '        unheld(args.unhold.read_bytes(), base.held)\n'),
-    'change --hold ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, '        left.add(args.hold)\n', '        pass\n'),
+    '--unhold ignored by change (q50 release)': (NAMES_MAIN_FOR_RELEASE, '{"held": (set(base.held) - cleared) | by_hand}', '{"held": set(base.held) | by_hand}'),
+    'change --hold ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, '{"held": (set(base.held) - cleared) | by_hand}', '{"held": set(base.held) - cleared}'),
     'change --off ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, '        changes["names_on"] = False\n', '        pass\n'),
     'change taking --shown (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    changing.add_argument("--off", action="store_true", help="names off")\n', '    changing.add_argument("--off", action="store_true", help="names off")\n    changing.add_argument("--shown", action="store_true")\n'),
     'the held command reading its first run as the brands run (q50 release)': (NAMES_MAIN_FOR_RELEASE, '        shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)\n        if args.check', '        shown, brands = run_of(args.shown_run, BRANDS), run_of(args.brands_run, SHOWN)\n        if args.check'),
@@ -6446,6 +6449,17 @@ MUTATIONS = {
     'show saying search-only when the names are shown (q50 release)': (NAMES_MAIN_FOR_RELEASE, "{'shown' if release.shown else 'search-only'}", 'search-only'),
     'show naming no earlier release whatever the base (q50 release)': (NAMES_MAIN_FOR_RELEASE, "{release.base or 'no earlier release'}", 'no earlier release'),
     'show printing a file without its SHA-256 (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'f"{name}: {ref.key} {ref.sha256}"', 'f"{name}: {ref.key}"'),
+    # --hold on make and change (the whole-branch review, 2026-12-22): one for each barcode, each with a reading in the
+    # names file the release names, none the --unhold file shows; one held already stays held.
+    'a second --hold dropped (q50 release)': (NAMES_MAIN_FOR_RELEASE, '"--hold", action="append", default=[]', '"--hold", nargs=1, default=[]'),
+    "make's --hold ignored (q50 release)": (NAMES_MAIN_FOR_RELEASE, 'stored=local_ids(args.data), hold=args.hold,\n', 'stored=local_ids(args.data),\n'),
+    'an unknown barcode held by make (q50 release)': (NAMES_RELEASE, 'held_by_hand(data, made, hold, cleared)', 'set(hold)'),
+    'an unknown barcode held by change (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'held_by_hand(args.data, base, args.hold, cleared)', 'set(args.hold)'),
+    "the names file's hash unchecked by change --hold (q50 release)": (NAMES_RELEASE, '    readings = previous_names(data, release, release.fingerprints[SHOWN]).readings\n', '    readings = read_names_file((data / release.files["names"].key).read_bytes(), _Every()).readings\n'),
+    'a barcode both held and shown let through (q50 release)': (NAMES_RELEASE, '    if both:\n', '    if False:\n'),
+    'a held barcode let go by make --hold (q50 release)': (NAMES_RELEASE, 'set(made.held) | held_by_hand(', 'set(made.held) ^ held_by_hand('),
+    'a held barcode let go by change --hold (q50 release)': (NAMES_MAIN_FOR_RELEASE, '- cleared) | by_hand}', '- cleared) ^ by_hand}'),
+    'a change that holds none by hand reading the names file (q50 release)': (NAMES_RELEASE, '    if not codes:\n        return set()\n', ''),
     # Search files a day at the edge (q75): the search behaviour's path pattern, its cache policy's TTLs and cache key, its
     # other settings the default behaviour's, one response headers policy on both, that policy's security headers and
     # Server-Timing, and the default behaviour's managed cache policy. The targets are written out, each break aimed at
@@ -6894,7 +6908,7 @@ MUTATIONS = {
     "a release of the build's own day used (q50 choose)": (SHOP_RELEASE, '        if on[0] < day:\n', '        if on[0] <= day:\n'),
     'the pin ignored (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day)\n'),
     'a hash unchecked (q50 choose)': (SHOP_RELEASE, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
-    'a failing release stopping the build (q50 choose)': (SHOP_RELEASE, '        return None, f"the names file breaks its contract: {error}"\n', '        raise\n'),
+    "a broken contract's cause given as its error's type (q50 choose)": (SHOP_RELEASE, '        return None, f"the names file breaks its contract: {error}"\n', '        raise\n'),
     'no fallback to an earlier release (q50 choose)': (SHOP_RELEASE, '        for key in keys:\n', '        for key in keys[:1]:\n'),
     'a held product shown (q50 choose)': (SHOP_RELEASE, 'Extra(reading.en if used.shown and code not in used.held else ""', 'Extra(reading.en if used.shown else ""'),
     # Task 21, the count: a page and a search entry show the model's en alone; the count's words put back
@@ -6903,11 +6917,11 @@ MUTATIONS = {
     'the limit alert every morning (q50 choose)': (SHOP_RELEASE, '> UNREAD_LIMIT >= (before.get("without") or 0):', '> UNREAD_LIMIT:'),
     'the fall alert on a rise (q50 choose)': (SHOP_RELEASE, 'found["with"] < before["with"]:', 'found["with"] != before["with"]:'),
     "the raw answers' hash checked by the build (q50 choose)": (SHOP_RELEASE, '    names, cause = _fetched(source, found.files["names"], "the names file")\n', '    _, cause = _fetched(source, found.files["answers"][0], "the raw answers")\n    if cause is not None:\n        return None, cause\n    names, cause = _fetched(source, found.files["names"], "the names file")\n'),
-    'the listing error raised instead of caught (q50 choose)': (SHOP_RELEASE, "    except (ClientError, BotoCoreError, OSError) as error:     # OSError: the Mac's mirror (FolderNames)\n", '    except () as error:\n'),
-    'a BotoCoreError raised instead of caught (q50 choose)': (SHOP_RELEASE, "    except (ClientError, BotoCoreError, OSError) as error:     # OSError: the Mac's mirror (FolderNames)\n", '    except (ClientError, OSError) as error:\n'),
+    'the listing error raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except () as error:\n'),
+    'a BotoCoreError raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except (ClientError, OSError) as error:\n'),
     'names off reading its names file (q50 choose)': (SHOP_RELEASE, "    if not found.names_on:          # the release file's word alone (R11)\n", '    if False:\n'),
     'a failing pinned release replaced by an earlier one (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned, *_candidates(source.keys(RELEASES), day)]\n'),
-    "an OSError from the Mac's mirror stopping the build (q50 choose)": (SHOP_RELEASE, "    except (ClientError, BotoCoreError, OSError) as error:     # OSError: the Mac's mirror (FolderNames)\n", '    except (ClientError, BotoCoreError) as error:\n'),
+    "an OSError from the Mac's mirror stopping the build (q50 choose)": (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except (ClientError, BotoCoreError) as error:\n'),
     'the whole mirror walked for a listing (q50 choose)': (SHOP_RELEASE, '        root = self.folder / prefix.removeprefix(NAMES).rpartition("/")[0]\n', '        root = self.folder\n'),
     'only the last cause kept (q50 choose)': (SHOP_RELEASE, 'return Names(tried, release, "; ".join(causes) or None, ', 'return Names(tried, release, causes[-1] if causes else None, '),
     "the earlier causes' alerts dropped when a read fails (q50 choose)": (SHOP_RELEASE, '        alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]\n', '        alerts = [f"names: {unread}: published names only"]\n'),
@@ -6942,6 +6956,13 @@ MUTATIONS = {
     'the cause written into the site-day file (q50 choose)': (SHOP_RELEASE, '    before = (previous or {}).get("names") or {}\n', '    found["cause"] = names.cause\n    before = (previous or {}).get("names") or {}\n'),
     'a block written with no release used (q50 choose)': (SHOP_RELEASE, '    if used is None:\n        return None, []\n', '    if used is None:\n        return dict.fromkeys(("with", "without", "held", "shown", "skipped")), []\n'),
     'a published day naming no release listing releases (q50 choose)': (SHOP_RELEASE, '.get("names_used")\n', '.get("names_used", NOT_PINNED)\n'),
+    # The whole-branch review (2026-12-22): an error no rule names, raised by a release's files, is that release's cause
+    # and the next is tried, while a read of names/ that fails stops the trying; and a search-only release shows no name.
+    "an error of another type in a release's files stopping the build (q50 choose)": (SHOP_RELEASE, '            except Exception as error: ', '            except () as error: '),
+    "an unreadable release's cause without the error's type (q50 choose)": (SHOP_RELEASE, 'release, cause = None, f"could not be read ({type(error).__name__})"', 'release, cause = None, "could not be read"'),
+    'no release tried after one that cannot be read (q50 choose)': (SHOP_RELEASE, "not used: {cause}\")\n", "not used: {cause}\")\n            if cause.startswith(\"could not be read\"):\n                break\n"),
+    "a failed read of names/ taken as one release's own (q50 choose)": (SHOP_RELEASE, '            except UNREADABLE:\n                raise\n', ''),
+    "a search-only release's English names shown (q50 choose)": (SHOP_RELEASE, 'Extra(reading.en if used.shown and code not in used.held else ""', 'Extra(reading.en if code not in used.held else ""'),
     "the outcome's release tried left out (q50 choose)": (SHOP_BUILD, 'names_tried=chosen.tried,', 'names_tried=None,'),
     "the outcome's release used left out (q50 choose)": (SHOP_BUILD, 'names_used=names_used, names_cause', 'names_used=None, names_cause'),
     "the outcome's cause left out (q50 choose)": (SHOP_BUILD, 'names_cause=chosen.cause,', 'names_cause=None,'),
@@ -7270,7 +7291,7 @@ MUTATIONS = {
     'make --shown ignored (q50 check)': (NAMES_MAIN_FOR_CHECK, 'show=args.shown, now=made', 'show=False, now=made'),
     "the check's counts not printed by make (q50 check)": (NAMES_MAIN_FOR_CHECK, '    print(_check_line(check))\n', ''),
     "the check's counts printed after the draft's line (q50 check)": (NAMES_MAIN_FOR_CHECK, '    print(_check_line(check))\n    print(_draft_line(_write_draft(args.data, draft, made), draft))\n', '    print(_draft_line(_write_draft(args.data, draft, made), draft))\n    print(_check_line(check))\n'),
-    "the check's counts printed by a make then refused (q50 check)": (NAMES_MAIN_FOR_CHECK, '    draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,\n                         show=args.shown, now=made, stored=local_ids(args.data), checked=held_back(check))\n    print(_check_line(check))\n', '    print(_check_line(check))\n    draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,\n                         show=args.shown, now=made, stored=local_ids(args.data), checked=held_back(check))\n'),
+    "the check's counts printed by a make then refused (q50 check)": (NAMES_MAIN_FOR_CHECK, '    draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,\n                         show=args.shown, now=made, stored=local_ids(args.data), hold=args.hold,\n                         checked=held_back(check))\n    print(_check_line(check))\n', '    print(_check_line(check))\n    draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,\n                         show=args.shown, now=made, stored=local_ids(args.data), hold=args.hold,\n                         checked=held_back(check))\n'),
     'the check not counted by the held command (q50 check)': (NAMES_MAIN_FOR_CHECK, '            print(_check_line(check_of(args.check, shown, brands)))\n', '            check_of(args.check, shown, brands)\n'),
     'the unfinished not counted by the held command (q50 check)': (NAMES_MAIN_FOR_CHECK, '{sent - said[FITS] - said[DOUBTFUL]} not finished', '0 not finished'),
     'a check run put only after a merge (q50 check)': (NAMES_RELEASE_FOR_CHECK, '(SHOWN_FILES if record["role"] == SHOWN else ())', '(SHOWN_FILES if record["role"] != BRANDS else ())'),

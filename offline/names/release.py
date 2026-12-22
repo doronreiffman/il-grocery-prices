@@ -17,7 +17,9 @@ adds the names a check of the two runs holds back (`names.check.held_back`) and 
 release is made with a check, so its caller must say what the check holds, and `names release make` requires one, shown
 or search-only. That covers the names `merge_into` carries over, which this release's check does not read: one in doubt
 was passed by the check of the release it came with, or is in the held list carried over, unless unheld by hand. The
-release file does not name the check run: its held list is all the site needs of it.
+release file does not name the check run: its held list is all the site needs of it. The owner holds more by hand
+(`held_by_hand`, the commands' `--hold`): each barcode must have a reading in the names file the release names, since a
+mistyped one would hold nothing.
 
 The complete names file (`merge_into`, call 13). A shown run's folder gains names.jsonl, the previous release's names
 with this run's readings over them (`merged`), and snapshot.jsonl.gz, a copy of the snapshot the run read, refused
@@ -58,7 +60,7 @@ import csv
 import hashlib
 import io
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -357,6 +359,24 @@ def unheld(body: bytes, held_list: Iterable[str]) -> set[str]:
     return found
 
 
+def held_by_hand(data: Path, release: ReleaseFile, codes: Collection[str], cleared: Collection[str]) -> set[str]:
+    """The barcodes `codes` (`--hold`), to be held over the names file `release` names, its local copy under --data read
+    as `previous_names` reads it; with no codes, nothing is read. ReleaseRefused for a barcode with no reading there, or
+    one of `cleared`, those the same command's --unhold file unholds."""
+    if not codes:
+        return set()
+    readings = previous_names(data, release, release.fingerprints[SHOWN]).readings
+    unknown = [code for code in codes if code not in readings]
+    if unknown:
+        raise ReleaseRefused(f"--hold: no reading of {', '.join(map(repr, unknown))} in {release.files['names'].key}; "
+                             "nothing was written")
+    both = [code for code in codes if code in cleared]
+    if both:
+        raise ReleaseRefused(f"--hold and the --unhold file's show both name {', '.join(map(repr, both))}; nothing was "
+                             "written")
+    return set(codes)
+
+
 def _ref(data: Path, path: Path) -> FileRef:
     """A local file's key, its path under --data (local files mirror the archive's keys), and its SHA-256."""
     try:
@@ -368,12 +388,12 @@ def _ref(data: Path, path: Path) -> FileRef:
 
 
 def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | None, unhold: bytes | None, *,
-                 scorecard: Path | None, show: bool, now: datetime, stored: Iterable[str],
+                 scorecard: Path | None, show: bool, now: datetime, stored: Iterable[str], hold: Collection[str] = (),
                  checked: Iterable[str]) -> ReleaseFile:
     """A release over a shown run and a brands run, names on: held, the previous release's held list together with
     `held` over the two runs and `checked`, the names the check of them holds back (`names.check.held_back`), less the
-    barcodes `unhold` (an --unhold file) unholds; its id the one `now` would give against `stored`; files and
-    fingerprints by role (the module's docstring)."""
+    barcodes `unhold` (an --unhold file) unholds, and then `hold`, those held by hand (`held_by_hand`); its id the one
+    `now` would give against `stored`; files and fingerprints by role (the module's docstring)."""
     _needs(shown.folder, SHOWN_FILES)
     candidates = set(held(shown.readings, brands.readings)) | set(previous.held if previous is not None else ())
     candidates |= set(checked)
@@ -384,10 +404,11 @@ def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | No
         files[kind] = [_ref(data, run.folder / name) for run in (shown, brands)]
     if scorecard is not None:
         files[SCORECARD] = _ref(data, scorecard)
-    return ReleaseFile(id=release_id(now, stored), schema=SCHEMA_VERSION, names_on=True, shown=show,
+    made = ReleaseFile(id=release_id(now, stored), schema=SCHEMA_VERSION, names_on=True, shown=show,
                        held=tuple(sorted(candidates - cleared)), files=files,
                        fingerprints={SHOWN: dict(shown.marks), BRANDS: dict(brands.marks)}, made_at=now.isoformat(),
                        base=None if previous is None else previous.id)
+    return replace(made, held=tuple(sorted(set(made.held) | held_by_hand(data, made, hold, cleared))))
 
 
 def changed(base: ReleaseFile, now: datetime, stored: Iterable[str], **changes) -> ReleaseFile:

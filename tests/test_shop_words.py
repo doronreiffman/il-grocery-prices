@@ -19,6 +19,7 @@ import pytest
 
 from basket.check import PRONOUNS, flatten, strip_tags
 from basket.words import CHAIN_NAMES, NEVER as BASKET_NEVER
+from names.prompt import FROZEN_PROMPT_SHA256
 from shopper import words
 from shopper.columns import COLUMNS
 from shopper.history import ColumnDay
@@ -1045,3 +1046,11 @@ def test_earlier_prices_stay_bare_beside_a_kilogram():
     found = _verdict("no_sale", days=days, today="69.90", weighed=True, low=days[0], sale=days[2])
     assert words.last_low(found) == "Last this low: 1 October, at ₪65.00."
     assert words.how_often(found).endswith("The last sale ended 3 October, at ₪50.00.")
+
+
+def test_the_method_page_s_fixed_sentences_are_of_the_prompt_that_wrote_the_names():
+    """How the English names were read and what they cost (NAMES_READ, NAMES_FIRST_READ, NAMES_COST) is fixed text, true
+    of the names written under this one prompt."""
+    assert FROZEN_PROMPT_SHA256 == "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafc", (
+        "the names' prompt changed: names written under a new prompt need a new read of 200 of them, and new sentences "
+        "in place of shopper.words' NAMES_READ, NAMES_FIRST_READ and NAMES_COST; then pin the new prompt here")

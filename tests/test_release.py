@@ -44,6 +44,10 @@ COTTAGE = Reading(A, "Cottage cheese", ("קוטג",), "", (Decimal("250"), "g"))
 TORTILLAS = Reading(B, "Whole wheat tortillas", ("טורטיה",), "", (Decimal("6"), "units"))
 NAMES = names_file([COTTAGE, TORTILLAS], REGISTRY_DAY)
 CARD = b'{"rows": []}\n'
+# Two names files whose reading fails with an error their contract does not name: a schema number longer than int()
+# takes, and a line nested deeper than the JSON reader goes.
+LONG_NUMBER = b'{"schema": ' + b"1" * 5000 + b', "registry": "2026-12-07", "lines": 0}\n'
+DEEP_LINE = b'{"schema": 1, "registry": "2026-12-07", "lines": 1}\n' + b"[" * 200_000 + b"\n"
 
 
 def _key(rid: str) -> str:
@@ -165,6 +169,16 @@ def _contract_broken(store, folder):
     return Recorded(ArchiveNames(store)), NOT_PINNED
 
 
+def _unreadable(names, *earlier, pinned=None):
+    """A newest release over the names file `names`, behind it a good release for each id in `earlier`; pinned by id."""
+    def setup(store, folder):
+        for rid in earlier:
+            _put(store, rid)
+        _put(store, "2026-12-09.1", names)
+        return Recorded(ArchiveNames(store)), NOT_PINNED if pinned is None else _key(pinned)
+    return setup
+
+
 def _not_a_release_file(store, folder):
     _put(store, "2026-12-08.1")
     store._put_plain(_key("2026-12-09.1"), b"{}", "application/json")
@@ -281,6 +295,19 @@ CASES = {
     "the contract broken": (_contract_broken, "2026-12-09.1", "2026-12-08.1",
                             NOT_USED + 'the names file breaks its contract: line 1 is not {"schema": 1, "registry": '
                                        '"<day>", "lines": <count>}'),
+    "a number too long to read, the earlier one used": (
+        _unreadable(LONG_NUMBER, "2026-12-08.1"), "2026-12-09.1", "2026-12-08.1",
+        NOT_USED + "could not be read (ValueError)"),
+    "a number too long to read, none behind it": (
+        _unreadable(LONG_NUMBER), "2026-12-09.1", None, NOT_USED + "could not be read (ValueError)"),
+    "a line nested too deep, the earlier one used": (
+        _unreadable(DEEP_LINE, "2026-12-08.1"), "2026-12-09.1", "2026-12-08.1",
+        NOT_USED + "could not be read (RecursionError)"),
+    "a line nested too deep, none behind it": (
+        _unreadable(DEEP_LINE), "2026-12-09.1", None, NOT_USED + "could not be read (RecursionError)"),
+    "a pinned release that cannot be read, not replaced": (
+        _unreadable(DEEP_LINE, "2026-12-08.1", pinned="2026-12-09.1"), "2026-12-09.1", None,
+        NOT_USED + "could not be read (RecursionError)"),
     "not a release file": (_not_a_release_file, "2026-12-09.1", "2026-12-08.1", NOT_USED + "not a release file"),
     "the listing failing": (_listing_fails, None, None, f"{UNREAD} (ClientError)"),
     "a read failing": (_reading_fails, "2026-12-09.1", None, f"{UNREAD} (EndpointConnectionError)"),
@@ -316,10 +343,7 @@ def test_choose(case, tmp_path):
     source, pinned = setup(MemoryArchive(), tmp_path)
     found = choose(source, DAY, pinned, REGISTRY)
     assert found.tried == (None if tried is None else _key(tried))
-    if used is None:
-        assert found.used is None
-    else:
-        assert (found.used.key, found.used.id) == (_key(used), used)
+    assert (found.used and (found.used.key, found.used.id)) == (used and (_key(used), used))
     assert found.cause == cause
     parts = [] if cause is None else cause.split("; ")
     assert found.alerts == tuple(f"names: {part}: published names only" if part.startswith(UNREAD) else f"names: {part}"
