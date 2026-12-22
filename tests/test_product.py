@@ -30,6 +30,7 @@ from shopper.columns import BY_KEY, COLUMNS
 from shopper.deals import to_agora
 from shopper.history import ColumnDay, Covered, Pair, Point
 from shopper.product import CHAIN_SPAN, MAX_PAGE, page_path, render_product
+from shopper.readings import MODEL_SPAN
 from shopper.record import Gate
 from shopper.search import browse_pages, browse_path
 from shopper.verdict import verdict
@@ -887,6 +888,54 @@ def test_names_each_with_the_columns_listing_it():
     listed = re.findall(r"<li>(.*?)</li>", re.search(r'<ul class="names">(.*?)</ul>', page, re.DOTALL).group(1))
     assert listed == [f"{CHAIN_SPAN.format('קצר')} (as Rami Levy and Shufersal Deal list it)",
                       f"{CHAIN_SPAN.format('שם ארוך יותר')} (as Shufersal Sheli lists it)"]
+
+
+# The model's English name (q50, the product-names plan's Task 18 and its ruling T18-R9; docs/product-names.md,
+# section 6)
+
+def _with_english(english: str | None) -> str:
+    """`_typical()`'s page given the English name `english`."""
+    covered, pairs = _typical()
+    days = _days()
+    return render_product(covered, pairs, _verdicts(pairs, days), days, DAY, "12:03", {}, {}, english=english)
+
+
+def test_the_english_name_sits_under_the_names_outside_every_part():
+    """T18-R9 (the owner's pick, 2026-12-17): the English name is the names list's last item, `<li class="english">`, in
+    the shape of the names above it, "<name> (as Rami Levy lists it)" (the owner, 2026-12-22): the name in the model's
+    span (`shopper.readings.MODEL_SPAN`), a space, then the label, "(translated by AI)"; outside every store type's
+    part. `main` keeps its four children above the badge row, so the grid from 64rem places the row as before
+    (test_elsewhere_today_starts_level_with_the_label)."""
+    page = _with_english("Milk 3%, 6 pack")
+    names = re.search(r'<ul class="names">(.*?)</ul>', page, re.DOTALL).group(1)
+    items = re.findall(r"<li\b[^>]*>.*?</li>", names, re.DOTALL)
+    assert len(items) == 3                                                    # the two chains' names, then it
+    assert items[-1] == f'<li class="english">{MODEL_SPAN.format("Milk 3%, 6 pack")} (translated by AI)</li>'
+    assert _read(items[-1]) == "Milk 3%, 6 pack (translated by AI)"           # as it reads
+    assert all(re.fullmatch(r"<li><span [^>]*>[^<]+</span> \(as [^()]+\)</li>", item) for item in items[:-1])
+    assert page.count(words.ENGLISH_LABEL) == 1 and page.count('class="by-ai"') == 1
+    for body in _sections(page).values():
+        assert "by-ai" not in body and words.ENGLISH_LABEL not in body
+    children = _main_children(page)
+    placed = [child for child in children[:children.index(("h2", "elsewhere"))] if child != ("svg", "defs")]
+    assert placed == [("h1", None), ("ul", "names"), ("p", None), ("div", "scan")]
+
+
+def test_the_english_name_is_escaped_and_never_the_title():
+    """Untrusted text (the plan's Global Constraints): the model's name is escaped inside its span, as a chain's is,
+    so a name that looks like markup shows as text; and it never names the tab, which no span can hold there."""
+    page = _with_english('<b>Ben & "Jerry"</b>')
+    assert MODEL_SPAN.format('&lt;b&gt;Ben &amp; "Jerry"&lt;/b&gt;') in page
+    assert "<b>Ben" not in page and "Jerry" not in page[:page.index("<body")]
+    assert re.search(r"<title>([^<]*)</title>", page).group(1) == f"{CODE} - {SITE_NAME}"
+
+
+def test_no_english_name_without_one():
+    """`english` None (no reading, a held product, a search-only release, names off or no release:
+    `shopper.release.english`) draws no line: the page is the one drawn without the argument, byte for byte."""
+    plain = _render(*_typical())
+    assert _with_english(None) == plain
+    assert 'class="english"' not in plain and "by-ai" not in plain and words.ENGLISH_LABEL not in plain
 
 
 def test_the_barcode_and_the_size_the_chains_state():

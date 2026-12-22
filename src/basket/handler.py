@@ -54,7 +54,9 @@ The basket mode is the shopper site's run (the shopper plan's Task 23; the 12:33
    and B2). One chain's missing table or store list therefore stops the run for all five chains, as a missing prices
    table stops the basket's (taken on knowingly; the message says so).
 2. The build, `shopper.build.build_site`, through the archive's freezer, with the tables kept (`extract=False`) and
-   never with a reason to revise: it scores each day due (its scores file put once, locked), freezes the day's
+   never with a reason to revise, reading the model's names from the archive's names/ (`shopper.release.ArchiveNames`:
+   a list of names/releases/, then the release file, names file and scorecard of each release it tries; the product-
+   names plan's Task 17): it scores each day due (its scores file put once, locked), freezes the day's
    forecasts (put once, locked; F6) and publishes the site-day and basket day files by B12. RevisionNeeded (the day's
    numbers differ from its published copy), ForecastsDiffer (the archive holds a forecasts file of the day with other
    rows, question E) and NoStoreList stop the run, nothing uploaded, each message saying what to do (`WHAT_NOW`): only a
@@ -81,9 +83,13 @@ the record's key, the day's forecasts file as the freezer gave it (its status, "
 SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, each store type's count of
 products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
 count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
-largest's, the manifest's bytes and nodes, and whether the manifest went in), the seconds of each step: the fetch,
-the build and, within it, the history and the covered registry (`history`), the scoring, the one pass and the word
-index (`words`), the check, the guard, the upload and, within it, each of its calls
+largest's, the manifest's bytes and nodes, and whether the manifest went in), the model's names (`names`: the release
+file tried first and the one used, by key, and the cause, this run's own, from the build's outcome, since the site-day
+file holds no release tried and no cause (Task 17's ruling R15); the products with an English name and without, and
+those held, from the site-day file's names block, the one the run built; each null where there is none), the seconds
+of each step: the fetch, the build and, within it, the history and the covered registry (`history`), the model's names
+(`names`), the scoring, the one pass and the word index (`words`), the check, the guard, the upload and, within it,
+each of its calls
 (`upload_records`, `upload_assets`, `upload_words`, `upload_rest`, `upload_manifest`), and the total (measured, not
 tuned: the plan's Task 25a speeds the run up); and the memory as each of those steps ended but the upload's calls
 (`memory`, q85: docs/site-run-memory.md), in the same order, each a `shopper.memory.Reading`'s four figures in MiB
@@ -101,8 +107,9 @@ the days that went out of the read's reach this morning (Task 19's ruling); a wo
 published in its place ("words: the manifest is 151,204 bytes, over 150,000: today's search only", the product-names
 plan's call 28); the store types whose count of weighed products fell to none today after the latest earlier day of
 the read with a record and a count had one or more, in one line, each with that count and its day ("weighed: none
-marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md). When
-anything fails it
+marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md); the
+model's names' alerts, each a line (`shopper.release`: a release not used and why, the archive's names/ not read, the
+products without an English name passing 1,000, those with one falling). When anything fails it
 pings `/fail` with the error's name and text, MorningNotChecked included. A /fail body is cut to its first 100,000
 bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a character the cut would split is dropped.
 An event refused as bad (ValueError) sends no ping. A ping that fails is
@@ -159,6 +166,7 @@ from shopper.freeze import ArchiveFreezer, ForecastsDiffer, scores_site_key, sit
 from shopper.guard import guard_site
 from shopper.memory import Reading, take
 from shopper.memory import read as read_memory   # a name of its own: `_basket`'s `read` is the history's keys (q85)
+from shopper.release import ArchiveNames
 from shopper.score import due
 from shopper.siteday import site_day_path
 from shopper.wordindex import MANIFEST_MAX
@@ -460,7 +468,16 @@ def _alerts(outcome) -> list[str]:
     if outcome.stopped:
         alerts.append("weighed: none marked today at " + "; ".join(
             f"{BY_KEY[key].name}, {count} on {seen.isoformat()}" for key, (count, seen) in outcome.stopped.items()))
+    alerts += outcome.names_alerts
     return alerts
+
+
+def _names(outcome) -> dict:
+    """The summary's `names` (the module's docstring): the release tried, the release used and the cause from the
+    build's outcome, the counts from the site-day file as the pages show it (B12 stops a run whose block differs)."""
+    found = outcome.site_day.get("names") or {}
+    return {"tried": outcome.names_tried, "used": outcome.names_used, "with": found.get("with"),
+            "without": found.get("without"), "held": found.get("held"), "cause": outcome.names_cause}
 
 
 class _Timings(dict):
@@ -504,7 +521,8 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
         try:
             outcome = build_site(day, work, site, now, collected_by=event["collected_by"],
                                  freezer=ArchiveFreezer(deps.archive, now), revise=None, extract=False,
-                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS, memory=deps.memory)
+                                 basket_path=BASKET_FILE, min_items=MIN_ITEMS, memory=deps.memory,
+                                 names=ArchiveNames(deps.archive))
         except tuple(WHAT_NOW) as error:
             raise _told(error) from error
         _step(seconds, "build", step, readings, deps.memory)
@@ -549,7 +567,7 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
                 "status": frozen.status, "sha256": frozen.sha256, "on_time": frozen.on_time},
             "scored": [t.isoformat() for t in outcome.scored], "promotions_errors": dict(outcome.promotions_errors),
             "alerts": _alerts(outcome), "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
-            "seconds": seconds, "memory": readings}
+            "names": _names(outcome), "seconds": seconds, "memory": readings}
 
 
 def handler(event, context):

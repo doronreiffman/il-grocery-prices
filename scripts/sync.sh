@@ -4,9 +4,10 @@
 #   sh scripts/sync.sh 2026-11-02
 # The day's full price files, full promotion files and store lists of every chain into data/raw/, the day's manifests
 # into data/manifests/, then every day's items tables, covered registries, scoring summaries, frozen forecasts files
-# and scores files into data/, and the day's prices tables and promotions tables, without the promotion texts, into
-# data/tables/; then, once the site's stack exists, the published day files into site/days/, the site-day files into
-# site/site-days/ and the ledger into site/forecasts/.
+# and scores files into data/, the model's names under names/, without the raw answers, into data/names/, and the
+# day's prices tables and promotions tables, without the promotion texts, into data/tables/; then, once the site's
+# stack exists, the published day files into site/days/, the site-day files into site/site-days/ and the ledger into
+# site/forecasts/.
 set -eu
 PROFILE=flights-sam
 REGION=il-central-1
@@ -69,6 +70,12 @@ aws s3 sync "s3://$BUCKET/tables/covered/" data/tables/covered/ --profile "$PROF
 aws s3 sync "s3://$BUCKET/tables/scored/" data/tables/scored/ --profile "$PROFILE" --region "$REGION"
 aws s3 sync "s3://$BUCKET/forecasts/" data/forecasts/ --exact-timestamps --profile "$PROFILE" --region "$REGION"
 aws s3 sync "s3://$BUCKET/scores/" data/scores/ --profile "$PROFILE" --region "$REGION"
+
+# The model's names (docs/product-names-plan.md, call 11): everything under names/ but the raw answers
+# (answers.jsonl.gz), which stay in the archive: the release files, the runs' files, the test searches' freezes, the
+# scorings, the scorecards and the reads. The hand build reads the release files, and the names files and scorecards
+# they name, from data/names/ (shopper.build's --names); it never reads the raw answers.
+aws s3 sync "s3://$BUCKET/names/" data/names/ --exclude '*answers.jsonl.gz' --profile "$PROFILE" --region "$REGION"
 
 # What the dbt layer reads beyond the items tables (docs/dbt-layer.md, section 1): the named day's prices and
 # promotions tables, each chain's folder of the day whole, so a table and its report.json come down together. The

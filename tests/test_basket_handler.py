@@ -56,6 +56,7 @@ from shopper.freeze import ArchiveFreezer, ForecastsDiffer, archive_key, ledger,
 from shopper.history import load as shop_load
 from shopper.memory import MEMORY_LINE
 from shopper.product import page_path
+from shopper.readings import Reading, names_file
 from shopper.score import SCORE_FIELDS, UNSCORED
 from shopper.wordindex import EMPTY_MANIFEST
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
@@ -63,6 +64,7 @@ from test_build import BASKET, DAY, EGGS, MILK, PASTA, PRICES, SLUGS, golden_tre
 from test_extract import TABLE_COLUMNS
 from test_history import _row, _table
 from test_memory import Counting
+from test_release import _key, _put
 from test_shop_build import OSHER, _frozen_file, _history, _registry
 from test_shop_extract import COLUMN, GOLDEN_COLUMNS, on, promo_file, promo_file_name, read, with_promotions
 from test_template import OPERATIONS, TEMPLATE, _payloads
@@ -86,18 +88,20 @@ BASKET_EVENT = {"mode": "basket", "collected_by": "11:00"}
 # forecasts file and no ledger line.
 PUBLISHED = ["site-days/2026-01-01.json", "days/2026-01-01.json"]
 NO_FORECASTS = {"status": "none", "sha256": None, "on_time": None}
-# The summary's seconds, in order: the build's history and covered registry (q85), scoring, one pass and word index
-# (q50) within the build, and the upload's calls within the upload (q50).
-STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guard", "upload_records", "upload_assets",
-         "upload_words", "upload_rest", "upload_manifest", "upload", "total")
+# The summary's seconds, in order: the build's history and covered registry (q85), the model's names (q50 Task 17),
+# scoring, one pass and word index (q50) within the build, and the upload's calls within the upload (q50).
+STEPS = ("fetch", "build", "history", "names", "scoring", "pass", "words", "check", "guard", "upload_records",
+         "upload_assets", "upload_words", "upload_rest", "upload_manifest", "upload", "total")
 # Each step's line in the log, in order: the build's own as they end, inside the build's.
-STEP_LOG = ["fetch", "history", "scoring", "pass", "words", "build", "check", "guard", "upload_records", "upload_assets",
-            "upload_words", "upload_rest", "upload_manifest", "upload", "total"]
-# The summary's memory, in order (q85): a reading as each of the run's six steps ends, the build's four after the
+STEP_LOG = ["fetch", "history", "names", "scoring", "pass", "words", "build", "check", "guard", "upload_records",
+            "upload_assets", "upload_words", "upload_rest", "upload_manifest", "upload", "total"]
+# The summary's memory, in order (q85): a reading as each of the run's six steps ends, the build's five after the
 # build's own, as in the seconds; the upload's calls get none.
-MEMORY_STEPS = ("fetch", "build", "history", "scoring", "pass", "words", "check", "guard", "upload", "total")
+MEMORY_STEPS = ("fetch", "build", "history", "names", "scoring", "pass", "words", "check", "guard", "upload", "total")
 # Each step's memory line in the log, in order: the readings as they are taken, the build's own inside the build's.
-MEMORY_LOG = ["fetch", "history", "scoring", "pass", "words", "build", "check", "guard", "upload", "total"]
+MEMORY_LOG = ["fetch", "history", "names", "scoring", "pass", "words", "build", "check", "guard", "upload", "total"]
+# The summary's names with no release (q50 Task 17): nothing tried, used or counted.
+NO_NAMES = {"tried": None, "used": None, "with": None, "without": None, "held": None, "cause": None}
 HEADLINE = ["Lowest listed total today: Osher Ad, ₪22.65.",
             "Highest: Carrefour, ₪27.16, 20% more. 3 everyday items, listed shelf prices before promotions, from the "
             "chains' price files of Thursday 1 January 2026."]  # the golden day's two lines (test_build)
@@ -709,7 +713,7 @@ def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
                        "pages_uploaded": pages_put(outcome), "invalidation": "memory-1",
                        "record": record_key(DAY, run_id), "forecasts": NO_FORECASTS, "scored": [],
                        "promotions_errors": {}, "alerts": [], "weighed": dict(outcome.weighed),
-                       "words": asdict(outcome.words), "seconds": summary["seconds"],
+                       "words": asdict(outcome.words), "names": NO_NAMES, "seconds": summary["seconds"],
                        "memory": summary["memory"]}
     assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published"]   # no probe
     assert summary["words"]["published"]
@@ -1622,7 +1626,7 @@ def test_a_manifest_over_its_cap_raises_one_alert(site_morning, tmp_root, monkey
 def test_the_alert_names_the_cap_in_full():
     """The manifest's alert in the plan's words, the cap MANIFEST_MAX (150,000 bytes) written with its commas."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
-                              words=SimpleNamespace(published=False, manifest=151_204), stopped={})
+                              words=SimpleNamespace(published=False, manifest=151_204), stopped={}, names_alerts=[])
     assert handler_module._alerts(outcome) == [
         "words: the manifest is 151,204 bytes, over 150,000: today's search only"]
 
@@ -1640,6 +1644,64 @@ def test_a_store_type_that_stops_marking_raises_one_alert():
     count had one or more, in one alert line: each by its name on the site, with that count and that day."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
                               words=SimpleNamespace(published=True, manifest=0),
-                              stopped={"osherad": (98, date(2026, 12, 7)), "ramilevy": (412, date(2026, 12, 8))})
+                              stopped={"osherad": (98, date(2026, 12, 7)), "ramilevy": (412, date(2026, 12, 8))},
+                              names_alerts=[])
     assert handler_module._alerts(outcome) == [
         "weighed: none marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08"]
+
+
+# ---- the model's names (q50, the product-names plan's Task 17) ----
+
+def test_the_summary_names_are_the_runs_own():
+    """R15: the summary's release tried, release used and cause are this run's, from the build's outcome, never read
+    from the site-day file (which holds no release tried and no cause: here a file that did, to tell them apart); with,
+    without and held are the file's names block's, the block the run built; each null where there is none."""
+    tried, used = _key("2025-12-31.1"), _key("2025-12-30.1")
+    cause = "release 2025-12-31.1 not used: the names file is missing"
+    outcome = SimpleNamespace(names_tried=tried, names_used=used, names_cause=cause, site_day={
+        "inputs": {"names_tried": "names/releases/other.json", "names_used": used},
+        "names": {"with": 2, "without": 3, "held": 1, "shown": 1, "cause": "another cause"}})
+    assert handler_module._names(outcome) == {"tried": tried, "used": used, "with": 2, "without": 3, "held": 1,
+                                              "cause": cause}
+    assert handler_module._names(SimpleNamespace(names_tried=tried, names_used=None, names_cause=cause,
+                                                 site_day={"inputs": {}})) == NO_NAMES | {"tried": tried,
+                                                                                          "cause": cause}
+
+
+GOLDEN_NAMES = names_file([Reading(MILK, "Milk 3%", ("חלב",), "", None),
+                           Reading(PASTA, "Spaghetti", ("פסטה",), "", None)], DAY - timedelta(days=2))
+RELEASE = "2025-12-31.1"
+
+
+def test_the_summary_names_the_release_it_used(morning, tmp_root, outcomes):
+    """The site run reads the archive's names/ (`shopper.release.ArchiveNames`): the summary's `names` gives the release
+    tried and used, by key, the products with an English name and without, those held, and the cause; the site goes up
+    with the model's names in its word index, through the check and the guard. The site-day file holds the release
+    used and the counts alone (R15)."""
+    _put(morning, RELEASE, GOLDEN_NAMES, held=(PASTA,))
+    deps = deps_of(morning)
+    summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
+    [outcome] = outcomes
+    products = sum(path.startswith("p/") for path in outcome.pages)
+    assert summary["names"] == {"tried": _key(RELEASE), "used": _key(RELEASE), "with": 2, "without": products - 2,
+                                "held": 1, "cause": None}
+    assert summary["alerts"] == [] and ("list", "names/releases/") in morning.reads
+    published = json.loads(deps.site.objects["site-days/2026-01-01.json"][0])
+    assert published["inputs"]["names_used"] == _key(RELEASE) and "names_tried" not in published["inputs"]
+    assert set(published["names"]) == {"with", "without", "held", "shown", "skipped"}
+
+
+def test_names_alerts_reach_the_fail_body(morning, tmp_root):
+    """A release not used (its names file missing, a stopped upload) publishes the day with published names only, then
+    pings /fail with its alert line, the cause in the summary's `names` too; the site-day file holds neither the
+    release tried nor the cause, and no names block, since no release was used (R15)."""
+    _put(morning, RELEASE, GOLDEN_NAMES, put_names=False)
+    deps = deps_of(morning)
+    summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
+    cause = f"release {RELEASE} not used: the names file is missing"
+    assert summary["alerts"] == [f"names: {cause}"]
+    assert summary["names"] == NO_NAMES | {"tried": _key(RELEASE), "cause": cause}
+    published = json.loads(deps.site.objects["site-days/2026-01-01.json"][0])
+    assert "names" not in published and set(published["inputs"]) == {"items_tables", "registry"}
+    assert pinged(deps) == [f"{URL}/start", f"{URL}/fail"]
+    assert deps.ping.calls[1][1] == f"SiteAlert: the site went up, and:\nnames: {cause}\n\n" + json.dumps(summary)

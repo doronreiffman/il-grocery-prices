@@ -16,6 +16,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import sys
 from dataclasses import fields, replace
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
@@ -46,10 +48,12 @@ from shopper.history import History, covered, covered_path, load
 from shopper.items import items_path
 from shopper.pages import store_path
 from shopper.product import page_path
+from shopper.readings import Reading, names_file
+from shopper.release import ArchiveNames, FolderNames
 from shopper.score import DaySummary, read_summary, summary_json, summary_path
 from shopper.search import PIECE_MAX, SCRIPT
 from shopper.siteday import site_day_path
-from shopper.wordindex import EMPTY_MANIFEST
+from shopper.wordindex import EMPTY_MANIFEST, Extra
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as real_word_files
@@ -58,6 +62,7 @@ from test_build import BASKET, DAY, EGGS, MILK, PASTA, built, golden_tree, ticki
 import test_product as product
 from test_history import _row, _table
 from test_memory import Counting
+from test_release import _key, _put
 
 # Synthetic GS1 codes: A beyond the read, B not listed across its column today, C never listed across it
 A, B, C = "2000000000046", "2000000000053", "2000000000060"
@@ -704,7 +709,7 @@ def test_the_promotions_line_counts_each_store_types_promotions_today(tmp_path):
     restricted promotion today."""
     deal, sheli, express, universe = "shufersal-deal", "shufersal-sheli", "shufersal-express", "shufersal-universe"
     days = product._days(holes={(express, product.DAY)}, promo_holes={(universe, product.DAY)})
-    pages = shop_build._Pages({}, History(product.DAY, days, {}), "12:03", {}, {}, tmp_path)
+    pages = shop_build._Pages({}, History(product.DAY, days, {}), "12:03", {}, {}, {}, tmp_path)
     tomorrow = product.DAY + timedelta(days=1)
 
     def pair(code, column, *structs):
@@ -733,7 +738,8 @@ def test_the_promotions_line_counts_each_store_types_promotions_today(tmp_path):
     assert pages.marking == {"carrefour"}
     assert pages.marking_none() == ["shufersal", "ramilevy", "osherad", "yochananof"]
     unread = product._days(promo_holes={(column.key, product.DAY) for column in COLUMNS if column.slug == "osherad"})
-    assert shop_build._Pages({}, History(product.DAY, unread, {}), "12:03", {}, {}, tmp_path / "x").marking_none() == [
+    assert shop_build._Pages({}, History(product.DAY, unread, {}), "12:03", {}, {}, {},
+                             tmp_path / "x").marking_none() == [
         "shufersal", "ramilevy", "carrefour", "yochananof"]           # never said of a chain not read today
 
 
@@ -748,7 +754,7 @@ def test_the_build_counts_each_store_types_deals_and_checked(tmp_path):
     deal, sheli = "shufersal-deal", "shufersal-sheli"
     codes = ("1", "2", "3", "4", "6", "7")
     covered_now = {code: product._covered({deal: "שם", sheli: "שם"}, code=code) for code in codes}
-    pages = shop_build._Pages(covered_now, History(product.DAY, product._days(), {}), "12:03", {}, {}, tmp_path)
+    pages = shop_build._Pages(covered_now, History(product.DAY, product._days(), {}), "12:03", {}, {}, {}, tmp_path)
 
     def pair(code, column, price, listed=None):
         listed = product._listed("10.00") if listed is None else listed
@@ -781,7 +787,7 @@ def test_the_headline_rests_on_the_store_types_days_not_a_products(tmp_path):
     days = product._days(holes={(deal, product.back(40))},
                          promo_holes={(deal, product.back(5)), (deal, product.back(50))})
     pages = shop_build._Pages({"1": product._covered({deal: "שם"}, code="1")}, History(product.DAY, days, {}), "12:03",
-                              {}, {}, tmp_path)
+                              {}, {}, {}, tmp_path)
     pages(replace(product._pair(deal, product._listed("10.00", 0, 30), promotions=[product._struct("7.00")]),
                   code="1"))
     pages.finish()
@@ -1091,7 +1097,7 @@ def test_the_build_writes_the_word_index_beside_the_pieces(tmp_path, monkeypatch
     monkeypatch.setattr(shop_build, "word_files", recorded)
     outcome = _build(data, site)
     [(covered_now, extras)] = calls
-    assert extras is None and sorted(covered_now) == sorted([MILK, PASTA, EGGS, A, B])
+    assert extras == {} and sorted(covered_now) == sorted([MILK, PASTA, EGGS, A, B])
     held = _word_files(site)
     assert held == dict(real_word_files(covered_now))
     assert WORD_MANIFEST in held and len(held) > 1
@@ -1139,10 +1145,10 @@ def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
     data, site = tree(tmp_path), tmp_path / "site"
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site)
-    assert list(outcome.seconds) == ["history", "scoring", "pass", "words"]
+    assert list(outcome.seconds) == ["history", "names", "scoring", "pass", "words"]
     assert all(isinstance(took, float) and took >= 0 for took in outcome.seconds.values())
     lines = [re.fullmatch(r"step (\w+): (\d+\.\d) s", record.getMessage()) for record in caplog.records]
-    assert [found[1] for found in lines if found] == ["history", "scoring", "pass", "words"]
+    assert [found[1] for found in lines if found] == ["history", "names", "scoring", "pass", "words"]
     assert [float(found[2]) for found in lines if found and found[1] == "words"] == [
         float(f"{outcome.seconds['words']:.1f}")]
 
@@ -1185,14 +1191,16 @@ def test_each_build_step_reads_memory_as_it_ends(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="shopper"):
         outcome = _build(data, site, memory=Counting())
     assert outcome.memory == {"history": {"peak": 1, "now": 10, "used": 100, "cache": None},
-                              "scoring": {"peak": 2, "now": 20, "used": 200, "cache": None},
-                              "pass": {"peak": 3, "now": 30, "used": 300, "cache": None},
-                              "words": {"peak": 4, "now": 40, "used": 400, "cache": None}}
-    assert list(outcome.memory) == ["history", "scoring", "pass", "words"]
+                              "names": {"peak": 2, "now": 20, "used": 200, "cache": None},
+                              "scoring": {"peak": 3, "now": 30, "used": 300, "cache": None},
+                              "pass": {"peak": 4, "now": 40, "used": 400, "cache": None},
+                              "words": {"peak": 5, "now": 50, "used": 500, "cache": None}}
+    assert list(outcome.memory) == ["history", "names", "scoring", "pass", "words"]
     lines = [re.match(r"(step|memory) (\w+): ", record.getMessage()) for record in caplog.records]
     assert [(found[1], found[2]) for found in lines if found] == [
-        ("step", "history"), ("memory", "history"), ("step", "scoring"), ("memory", "scoring"),
-        ("step", "pass"), ("memory", "pass"), ("step", "words"), ("memory", "words")]
+        ("step", "history"), ("memory", "history"), ("step", "names"), ("memory", "names"),
+        ("step", "scoring"), ("memory", "scoring"), ("step", "pass"), ("memory", "pass"),
+        ("step", "words"), ("memory", "words")]
 
 
 def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypatch):
@@ -1214,3 +1222,372 @@ def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypa
     monkeypatch.setattr(shop_build, "MANIFEST_MAX", len(real))                # at its cap: published
     data, site = tree(tmp_path / "at"), tmp_path / "at" / "site"
     assert _build(data, site).words.published and _word_files(site)[WORD_MANIFEST] == real
+
+
+# ---- the model's names (q50, the product-names plan's Task 17) ----
+
+# Synthetic readings of two of the tree's covered products, in a names file of a registry before DAY.
+MILK_READING = Reading(MILK, "Milk 3%", ("חלב",), "", None)
+PASTA_READING = Reading(PASTA, "Spaghetti", ("פסטה",), "", None)
+NAMES_FILE = names_file([MILK_READING, PASTA_READING], DAY - timedelta(days=3))
+EARLIER, NEWER = "2025-12-30.1", "2025-12-31.1"        # two releases dated before DAY
+
+
+def test_the_word_entries_carry_the_model_names(tmp_path, monkeypatch):
+    """The build files the model's names of the release it uses in the word index (`shopper.release.extras`): each
+    product's English name and Hebrew names searched, the English shown unless held; the site-day file names the
+    release used and holds its names block; the outcome names the release tried and used, with no cause; no alert."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE, held=(PASTA,))
+    calls = []
+
+    def recorded(covered_now, extras=None):
+        calls.append((covered_now, extras))
+        yield from real_word_files(covered_now, extras)
+
+    monkeypatch.setattr(shop_build, "word_files", recorded)
+    outcome = _build(data, site, names=ArchiveNames(store))
+    [(covered_now, extras)] = calls
+    assert extras == {MILK: Extra("Milk 3%", ("Milk 3%", "חלב")), PASTA: Extra("", ("Spaghetti", "פסטה"))}
+    held = _word_files(site)
+    assert held == dict(real_word_files(covered_now, extras)) != dict(real_word_files(covered_now))
+    found = _site_day(site)
+    assert found["inputs"]["names_used"] == _key(NEWER) and "names_tried" not in found["inputs"]
+    assert found["names"] == {"with": 2, "without": 3, "held": 1, "shown": 1,
+                              "skipped": {"not in the registry": 0, "fails a check": 0}}
+    assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (_key(NEWER), _key(NEWER), None)
+    assert outcome.names_alerts == []
+
+
+def test_a_build_with_no_release_writes_no_names(tmp_path):
+    """No names source, or one with no release file: the site-day file and the word index are as before Task 17."""
+    for name, source in (("none", None), ("empty", ArchiveNames(_archive()))):
+        data, site = tree(tmp_path / name), tmp_path / name / "site"
+        outcome = _build(data, site, names=source)
+        found = _site_day(site)
+        assert "names" not in found and set(found["inputs"]) == {"items_tables", "registry"}
+        assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (None, None, None)
+        assert outcome.names_alerts == []
+
+
+@pytest.mark.parametrize("case", ["fell back", "none used"])
+def test_the_release_tried_and_the_cause_go_to_the_outcome_alone(tmp_path, case):
+    """R15: the release tried first and the cause are this run's, in the outcome for the site run's summary and its
+    alerts, never in the site-day file: a morning that fell back to an earlier release (the newer one's names file
+    missing) writes the earlier one's key and block; a morning with no release used writes no block and no key."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store) if case == "fell back" else _none_used(store)
+    outcome = _build(data, site, names=ArchiveNames(store))
+    cause = f"release {NEWER} not used: the names file is missing"
+    used = _key(EARLIER) if case == "fell back" else None
+    assert (outcome.names_tried, outcome.names_used, outcome.names_cause) == (_key(NEWER), used, cause)
+    assert outcome.names_alerts == [f"names: {cause}"]
+    found = _site_day(site)
+    assert found["inputs"].get("names_used") == used and "names_tried" not in found["inputs"]
+    assert ("names" in found) == (case == "fell back") and "cause" not in found.get("names", {})
+    assert cause not in json.dumps(found, ensure_ascii=False)
+
+
+def test_the_names_alerts_reach_the_outcome(tmp_path):
+    """The block's alerts, against the latest published site-day file before the day, join the release's in the
+    outcome's `names_alerts`, for the site run's alert: here the products with an English name fell from 5 to 2."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE)
+    earlier = site_day_path(site, DAY - timedelta(days=1))
+    earlier.parent.mkdir(parents=True)
+    earlier.write_text(json.dumps({"out_of_reach": [], "names": {"with": 5, "without": 0}}), encoding="utf-8")
+    outcome = _build(data, site, names=ArchiveNames(store))
+    assert outcome.names_alerts == ["names: products with an English name fell from 5 to 2"]
+
+
+def _fell_back(store):
+    _put(store, EARLIER, NAMES_FILE)
+    _put(store, NEWER, NAMES_FILE, put_names=False)
+
+
+def _none_used(store):
+    _put(store, NEWER, NAMES_FILE, put_names=False)
+
+
+class _Listed:
+    """A NameSource over `source` that records the prefix of each listing."""
+
+    def __init__(self, source):
+        self.source, self.listed = source, []
+
+    def keys(self, prefix):
+        self.listed.append(prefix)
+        return self.source.keys(prefix)
+
+    def get(self, key):
+        return self.source.get(key)
+
+
+@pytest.mark.parametrize("case", ["clean", "fell back", "a cause, none used"])
+def test_a_same_day_rerun_uses_the_release_its_day_names(tmp_path, case):
+    """R8 as R15 changed it: a rerun of a published day uses the release its site-day file names, alone, or none when
+    it names none, with no listing either way; nothing is copied from the published file: its counts are worked out
+    again, so with the same release and registry the day compares equal, and the release tried and the cause are the
+    rerun's own, with no alert: a clean day (a newer release since is not used), a day that fell back to an earlier
+    release (the newer one still failing), and a day with a cause and none used (one passing since is not used)."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    {"clean": lambda: _put(store, EARLIER, NAMES_FILE), "fell back": lambda: _fell_back(store),
+     "a cause, none used": lambda: _none_used(store)}[case]()
+    first = _build(data, site, names=ArchiveNames(store))
+    published = _site_day(site)
+    used = {"clean": EARLIER, "fell back": EARLIER, "a cause, none used": None}[case]
+    assert published["inputs"].get("names_used") == (used and _key(used))
+    assert ("names" in published) == (used is not None)
+    assert bool(first.names_alerts) == (case != "clean")
+    if case == "clean":
+        _put(store, NEWER, NAMES_FILE)
+    elif case == "a cause, none used":
+        _put(store, EARLIER, NAMES_FILE)
+    listed = _Listed(ArchiveNames(store))
+    again = _build(data, site, names=listed, now=AFTER_LATER)
+    assert again.unchanged and _site_day(site) == published
+    assert listed.listed == []
+    assert (again.names_tried, again.names_used, again.names_cause) == (used and _key(used), used and _key(used), None)
+    assert again.names_alerts == []
+
+
+def test_a_published_days_release_that_now_fails_stops_the_rerun(tmp_path):
+    """The release a published day names, failing now, is not replaced by an earlier one: no release is used, so the
+    day loses its release used and its names block, and B12 stops the rerun (R8, R15); revised, the day has neither,
+    and the cause and its alert are the rerun's own."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, EARLIER, NAMES_FILE)
+    _put(store, NEWER, NAMES_FILE)
+    _build(data, site, names=ArchiveNames(store))
+    assert _site_day(site)["inputs"]["names_used"] == _key(NEWER)
+    store.objects.pop(f"names/runs/{NEWER[:10]}/000000Z-live-1000/names.jsonl")
+    with pytest.raises(RevisionNeeded, match="inputs, names differ"):
+        _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    revised = _build(data, site, names=ArchiveNames(store), now=AFTER_LATER, revise="the names file is gone")
+    found = _site_day(site)
+    assert revised.revised and "names" not in found and set(found["inputs"]) == {"items_tables", "registry"}
+    cause = f"release {NEWER} not used: the names file is missing"
+    assert (revised.names_tried, revised.names_used, revised.names_cause) == (_key(NEWER), None, cause)
+    assert revised.names_alerts == [f"names: {cause}"]
+
+
+def test_each_names_alert_is_logged_as_the_names_step_ends(tmp_path, caplog):
+    """Each names alert goes into the run's log as the names step ends, a warning of its own, word for word and in
+    `names_alerts`' order (the release's, then the block's), before the step's line: so the log says why a release
+    was not used on any run that reaches the step, one that stops later included (the handoff review of 2026-12-16).
+    Here a morning that fell back to the earlier release, the newer one's names file missing, and whose products with
+    an English name fell from 5 to 2."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store)
+    earlier = site_day_path(site, DAY - timedelta(days=1))
+    earlier.parent.mkdir(parents=True)
+    earlier.write_text(json.dumps({"out_of_reach": [], "names": {"with": 5, "without": 0}}), encoding="utf-8")
+    with caplog.at_level(logging.INFO, logger="shopper"):
+        outcome = _build(data, site, names=ArchiveNames(store))
+    assert outcome.names_alerts == [f"names: release {NEWER} not used: the names file is missing",
+                                    "names: products with an English name fell from 5 to 2"]
+    ours = [record for record in caplog.records if record.name == "shopper.build"]
+    warned = [at for at, record in enumerate(ours) if record.levelno == logging.WARNING]
+    assert [ours[at].getMessage() for at in warned] == outcome.names_alerts
+    step = next(at for at, record in enumerate(ours) if record.getMessage().startswith("step names: "))
+    assert warned == list(range(step - len(warned), step))
+
+
+def test_a_stopped_rerun_logs_why_its_release_failed(tmp_path, caplog):
+    """A rerun of a published day whose release now fails stops (B12's RevisionNeeded, naming `inputs` and `names`
+    among what differs, never why), and the release's cause is in the run's log before the stop, a warning word for
+    word as its alert (the handoff review of 2026-12-16): the outcome that carries the alerts is never returned. Here
+    the release's names file holds other bytes."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE)
+    _build(data, site, names=ArchiveNames(store))
+    assert _site_day(site)["inputs"]["names_used"] == _key(NEWER)
+    store._put_plain(f"names/runs/{NEWER[:10]}/000000Z-live-1000/names.jsonl", NAMES_FILE + b"\n",
+                     "application/x-ndjson")
+    with caplog.at_level(logging.WARNING, logger="shopper"), \
+            pytest.raises(RevisionNeeded, match="inputs, names differ"):
+        _build(data, site, names=ArchiveNames(store), now=AFTER_LATER)
+    # the warnings of both builds (the first, clean, gives none): basket.handler, once imported, sets `shopper` to INFO
+    warned = [(record.name, record.levelno, record.getMessage()) for record in caplog.records
+              if record.levelno >= logging.WARNING]
+    assert warned == [("shopper.build", logging.WARNING,
+                       f"names: release {NEWER} not used: the names file's SHA-256 differs")]
+
+
+# The English name on the pages (q50, the product-names plan's Task 18 and its rulings T18-R2 and T18-R4)
+
+ENGLISH_LINE = f'<li class="english"><span class="by-ai" lang="en">Milk 3%</span> {words.ENGLISH_LABEL}</li>'
+
+
+def _names_on_pages(site: Path) -> dict[str, bool]:
+    """Whether each covered product's page shows an English line, by barcode."""
+    return {code: 'class="english"' in (site / page_path(code)).read_text(encoding="utf-8")
+            for code in (MILK, PASTA, EGGS, A, B)}
+
+
+def _method_names(site: Path) -> str | None:
+    found = re.search(r'<section id="names">(.*?)</section>', (site / "method.html").read_text(encoding="utf-8"))
+    return found and found.group(1)
+
+
+SHOWN_SECTION = ("<h2>English names written by AI</h2><p>1 of the 5 products here shows an English name written by AI; "
+                 "1 more has one that is not shown, because it did not pass a check; 3 have none yet.</p>"
+                 f"<p>{words.NAMES_READ}</p><p>{words.NAMES_FIRST_READ}</p><p>{words.NAMES_COST}</p>")
+
+
+def test_the_product_pages_show_the_release_s_english_names(tmp_path):
+    """T18-R2: the build gives each product page its English name as shown (`shopper.release.english`): a shown
+    release's, on the product with a reading that is not held, the line the site check passes; none on a held product,
+    a product with no reading, or any product of a search-only release, a release with names off or no release."""
+    cases = {"shown": dict(held=(PASTA,)), "search-only": dict(shown=False), "names off": dict(names_on=False),
+             "no release": None}
+    for case, fields_ in cases.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        assert _names_on_pages(site) == {code: case == "shown" and code == MILK for code in (MILK, PASTA, EGGS, A, B)}
+        if case == "shown":
+            assert ENGLISH_LINE in (site / page_path(MILK)).read_text(encoding="utf-8")
+            assert check_site(site) == []
+
+
+def test_the_store_pages_say_ai_translated_the_names_only_when_names_show(tmp_path):
+    """The owner's read of 2026-12-22: each store type's front page carries the line under its search box, once, on a
+    day whose release has names on and is shown; with a search-only release, one with names off or no release every
+    store page is the one without it, byte for byte."""
+    line = f"<small>{words.ENGLISH_NOTE}</small>"
+    drawn = {}
+    for case, fields_ in {"no release": None, "search-only": dict(shown=False), "names off": dict(names_on=False),
+                          "shown": dict(held=(PASTA,))}.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        drawn[case] = {column.key: (site / store_path(column.key)).read_text(encoding="utf-8") for column in COLUMNS}
+    for key, plain in drawn["no release"].items():
+        assert words.ENGLISH_NOTE not in plain, key
+        assert drawn["search-only"][key] == drawn["names off"][key] == plain, key
+        assert drawn["shown"][key].count(line) == 1 and drawn["shown"][key].replace(line, "") == plain, key
+
+
+def test_the_pages_drawn_again_keep_the_english_name(tmp_path):
+    """T18-R2: an unchanged rerun given another collected-by time draws the product pages again at the published time
+    (test_the_pages_show_the_day_as_published), each still with its English name."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _put(store, NEWER, NAMES_FILE, held=(PASTA,))
+    _build(data, site, names=ArchiveNames(store))
+    again = build_site(DAY, data, site, AFTER_LATER, "15:00", ReadOnlyFreezer(data), basket_path=BASKET, min_items=1,
+                       memory=Counting(), names=ArchiveNames(store))
+    assert again.unchanged and _site_day(site)["collected_by"] == "11:48"
+    milk = (site / page_path(MILK)).read_text(encoding="utf-8")
+    assert ENGLISH_LINE in milk and "collected by 11:48 Israel time" in _text(site / page_path(MILK))
+    assert _names_on_pages(site) == {code: code == MILK for code in (MILK, PASTA, EGGS, A, B)}
+
+
+def test_the_method_page_counts_the_names_the_pages_show(tmp_path):
+    """T18-R4 and T18-R10: the method page's names section counts the names of the site-day file the pages show, from
+    its names block: the 5 covered products, 1 shown, 1 held (PASTA), 3 with none; and only when the release used has
+    names on and is shown: a search-only release, a release with names off and no release show no section. A rerun
+    of the published day shows the same counts."""
+    for case, fields_ in {"shown": dict(held=(PASTA,)), "search-only": dict(shown=False),
+                          "names off": dict(names_on=False), "no release": None}.items():
+        data, site = tree(tmp_path / case), tmp_path / case / "site"
+        store = _archive()
+        if fields_ is not None:
+            _put(store, NEWER, NAMES_FILE, **fields_)
+        _build(data, site, names=ArchiveNames(store))
+        assert _method_names(site) == (SHOWN_SECTION if case == "shown" else None), case
+        if case == "shown":
+            assert _site_day(site)["names"] | {"skipped": None} == {
+                "with": 2, "without": 3, "held": 1, "shown": 1, "skipped": None}
+            assert _build(data, site, names=ArchiveNames(store), now=AFTER_LATER).unchanged
+            assert _method_names(site) == SHOWN_SECTION
+
+
+# The Mac's command in a process of its own, as `python -m shopper.build` runs it: `main` with no logging set up, so a
+# warning's message reaches stderr through Python's last-resort handler (under pytest the logging plugin's handlers
+# stand in its place). Its clock and its memory reader are given, as test data never reads the clock or the machine.
+COMMAND = ("import sys; from datetime import datetime; from shopper import build; from shopper.memory import Reading; "
+           "build.read = lambda: Reading(None, None, None, None); "
+           "sys.exit(build.main(sys.argv[2:], clock=lambda: datetime.fromisoformat(sys.argv[1])))")
+ROOT = Path(__file__).parent.parent
+
+
+def _command(args: list[str], now: datetime) -> subprocess.CompletedProcess:
+    """COMMAND at `now` on this checkout's code, in the environment of the golden's run of its own."""
+    env = os.environ | {"PYTHONPATH": str(ROOT / "src")}
+    return subprocess.run([sys.executable, "-c", COMMAND, now.isoformat(), *args], cwd=ROOT, env=env,
+                          capture_output=True, text=True, timeout=300)
+
+
+def _names_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("names: ")]
+
+
+def test_the_command_shows_the_names_alerts_on_stderr(tmp_path):
+    """A hand build's names alerts reach the screen with no logging set up: each is a warning of the build's log as
+    the names step ends, printed on stderr once, on a build that finishes and on one that stops alike (the handoff
+    review of 2026-12-16; its site-day file holds no cause, R15). A morning that fell back to the earlier release, the
+    newer one's names file missing: the alert on stderr, none on stdout. A rerun of the day uses the release it names,
+    with no cause, and shows no names line. With that release's names file then gone from the mirror, a rerun stops
+    (RevisionNeeded, exit 1), the alert saying why before the stop's message."""
+    data, site = tree(tmp_path), tmp_path / "site"
+    store = _archive()
+    _fell_back(store)
+    source = ArchiveNames(store)
+    for key in source.keys("names/"):                      # the sync's mirror: names/<rest> is data/names/<rest>
+        path = data / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(source.get(key))
+    args = ["--day", "2026-01-01", "--data", str(data), "--site", str(site), "--basket", str(BASKET), "--min-items", "1",
+            "--collected-by", "11:48"]
+    first = _command(args, AFTER)
+    assert first.returncode == 0, first.stderr[-3000:]
+    assert _names_lines(first.stderr) == [f"names: release {NEWER} not used: the names file is missing"]
+    assert _names_lines(first.stdout) == []
+    assert _site_day(site)["inputs"]["names_used"] == _key(EARLIER)
+    again = _command(args, AFTER_LATER)
+    assert again.returncode == 0, again.stderr[-3000:]
+    assert f"site day: unchanged: {site_day_path(site, DAY)}" in again.stdout.splitlines()
+    assert _names_lines(again.stdout) == _names_lines(again.stderr) == []
+    (data / f"names/runs/{EARLIER[:10]}/000000Z-live-1000/names.jsonl").unlink()
+    stopped = _command(args, AFTER_LATER)
+    assert stopped.returncode == 1, stopped.stderr[-3000:]
+    alert = f"names: release {EARLIER} not used: the names file is missing"
+    lines = stopped.stderr.splitlines()
+    assert _names_lines(stopped.stderr) == [alert] and _names_lines(stopped.stdout) == []
+    stop = next(at for at, line in enumerate(lines) if "is published with other numbers" in line)
+    assert "inputs, names differ" in lines[stop] and lines.index(alert) < stop
+
+
+@pytest.mark.parametrize("given, mirror, expected", [
+    (None, "data/names", "data/names"), (None, None, None), ("other", "other", "other"), ("other", None, None)])
+def test_the_command_reads_the_syncs_mirror_of_names(tmp_path, monkeypatch, given, mirror, expected):
+    """The Mac's --names, by default <--data>/names: FolderNames over it when its releases/ is a folder, else None."""
+    seen = []
+
+    def stopped(*args, **kwargs):
+        seen.append(kwargs["names"])
+        raise MissingTable("stopped")
+
+    monkeypatch.setattr(shop_build, "build_site", stopped)
+    if mirror is not None:
+        (tmp_path / mirror / "releases").mkdir(parents=True)
+    args = ["--day", "2026-01-01", "--collected-by", "11:48", "--data", str(tmp_path / "data")]
+    assert main(args + ([] if given is None else ["--names", str(tmp_path / given)]), clock=ticking(AFTER)) == 1
+    [names] = seen
+    if expected is None:
+        assert names is None
+    else:
+        assert type(names) is FolderNames and names.folder == tmp_path / expected

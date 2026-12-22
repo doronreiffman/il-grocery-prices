@@ -35,6 +35,17 @@ In order:
 2. The history (`shopper.history.load`: the day and the 90 before it, every column; MissingTable for a chain's items
    table of the day) and the covered registry (`covered`), carried from the latest registry before the day and written
    for the day under `tables/covered/date=<day>/`.
+2a. The model's names (`shopper.release`; the product-names plan's Task 17), from `names`, the archive's names/ in
+   Lambda and the sync's mirror on the Mac (none: no names): the newest release dated before the day, or the one the
+   day's published site-day file names, alone, its names checked again against the covered registry
+   (`shopper.release.choose`); the word index's model names (`extras`); and the site-day file's names block and its
+   alerts, against the latest published site-day file before the day (`block`). The names reach the word index (11)
+   and the site-day file (9), which names the release used alone; the release tried and the cause go to the outcome,
+   for the site run's summary (Task 17's ruling R15). Each product page shows its English name as shown
+   (`shopper.release.english`: none when it has no reading, is held, or the release is search-only or has names off;
+   the plan's Task 18 and its ruling T18-R2), on the one pass (5) and when drawn again (10); the method page counts
+   them from the names block of the site-day file the pages show, and each store page says under its search box that
+   AI translated them, both only when the release used has names on and is shown (T18-R4; the owner, 2026-12-22).
 3. Scoring, only when `freezer.writes`: each due day (`shopper.score.due`: frozen, its window closed, no summary, its
    window within the read), oldest first, is scored from the history's tables of its window (`window_history`,
    `scores_csv`), its scores file put once through the freezer, and the bytes the archive then holds published; its
@@ -83,7 +94,8 @@ In order:
     product pages drawn again when the time differs from this run's.
 11. The word index (`shopper.wordindex`; the product-names plan's Task 3), beside the search pieces: its files under
     `search/w/`, each written as `wordindex.files` makes it, never gathered first, so a build never holds the whole
-    index, the manifest last. Of the covered products' published names. A manifest over its cap (`MANIFEST_MAX`) is
+    index, the manifest last. Of the covered products' published names, and the model's names of the release used
+    (2a). A manifest over its cap (`MANIFEST_MAX`) is
     not written: the empty manifest (`EMPTY_MANIFEST`) goes in its place, so the morning publishes today's search as
     it is and the script reads no word file (the plan's call 28); the node files are written all the same, named by
     no manifest. Its figures (`WordFigures`): the node files' count, their bytes in all and the largest's, the
@@ -116,9 +128,16 @@ ends, a line a step (`STEP_LINE`, as the site run logs its own steps), so a run 
 them (the task review's finding 2); and the word index's seconds (11), its step `words`, and its figures. The history
 and the covered registry (2: `load`, the previous registry's day and `covered`, whose read of the listings is the first
 read of the 91 days' items tables; not the extraction before them) are the step `history`, timed and logged the same
-way, and as each of the four steps ends the memory is read (`shopper.memory.take`: in the outcome and a line in the
-log; q85, docs/site-run-memory.md). Only `main` reads the time of day, from its `clock` (the wall clock in UTC unless a
-test gives another), and gives it as `now`.
+way, and the model's names (2a) the step `names`; as each of the five steps ends the memory is read
+(`shopper.memory.take`: in the outcome and a line in the log; q85, docs/site-run-memory.md). The outcome's
+`names_tried`, `names_used` and `names_cause` are this run's release tried first, its release used, by key, and its
+cause, and its `names_alerts` the names' alerts, for the site run's summary and alerts (R15). Each names alert is
+also logged, a warning word for word, as the step `names` ends, before its step line: a rerun that B12 stops never
+returns the outcome, so the log alone then says why the day's release was not used (the handoff review of 16
+December 2026). `main` sets up no logging, so on the Mac Python's last-resort handler prints each on stderr. Only
+`main` reads the time of day, from its `clock` (the wall clock in UTC unless a test gives another), and gives it as
+`now`. Its `--names`, by default `<--data>/names`, is the sync's mirror of names/, read when its `releases/` is a
+folder.
 """
 import argparse
 import json
@@ -152,16 +171,17 @@ from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiff
 from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
 from shopper.items import HORIZON, items_path
 from shopper.memory import Reading, read, take
-from shopper.pages import (ColumnsToday, StoreFront, column_ready, render_basket, render_method, render_record,
-                           render_root, render_store, store_path)
+from shopper.pages import (ColumnsToday, NamesShown, StoreFront, column_ready, render_basket, render_method,
+                           render_record, render_root, render_store, store_path)
 from shopper.product import page_path, render_product, running_today, section_keys
 from shopper.record import Gate, scorecard
+from shopper.release import FolderNames, NameSource, Release, block, choose, english, extras, pinned_by
 from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_csv, summarize, summary_json,
                            summary_path, window_history)
 from shopper.search import SCRIPT, browse_pages, pieces
 from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, write_site_day
 from shopper.verdict import DealRow, Verdict, checked, column_days_tracked, front_list, on_list, verdict
-from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX
+from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, Extra
 from shopper.wordindex import files as word_files
 
 __all__ = ["LEDGER", "MARKER", "ForecastsDiffer", "NotFrozenYet", "NotSynced", "SiteOutcome", "WordFigures",
@@ -202,12 +222,13 @@ class SiteOutcome:
     file did not list (the only ones the site run alerts for); the pages written and the data files new to the
     site, as site paths; each chain's promotions error, by slug; each ScoresDiffer's message; each chain's extraction
     seconds (None for tables kept); the site-day file as the pages show it, and whether this run revised it; the
-    seconds of the history and the covered registry, of the scoring, of the one pass and of the word index, and the
-    memory read as each of those four steps ended (`shopper.memory.Reading`'s four figures by step, q85); the word
-    index's figures; each store type's count of weighed products today, from its items report, in COLUMNS order (None
-    for a report written before the count), and the store types that stopped marking them
+    seconds of the history and the covered registry, of the model's names, of the scoring, of the one pass and of the
+    word index, and the memory read as each of those five steps ended (`shopper.memory.Reading`'s four figures by step,
+    q85); the word index's figures; each store type's count of weighed products today, from its items report, in
+    COLUMNS order (None for a report written before the count), and the store types that stopped marking them
     (`shopper.history.stopped_marking`: by column, the latest earlier count and its day), for the site run's summary
-    and its alert (q81 W6)."""
+    and its alert (q81 W6); and the model's names: the release file tried first and the one used, by key, and the
+    cause, this run's own (`shopper.release.Names`; never the site-day file's, R15), and their alerts."""
     day: date
     run_id: str
     unchanged: bool
@@ -229,6 +250,10 @@ class SiteOutcome:
     words: WordFigures
     weighed: dict[str, int | None]
     stopped: dict[str, tuple[int, date]]
+    names_tried: str | None
+    names_used: str | None
+    names_cause: str | None
+    names_alerts: list[str]
 
 
 class _Watched(History):
@@ -248,12 +273,14 @@ class _Pages:
     """What the one pass gathers beside the forecasts, a product (its pairs, by code) at a time: each covered product's
     page, drawn into `out` with its verdicts, each given its store type's mark of today (`weighed`, read once here);
     each store type's deals and checked from the same verdicts, and its promotions and products today; the chains
-    marking a restricted promotion today (the module's docstring)."""
+    marking a restricted promotion today (the module's docstring). Each page shows the product's English name as
+    shown, from `extras`, the model's names of the release used (2a)."""
 
     def __init__(self, covered_now: Mapping[str, Covered], history: History, collected_by: str,
-                 gates: Mapping[str, Gate], errors: Mapping[str, str], out: Path):
+                 gates: Mapping[str, Gate], errors: Mapping[str, str], extras: Mapping[str, Extra], out: Path):
         self.covered, self.column_days, self.day = covered_now, history.column_days, history.day
         self.collected_by, self.gates, self.errors, self.out = collected_by, gates, errors, out
+        self.extras = extras
         self.weighed = history.weighed_today()      # q81 W5: (column, code) weighed in today's rows, read once a pass
         self.code: str | None = None
         self.pairs: dict[str, Pair] = {}
@@ -312,7 +339,8 @@ class _Pages:
         verdicts = {key: verdict(pairs.get(key), key, self.column_days, self.day, weighed=(key, found.code) in self.weighed)
                     for key in section_keys(found, pairs)}
         (self.out / path).write_text(render_product(found, pairs, verdicts, self.column_days, self.day,
-                                                    self.collected_by, self.gates, self.errors), encoding="utf-8")
+                                                    self.collected_by, self.gates, self.errors,
+                                                    english=english(self.extras, found.code)), encoding="utf-8")
         self.written.append(path)
         return verdicts
 
@@ -418,13 +446,26 @@ def _published_none(site_dir: Path, day: date) -> bool:
     return path.is_file() and json.loads(path.read_text(encoding="utf-8"))["forecasts"]["status"] == "none"
 
 
-def _newly(far: list[date], site_dir: Path, day: date) -> list[date]:
-    """The days out of reach that the previous published site-day file (the latest before the day) did not list: on
-    their first morning out of reach, the only one the site run alerts for. With no earlier file, every one."""
+def _published_day(site_dir: Path, day: date) -> dict | None:
+    """The day's published site-day file, or None."""
+    path = site_day_path(site_dir, day)
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _previous(site_dir: Path, day: date) -> dict | None:
+    """The previous published site-day file: the latest before the day, or None."""
     earlier = [seen for seen in _site_days(site_dir) if seen < day]
     if not earlier:
+        return None
+    return json.loads(site_day_path(site_dir, earlier[-1]).read_text(encoding="utf-8"))
+
+
+def _newly(far: list[date], previous: dict | None) -> list[date]:
+    """The days out of reach that the previous published site-day file did not list: on their first morning out of
+    reach, the only one the site run alerts for. With no earlier file, every one."""
+    if previous is None:
         return list(far)
-    listed = set(json.loads(site_day_path(site_dir, earlier[-1]).read_text(encoding="utf-8"))["out_of_reach"])
+    listed = set(previous["out_of_reach"])
     return [t for t in far if t.isoformat() not in listed]
 
 
@@ -460,12 +501,13 @@ def _ledger(writes: bool, published: bytes | None, frozen: Frozen | None, day: d
     return published
 
 
-def _inputs(history: History, registry: date | None) -> Inputs:
-    """Every items table read and the registry carried, by archive key."""
+def _inputs(history: History, registry: date | None, names_used: str | None) -> Inputs:
+    """Every items table read and the registry carried, by archive key; the release used."""
     tables = [kind_key("items", path.parent.parent.name.removeprefix("chain="), day, "items.parquet")
               for path, day in history.tables.items()]
     return Inputs(items_tables=tuple(sorted(tables)),
-                  registry=None if registry is None else kind_key("covered", None, registry, "covered.parquet"))
+                  registry=None if registry is None else kind_key("covered", None, registry, "covered.parquet"),
+                  names_used=names_used)
 
 
 def _columns_today(raw_dir: Path, day: date) -> ColumnsToday:
@@ -490,13 +532,13 @@ def _write(site_dir: Path, path: str, body: bytes | str) -> str:
     return path
 
 
-def _words(site_dir: Path, covered_now: Mapping[str, Covered]) -> tuple[list[str], WordFigures]:
-    """The word index's files written into the site folder each as `wordindex.files` makes it, never gathered first;
-    the manifest over MANIFEST_MAX not written, the empty one in its place (the module's docstring, 11). The keys
-    written, in order, and the figures."""
+def _words(site_dir: Path, covered_now: Mapping[str, Covered], extras: Mapping) -> tuple[list[str], WordFigures]:
+    """The word index's files, the model's names `extras` among the covered products' (2a), written into the site
+    folder each as `wordindex.files` makes it, never gathered first; the manifest over MANIFEST_MAX not written, the
+    empty one in its place (the module's docstring, 11). The keys written, in order, and the figures."""
     written, sizes = [], []
     made, nodes, published = 0, 0, True
-    for key, body in word_files(covered_now):
+    for key, body in word_files(covered_now, extras):
         if key == MANIFEST:
             made, nodes = len(body), len(json.loads(body)["nodes"])
             if made > MANIFEST_MAX:
@@ -508,9 +550,21 @@ def _words(site_dir: Path, covered_now: Mapping[str, Covered]) -> tuple[list[str
                                 nodes=nodes, published=published)
 
 
-def _drawn(history: History, covered_now, collected_by: str, gates, errors, out: Path) -> _Pages:
-    """The product pages drawn again, in a pass of their own, at another "collected by" time."""
-    again = _Pages(covered_now, history, collected_by, gates, errors, out)
+def _names_shown(used: Release | None, shown: dict) -> NamesShown | None:
+    """The method page's counts of the English names the pages show (T18-R4 and T18-R10): from the names block of the
+    site-day file the pages show, as every figure on the pages; None unless the release used has names on and is
+    shown. The store pages' line under the search box goes by the same."""
+    if used is None or not used.names_on or not used.shown:
+        return None
+    found = shown["names"]
+    return NamesShown(covered=found["with"] + found["without"], shown=found["shown"], held=found["held"],
+                      without=found["without"])
+
+
+def _drawn(history: History, covered_now, collected_by: str, gates, errors, extras, out: Path) -> _Pages:
+    """The product pages drawn again, in a pass of their own, at another "collected by" time, each with its English
+    name as the one pass drew it."""
+    again = _Pages(covered_now, history, collected_by, gates, errors, extras, out)
     for pair in history.pairs():
         again(pair)
     again.finish()
@@ -520,9 +574,10 @@ def _drawn(history: History, covered_now, collected_by: str, gates, errors, out:
 def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collected_by: str, freezer,
                revise: str | None = None, rebuild: bool = False, extract: bool = True,
                basket_path: Path = DEFAULT_BASKET, min_items: int = 25,
-               memory: Callable[[], Reading] = read) -> SiteOutcome:
+               memory: Callable[[], Reading] = read, names: NameSource | None = None) -> SiteOutcome:
     """Build the day's whole site (the module's docstring); `now` must carry a time zone. `memory` reads the memory
-    as each step ends (`shopper.memory.read`, the machine's own, unless a test gives another)."""
+    as each step ends (`shopper.memory.read`, the machine's own, unless a test gives another); `names` is where the
+    model's names are read (2a), None for none."""
     run_id = new_run_id(now, "site")   # first: it refuses a naive `now`, which would be read as this machine's zone
     raw_dir, tables_dir = data_dir / "raw", data_dir / "tables"
     extracted = _extract(raw_dir, tables_dir, day, rebuild) if extract else _fetched(tables_dir, day)
@@ -538,6 +593,18 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     seconds["history"] = time.perf_counter() - started
     log.info(STEP_LINE, "history", seconds["history"])
     take(readings, "history", memory, log)
+    started = time.perf_counter()
+    # The step `names` (2a): the release the day uses, its model's names for the word index, its names block.
+    published_day, previous = _published_day(site_dir, day), _previous(site_dir, day)
+    chosen = choose(names, day, pinned_by(published_day), covered_now)
+    names_used = None if chosen.used is None else chosen.used.key
+    word_extras = extras(chosen, covered_now)
+    names_block, block_alerts = block(chosen, covered_now, previous)
+    for alert in [*chosen.alerts, *block_alerts]:   # into the log now: a rerun B12 stops never returns the outcome
+        log.warning("%s", alert)
+    seconds["names"] = time.perf_counter() - started
+    log.info(STEP_LINE, "names", seconds["names"])
+    take(readings, "names", memory, log)
     reports = {slug: json.loads(items_path(tables_dir, slug, day).with_name("report.json").read_text())
                for slug in SLUGS}
     errors = {slug: report["promotions_error"] for slug, report in reports.items()
@@ -564,7 +631,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
 
     with tempfile.TemporaryDirectory(prefix="shopper-pages-", dir=site_dir.parent) as staging:
         started = time.perf_counter()
-        pages = _Pages(covered_now, history, collected_by, gates, errors, Path(staging) / "first")
+        pages = _Pages(covered_now, history, collected_by, gates, errors, word_extras, Path(staging) / "first")
         rows = forecasts(_Watched(history, pages), day)
         pages.finish()
         seconds["pass"] = time.perf_counter() - started
@@ -585,8 +652,9 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
         basket_outcome = build_day(day, data_dir, site_dir, basket_path, now, revise, rebuild=False,
                                    min_items=min_items, collected_by=collected_by, write_pages=False)
         fronts = pages.fronts()
-        new = site_day(day, run_id, code_sha, now, collected_by, _inputs(history, registry), history.column_days,
-                       reports, fronts, frozen, card, [summary.day for summary in known], far)
+        new = site_day(day, run_id, code_sha, now, collected_by, _inputs(history, registry, names_used),
+                       history.column_days, reports, fronts, frozen, card, [summary.day for summary in known], far,
+                       names_block)
         shown, unchanged, revised = publish_site_day(new, site_dir, now, revise)
 
         data = []
@@ -603,7 +671,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
 
         shown_by = shown["collected_by"]
         if shown_by != collected_by:
-            pages = _drawn(history, covered_now, shown_by, gates, errors, Path(staging) / "again")
+            pages = _drawn(history, covered_now, shown_by, gates, errors, word_extras, Path(staging) / "again")
         for path in pages.written:
             target = site_dir / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -615,13 +683,15 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     files = ([LEDGER] if new_ledger is not None else []) + [site_key(seen) for seen in ledger_days]
     files += [scores_site_key(summary.day) for summary in known]
     browse = browse_pages(covered_now, day, shown_by)
+    names_shown = _names_shown(chosen.used, shown)
     fixed = {
         "index.html": render_root(day, shown_by, fronts, history.column_days),
         **{store_path(key): render_store(front, history.column_days, day, shown_by, pages.marking_none(),
-                                         next(iter(browse), None))
+                                         next(iter(browse), None), english=names_shown is not None)
            for key, front in fronts.items()},
         "method.html": render_method(basket, basket_outcome.exclusions, _columns_today(raw_dir, day), day, shown_by,
-                                     shown["code_sha"], basket_outcome.public),
+                                     shown["code_sha"], basket_outcome.public,
+                                     names=names_shown),
         "record.html": render_record(shown["scorecard"], ledger_days, files, history.column_days, day, shown_by),
         "basket.html": render_basket(basket_outcome.public, basket, basket_outcome.exclusions, day, shown_by,
                                      set(covered_now)),
@@ -632,7 +702,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     }
     written += [_write(site_dir, path, body) for path, body in fixed.items()]
     started = time.perf_counter()
-    words_written, words = _words(site_dir, covered_now)
+    words_written, words = _words(site_dir, covered_now, word_extras)
     seconds["words"] = time.perf_counter() - started
     log.info(STEP_LINE, "words", seconds["words"])
     take(readings, "words", memory, log)
@@ -640,10 +710,11 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     (site_dir / MARKER).write_text("", encoding="utf-8")
     return SiteOutcome(day=day, run_id=run_id, unchanged=unchanged, basket=basket_outcome, frozen=frozen,
                        scored=sorted(scores), pages=written, data=data, promotions_errors=errors, due=due_days,
-                       out_of_reach=far, newly_out_of_reach=_newly(far, site_dir, day), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
+                       out_of_reach=far, newly_out_of_reach=_newly(far, previous), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
                        revised=revised, seconds=seconds, memory=readings, words=words,
                        weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
-                       stopped=stopped_marking(history.column_days, day))
+                       stopped=stopped_marking(history.column_days, day), names_tried=chosen.tried,
+                       names_used=names_used, names_cause=chosen.cause, names_alerts=[*chosen.alerts, *block_alerts])
 
 
 def _days(days) -> str:
@@ -661,12 +732,15 @@ def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(
     parser.add_argument("--min-items", type=int, default=25)
     parser.add_argument("--rebuild", action="store_true", help="extract every chain's tables of the day again")
     parser.add_argument("--revise", metavar="REASON", help="republish a published day whose numbers changed")
+    parser.add_argument("--names", type=Path, help="the sync's mirror of the archive's names/ (default: <--data>/names)")
     args = parser.parse_args(argv)
+    mirror = args.data / "names" if args.names is None else args.names
     try:
         # memory: the module's `read`, found as the command runs, so a test can put a stand-in in its place (q85)
         outcome = build_site(args.day, args.data, args.site, clock(), args.collected_by,
                              ReadOnlyFreezer(args.data), revise=args.revise, rebuild=args.rebuild,
-                             basket_path=args.basket, min_items=args.min_items, memory=read)
+                             basket_path=args.basket, min_items=args.min_items, memory=read,
+                             names=FolderNames(mirror) if (mirror / "releases").is_dir() else None)
     except (BadBasket, BadPriceFile, ForecastsDiffer, MissingTable, NoStoreList, NotFrozenYet, NotSynced,
             RevisionNeeded) as error:
         print(error, file=sys.stderr)

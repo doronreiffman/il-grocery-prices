@@ -33,6 +33,7 @@ from shopper.extract import extract_chain_day
 from shopper.freeze import Frozen, ReadOnlyFreezer, scores_site_key, site_key
 from shopper.pages import store_path
 from shopper.product import page_path
+from shopper.readings import MODEL_SPAN
 from shopper.score import DaySummary, summary_json, summary_path
 from shopper.search import CHAIN_SPAN
 from shopper.shell import ADDRESS, SCAN_TAG, SCRIPT_TAG, scan_button
@@ -207,6 +208,34 @@ def test_no_phrase_a_page_must_carry_comes_from_a_chains_span(site):
     replace(site, STORE, "listed in the morning's files", "listed today", count=0)
     add(site, STORE, CHAIN_SPAN.format("as listed in the morning's files"))
     assert check_site(site) == [f"{STORE}: missing an always phrase: \"listed in the morning's files\""]
+
+
+# ---- the model's span (q50, the product-names plan's Task 18 and its ruling T18-R1) ----
+
+@pytest.mark.parametrize("written, problems", [
+    ("Breaded scampi", []),                                  # "scam" inside a word: no never phrase
+    ("Milk we like", ["the model's span: the word 'we'"]),
+    ("Big <b>milk</b>", ["the model's span: markup: < or >"]),    # refused and left in: "Big milk" read as the page's
+    ("Milk <b>we</b>", ["the model's span: markup: < or >", "the model's span: the word 'we'", "the word 'we'"]),
+    ("Big scam&amp;aacute", ["the model's span: a never phrase: 'scam'"]),   # read as written: "Big scam&aacute"
+])
+def test_a_model_span_is_held_to_the_model_rules_then_cut(site, written, problems):
+    """Docs/product-names.md, section 3: the model's span (`shopper.readings.MODEL_SPAN`) is read as written for the
+    model's page rules (`shopper.readings.page_problems`: markup, a NEVER phrase as whole words, "we", "our" and "us"),
+    a line a problem naming the file, then cut out, as a chain's span is, so its words count for no rule of the page's
+    own: "scampi" passes, which the page's own rule, reading a phrase anywhere, would refuse. A name the model wrote as
+    "Big scam&aacute" is written "Big scam&amp;aacute" and shows "Big scam&aacute": read as written, the span holds
+    "scam" as a word (T18-R1; the plan's Deviations, Task 11). A span holding markup is refused and left in, as a
+    chain's is, so what it holds is read as the page's own too: "we" twice."""
+    assert html.escape("Big scam&aacute") == "Big scam&amp;aacute"
+    add(site, MILK_PAGE, MODEL_SPAN.format(written))
+    assert check_site(site) == [f"{MILK_PAGE}: {problem}" for problem in problems]
+
+
+def test_no_phrase_a_page_must_carry_comes_from_the_model_s_span(site):
+    replace(site, MILK_PAGE, "listed in the morning's files", "listed today", count=0)
+    add(site, MILK_PAGE, MODEL_SPAN.format("as listed in the morning's files"))
+    assert check_site(site) == [f"{MILK_PAGE}: missing an always phrase: \"listed in the morning's files\""]
 
 
 # ---- the NEVER list ----

@@ -193,13 +193,13 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **The front page.** With a store remembered, "YOUR STORE Shufersal Deal →" first, above the headline (the script's; "The front page stays put, with a shortcut to your store"). The headline "DEAL OR NO DEAL?" in the narrow cut, capitals, at 132 pixels on a desktop (one line there, two on a phone): DEAL on the full green label, NO DEAL on the yellow no-deal label, "OR" and the question mark plain. The owner's line under it, and under the line the "Scan a barcode" button, hidden until the script runs; a rule; "WHICH STORE ARE YOU IN?" and the nine labels; then the four links ("Built by ...", "How this is made", "Track record", "Code on GitHub") as small capitals, underlined.
 
-**A store page.** The store's name as a small label; the title question "IS IT ACTUALLY A DEAL?", smaller, on one line on a desktop, its last word on the full green label; the subtitle; the search box, the "Scan a barcode" button directly under it, hidden until the script runs, and "Browse by first letter"; a rule; the headline in bold with its two numbers in the narrow cut ("At Carrefour Market today: **14 of 4,196** products on sale are actually deals."; since 8 December 2026 followed by the days it rests on, "Based on 37 days of prices.": [honest-verdicts.md](honest-verdicts.md), section 3); the two filters; the table.
+**A store page.** The store's name as a small label; the title question "IS IT ACTUALLY A DEAL?", smaller, on one line on a desktop, its last word on the full green label; the subtitle; the search box, the "Scan a barcode" button directly under it (after the line on the English names, on a day whose pages show them), hidden until the script runs, and "Browse by first letter"; a rule; the headline in bold with its two numbers in the narrow cut ("At Carrefour Market today: **14 of 4,196** products on sale are actually deals."; since 8 December 2026 followed by the days it rests on, "Based on 37 days of prices.": [honest-verdicts.md](honest-verdicts.md), section 3); the two filters; the table.
 
 - **On a desktop** the table has four columns: the product's name in bold with its barcode under it; the small green label, in its shade, with the condition under it; the price today in bold, right-aligned; the usual price in the second ink, right-aligned.
 - **On a phone** each row is a block: the name and barcode; under them the label at the left with its condition, and at the right the price today in bold over "Usually ₪26.80". Nothing scrolls sideways. The table keeps its table roles for screen readers.
 - With no row to show, the line the page already has ("None yet: a product needs 20 days of price history first.") stands as the headline and the table says "No deals to show."
 
-**A product page.** The name; the names as each chain lists it; the barcode and size line, and right after it the "Scan a barcode" button, hidden until the script runs. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
+**A product page.** The name; the names as each chain lists it, and after them, when the page shows one, the English name written by AI ("The English name"); the barcode and size line, and right after it the "Scan a barcode" button, hidden until the script runs. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
 
 | State | What shows |
 |---|---|
@@ -213,7 +213,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 | A long history | the months along the bottom |
 | The script blocked | every store type's part in turn, each with its own label and chart, in one column |
 
-**Search results.** Under the search box, as rows (above), in the word index's order ([product-names.md](product-names.md), section 5): a name equal to the search first, then names starting with it, then names holding every word typed, and last the search found only inside a name. When a search of several words reads a common start of which the index keeps only the first 50 products, there may be matches it cannot show, and the end of the list says so in one line: with 50 rows, "Showing the first 50. There may be more: type more of the name to narrow them."; with 1 to 49, "There may be more matches. Type more letters to find them."; with none, "Nothing found yet. Type more of the name to find matches." in place of "Nothing found. ...". Any other list of 50 ends with "Showing up to 50 names. Type more of the name to narrow them." The script's own sentences are plain text.
+**Search results.** Under the search box, as rows (above), in the word index's order ([product-names.md](product-names.md), section 5): a name equal to the search first, then names starting with it, then names holding every word typed, and last the search found only inside a name. When a search of several words reads a common start of which the index keeps only the first 50 products, there may be matches it cannot show, and the end of the list says so in one line: with 50 rows, "Showing the first 50. There may be more: type more of the name to narrow them."; with 1 to 49, "There may be more matches. Type more letters to find them."; with none, "Nothing found yet. Type more of the name to find matches." in place of "Nothing found. ...". Any other list of 50 ends with "Showing up to 50 names. Type more of the name to narrow them." A matched English name shows under the chain's ("The English name"). The script's own sentences are plain text.
 
 **Browse pages.** The title in the narrow cut with its Hebrew letter; the letters as small square labels with a 2-pixel edge, 44 by 46 pixels, the current one ink-filled; the count; the names in three columns on a desktop, one on a phone, each a bold name over its barcode.
 
@@ -365,6 +365,14 @@ Product names are wrapped in `<span class="as-listed" lang="he" dir="rtl">` (`CH
 - A name stays left-aligned with the rest of the page: the page is English, and one left edge reads better than names jumping to the right.
 - One flaw, left alone: a name with no Hebrew letter at all still gets `lang="he" dir="rtl"`. On that page it is 17 of 667 names (DOVE, REXONA ...), none starting or ending with a sign, so all 17 draw the same either way; a screen reader may read them with a Hebrew voice.
 - New here: within a name the Hebrew letters come from Heebo and the digits and Latin letters from Archivo, by `unicode-range`. Checked in the preview on the names above.
+
+## The English name
+
+A product's English name written by an AI model ([product-names.md](product-names.md), section 6) shows only when the release of names the day uses shows names and the product is not held for a check. It sits in its own span, `<span class="by-ai" lang="en">` (`MODEL_SPAN`), never in a chain's.
+
+- **A product page.** The last item of the names as each chain lists them, in their form and ink: the name, then "(translated by AI)" in the second ink, as "(as Rami Levy lists it)" stands after a chain's (the owner, 22 December 2026). It is outside every store type's part and never the tab's title. The page's main box keeps its four parts above the badge row (the name, the names, the barcode line, the scanner's block), so the desktop grid places the row as before.
+- **Search results.** Under the chain's name, inside the result's link, so a row stays one tap: the name alone. Who translated it is said once, not on every row (the owner, 22 December 2026): one line of small print, "English translations done by AI", directly under the search box, above the "Scan a barcode" button and the results, on a day whose pages show the names. A name shows only when every word typed starts one of the name's words; a product found through its Hebrew names shows the chain's name alone.
+- **The look.** Three rules. `.english`: a line of its own, small (.875rem, as the names list), in the second ink (`--ink-2`), no new colour, and not bold inside a result's bold link. Print keeps it. `.names .by-ai`, with `.names .as-listed`: on a product page the name in full ink and its weight, as the listed names. `.search>small`: the line under the search box, a line of its own in the second ink as all small print in a section (`section small`), with .6rem above it.
 
 ## The dark theme
 
@@ -661,6 +669,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .sub{max-width:34rem;margin-top:1rem;font-size:1.0625rem}
 .search{margin-top:1.75rem}
 .search label{display:block;margin-bottom:.4rem;font-weight:700}
+.search>small{margin-top:.6rem}
 .search input{width:100%;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
@@ -686,7 +695,8 @@ table.front td+td{font-weight:700}
 table.front td+td+td{color:var(--ink-2);font-weight:400}
 .t-product h1{font:700 1.875rem/1.15 var(--text);letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
 .t-product .names{margin-top:.6rem;padding:0;list-style:none;color:var(--ink-2);font-size:.875rem;line-height:1.55}
-.names .as-listed{color:var(--ink);font-weight:500}
+.names .as-listed,.names .by-ai{color:var(--ink);font-weight:500}
+.english{display:block;color:var(--ink-2);font-size:.875rem;font-weight:400}
 .names+p{margin-top:.5rem;color:var(--ink-2);font-size:.875rem;font-variant-numeric:tabular-nums}
 .t-product section[data-column]>h2{margin-top:1.75rem;font:600 .75rem/1.35 var(--text);letter-spacing:.09em;color:var(--ink-2)}
 .t-product section[data-column]:has(.verdict b)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

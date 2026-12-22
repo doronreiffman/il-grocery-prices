@@ -6,6 +6,7 @@ a file it rewrites is deleted first, so never written through a link, and a link
 script made is replaced."""
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -124,3 +125,20 @@ def test_a_folder_the_script_made_is_replaced(tmp_path):
     script.make(mine, 0.001, 15)
     assert not stray.exists() and (mine / script.MADE).is_file()
     assert items_path(mine / "tables", "shufersal", script.DAY).is_file()
+
+
+def test_a_run_reaches_the_one_pass_and_the_profiled_sample(tmp_path, capsys):
+    """The script calls the build's own functions, whose parameters change with the build (q50's Task 18 gave
+    `build._Pages` the names' extras, and the script's two calls then failed with a TypeError): a run over the
+    smallest tables it makes, with a profiled sample, returns 0, every covered product's page in the site folder and
+    the sample's pages in its own, so a call left behind fails here rather than on the Mac."""
+    script = _script()
+    work = tmp_path / "work"
+    script.make(work, 0.001, 15)
+    assert script.main(["--work", str(work), "--profile", "5"]) == 0
+    printed = capsys.readouterr().out
+    covered = int(re.search(r"(\d+) covered$", printed, re.MULTILINE).group(1))   # the covered registry's line
+    assert covered > 5
+    assert len(list((work / "site" / "p").rglob("*.html"))) == covered
+    assert 0 < len(list((work / "profiled" / "p").rglob("*.html"))) <= 5
+    assert "the one pass" in printed and "the pass over 5 products" in printed

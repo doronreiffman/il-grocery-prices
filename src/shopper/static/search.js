@@ -79,6 +79,14 @@
    today holds 50 may ask for that file and read none. An early request still on its way when the word step reaches it
    is shared; one that has failed by then is asked for once more by the word step, which judges it as before.
 
+   The model's English name (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
+   T18-R5). A result whose word entry holds an English name, its third field (the name as the product's page shows it,
+   "" for none, and "" in every entry read from today's pieces, which asWordEntry puts in the word layout), shows that
+   name under the chain's when every word of the query starts one of its words (tokensOf, startsOne): inside the
+   result's link, so the row stays one tap, in the model's span with the name escaped, and nothing after it: the page
+   says once, under the search box, that AI translated the names (shopper/pages.py). The span is in the JSON between
+   the two ENGLISH markers below; a test holds it to shopper/readings.py's MODEL_SPAN.
+
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
    answer that arrives after the query changed is not shown. Results are written as text the script has escaped; they
@@ -109,6 +117,9 @@ const PICK_KEY = "store";
 const PICKER = "index.html#pick";   // the picker, from the site's root
 const CHANGE = "change";
 const YOURS = "Your store";          // the root's shortcut to the picked store type, before its name
+const ENGLISH = /*ENGLISH*/{
+  "span": "<span class=\"by-ai\" lang=\"en\">{}</span>"
+}/*ENGLISH*/;
 
 // search
 
@@ -336,10 +347,18 @@ function link(root, code, label) {   // root: "" or "../"s, from the page's own 
   return "<a href=\"" + root + "p/" + escapeHtml(code) + ".html\">" + label + "</a>";
 }
 
-function listing(root, found, flagged = false) {   // flagged: the 50 end with FLAGGED_FULL, not the cap's line
-  const rows = found.map(([code, title]) =>
-    "<li>" + link(root, code, "<span class=\"as-listed\" lang=\"he\" dir=\"rtl\">" + escapeHtml(title) + "</span>") +
-    " <small>" + escapeHtml(code) + "</small></li>");
+function englishLine(english, words) {   // a word entry's English name under the chain's, when it holds every word
+  if (english === "") return "";
+  const tokens = tokensOf(normalize(english));
+  if (!words.every((word) => startsOne(word, tokens))) return "";
+  const [open, close] = ENGLISH.span.split("{}");
+  return "<span class=\"english\">" + open + escapeHtml(english) + close + "</span>";
+}
+
+function listing(root, found, words, flagged = false) {   // words: the query's; flagged: the 50 end with FLAGGED_FULL
+  const rows = found.map(([code, title, english]) =>
+    "<li>" + link(root, code, "<span class=\"as-listed\" lang=\"he\" dir=\"rtl\">" + escapeHtml(title) + "</span>" +
+      englishLine(english, words)) + " <small>" + escapeHtml(code) + "</small></li>");
   const more = found.length !== MAX_SHOWN ? "" : flagged ? "<p>" + FLAGGED_FULL + "</p>"
     : "<p>Showing up to " + MAX_SHOWN + " names. Type more of the name to narrow them.</p>";
   return "<ul>" + rows.join("") + "</ul>" + more;
@@ -475,7 +494,7 @@ function resultsAfter(element) {   // the box results and failure lines go in, r
 
 function startSearch(box, root) {
   const scan = document.querySelector("button[data-scan]");
-  const results = resultsAfter(scan === null ? box : scan);   // the scan button sits right under the box
+  const results = resultsAfter(scan === null ? box : scan);   // under the scan button, which follows the box
   const kept = {};
   const answered = new Map();   // url -> JSON, for each kept request answered
   let latest = 0;
@@ -525,7 +544,7 @@ function startSearch(box, root) {
     const found = await wordsFor(get, query, today);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
-    const list = listing(root, found.shown, found.flagged);   // a flagged 50 ends with a line of its own
+    const list = listing(root, found.shown, query.split(" "), found.flagged);   // a flagged 50 ends with its own line
     return list + (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "");
   }
 

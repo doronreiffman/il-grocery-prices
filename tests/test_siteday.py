@@ -10,7 +10,7 @@ import gzip
 import json
 import os
 import re
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -210,6 +210,25 @@ def test_the_day_its_inputs_and_its_provenance():
     assert (found["run_id"], found["code_sha"], found["built_at"], found["collected_by"]) == (
         "103305Z-site-abcd", "c0dec0dec0de", "2026-11-20T10:33:05Z", "11:48")
     assert (found["revisions"], found["revised"]) == ([], None)
+
+
+def test_the_names_block_and_inputs_only_with_a_release():
+    """The plan's call 25, R9 and R15: `inputs` gains the release file used, only when set, and the file a top-level
+    `names` block only when one is given (the build gives one only when it used a release); with neither, the file is
+    as before. The release tried has no place in the file (R15: a fact of one run, for the summary and the alerts).
+    B12 compares them, as every key but the provenance."""
+    assert [field.name for field in fields(Inputs)] == ["items_tables", "registry", "names_used"]
+    used = "names/releases/2026-12-08.1.json"
+    block = {"with": 2, "without": 1, "held": 0, "shown": 2, "skipped": {"not in the registry": 0, "fails a check": 0}}
+    found = _site_day(inputs=replace(INPUTS, names_used=used), names=block)
+    assert found["inputs"] == {"items_tables": list(INPUTS.items_tables), "registry": INPUTS.registry,
+                               "names_used": used}
+    assert found["names"] == block
+    plain = _site_day()
+    assert "names" not in plain and set(plain["inputs"]) == {"items_tables", "registry"}
+    assert _site_day(names=None) == plain
+    assert comparable(found) != comparable(_site_day(inputs=replace(INPUTS, names_used=used)))
+    assert comparable(found) != comparable(_site_day(names=block))
 
 
 def test_the_provenance_is_what_b12_leaves_out():

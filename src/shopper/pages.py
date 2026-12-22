@@ -41,9 +41,12 @@ rows, and none when today is a hole or a promotion hole there (`shown_rows`), wh
 the owner's plain
 words: the store type's name as a small label over the title, the owner's question (`shopper.words.FRONT_TITLE`), its
 last word on the green label (`class="yes"`); the line under it (`shopper.words.FRONT_SUBTITLE`); the search box,
-`<input id="q">` (`shopper.words.SEARCH_LABEL`), the barcode scanner's button directly under it
-(`shopper.shell.scan_button`, q35), and a link to the browse pages, which need no script; the lead line
-(`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet" until `column_ready`,
+`<input id="q">` (`shopper.words.SEARCH_LABEL`), directly under it, on a day whose pages show the model's English
+names (`english`: the release used has names on and is shown), one line of small print saying who translated them
+(`shopper.words.ENGLISH_NOTE`, q50, the owner, 2026-12-22), then the barcode scanner's button
+(`shopper.shell.scan_button`, q35), after which search.js puts the results, and a link to the browse pages, which need
+no script; the lead line (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet"
+until `column_ready`,
 else the headline, "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.",
 whose N is every deal of the front, never only those shown, its two numbers, "533 of 2,340", in bold); the filters,
 CSS only: two checkboxes,
@@ -79,8 +82,11 @@ first's S0 to S8, the front page's list, the pick, the barcode scanner and when 
 (`store_rules`, in place of P7, P8 and P9: built with the page, from the constants as they
 stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11
 (FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is measured and
-what is inferred; the law; how to reproduce a page; and the headline basket's method, `basket.page.method_parts` byte
-for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
+what is inferred; when the pages show the model's English names (q50: `NamesShown`, given only when the release
+used has names on and is shown), the section NAMES_TITLE, four paragraphs of `shopper.words`' (T18-R10, Task 22): their
+counts (`english_counts`), how they were read before any showed (NAMES_READ), the read before that one
+(NAMES_FIRST_READ) and what they cost (NAMES_COST); the law; how to reproduce a page; and the headline basket's method,
+`basket.page.method_parts` byte for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
 
 The record page: `scorecard_section`, a function of the scorecard alone, so the guard can render it again from the
 site-day file (Task 21): how many columns are tested at once, the model versions scored so far (the scorecard's
@@ -130,14 +136,15 @@ from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
 from shopper.shell import band, head, page, scan_block, scan_button, text
 from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
-from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
-                           FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
+from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, ENGLISH_NOTE, FINE_PRINT, FOLD_INTRO,
+                           FROM_FIELDS, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST,
+                           NAMES_FIRST_READ, NAMES_READ, NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
                            NUMBER_WORDS,
                            RECORD_TITLE, ROOT_LINE, ROOT_TITLE, RUN_LIMIT, RUN_START, SCAN_BUTTON, SEARCH_LABEL,
                            SITE_NAME, STORE_RULES, STORY_HEADING,
-                           badge, columns_tested, conditions, credit, date_range, formats_note, headline, how_often,
-                           last_low, marked_none, no_odds_yet, price_text, promotions_today, reason, sold_at,
-                           store_lead, store_promotions_line, unreadable, verdict_words)
+                           badge, columns_tested, conditions, credit, date_range, english_counts, formats_note,
+                           headline, how_often, last_low, marked_none, no_odds_yet, price_text, promotions_today,
+                           reason, sold_at, store_lead, store_promotions_line, unreadable, verdict_words)
 
 BASKET_SECTION = "headline-basket"     # the basket's method on the method page: not its inner heading's id, "basket"
 BASKET_PAGE = "the basket page"        # what the basket's method section speaks of on the method page
@@ -196,6 +203,17 @@ class StoreFront:
     days: int                   # the headline's days of prices: shopper.verdict.column_days_tracked (q78)
     promotions: int             # the column's wide promotions running today, distinct by id
     products: int               # their products
+
+
+@dataclass(frozen=True)
+class NamesShown:
+    """The method page's counts of the model's English names the pages show (q50, T18-R10), from the names block of
+    the site-day file the pages show: the covered products, those showing an English name, those whose name is held
+    back, those with none."""
+    covered: int
+    shown: int
+    held: int
+    without: int
 
 
 @dataclass(frozen=True)
@@ -264,12 +282,14 @@ def checked_shown(front: StoreFront, today: ColumnDay) -> int | None:
     return None
 
 
-def _search(browse: str | None) -> str:
-    """The search box (search.js, the shell's one script, finds it), the scanner's button directly under it (q35) and
-    the browse link, each from the site's root."""
+def _search(browse: str | None, english: bool) -> str:
+    """The search box (search.js, the shell's one script, finds it), directly under it the line on the English names
+    when the pages show any (`english`), the scanner's button (q35), after which the script puts the results, and the
+    browse link, the last two from the site's root."""
+    note = f"<small>{text(ENGLISH_NOTE)}</small>" if english else ""
     link = f'<p><a href="{UP}{escape(browse)}">{text(BROWSE_LINK)}</a></p>' if browse else ""
     return (f'<section class="search"><label for="q">{text(SEARCH_LABEL)}</label>'
-            f'<input id="q" type="search" autocomplete="off">{scan_button(UP)}{link}</section>')
+            f'<input id="q" type="search" autocomplete="off">{note}{scan_button(UP)}{link}</section>')
 
 
 def _filters() -> str:
@@ -379,10 +399,11 @@ def _lead(front: StoreFront, today: ColumnDay) -> str:
 
 
 def render_store(front: StoreFront, column_days: Mapping[tuple[str, date], ColumnDay], day: date, collected_by: str,
-                 marking_none: Sequence[str], browse: str | None = None) -> str:
+                 marking_none: Sequence[str], browse: str | None = None, english: bool = False) -> str:
     """`store/<column>.html` (the module's docstring): `front` the store type's, as the build hands it in;
     `column_days` holding the store type's day; `marking_none` the chains (slugs) whose files mark no restricted
-    promotion today; `browse` a browse page's path from the root for the link to them, None when there is none."""
+    promotion today; `browse` a browse page's path from the root for the link to them, None when there is none;
+    `english` whether the day's pages show the model's English names, for the line under the search box."""
     column = front.column
     name = BY_KEY[column].name
     today = column_days[(column, day)]
@@ -390,7 +411,7 @@ def render_store(front: StoreFront, column_days: Mapping[tuple[str, date], Colum
     asked, last = FRONT_TITLE.rsplit(" ", 1)          # its last word on the green label
     parts = [f'<p class="at">{text(name)}</p>',
              f'<h1 id="deals">{text(asked)} <span class="yes">{text(last)}</span></h1>',
-             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(browse),
+             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(browse, english),
              f'<p class="lede">{_lead(front, today)}</p>', _deals(shown),
              _rules(front, today, shown, marking_none)]
     links = [(BROWSE_LINK, browse)] if browse else []
@@ -863,13 +884,24 @@ def _reproduce_section(day: date, code_sha: str) -> str:
                     f'<a href="{site_day}">{site_day}</a>{text(rest)}</p>')
 
 
+def _names_section(names: NamesShown) -> str:
+    """The model's English names the pages show (q50, the product-names plan's Tasks 18 and 22, T18-R3 and T18-R10):
+    their counts, how they were read, the read before it and what they cost, a paragraph each; the scorecard alone
+    waits, for a release that names one."""
+    said = (english_counts(names.covered, names.shown, names.held, names.without), NAMES_READ, NAMES_FIRST_READ,
+            NAMES_COST)
+    return _section("names", NAMES_TITLE, *(f"<p>{text(sentence)}</p>" for sentence in said))
+
+
 def render_method(basket: Basket, exclusions: Mapping[str, Sequence[Store]], columns: ColumnsToday, day: date,
-                  collected_by: str, code_sha: str, public: dict) -> str:
+                  collected_by: str, code_sha: str, public: dict, names: NamesShown | None = None) -> str:
     """`method.html` (the module's docstring): `exclusions` each chain's stores left out by rule, by slug; `code_sha`
-    the site's code fingerprint; `public` the basket's day as its pages show it, for its method's parts."""
+    the site's code fingerprint; `public` the basket's day as its pages show it, for its method's parts; `names` the
+    counts of the model's English names the pages show, None for no section."""
     sections = [_columns_section(columns, exclusions), _carrefour_section(columns.carrefour), _outside_section(columns),
                 _floor_section(columns), _rules_section(), _never_section(),
                 _section("measured", "Measured and inferred", f"<p>{text(MEASURED)}</p>"),
+                *([] if names is None else [_names_section(names)]),
                 _section("law", "The law", f"<p>{text(LAW)}</p>"), _reproduce_section(day, code_sha),
                 f'<section id="{BASKET_SECTION}"><h2>{text(BASKET_TITLE)}</h2>'
                 f'{"".join(method_parts(basket, exclusions, public, BASKET_PAGE))}</section>']

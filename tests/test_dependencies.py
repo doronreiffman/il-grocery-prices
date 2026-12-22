@@ -1,7 +1,7 @@
 """The Anthropic SDK and every package it pulls (docs/product-names-plan.md, Task 10): pinned in
 offline/requirements.txt, each at one exact version uploaded to PyPI at least a month before the day the file was
 resolved, and kept out of src/, which deploys to Lambda: src/requirements.txt stays empty, and no module under src/
-imports the SDK or a package the file pins.
+imports the SDK or a package the file pins, nor the offline package `names` (Task 17).
 
 Nothing here reads the clock or the network: the month is counted back from the day the file states, and the SDK's
 requirements are read from the packages installed here (requirements-dev.txt installs the file)."""
@@ -83,6 +83,14 @@ def test_src_imports_no_sdk():
                    if ({_name(module)} | {_name(held) for held in holders.get(module, [])}) & refused)
     assert found == []
     assert (SRC / "requirements.txt").read_text() == ""
+
+
+def test_src_imports_no_offline_names_package():
+    """Lambda's package holds src/ alone (template.yaml's CodeUri: src/), while pytest's path holds offline/ too: a
+    module under src/ importing the offline package `names` would pass every test here and fail on Lambda. The site's
+    build reads release files through `shopper.release` (q50 Task 17)."""
+    found = sorted(str(path.relative_to(ROOT)) for path in SRC.rglob("*.py") if "names" in _imported(path))
+    assert found == []
 
 
 def test_every_package_the_sdk_needs_is_pinned():

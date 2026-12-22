@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     staging = work / "staging"
 
     def one_pass():
-        pages = build._Pages(found, history, COLLECTED_BY, gates, {}, staging)
+        pages = build._Pages(found, history, COLLECTED_BY, gates, {}, {}, staging)   # no errors, no names
         rows = forecasts(build._Watched(history, pages), DAY)
         pages.finish()
         return (pages, rows), f"{len(rows):,} forecasts, {len(pages.written):,} product pages, {len(pages.rows):,} " \
@@ -412,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         _remove(work, work / "profiled")
 
         def sample_pass():
-            pages = build._Pages(some, history, COLLECTED_BY, gates, {}, work / "profiled")
+            pages = build._Pages(some, history, COLLECTED_BY, gates, {}, {}, work / "profiled")
             forecasts(_Sample(history, sample, pages), DAY)
             pages.finish()
 

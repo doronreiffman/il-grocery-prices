@@ -10,6 +10,8 @@ import gzip
 import hashlib
 import json
 import os
+import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -27,12 +29,13 @@ from names import batch as names_batch
 from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
-from names.batch import (CACHE_TTL, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE, MODELS,
-                         POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
-                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost, keychain,
-                         next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
+from names.batch import (CACHE_TTL, COUNTING, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE,
+                         MODELS, POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
+                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost,
+                         keychain, next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
 from names.inputs import MAKER, NAME, Removal, Seen, Snapshot, given, write_snapshot
-from names.prompt import EXAMPLES, SCHEMA, SYSTEM, fingerprints, given_of, input_fingerprint, user_turn
+from names.prompt import (EXAMPLES, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, SCHEMA, SYSTEM, fingerprints, given_of,
+                          input_fingerprint, user_turn)
 from names.searches import ordered
 from shopper.readings import UNITS, ReadingInput, from_answer, he_problems, input_problems, text_problems
 
@@ -108,17 +111,17 @@ class FakeClient:
     `messages.with_raw_response.count_tokens` (its headers name `workspace`, a list giving one a call),
     `messages.batches.with_raw_response.create` (its headers name `creation_workspace`), `retrieve` and `results`,
     each answering with the SDK's own types; and `with_options(max_retries=...)`, a client whose calls are this one's,
-    each call's retries recorded in `retries`. A batch reports in_progress for `polls` retrieves, then ended; its
-    results replay `answers` by barcode, or a passing answer. A call named in `lost` ("create <batch id>", "results
-    <batch id>", "count <n>" or "raw count <n>", the nth call of its kind) raises Lost, once: a creation before it makes
-    the batch, a results stream after its first result, a count before it answers."""
+    each call's retries recorded in `retries`; safe to call from several threads. A batch reports in_progress for
+    `polls` retrieves, then ended; its results replay `answers` by barcode, or a passing answer. A call named in `lost`
+    ("create <batch id>", "results <batch id>", "count <n>" or "raw count <n>", the nth call of its kind) raises Lost,
+    once: a creation before it makes the batch, a results stream after its first result, a count before it answers."""
 
     def __init__(self, answers=(), count=COUNTED, polls=0, shared=SHARED, workspace=WORKSPACE,
                  creation_workspace=WORKSPACE):
         self.calls, self.answers, self.count, self.polls, self.shared = [], dict(answers), count, polls, shared
         self.workspace, self.creation_workspace = workspace, creation_workspace
         self.sent, self.retrieved, self.stuck, self.lost = {}, {}, set(), set()   # stuck: batch ids that never end
-        self.retries = []
+        self.retries, self.lock = [], threading.Lock()
         self.messages = self._messages(OWN)
 
     def _messages(self, retries):
@@ -147,8 +150,9 @@ class FakeClient:
         return MessageTokensCount(input_tokens=self.count if isinstance(self.count, int) else self.count[content])
 
     def _count_tokens(self, **params):
-        self.calls.append(("count", params))
-        self._lose(f"count {self.kinds().count('count')}")
+        with self.lock:                        # asked from several threads: each call its own number
+            self.calls.append(("count", params))
+            self._lose(f"count {self.kinds().count('count')}")
         return self._tokens(params)
 
     def _raw_count(self, **params):
@@ -304,7 +308,7 @@ def test_the_system_prompt_is_the_starting_wording_then_its_examples():
             "product.\n\nAnswer with one JSON object:\n\n\"brand\": ") in SYSTEM
     assert "\n\n\"en\": the product's name in English, in natural English word order," in SYSTEM
     assert "3 to 60 characters: the letters A to Z and a to z, digits, spaces and % . , ' & / - + ( ).\n\n" in SYSTEM
-    assert "Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" +. An empty list" in SYSTEM
+    assert "Each 2 to 30 characters: Hebrew or Latin letters, digits, spaces and % . ' \" + &. An empty list" in SYSTEM
     assert ("\"unit\" is \"g\", \"kg\", \"ml\", \"l\" or \"units\" (a count of items). When the names state no size, "
             "\"amount\" is \"\" and \"unit\" is \"none\".") in SYSTEM
     examples = "".join(f"\n\nInput: {user_turn(given_example)}\nAnswer: {json.dumps(answer, ensure_ascii=False)}"
@@ -343,6 +347,16 @@ def test_the_fingerprints():
                                     "model": SONNET}
     one, other = ReadingInput(("במבה",), ()), ReadingInput(("במבה",), ("אסם",))
     assert input_fingerprint(one) == sha(user_turn(one)) != input_fingerprint(other)
+
+
+def test_the_prompt_and_the_schema_are_frozen():
+    # the prompt's freeze (the owner, 15 December 2026): any edit of SYSTEM, EFFORT, MAX_TOKENS or SCHEMA fails here
+    for model in MODELS.values():
+        marks = fingerprints(model)
+        assert (marks["prompt"], marks["schema"]) == (FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256), (
+            f"{model}: SYSTEM, EFFORT, MAX_TOKENS or SCHEMA changed after the prompt's freeze. A changed prompt means "
+            "a new full run and a fresh read of 200 names (docs/product-names.md, section 8); pin its fingerprints "
+            "in names.prompt only with them")
 
 
 def test_effort_and_max_tokens_move_the_prompt_fingerprint(tmp_path, monkeypatch):
@@ -474,6 +488,68 @@ def test_the_last_slice_sent_ends_the_run_whatever_its_share(tmp_path):
     assert made.ended == "sent"
 
 
+# the counts, eight at a time
+
+class Slow(FakeClient):
+    """The counting endpoint taking its time: `wait` is called with each product's number before its count answers."""
+
+    def __init__(self, wait, **kwargs):
+        super().__init__(**kwargs)
+        self.wait = wait
+
+    def _count_tokens(self, **params):
+        number = int(json.loads(params["messages"][0]["content"])["names"][0].removeprefix("במבה "))
+        found = super()._count_tokens(**params)
+        self.wait(number)
+        return found
+
+
+def test_the_counts_are_asked_eight_at_a_time(tmp_path):
+    assert COUNTING == 8
+    for how in ("dry", "sent"):                     # a dry run's counts, and a slice's
+        together, out, most, lock = threading.Barrier(8), [], [], threading.Lock()
+
+        def wait(number):
+            with lock:
+                out.append(number)
+                most.append(len(out))
+            together.wait(timeout=5)                # broken unless eight are asked at once
+            with lock:
+                out.remove(number)
+
+        fake = Slow(wait)
+        dry = {"dry_run": True, "max_usd": None} if how == "dry" else {}
+        assert go(fake, tmp_path / how, numbers=range(1, 25), **dry).ended == ("dry run" if dry else "sent")
+        assert fake.kinds().count("count") == 24 and max(most) == 8
+
+
+def test_each_count_is_its_own_product_s(tmp_path):
+    """The first product's input is by far the longest and its count the last to answer: taken for another's, the first
+    slice would hold more than its reserve allows."""
+    numbers, snapshot = range(1, 9), snap(range(1, 9))
+    turns = {user_turn(given(snapshot, code(n))): 100 * COUNTED if n == 1 else COUNTED for n in numbers}
+    long = reserve(100 * COUNTED, OPUS)
+    fake = Slow(lambda number: time.sleep(0.05 if number == 1 else 0), count=turns)
+    made = go(fake, tmp_path, numbers=numbers, max_usd=long + ONE)
+    assert fake.created()[0] == [code(1), code(2)] and made.ended == "sent"
+    dry = go(Slow(lambda number: time.sleep(0.05 if number == 1 else 0), count=turns), tmp_path, numbers=numbers,
+             max_usd=None, dry_run=True).figures
+    assert dry.tokens == 107 * COUNTED and dry.reserve == long + 7 * ONE
+
+
+def test_an_error_in_a_count_stops_the_run_with_nothing_more_sent(tmp_path):
+    def wait(number):
+        if number == 1:
+            raise Lost("a count")
+        time.sleep(0.05)
+
+    for how in ({}, {"dry_run": True, "max_usd": None}):
+        fake = Slow(wait)
+        with pytest.raises(Lost):
+            go(fake, tmp_path / str(len(how)), numbers=range(1, 100), **how)
+        assert fake.created() == [] and fake.kinds().count("count") < 50           # those not asked yet never are
+
+
 # the refusals before anything is sent
 
 def test_a_dirty_tree_is_refused(tmp_path):
@@ -495,11 +571,12 @@ def test_no_max_usd_is_refused(tmp_path):
 
 def test_a_mixed_run_is_refused_without_read_all(tmp_path):
     fake = FakeClient()
-    for role, earlier in (("shown", last("shown", prompt="0" * 64)), ("brands", last("brands", model=SONNET))):
+    # each role with the one model it takes; the brands readings another model's (Opus's), so the model differs
+    for role, model, earlier in (("shown", OPUS, last("shown", prompt="0" * 64)), ("brands", SONNET, last("brands"))):
         with pytest.raises(Refused, match=f"a {role} run: the .* fingerprint differs"):
-            go(fake, tmp_path, role=role, last=earlier)
+            go(fake, tmp_path, role=role, model=model, last=earlier)
         with pytest.raises(Refused, match="no last readings of role"):
-            go(fake, tmp_path, role=role, last=())                  # the first run reads every product
+            go(fake, tmp_path, role=role, model=model, last=())     # the first run reads every product
     assert fake.calls == []
     assert go(fake, tmp_path / "a", role="shown", last=last("shown", prompt="0" * 64), read_all=True).ended == "sent"
     assert go(fake, tmp_path / "b", role="shown", last=last("shown")).ended == "sent"
@@ -517,6 +594,82 @@ def test_a_comparison_run_is_never_compared(tmp_path):
     fake = FakeClient()
     assert go(fake, tmp_path / "a", role="compare", last=last("compare", prompt="0" * 64)).ended == "sent"
     assert go(fake, tmp_path / "b", role="compare", last=()).ended == "sent"
+
+
+# the model each role takes (the owner, 16 December 2026): a shown run only Opus, a brands run only Sonnet, a
+# comparison run any, so a typing slip cannot make a release's names come from another model
+
+def test_a_shown_or_brands_run_with_another_model_is_refused(tmp_path):
+    fake = FakeClient()
+    for role, alias, model, others in (("shown", "opus", OPUS, (SONNET, MODELS["haiku"])),
+                                       ("brands", "sonnet", SONNET, (OPUS, MODELS["haiku"]))):
+        for other in others:
+            refusal = f"a {role} run takes only --model {alias} ({model}), not {other}; nothing was sent"
+            for kwargs in ({"read_all": True},                                    # the full run
+                           {"read_all": True, "dry_run": True, "max_usd": None},  # its dry run
+                           {"last": last(role, other)}):                          # last readings of the same model
+                with pytest.raises(Refused) as refused:
+                    go(fake, tmp_path, role=role, model=other, **kwargs)
+                assert str(refused.value) == refusal
+    assert fake.calls == [] and not (tmp_path / "run").exists()
+
+
+def test_each_role_runs_with_the_model_it_takes(tmp_path):
+    fake = FakeClient()
+    for role, model in (("shown", OPUS), ("brands", SONNET), *(("compare", model) for model in MODELS.values())):
+        assert go(fake, tmp_path / f"{role}-{model}", role=role, model=model, read_all=True).ended == "sent"
+        assert go(fake, tmp_path / f"{role}-{model}-dry", role=role, model=model, read_all=True, dry_run=True,
+                  max_usd=None).ended == "dry run"
+
+
+# the prompt's freeze: a shown or brands run off it is refused, a comparison run is not
+
+OFF_THE_FREEZE = {                  # an edit of each part a fingerprint covers, and the fingerprint it moves
+    "SYSTEM": (SYSTEM + "\n\nOne line more.", "prompt"),
+    "EFFORT": ("medium", "prompt"),
+    "MAX_TOKENS": (2048, "prompt"),
+    "SCHEMA": ({**SCHEMA, "description": "one key more"}, "schema"),
+}
+FROZEN = {"prompt": FROZEN_PROMPT_SHA256, "schema": FROZEN_SCHEMA_SHA256}
+WHY_FROZEN = ("the prompt is frozen, and a changed prompt means a new full run and a fresh read of 200 names, with its "
+              "fingerprints pinned anew in names.prompt; nothing was sent")
+
+
+@pytest.mark.parametrize("name", OFF_THE_FREEZE)
+def test_a_shown_or_brands_run_off_the_frozen_prompt_is_refused(tmp_path, monkeypatch, name):
+    value, moved = OFF_THE_FREEZE[name]
+    monkeypatch.setattr(names_prompt, name, value)
+    now = fingerprints(OPUS)[moved]
+    assert now != FROZEN[moved]
+    fake = FakeClient()
+    for role, model in (("shown", OPUS), ("brands", SONNET)):
+        refusal = f"a {role} run: the {moved} fingerprint is {now}, the frozen one {FROZEN[moved]}: {WHY_FROZEN}"
+        for kwargs in ({"read_all": True},                                    # the full run
+                       {"read_all": True, "dry_run": True, "max_usd": None},  # its dry run
+                       {"last": last(role, model)}):                          # last readings of the same prompt
+            with pytest.raises(Refused) as refused:
+                go(fake, tmp_path, role=role, model=model, **kwargs)
+            assert str(refused.value) == refusal
+    assert fake.calls == [] and not (tmp_path / "run").exists()
+
+
+def test_a_refusal_names_each_fingerprint_off_the_freeze(tmp_path, monkeypatch):
+    for name in ("SYSTEM", "SCHEMA"):
+        monkeypatch.setattr(names_prompt, name, OFF_THE_FREEZE[name][0])
+    now = fingerprints(OPUS)
+    with pytest.raises(Refused) as refused:
+        go(FakeClient(), tmp_path, role="shown", read_all=True)
+    assert str(refused.value) == (f"a shown run: the prompt fingerprint is {now['prompt']}, the frozen one "
+                                  f"{FROZEN_PROMPT_SHA256}; the schema fingerprint is {now['schema']}, the frozen one "
+                                  f"{FROZEN_SCHEMA_SHA256}: {WHY_FROZEN}")
+
+
+@pytest.mark.parametrize("name", OFF_THE_FREEZE)
+def test_a_comparison_run_may_try_a_prompt_off_the_freeze(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(names_prompt, name, OFF_THE_FREEZE[name][0])
+    fake = FakeClient()
+    assert go(fake, tmp_path / "a", role="compare").ended == "sent"
+    assert go(fake, tmp_path / "b", role="compare", max_usd=None, dry_run=True).ended == "dry run"
 
 
 # answers
@@ -547,10 +700,12 @@ def test_refused_and_cut_off_answers_give_no_reading(tmp_path):
     assert {status: n for status, n in made.record["outcomes"].items() if n} == {"succeeded": 1, "refused": 1,
                                                                                 "cut off": 1}
     assert made.record["dropped_answers"] == 0
+    assert made.record["he_left_out"] == {}
+    assert made.record["he_left_out_kept"] == made.record["he_left_out_dropped"] == 0
 
 
 def test_a_failing_answer_is_dropped_whole_and_counted(tmp_path):
-    answers = {code(1): succeeded({**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 1"]}),   # two rules
+    answers = {code(1): succeeded({**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 1"]}),   # a name left out first
                code(2): succeeded({**ANSWER, "brand": "תנובה"}),                               # not in the input
                code(3): succeeded({"en": "Peanut snack"}),                                     # the shape
                code(4): succeeded({**ANSWER, "en": "Peanut snack 7"}),                         # a number not given
@@ -559,10 +714,59 @@ def test_a_failing_answer_is_dropped_whole_and_counted(tmp_path):
     assert [line["barcode"] for line in lines_of(made.folder / "readings.jsonl")] == [code(5)]
     assert made.record["dropped_answers"] == 5
     assert made.record["dropped"] == {"en: a weight or a volume after a number": 1,
-                                      "he: a name equal to a published one, once normalised": 1,
                                       "brand: not in the input": 2,
                                       "answer: not an object of en, he, brand and size": 1,
                                       "en: a number not in the input": 1}
+
+
+PUBLISHED_NAME = "he: a name equal to a published one, once normalised"
+
+
+def test_a_bad_hebrew_name_is_left_out_and_the_reading_kept(tmp_path):
+    """An answer's Hebrew names are judged one by one first (`shopper.readings.hebrew_names`, the owner, 15 December
+    2026): each that breaks a rule of its own is left out and counted by rule, and the reading with the names left is
+    checked as before. It is written with its he the names left, an empty list among them, so every line passes every
+    check against the input sent; the raw answer stays in answers.jsonl.gz. An answer that still fails is dropped whole,
+    its left-out names counted all the same. The record counts the answers that lost a name, each once, those kept
+    apart from those then dropped whole."""
+    answers = {code(1): {**ANSWER, "he": ["במבה 1", "במבה טעימה"]},             # a published name: "במבה 1"
+               code(2): {**ANSWER, "he": ["ב", "חטיף", "חטיף"]},                # too short, then two alike
+               code(3): {**ANSWER, "he": ["חטיף"]},                             # nothing left out
+               code(4): {**ANSWER, "en": "Peanut snack 80 g", "he": ["במבה 4"]},   # left out, then dropped whole
+               code(5): {**ANSWER, "he": ["חטיף!"]}}                            # outside the set: none left
+    made = go(FakeClient({barcode: succeeded(answer) for barcode, answer in answers.items()}), tmp_path,
+              numbers=(1, 2, 3, 4, 5))
+    lines = lines_of(made.folder / "readings.jsonl")
+    assert [line["barcode"] for line in lines] == [code(n) for n in (1, 2, 3, 5)]
+    assert [line["answer"] for line in lines] == [{**ANSWER, "he": he}
+                                                  for he in (["במבה טעימה"], ["חטיף"], ["חטיף"], [])]
+    for line in lines:                                  # each line passes every check, as a reader of the file reads it
+        reading = from_answer(line["barcode"], line["answer"])
+        sent = given(snap((1, 2, 3, 4, 5)), line["barcode"])
+        assert text_problems(reading) == input_problems(reading, sent) == he_problems(reading, sent.names) == []
+    raws = gzip.decompress((made.folder / "answers.jsonl.gz").read_bytes()).decode("utf-8").splitlines()
+    assert [json.loads(json.loads(raw)["result"]["message"]["content"][0]["text"]) for raw in raws] == list(
+        answers.values())                               # the raw answers untouched
+    assert made.record["dropped_answers"] == 1
+    assert made.record["dropped"] == {"en: a weight or a volume after a number": 1}
+    assert made.record["he_left_out"] == {PUBLISHED_NAME: 2, "he: a name not 2 to 30 characters": 1,
+                                          "he: two names alike once normalised": 1,
+                                          "he: a character outside its set": 1}
+    assert (made.record["he_left_out_kept"], made.record["he_left_out_dropped"]) == (3, 1)
+    assert record_of(made.folder) == made.record
+
+
+def test_an_answer_with_an_ampersand_in_its_brand_and_hebrew_names_is_kept_whole(tmp_path):
+    """"&" in the brand and the Hebrew names (the owner, 15 December 2026, after the tuning passes): a brand the input
+    writes with "&", copied as written, and Hebrew names that hold one pass every check, so the answer is written as
+    the model gave it, nothing dropped and no name left out."""
+    shampoo = Snapshot({code(1): tuple(sorted([Seen(NAME, "שמפו הד&שולדרס 400 מל", DAY, "shufersal"),
+                                               Seen(MAKER, "יבואן לדוגמה", DAY, "shufersal")]))}, ())
+    answer = {"brand": "הד&שולדרס", "en": "Head & Shoulders shampoo", "he": ["שמפו הד&שולדרס לשיער", "הד & שולדרס"],
+              "size": {"amount": "400", "unit": "ml"}}
+    made = go(FakeClient({code(1): succeeded(answer)}), tmp_path, numbers=(1,), snapshot=shampoo)
+    assert [line["answer"] for line in lines_of(made.folder / "readings.jsonl")] == [answer]
+    assert (made.record["dropped_answers"], made.record["dropped"], made.record["he_left_out"]) == (0, {}, {})
 
 
 # a product the snapshot cannot give, and which products
@@ -901,7 +1105,8 @@ def test_the_record_holds_what_reproduces_and_prices_the_run(tmp_path):
     assert Decimal(record["spent_usd"]) == sum(Decimal(answer["usd"]) for answer in expected)
     assert {status: n for status, n in record["outcomes"].items() if n} == {"succeeded": 1, "refused": 1, "cut off": 1}
     assert record["ended"] == "sent" and record["sent"] == 3 and record["products"] == 3
-    # readings.jsonl: one line a reading, its answer as the model wrote it and its four fingerprints
+    # readings.jsonl: one line a reading, its answer as the model wrote it (no Hebrew name left out) and its four
+    # fingerprints
     turn = user_turn(given(snapshot, code(1)))
     line = {"barcode": code(1), "role": "shown", "answer": json.loads(results[code(1)]["message"]["content"][0]["text"]),
             "fingerprints": {"input": sha(turn.encode()), **marks}}
@@ -989,8 +1194,9 @@ def test_the_dry_run_sends_nothing(tmp_path):
     fake = FakeClient(count=174_700)
     made = go(fake, tmp_path, max_usd=None, dry_run=True)
     assert fake.kinds() == ["count"] * 3 + ["raw count"] and made.folder is None and not (tmp_path / "run").exists()
-    assert fake.calls[0][1] == {k: v for k, v in request(code(1), given(snap((1, 2, 3)), code(1)), OPUS)["params"].items()
-                                if k != "max_tokens"}
+    first = {k: v for k, v in request(code(1), given(snap((1, 2, 3)), code(1)), OPUS)["params"].items()
+             if k != "max_tokens"}
+    assert first in [call[1] for call in fake.calls[:3]]          # asked at once, so in any order
     assert fake.calls[3][1] == shared_params()
     figures = made.figures
     tokens = Decimal(174_700)
@@ -1108,6 +1314,33 @@ def test_names_batch_refuses_before_the_key_is_read(tmp_path, capsys):
     assert not (data / "names" / "runs").exists()
 
 
+def test_names_batch_refuses_a_prompt_off_the_freeze_before_the_key_is_read(tmp_path, monkeypatch, capsys):
+    # as the full runs will be started: every product read again, the dry run first
+    data = write_data(tmp_path)
+    monkeypatch.setattr(names_prompt, "SYSTEM", OFF_THE_FREEZE["SYSTEM"][0])
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): "", "connect": no_key}
+    for model, role in (("opus", "shown"), ("sonnet", "brands")):
+        argv = ["--data", str(data), "batch", "--model", model, "--products", "all", "--read-all", "--role", role]
+        for more in (["--dry-run"], ["--max-usd", "5"]):
+            assert main([*argv, *more], **options) == 1
+            err = capsys.readouterr().err
+            assert f"a {role} run: the prompt fingerprint is " in err and err.rstrip().endswith("nothing was sent")
+    assert not (data / "names" / "runs").exists()
+
+
+def test_names_batch_refuses_a_role_s_other_model_before_the_key_is_read(tmp_path, capsys):
+    data = write_data(tmp_path)
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): "", "connect": no_key}
+    for model, role, takes in (("haiku", "shown", "opus"), ("opus", "brands", "sonnet")):
+        argv = ["--data", str(data), "batch", "--model", model, "--products", "all", "--read-all", "--role", role]
+        for more in (["--dry-run"], ["--max-usd", "5"]):
+            assert main([*argv, *more], **options) == 1
+            err = capsys.readouterr().err
+            assert (f"a {role} run takes only --model {takes} ({MODELS[takes]}), not {MODELS[model]}; nothing was "
+                    "sent") in err
+    assert not (data / "names" / "runs").exists()
+
+
 def test_the_last_readings_choose_pending_and_are_recorded(tmp_path, capsys):
     data = write_data(tmp_path)
     readings = tmp_path / "readings.jsonl"
@@ -1191,7 +1424,8 @@ def test_a_half_comes_from_the_freeze(tmp_path, monkeypatch, capsys):
         fake = FakeClient()
         argv = ["--data", str(data), "batch", "--model", "haiku", "--products", kind, "--dry-run"]
         assert main(argv, connect=lambda: fake, **options) == 0
-        assert [given_of(call[1]["messages"][0]["content"]) for call in fake.calls if call[0] == "count"] == [
+        asked = [given_of(call[1]["messages"][0]["content"]) for call in fake.calls if call[0] == "count"]
+        assert sorted(asked, key=lambda found: found.names) == [                    # asked at once, so in any order
             given(snap((1, 2, 3, 4)), code(n)) for n in numbers]
         assert all(call[1]["model"] == MODELS["haiku"] for call in fake.calls)
     capsys.readouterr()

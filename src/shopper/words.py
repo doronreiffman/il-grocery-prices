@@ -135,6 +135,23 @@ line.
 The barcode scanner (q35: docs/barcode-scanner.md, "What the shopper sees"): the button's words (SCAN_BUTTON), which
 are also the title of the camera view; the view's other words are scan.js's own, and tests/test_scan_js.py holds both
 to the design's table.
+
+The model's English names (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its rulings
+T18-R9 and T18-R10; who translated them is said once a page, the owner, 2026-12-22): the line under a store page's
+search box on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for every search result, so a
+result says nothing of its own; the product page's label after the name, ENGLISH_LABEL, "(translated by AI)", in the
+form of the names above it, "(as Rami Levy lists it)"; the method page's section heading, NAMES_TITLE, and
+its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
+names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
+(NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December 2026 and checked
+and read on 21 December; names from a changed prompt need a new read, and new sentences with it. Where each figure comes
+from: the two reads, their records in the archive, filed under the day the names were written,
+names/reads/2026-12-16/085112Z-batch-7cd0.json (the first: 6 wrong of 200, failed) and
+names/reads/2026-12-16/085112Z-batch-7cd0-2.json (the second: 2 wrong of 200, passed; the owner's 22 are the 2 a model
+flagged and 20 random ones); the limit of 4, docs/product-names.md, section 6, "The pass mark"; the $72, spent_usd in
+the records of the three runs behind the names, 32.108066 (the names), 15.101808 (the brands) and 25.2848755 (the
+check), 72.49 together; the $8 a month, an estimate, docs/product-names.md, section 10: 3.41, 1.72 and 2.70 for the
+same three.
 """
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -204,6 +221,16 @@ NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "
 # The product page's labels (the plan's Task 16, its controller's rulings): the design's and the brief's phrases put
 # together, never a sentence of their own
 BARCODE = "Barcode"
+ENGLISH_LABEL = "(translated by AI)"                        # after the model's name on a product page (q50)
+ENGLISH_NOTE = "English translations done by AI"            # under a store page's search box, when names show
+NAMES_TITLE = "English names written by AI"                 # the method page's section on them
+# the section's sentences after the counts: fixed text, true of the names read in December 2026 (the module's docstring)
+NAMES_READ = ("Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the "
+              "2 that either model called wrong, and 20 more picked at random. 2 of the 200 said something the product "
+              "is not. That is a sample: other names here can be wrong too.")
+NAMES_FIRST_READ = ("An earlier 200 had 6 wrong, over the limit of 4 set beforehand, so a check of the doubtful names "
+                    "was added and a new 200 read.")
+NAMES_COST = "The names cost $72 to write and check, and about $8 a month to keep up."
 KILOGRAM = "a kilogram"                                             # W4: after each price of today by the kilogram
 PER = {"unit": "per unit", "kg": "per kilogram"}             # P4: a weighed deal's price is a kilogram's
 BROWSE_LINK = "Browse by first letter"                       # search.js's own "browse by first letter"
@@ -263,6 +290,21 @@ def _day(day: date) -> str:
 
 def _plural(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
+
+
+def english_counts(covered: int, shown: int, held: int, without: int) -> str:
+    """The method page's sentence of the model's English names the pages show (the module's docstring): of the
+    covered products, how many show one, how many more have one that is not shown, because it did not pass a check
+    (held: a check doubted it, two models named different brands, or the owner holds it), how many have none yet; a
+    clause after the first whose number is 0 is left out, and each verb agrees with a 1."""
+    sentence = (f"{shown:,} of the {covered:,} products here {_plural(shown, 'shows', 'show')} an English name "
+                "written by AI")
+    if held:
+        sentence += (f"; {held:,} more {_plural(held, 'has', 'have')} one that is not shown, because it did not pass "
+                     "a check")
+    if without:
+        sentence += f"; {without:,} {_plural(without, 'has', 'have')} none yet"
+    return sentence + "."
 
 
 def date_line(day: date) -> str:

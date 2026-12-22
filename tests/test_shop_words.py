@@ -19,6 +19,7 @@ import pytest
 
 from basket.check import PRONOUNS, flatten, strip_tags
 from basket.words import CHAIN_NAMES, NEVER as BASKET_NEVER
+from names.prompt import FROZEN_PROMPT_SHA256
 from shopper import words
 from shopper.columns import COLUMNS
 from shopper.history import ColumnDay
@@ -213,6 +214,40 @@ def test_the_product_pages_labels():
     assert (BROWSE_LINK, BARCODE) == ("Browse by first letter", "Barcode")
 
 
+def test_the_english_names_sentences_word_for_word():
+    """The method page's four sentences on the model's English names (q50, the product-names plan's Task 22), the
+    owner's of 2026-12-22, word for word: the counts, how the names were read, the read before it, what they cost."""
+    assert words.english_counts(26000, 23020, 2598, 382) == (
+        "23,020 of the 26,000 products here show an English name written by AI; 2,598 more have one that is not shown, "
+        "because it did not pass a check; 382 have none yet.")
+    assert words.english_counts(26000, 25617, 1, 382) == (
+        "25,617 of the 26,000 products here show an English name written by AI; 1 more has one that is not shown, "
+        "because it did not pass a check; 382 have none yet.")
+    assert words.NAMES_READ == (
+        "Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the 2 that "
+        "either model called wrong, and 20 more picked at random. 2 of the 200 said something the product is not. That "
+        "is a sample: other names here can be wrong too.")
+    assert words.NAMES_FIRST_READ == (
+        "An earlier 200 had 6 wrong, over the limit of 4 set beforehand, so a check of the doubtful names was added and "
+        "a new 200 read.")
+    assert words.NAMES_COST == "The names cost $72 to write and check, and about $8 a month to keep up."
+
+
+def test_the_pages_words_beside_the_english_names():
+    """Who translated the English names, said once a page (the owner, 2026-12-22): on a store page the line under the
+    search box, the owner's words; on a product page the words after the name, in the form of the names above it,
+    "<name> (as Rami Levy lists it)"."""
+    assert words.ENGLISH_NOTE == "English translations done by AI"
+    assert words.ENGLISH_LABEL == "(translated by AI)"
+    assert re.fullmatch(r"\(.+\)", as_listed(["ramilevy"])) and re.fullmatch(r"\(.+\)", words.ENGLISH_LABEL)
+
+
+def test_the_english_names_words_are_the_design_s():
+    """The two above stand in the design in quotes (docs/product-names.md, section 6)."""
+    design = (ROOT / "docs" / "product-names.md").read_text(encoding="utf-8")
+    assert [said for said in (words.ENGLISH_NOTE, words.ENGLISH_LABEL) if f'"{said}"' not in design] == []
+
+
 # Every sentence
 
 def _every_sentence() -> list[str]:
@@ -234,7 +269,10 @@ def _every_sentence() -> list[str]:
             listed_price(Decimal("11.90")), deal_price(Fraction(1), "unit"), deal_price(Fraction(1), "kg"),
             buy(Decimal(3)), stores_range(Decimal(1), Decimal(2)), minimum_spend(Decimal(150)), BROWSE_LINK,
             BARCODE, SEARCH_LABEL, FOLD_INTRO, NONE_YET, NOT_READ_TODAY, STORY_HEADING, *STORE_RULES,
-            words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words()]
+            words.ARRIVAL, words.NO_LOWER, *words.promotions_today(3659), *_site_look_words(),
+            words.ENGLISH_LABEL, words.ENGLISH_NOTE, words.NAMES_TITLE,
+            words.english_counts(25071, 24549, 11, 511), words.english_counts(3, 1, 1, 1),
+            words.english_counts(2, 0, 2, 0), words.NAMES_READ, words.NAMES_FIRST_READ, words.NAMES_COST]
 
 
 def test_no_sentence_says_a_never_phrase_or_we():
@@ -1026,3 +1064,11 @@ def test_earlier_prices_stay_bare_beside_a_kilogram():
     found = _verdict("no_sale", days=days, today="69.90", weighed=True, low=days[0], sale=days[2])
     assert words.last_low(found) == "Last this low: 1 October, at ₪65.00."
     assert words.how_often(found).endswith("The last sale ended 3 October, at ₪50.00.")
+
+
+def test_the_method_page_s_fixed_sentences_are_of_the_prompt_that_wrote_the_names():
+    """How the English names were read and what they cost (NAMES_READ, NAMES_FIRST_READ, NAMES_COST) is fixed text, true
+    of the names written under this one prompt."""
+    assert FROZEN_PROMPT_SHA256 == "33355af866a33f63115c0bb2a23223ba3625239512a37055e41be7cf5415cafc", (
+        "the names' prompt changed: names written under a new prompt need a new read of 200 of them, and new sentences "
+        "in place of shopper.words' NAMES_READ, NAMES_FIRST_READ and NAMES_COST; then pin the new prompt here")

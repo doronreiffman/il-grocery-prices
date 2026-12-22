@@ -4,8 +4,10 @@ one that changes quietly", and "Changed after the survey", "Where the key lives"
 pre-flights' N8, S5 and B2). The basket's day files keep their approved shape; this file is the site's own (Call 8).
 
 What it holds. The day; the run's provenance (run id, code fingerprint, build time in UTC to the second, "collected
-by", and B12's `revisions` and `revised`); the inputs: every items table the build read, by its archive key, and the
-covered registry it carried forward (None for none); then:
+by", and B12's `revisions` and `revised`); the inputs: every items table the build read, by its archive key, the
+covered registry it carried forward (None for none), and, only when set, the release file of the model's names it
+used (`names_used`), by key (the product-names plan's call 25; the release tried first and why one was not used are
+facts of one run, for the site run's summary and alerts, never this file's: Task 17's ruling R15, the owner's); then:
 
 - `columns`, a block per column in `shopper.columns.COLUMNS`' order: its chain and name; its day (a record or not, a
   hole, a promotion hole, its included stores, those with a price file, those counted, those with a promotion file,
@@ -40,6 +42,9 @@ covered registry it carried forward (None for none); then:
 - `scorecard` (`shopper.record.scorecard`, which the record page shows and the guard renders again); `scored_days`,
   every day scored to date, for the site check's links to past scores files (the second pre-flight's B2); and
   `out_of_reach`, the frozen days whose window the build's read no longer holds, left unscored (Task 13's ruling).
+- `names`, only when the build used a release of the model's names (`shopper.release.block`): the products with an
+  English name and without, held, shown and the names file's lines skipped. Left out when no release was used, for a
+  cause or none at all (R15).
 
 Every value is JSON-ready, as the file reads back: lists, text, numbers, None. The file is written as the basket's day
 files are (`basket.page.render_day`: keys sorted, Hebrew as written).
@@ -91,9 +96,19 @@ FIELD_NAMES = frozenset({level.name for level in fields(FieldSets)} |
 
 @dataclass(frozen=True)
 class Inputs:
-    """What the build read, by archive key: every items table, and the covered registry carried forward (or None)."""
+    """What the build read, by archive key: every items table, the covered registry carried forward (or None), and the
+    release file used (None for none)."""
     items_tables: tuple[str, ...]
     registry: str | None
+    names_used: str | None = None
+
+
+def _inputs(inputs: Inputs) -> dict:
+    """The file's inputs: the release file's key only when set (the module's docstring)."""
+    found = {"items_tables": list(inputs.items_tables), "registry": inputs.registry}
+    if inputs.names_used is not None:
+        found["names_used"] = inputs.names_used
+    return found
 
 
 def _column(key: str, today: ColumnDay, report: Mapping, front: StoreFront, scorecard: Mapping) -> dict:
@@ -156,14 +171,15 @@ def _error(slug: str, message: str | None) -> dict | None:
 def site_day(day: date, run_id: str, code_sha: str, built_at: datetime, collected_by: str, inputs: Inputs,
              column_days: Mapping[tuple[str, date], ColumnDay], chains: Mapping[str, Mapping],
              fronts: Mapping[str, StoreFront], frozen: Frozen | None, scorecard: Mapping,
-             scored_days: Sequence[date] = (), out_of_reach: Sequence[date] = ()) -> dict:
+             scored_days: Sequence[date] = (), out_of_reach: Sequence[date] = (), names: Mapping | None = None) -> dict:
     """The site-day file's content (the module's docstring), JSON-ready: `column_days` holds every column's day,
     `chains` each chain's items report of the day as written (Task 6's `report.json`), by slug; `fronts` each store
-    type's front, by column; `frozen` the day's forecasts file as the archive holds it, or None; `built_at` aware."""
+    type's front, by column; `frozen` the day's forecasts file as the archive holds it, or None; `built_at` aware;
+    `names` the names block, or None for none."""
     found = {
         "day": day.isoformat(), "run_id": run_id, "code_sha": code_sha, "built_at": utc_text(built_at),
         "collected_by": collected_by, "revisions": [], "revised": None,
-        "inputs": {"items_tables": list(inputs.items_tables), "registry": inputs.registry},
+        "inputs": _inputs(inputs),
         "columns": {column.key: _column(column.key, column_days[(column.key, day)], chains[column.slug],
                                         fronts[column.key], scorecard) for column in COLUMNS},
         "chains": {slug: {"promotions_error": _error(slug, chains[slug]["promotions_error"]),
@@ -173,6 +189,8 @@ def site_day(day: date, run_id: str, code_sha: str, built_at: datetime, collecte
         "scored_days": sorted(scored.isoformat() for scored in scored_days),
         "out_of_reach": sorted(far.isoformat() for far in out_of_reach),
     }
+    if names is not None:
+        found["names"] = names
     return json.loads(json.dumps(found))   # as the file reads back: lists for tuples
 
 
