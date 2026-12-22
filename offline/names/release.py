@@ -46,8 +46,10 @@ imported here: the site's build reads release files on Lambda, whose package hol
 
 `put_release` puts a release file last and once: every file it names must be in the archive at that exact key with that
 SHA-256 (the store's `_sha256`, which S3 answers from the checksum stored at the put), or it is refused with nothing
-put. `changed` gives a new release over the same files (design, section 4: a longer or shorter held list, shown after a
-passed read, or names off): it may add a file, never replace one.
+put. `changed` gives a new release over the same files (design, section 4: a longer or shorter held list, or names off):
+it may add a file, never replace one. It never changes `shown`: a release file does not name its check, so whether one
+was made cannot be told from it, and a shown release comes from `names release make --check <run> --shown` alone. A
+change over a shown release stays shown, and one over a search-only release stays search-only.
 """
 import csv
 import hashlib
@@ -386,16 +388,16 @@ def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | No
 
 
 def changed(base: ReleaseFile, now: datetime, stored: Iterable[str], **changes) -> ReleaseFile:
-    """A new release over `base`'s files (the module's docstring): its held list, names_on and shown as `changes` give
-    them, and a file added in `files`; its id the one `now` gives against `stored`, its base `base`'s id. ValueError for
-    a file replaced or left out, or a change to anything else."""
+    """A new release over `base`'s files (the module's docstring): its held list and names_on as `changes` give them,
+    and a file added in `files`; its id the one `now` gives against `stored`, its base `base`'s id. ValueError for a
+    file replaced or left out, or a change to anything else, `shown` among them."""
     files = changes.pop("files", base.files)
     replaced = sorted(name for name, found in base.files.items() if files.get(name) != found)
     if replaced:
         raise ValueError(f"a changed release replaces no file and leaves none out ({', '.join(replaced)})")
-    others = sorted(set(changes) - {"held", "names_on", "shown"})
+    others = sorted(set(changes) - {"held", "names_on"})
     if others:
-        raise ValueError(f"a changed release changes its held list, names_on and shown only, not {', '.join(others)}")
+        raise ValueError(f"a changed release changes its held list and names_on only, not {', '.join(others)}")
     held_list = tuple(sorted(set(changes.pop("held", base.held))))
     return replace(base, id=release_id(now, stored), made_at=now.isoformat(), base=base.id, files=dict(files),
                    held=held_list, **changes)

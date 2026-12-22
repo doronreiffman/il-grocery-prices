@@ -535,10 +535,15 @@ def test_make_holds_what_the_check_held(tmp_path, capsys):
     make = ("release", "make", "--shown-run", shown, "--brands-run", brands)
     assert names(data, *make, "--check", folder) == 0
     out, draft = capsys.readouterr().out, draft_of(data)
-    assert draft.held == tuple(code(n) for n in (3, 5, 7, 8)) and ", 4 held, " in out       # 5 for its two brands
-    assert "no check run given" not in out
+    assert draft.held == tuple(code(n) for n in (3, 5, 7, 8)) and not draft.shown           # 5 for its two brands
+    # the check's counts, then the draft's line, and nothing after it
+    path = data / "names" / "drafts" / "2026-12-02.json"
+    assert out.splitlines() == [
+        f"the check {folder.name} ({OPUS}): 5 sent, 2 fits, 1 doubtful, 2 not finished, 0 never sent",
+        f"the draft {path}: names on, search-only, 4 held, over no earlier release; put it with names release put "
+        f"{path}"]
     # the release file's form is as it was, and does not name the check
-    assert folder.name not in (data / "names" / "drafts" / "2026-12-02.json").read_text()
+    assert folder.name not in path.read_text()
     # the owner can clear a name the check held, as any held one
     review = tmp_path / "review.csv"
     review.write_text(f"barcode,decision\n{code(7)},show\n{code(3)},hold\n")
@@ -549,6 +554,27 @@ def test_make_holds_what_the_check_held(tmp_path, capsys):
     assert names(data, *make) == 0
     assert draft_of(data).held == (code(HELD),)
     assert capsys.readouterr().out.splitlines()[-1].startswith("no check run given")
+
+
+def test_make_shows_names_only_with_a_check(tmp_path, capsys):
+    data, shown, brands = setup(tmp_path)
+    folder, nothing = a_check(shown, brands), tmp_path / "no-run"
+    # refused before either run is read: two folders that are not there get the same answer
+    for runs in ((shown, brands), (nothing, nothing)):
+        assert names(data, "release", "make", "--shown-run", runs[0], "--brands-run", runs[1], "--shown") == 1
+        captured = capsys.readouterr()
+        assert captured.err == ("make --shown needs --check <check run>, the run in which a model checked the names: "
+                                "without it the pages would show the names it holds back; give it, or leave --shown out "
+                                "for a search-only draft; nothing was written\n")
+        assert captured.out == "" and not (data / "names" / "drafts").exists()
+    make = ("release", "make", "--shown-run", shown, "--brands-run", brands, "--check", folder)
+    assert names(data, *make) == 0
+    search_only = draft_of(data)
+    capsys.readouterr()
+    assert names(data, *make, "--shown") == 0
+    assert draft_of(data) == replace(search_only, shown=True) and not search_only.shown
+    assert draft_of(data).held == tuple(code(n) for n in (3, 5, 7, 8))
+    assert ": names on, shown, 4 held, " in capsys.readouterr().out
 
 
 def test_the_held_command_counts_the_check_first(tmp_path, capsys):

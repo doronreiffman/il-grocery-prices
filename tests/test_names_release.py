@@ -534,9 +534,9 @@ def test_a_changed_release_adds_a_file_and_replaces_none():
     base = a_release()
     scorecard = FileRef("names/scorecards/2026-12-03/x.json", "9" * 64)
     new = changed(base, LATER, ["2026-12-02.1"], files={**base.files, "scorecard": scorecard}, held=[code(3), code(3)],
-                  names_on=False, shown=True)
+                  names_on=False)
     assert new == replace(base, id="2026-12-03.1", base="2026-12-02.1", made_at=LATER.isoformat(), held=(code(3),),
-                          names_on=False, shown=True, files={**base.files, "scorecard": scorecard})
+                          names_on=False, files={**base.files, "scorecard": scorecard})
     assert changed(base, LATER, ["2026-12-02.1"]).files == base.files
     with pytest.raises(ValueError, match=r"replaces no file and leaves none out \(names\)"):
         changed(base, LATER, ["2026-12-02.1"], files={**base.files, "names": FileRef("names/runs/x/names.jsonl",
@@ -546,6 +546,9 @@ def test_a_changed_release_adds_a_file_and_replaces_none():
                                                       if name != "answers"})
     with pytest.raises(ValueError, match="not fingerprints"):
         changed(base, LATER, ["2026-12-02.1"], fingerprints={})
+    for show in (True, False):
+        with pytest.raises(ValueError, match="its held list and names_on only, not shown$"):
+            changed(base, LATER, ["2026-12-02.1"], shown=show)
 
 
 # put last, once
@@ -699,13 +702,12 @@ def test_the_make_command(tmp_path, capsys):
     scorecard = data / "names" / "scorecards" / "2026-12-02" / "scorecard.json"
     scorecard.parent.mkdir(parents=True)
     scorecard.write_text("{}\n")
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--shown", "--scorecard",
-                   scorecard) == 0
+    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--scorecard", scorecard) == 0
     path = data / "names" / "drafts" / "2026-12-02.json"                # the Israel day it was made
     assert f"the draft {path}" in capsys.readouterr().out
     draft = read_release(path.read_bytes())
     assert draft == ReleaseFile(
-        id="2026-12-02.1", schema=SCHEMA_VERSION, names_on=True, shown=True, held=(code(1), code(2)),
+        id="2026-12-02.1", schema=SCHEMA_VERSION, names_on=True, shown=False, held=(code(1), code(2)),
         files={"names": ref(data, shown / "names.jsonl"), "snapshot": ref(data, shown / "snapshot.jsonl.gz"),
                "records": [ref(data, shown / "record.json"), ref(data, brands / "record.json")],
                "answers": [ref(data, shown / "answers.jsonl.gz"), ref(data, brands / "answers.jsonl.gz")],
@@ -714,7 +716,7 @@ def test_the_make_command(tmp_path, capsys):
         fingerprints={"shown": {**FROZEN, "model": OPUS}, "brands": {**FROZEN, "model": SONNET}},
         made_at=NOW.isoformat(), base=None)
     assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
-    assert not draft_of(data).shown and "scorecard" not in draft_of(data).files
+    assert "scorecard" not in draft_of(data).files
 
 
 def test_put_gives_the_release_an_id_from_the_upload_s_time_not_the_draft_s(tmp_path):
@@ -815,24 +817,41 @@ def test_the_change_command(tmp_path, capsys):
     csv_file = tmp_path / "review.csv"
     csv_file.write_text(f"barcode,decision\n{code(1)},show\n")
     capsys.readouterr()
-    assert release(data, "change", base, "--unhold", csv_file, "--hold", code(3), "--off", "--shown", now=LATER) == 0
+    assert release(data, "change", base, "--unhold", csv_file, "--hold", code(3), "--off", now=LATER) == 0
     path = data / "names" / "drafts" / "2026-12-03.json"
     assert f"the draft {path}" in capsys.readouterr().out
     draft = read_release(path.read_bytes())
     assert draft == replace(read_release(base.read_bytes()), id="2026-12-03.2", base="2026-12-03.1",
-                            held=(code(2), code(3)), names_on=False, shown=True, made_at=LATER.isoformat())
+                            held=(code(2), code(3)), names_on=False, made_at=LATER.isoformat())
     assert release(data, "put", path, store=store, now=LATER) == 0
     put = read_release(store.objects["names/releases/2026-12-03.2.json"].body)
     assert put.files == read_release(base.read_bytes()).files            # over the same names file
-    for argv in (("--unhold", csv_file), ("--hold", code(3)), ("--off",), ("--shown",)):
+    for argv in (("--unhold", csv_file), ("--hold", code(3)), ("--off",)):
         assert release(data, "change", base, *argv, now=LATER) == 0
         changes = {"--unhold": {"held": (code(2),)}, "--hold": {"held": (code(1), code(2), code(3))},
-                   "--off": {"names_on": False}, "--shown": {"shown": True}}[argv[0]]
+                   "--off": {"names_on": False}}[argv[0]]
         assert draft_of(data, "2026-12-03") == replace(read_release(base.read_bytes()), id="2026-12-03.3",
                                                        base="2026-12-03.1", made_at=LATER.isoformat(), **changes)
     csv_file.write_text(f"barcode,decision\n{code(3)},show\n")
     assert release(data, "change", base, "--unhold", csv_file, now=LATER) == 1
     assert f"{code(3)} is not held" in capsys.readouterr().err
+
+
+def test_a_change_never_shows_a_release_and_one_over_a_shown_release_stays_shown(tmp_path, capsys):
+    """A release file does not say whether a check was made, so only `make`, which reads the check, shows one."""
+    data = tmp_path / "data"
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    base.write_bytes(release_body(a_release()))
+    with pytest.raises(SystemExit) as stopped:
+        release(data, "change", base, "--shown", now=LATER)
+    assert stopped.value.code == 2 and "unrecognized arguments: --shown" in capsys.readouterr().err
+    assert not (data / "names" / "drafts").exists()
+    for shown in (True, False):
+        base.write_bytes(release_body(a_release(shown=shown)))
+        assert release(data, "change", base, "--hold", code(3), now=LATER) == 0
+        assert draft_of(data, "2026-12-03") == a_release(id="2026-12-03.1", base="2026-12-02.1", shown=shown,
+                                                         held=(code(1), code(2), code(3)), made_at=LATER.isoformat())
 
 
 def test_the_show_command(tmp_path, capsys):
