@@ -908,7 +908,7 @@ A manual site run for a day earlier than the site's latest writes that day's fil
 
 The English names on the pages come from a release: one small file in the archive, `names/releases/<id>.json`, that names every file the build may read and lists the names held back ([product-names.md](product-names.md), section 4). Nothing here runs by itself. Every step marked "the owner's go" costs money or writes to the archive, whose files stay ten years.
 
-The commands run from the repository's folder, on a clean checkout whose commit is pushed (a paid run's record names it):
+The commands run from the repository's folder, with the `.venv` of "Develop" (`offline/requirements.txt`'s SDK in it: a `.venv` older than the names needs that install again), on a clean checkout whose commit is pushed, since a paid run's record names it. A file left untracked in the repository makes the checkout unclean and stops a run before it sends, so scratch files go outside it. `<run>` is always a run's whole folder, `data/names/runs/<day>/<run id>`.
 
 ```
 PYTHONPATH=src:offline .venv/bin/python -m names --data data <command>
@@ -921,19 +921,26 @@ A release counts from the next Israel day: the site run of a day reads the newes
 About $8 at the usual cache share; about $41 with no cache hit, past the workspace's $35 a month ([product-names.md](product-names.md), section 10). Before each paid run, the same command with `--dry-run` in place of `--max-usd` counts it for free.
 
 1. Sync the newest day (`sh scripts/sync.sh <day>`), then `inputs grow --day <day>`. From here to step 4, no other `grow` or `remove`: step 4 needs the snapshot the run read.
-2. Join every earlier run's readings since the last full run, oldest first, one file a role: `cat data/names/runs/<full run>/readings.jsonl data/names/runs/<later run>/readings.jsonl ... > <scratch>/shown.jsonl`, and the same with the brands runs. With the last month's file alone, the run would read almost every product again (23,201 of 25,901 against 283, tried on 22 December 2026).
-3. The owner's go for each: `batch --model opus --role shown --products pending --last-readings <scratch>/shown.jsonl --max-usd <dollars>`, then `batch --model sonnet --role brands --products pending --last-readings <scratch>/brands.jsonl --max-usd <dollars>`.
+2. Join the readings of every run a release was made from, oldest first, one file a role: `cat <first shown run>/readings.jsonl <next shown run>/readings.jsonl ... > <scratch>/shown.jsonl`, and the same with the brands runs. `release show <file>` prints the runs of each release in `data/names/releases/`. Leave out a run no release named: its products would count as read, and get no name until their inputs change. With the last month's file alone, almost every product would be read again (on 22 December 2026, 2,700 of the full run's readings standing in for a month: 23,201 of 25,901 products chosen, against 283 with the two joined).
+3. The owner's go for each: `batch --model opus --role shown --products pending --last-readings <scratch>/shown.jsonl --max-usd <dollars>`, then `batch --model sonnet --role brands --products pending --last-readings <scratch>/brands.jsonl --max-usd <dollars>`. Set `--max-usd` to about twice the dry run's estimate, as the full runs had: a run whose next product's reserve (about 2 cents of Opus) passes what is left ends "stopped", and a stopped run is lost ("When a run does not end", below).
 4. `release merge <the shown run>`.
-5. The owner's go: `batch --role check --checks <the shown run> --against <the brands run> --model opus --max-usd <dollars>`. A check with no name in doubt, likely only for a run of a few products, writes no readings file, and step 7 then stops with a missing file.
-6. `release held <the shown run> <the brands run> --check <the check run>` prints what is held back.
-7. `release make --shown-run <the shown run> --brands-run <the brands run> --check <the check run> --shown` writes a draft in `data/names/drafts/`; the earlier release's held list is carried over. Names cleared by hand among this run's own are cleared with `--unhold <file>`.
+5. The owner's go: `batch --role check --checks <the shown run> --against <the brands run> --model opus --max-usd <dollars>`.
+6. `release held <the shown run> <the brands run> --check <the check run>` prints the check's counts, then the barcodes held because the two runs name different brands; the names the check held are counted, not listed.
+7. `release make --shown-run <the shown run> --brands-run <the brands run> --check <the check run> --shown` writes a draft in `data/names/drafts/` and prints how many names it holds in all, the earlier release's held list among them. To clear names a reader found right, `--unhold <file>`: a CSV whose first row is `barcode,decision`, then a row a barcode, `show` to clear it. Every row must be of a name held now, or the whole file is refused.
 8. The owner's go: `release put-run <run>` for the three runs, then `release put <the draft>`, last.
 
-A run stopped part-way is taken up again with `batch --collect <its folder>`; the read of 200 names is not repeated while the prompt is unchanged.
+The read of 200 names is not repeated while the prompt is unchanged.
+
+**When a run does not end.** The run's last line, and `ended` in its `record.json`, say how it stands.
+
+- "waiting" (its batch was not back in time, or the command was cut off meanwhile): `batch --collect <run>`, on the owner's go, from a clean checkout of the commit its record names. It sends what is left under the run's own ceiling.
+- "stopped: ..." (the ceiling, or under half the input read from the cache): it cannot be collected, merged or released, and what it spent is spent. Run the step again with a higher ceiling, and leave the stopped run out of step 2.
+- "running" with no process alive: cut off while it created a batch. It cannot be collected. Look in the Claude Console for a batch of that minute before anything is sent again.
+- A check with no name in doubt, likely only when a run holds a few products, ends "sent" with no readings file, and steps 6 and 7 stop with a missing file. Those products wait for the next month's run: leave the three runs out of step 2.
 
 ### Taking one name off the pages
 
-`release change <the newest file in data/names/releases/> --hold <barcode>`, then, on the owner's go, `release put <the draft>`. One barcode a change; each next change starts from the release just put. Search still finds the product by the held name.
+`release change <the newest file in data/names/releases/> --hold <barcode>`, then, on the owner's go, `release put <the draft>`. Copy the barcode from the product page's address: the command takes any text, and a mistyped one makes a release that takes nothing off. One barcode a change; each next change starts from the release just put. Search still finds the product by the held name.
 
 ### All English names off, and on again
 
