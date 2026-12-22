@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.parsers import ResponseParserError
+from urllib3.exceptions import SSLError
 
 from basket.archive import MemoryArchive
 from shopper.history import Covered
@@ -23,6 +25,7 @@ from shopper.readings import MODEL_SPAN, Reading, names_file
 from shopper.release import (NOT_PINNED, RELEASES, UNREAD_LIMIT, ArchiveNames, FileRef, FolderNames, Names, Release,
                              ReleaseFile, block, choose, english, extras, pinned_by, release_body)
 from shopper.wordindex import Extra, entry
+from shopper.words import ENGLISH_LABEL
 
 DAY = date(2026, 12, 10)                    # the build's day
 REGISTRY_DAY = date(2026, 12, 7)            # the names files' registry
@@ -114,6 +117,10 @@ class Recorded:
 
 DENIED = ClientError({"Error": {"Code": "AccessDenied", "Message": "Access Denied"}}, "ListObjectsV2")
 GONE = EndpointConnectionError(endpoint_url="https://s3.il-central-1.amazonaws.com")
+# Two that botocore does not make its own: a listing's answer that is no XML, and a connection that breaks part-way
+# through a file.
+GARBLED = ResponseParserError("Unable to parse response (syntax error: line 1, column 0), invalid XML received")
+BROKEN = SSLError("decryption failed or bad record mac")
 
 
 # Each case: what the archive holds (a function of a fresh MemoryArchive and a folder), and the release tried and
@@ -194,6 +201,20 @@ def _reading_fails(store, folder):
     _put(store, "2026-12-08.1")
     _put(store, "2026-12-09.1")
     return Recorded(ArchiveNames(store), GONE, _key("2026-12-09.1")), NOT_PINNED
+
+
+def _listing_garbled(store, folder):
+    _put(store, "2026-12-09.1")
+    return Recorded(ArchiveNames(store), GARBLED, "list"), NOT_PINNED
+
+
+def _broken_at(key, pinned=None):
+    """Two good releases, the connection breaking on the read of `key`; pinned by id."""
+    def setup(store, folder):
+        _put(store, "2026-12-08.1")
+        _put(store, "2026-12-09.1")
+        return Recorded(ArchiveNames(store), BROKEN, key), NOT_PINNED if pinned is None else _key(pinned)
+    return setup
 
 
 def _names_off(store, folder):
@@ -311,6 +332,13 @@ CASES = {
     "not a release file": (_not_a_release_file, "2026-12-09.1", "2026-12-08.1", NOT_USED + "not a release file"),
     "the listing failing": (_listing_fails, None, None, f"{UNREAD} (ClientError)"),
     "a read failing": (_reading_fails, "2026-12-09.1", None, f"{UNREAD} (EndpointConnectionError)"),
+    "the listing's answer garbled": (_listing_garbled, None, None, f"{UNREAD} (ResponseParserError)"),
+    "the connection breaking in the release file": (
+        _broken_at(_key("2026-12-09.1")), "2026-12-09.1", None, f"{UNREAD} (SSLError)"),
+    "the connection breaking in the names file": (
+        _broken_at(f"{_run('2026-12-09.1')}names.jsonl"), "2026-12-09.1", None, f"{UNREAD} (SSLError)"),
+    "the connection breaking in a pinned release file": (
+        _broken_at(_key("2026-12-09.1"), pinned="2026-12-09.1"), "2026-12-09.1", None, f"{UNREAD} (SSLError)"),
     "names off": (_names_off, "2026-12-09.1", "2026-12-09.1", None),
     "a pinned release that fails, not replaced": (_pinned_fails, "2026-12-09.1", None,
                                                    NOT_USED + "the names file is missing"),
@@ -440,11 +468,11 @@ def test_held_products_are_searched_not_shown():
 def test_a_page_and_a_search_entry_show_the_model_s_english_name_alone():
     """The English name a product page and its search entry show is the model's `en`, as the model wrote it and the
     check read it: nothing is added to it, not even a count, for the tortillas, sold by weight, whose reading counts
-    six and whose published name says 6."""
+    six and whose published name says 6. The page's own label stands after the name's span, and nothing else does."""
     found = extras(_chosen(_used()), REGISTRY)
     assert english(found, B) == TORTILLAS.en == "Whole wheat tortillas"
     on_page = _names(REGISTRY[B], english(found, B))                    # the product page's list of names
-    assert f'{MODEL_SPAN.format("Whole wheat tortillas")}</li>' in on_page
+    assert f'{MODEL_SPAN.format("Whole wheat tortillas")} {ENGLISH_LABEL}</li>' in on_page
     assert entry(REGISTRY[B], found[B])[2] == "Whole wheat tortillas"   # the search entry's English name
 
 

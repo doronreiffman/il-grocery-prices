@@ -31,11 +31,12 @@ passes is used. The other files a release names (the raw answers among them, whi
 read: `names release put` checked them in the archive. A release with names off is used on its release file alone,
 neither its names file nor its scorecard read. Each release not used is the cause "release <id> not used: <what
 failed>" and an alert, "names: " and the cause; a pinned release that fails is never replaced by an earlier one, which
-would change a published day. Any other error a release raises (a line nested deeper than the JSON reader goes) is its
-cause too, "could not be read (<error type>)": nothing its files hold stops a morning. A listing or a read that
-fails (ClientError, BotoCoreError, or an OSError from the Mac's mirror) leaves no release used, with the cause "the
-archive's names/ could not be read (<error type>)" and the alert "names: <cause>: published names only". The causes in
-order, joined by "; ", are the run's cause.
+would change a published day. An error met in what a release's files hold (a line nested deeper than the JSON reader
+goes) is its cause too, "could not be read (<error type>)". A listing or a read that fails, whatever the error (`_read`:
+S3's, an OSError from the Mac's mirror, one botocore passes on as it came), leaves no release used, with the cause "the
+archive's names/ could not be read (<error type>)" and the alert "names: <cause>: published names only": no earlier
+release is tried, since it would show a name that the one not read may hold back. So no error in listing, reading or
+parsing a release stops a morning. The causes in order, joined by "; ", are the run's cause.
 
 The release tried first and the cause are facts of one run, never the site-day file's (R15, the owner's): the cause
 goes to the run's log, each alert a warning as the build's names step ends (`shopper.build`), and, on a run that
@@ -63,13 +64,11 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Protocol
-
-from botocore.exceptions import BotoCoreError, ClientError
 
 from shopper.history import Covered
 from shopper.readings import SCHEMA_VERSION, BadNamesFile, Reading, read_names_file, searched_names
@@ -79,7 +78,6 @@ NAMES = "names/"
 RELEASES = "names/releases/"
 UNREAD_LIMIT = 1000     # products without an English name: the alert's limit (the plan's call 24)
 NOT_PINNED = object()   # `choose`'s pinned for a day with no published site-day file
-UNREADABLE = (ClientError, BotoCoreError, OSError)      # names/ not read; OSError: the Mac's mirror (FolderNames)
 SHOWN, BRANDS = "shown", "brands"
 RELEASED = (SHOWN, BRANDS)          # the roles a release names, in its lists' order
 MARKS = ("prompt", "schema", "model")
@@ -96,6 +94,10 @@ log = logging.getLogger(__name__)
 
 class BadRelease(ValueError):
     """A release file or a release id not of its form."""
+
+
+class Unread(Exception):
+    """A listing or a read of names/ that failed; its text is the error's type."""
 
 
 @dataclass(frozen=True)
@@ -289,9 +291,18 @@ def _candidates(keys: Iterable[str], day: date) -> list[str]:
     return [key for _, key in sorted(found, reverse=True)]
 
 
+def _read(call: Callable):
+    """What `call`, a listing or a read of names/, gives; Unread for any error it raises. Any, not a list of types:
+    botocore passes some on as they came (its own parser's, or urllib3's when a connection breaks part-way)."""
+    try:
+        return call()
+    except Exception as error:
+        raise Unread(type(error).__name__) from error
+
+
 def _fetched(source: NameSource, ref: FileRef, what: str) -> tuple[bytes | None, str | None]:
     """The bytes of the file `ref` names, or the cause: missing, or a SHA-256 not the release's."""
-    body = source.get(ref.key)
+    body = _read(lambda: source.get(ref.key))
     if body is None:
         return None, f"{what} is missing"
     if hashlib.sha256(body).hexdigest() != ref.sha256:
@@ -310,7 +321,7 @@ def _scorecard(body: bytes) -> dict | None:
 
 def _release(source: NameSource, key: str, covered: Mapping[str, Covered]) -> tuple[Release | None, str | None]:
     """The release at `key` as the build uses it, or what failed (the module's docstring)."""
-    body = source.get(key)
+    body = _read(lambda: source.get(key))
     if body is None:
         return None, "the release file is missing"
     try:
@@ -345,20 +356,20 @@ def choose(source: NameSource | None, day: date, pinned, covered: Mapping[str, C
         return NONE
     tried, causes = None, []
     try:
-        keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]
+        keys = _read(lambda: _candidates(source.keys(RELEASES), day)) if pinned is NOT_PINNED else [pinned]
         for key in keys:
             tried = tried or key
             try:
                 release, cause = _release(source, key, covered)
-            except UNREADABLE:
+            except Unread:
                 raise
             except Exception as error:      # whatever its files hold, the morning goes on without them
                 release, cause = None, f"could not be read ({type(error).__name__})"
             if release is not None:
                 return Names(tried, release, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))
             causes.append(f"release {key.removeprefix(RELEASES).removesuffix('.json')} not used: {cause}")
-    except UNREADABLE as error:
-        unread = f"the archive's names/ could not be read ({type(error).__name__})"
+    except Unread as error:
+        unread = f"the archive's names/ could not be read ({error})"
         alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]
         return Names(tried, None, "; ".join([*causes, unread]), tuple(alerts))
     return Names(tried, None, "; ".join(causes) or None, tuple(f"names: {found}" for found in causes))

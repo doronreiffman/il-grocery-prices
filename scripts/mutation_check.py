@@ -6906,7 +6906,7 @@ MUTATIONS = {
     # its names for the word index, its names block and alerts, and their wiring through the build, the site-day file,
     # the site run, the sync and the role.
     "a release of the build's own day used (q50 choose)": (SHOP_RELEASE, '        if on[0] < day:\n', '        if on[0] <= day:\n'),
-    'the pin ignored (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day)\n'),
+    'the pin ignored (q50 choose)': (SHOP_RELEASE, '        keys = _read(lambda: _candidates(source.keys(RELEASES), day)) if pinned is NOT_PINNED else [pinned]\n', '        keys = _read(lambda: _candidates(source.keys(RELEASES), day))\n'),
     'a hash unchecked (q50 choose)': (SHOP_RELEASE, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
     "a broken contract's cause given as its error's type (q50 choose)": (SHOP_RELEASE, '        return None, f"the names file breaks its contract: {error}"\n', '        raise\n'),
     'no fallback to an earlier release (q50 choose)': (SHOP_RELEASE, '        for key in keys:\n', '        for key in keys[:1]:\n'),
@@ -6917,11 +6917,11 @@ MUTATIONS = {
     'the limit alert every morning (q50 choose)': (SHOP_RELEASE, '> UNREAD_LIMIT >= (before.get("without") or 0):', '> UNREAD_LIMIT:'),
     'the fall alert on a rise (q50 choose)': (SHOP_RELEASE, 'found["with"] < before["with"]:', 'found["with"] != before["with"]:'),
     "the raw answers' hash checked by the build (q50 choose)": (SHOP_RELEASE, '    names, cause = _fetched(source, found.files["names"], "the names file")\n', '    _, cause = _fetched(source, found.files["answers"][0], "the raw answers")\n    if cause is not None:\n        return None, cause\n    names, cause = _fetched(source, found.files["names"], "the names file")\n'),
-    'the listing error raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except () as error:\n'),
-    'a BotoCoreError raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except (ClientError, OSError) as error:\n'),
+    'the listing error raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except Unread as error:\n', '    except () as error:\n'),
+    'a BotoCoreError raised instead of caught (q50 choose)': (SHOP_RELEASE, '    except Exception as error:\n        raise Unread(', '    except Exception as error:\n        from botocore.exceptions import BotoCoreError\n        if isinstance(error, BotoCoreError):\n            raise\n        raise Unread('),
     'names off reading its names file (q50 choose)': (SHOP_RELEASE, "    if not found.names_on:          # the release file's word alone (R11)\n", '    if False:\n'),
-    'a failing pinned release replaced by an earlier one (q50 choose)': (SHOP_RELEASE, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned, *_candidates(source.keys(RELEASES), day)]\n'),
-    "an OSError from the Mac's mirror stopping the build (q50 choose)": (SHOP_RELEASE, '    except UNREADABLE as error:\n', '    except (ClientError, BotoCoreError) as error:\n'),
+    'a failing pinned release replaced by an earlier one (q50 choose)': (SHOP_RELEASE, '        keys = _read(lambda: _candidates(source.keys(RELEASES), day)) if pinned is NOT_PINNED else [pinned]\n', '        keys = _read(lambda: _candidates(source.keys(RELEASES), day)) if pinned is NOT_PINNED else [pinned, *_candidates(source.keys(RELEASES), day)]\n'),
+    "an OSError from the Mac's mirror stopping the build (q50 choose)": (SHOP_RELEASE, '    except Exception as error:\n        raise Unread(', '    except Exception as error:\n        if isinstance(error, OSError):\n            raise\n        raise Unread('),
     'the whole mirror walked for a listing (q50 choose)': (SHOP_RELEASE, '        root = self.folder / prefix.removeprefix(NAMES).rpartition("/")[0]\n', '        root = self.folder\n'),
     'only the last cause kept (q50 choose)': (SHOP_RELEASE, 'return Names(tried, release, "; ".join(causes) or None, ', 'return Names(tried, release, causes[-1] if causes else None, '),
     "the earlier causes' alerts dropped when a read fails (q50 choose)": (SHOP_RELEASE, '        alerts = [f"names: {found}" for found in causes] + [f"names: {unread}: published names only"]\n', '        alerts = [f"names: {unread}: published names only"]\n'),
@@ -6961,8 +6961,12 @@ MUTATIONS = {
     "an error of another type in a release's files stopping the build (q50 choose)": (SHOP_RELEASE, '            except Exception as error: ', '            except () as error: '),
     "an unreadable release's cause without the error's type (q50 choose)": (SHOP_RELEASE, 'release, cause = None, f"could not be read ({type(error).__name__})"', 'release, cause = None, "could not be read"'),
     'no release tried after one that cannot be read (q50 choose)': (SHOP_RELEASE, "not used: {cause}\")\n", "not used: {cause}\")\n            if cause.startswith(\"could not be read\"):\n                break\n"),
-    "a failed read of names/ taken as one release's own (q50 choose)": (SHOP_RELEASE, '            except UNREADABLE:\n                raise\n', ''),
+    "a failed read of names/ taken as one release's own (q50 choose)": (SHOP_RELEASE, '            except Unread:\n                raise\n', ''),
     "a search-only release's English names shown (q50 choose)": (SHOP_RELEASE, 'Extra(reading.en if used.shown and code not in used.held else ""', 'Extra(reading.en if code not in used.held else ""'),
+    # The merged head: a listing or a read that fails in any way, not three known ones alone, stops the trying.
+    'an error of no known type from the archive let through (q50 choose)': (SHOP_RELEASE, '    except Exception as error:\n        raise Unread(', '    except Exception as error:\n        from botocore.exceptions import BotoCoreError, ClientError\n        if not isinstance(error, (BotoCoreError, ClientError, OSError)):\n            raise\n        raise Unread('),
+    "a release file's broken read taken as the release's own (q50 choose)": (SHOP_RELEASE, '    body = _read(lambda: source.get(key))\n', '    body = source.get(key)\n'),
+    "a named file's broken read taken as the release's own (q50 choose)": (SHOP_RELEASE, '    body = _read(lambda: source.get(ref.key))\n', '    body = source.get(ref.key)\n'),
     "the outcome's release tried left out (q50 choose)": (SHOP_BUILD, 'names_tried=chosen.tried,', 'names_tried=None,'),
     "the outcome's release used left out (q50 choose)": (SHOP_BUILD, 'names_used=names_used, names_cause', 'names_used=None, names_cause'),
     "the outcome's cause left out (q50 choose)": (SHOP_BUILD, 'names_cause=chosen.cause,', 'names_cause=None,'),
@@ -7044,7 +7048,7 @@ MUTATIONS = {
     # whose newest release names a names file the archive holds other bytes for.
     'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),
     # The break of "the pin ignored (q50 choose)", caught by the rehearsal's rerun of the seventh morning (T19-R4).
-    'the pin ignored (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, 'keys = _candidates(source.keys(RELEASES), day) if pinned is NOT_PINNED else [pinned]\n', 'keys = _candidates(source.keys(RELEASES), day)\n'),
+    'the pin ignored (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, 'keys = _read(lambda: _candidates(source.keys(RELEASES), day)) if pinned is NOT_PINNED else [pinned]\n', 'keys = _read(lambda: _candidates(source.keys(RELEASES), day))\n'),
     # Task 20 (q50 read): the draw, the two local pages and their marking script, the marks files, the tally and the
     # marks' one put (names.read), and the read and review commands.
     'a held product drawn (q50 read)': (NAMES_READ, ' and code not in held]', ']'),
