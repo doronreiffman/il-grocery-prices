@@ -904,6 +904,45 @@ The second check emails when the site run pings `/fail`, or when no ping arrives
 
 A manual site run for a day earlier than the site's latest writes that day's files (when the site has none for it) and its record, and leaves the pages to the site's latest day; so a day the morning missed can also be run by hand in Lambda, its five extractions first.
 
+## The English names, by hand
+
+The English names on the pages come from a release: one small file in the archive, `names/releases/<id>.json`, that names every file the build may read and lists the names held back ([product-names.md](product-names.md), section 4). Nothing here runs by itself. Every step marked "the owner's go" costs money or writes to the archive, whose files stay ten years.
+
+The commands run from the repository's folder, on a clean checkout whose commit is pushed (a paid run's record names it):
+
+```
+PYTHONPATH=src:offline .venv/bin/python -m names --data data <command>
+```
+
+A release counts from the next Israel day: the site run of a day reads the newest release dated before it.
+
+### Each month, or when the 1,000 alert comes
+
+About $8 at the usual cache share; about $41 with no cache hit, past the workspace's $35 a month ([product-names.md](product-names.md), section 10). Before each paid run, the same command with `--dry-run` in place of `--max-usd` counts it for free.
+
+1. Sync the newest day (`sh scripts/sync.sh <day>`), then `inputs grow --day <day>`. From here to step 4, no other `grow` or `remove`: step 4 needs the snapshot the run read.
+2. Join every earlier run's readings since the last full run, oldest first, one file a role: `cat data/names/runs/<full run>/readings.jsonl data/names/runs/<later run>/readings.jsonl ... > <scratch>/shown.jsonl`, and the same with the brands runs. With the last month's file alone, the run would read almost every product again (23,201 of 25,901 against 283, tried on 22 December 2026).
+3. The owner's go for each: `batch --model opus --role shown --products pending --last-readings <scratch>/shown.jsonl --max-usd <dollars>`, then `batch --model sonnet --role brands --products pending --last-readings <scratch>/brands.jsonl --max-usd <dollars>`.
+4. `release merge <the shown run>`.
+5. The owner's go: `batch --role check --checks <the shown run> --against <the brands run> --model opus --max-usd <dollars>`. A check with no name in doubt, likely only for a run of a few products, writes no readings file, and step 7 then stops with a missing file.
+6. `release held <the shown run> <the brands run> --check <the check run>` prints what is held back.
+7. `release make --shown-run <the shown run> --brands-run <the brands run> --check <the check run> --shown` writes a draft in `data/names/drafts/`; the earlier release's held list is carried over. Names cleared by hand among this run's own are cleared with `--unhold <file>`.
+8. The owner's go: `release put-run <run>` for the three runs, then `release put <the draft>`, last.
+
+A run stopped part-way is taken up again with `batch --collect <its folder>`; the read of 200 names is not repeated while the prompt is unchanged.
+
+### Taking one name off the pages
+
+`release change <the newest file in data/names/releases/> --hold <barcode>`, then, on the owner's go, `release put <the draft>`. One barcode a change; each next change starts from the release just put. Search still finds the product by the held name.
+
+### All English names off, and on again
+
+`release change <the newest release> --off`, then `release put` on the owner's go. On again is a new `release make` over the same three runs, with `--shown`; the names cleared by hand then need `--unhold` again.
+
+### The morning after a release
+
+Read the summary's `names` (the release tried, its counts and its cause when it was not used), the alerts, and the total seconds and `Max Memory Used`; then the method page's counts on the live site. What each `names:` alert means is under "What a /fail email means", above.
+
 ## The dbt layer, on the Mac
 
 The dbt layer ([dbt-layer.md](dbt-layer.md)) reads the prices, items and promotions tables the morning writes and the files the site published, as the sync brings them to the Mac, and builds its models into a DuckDB file there. It never runs in AWS and changes nothing the site shows.
