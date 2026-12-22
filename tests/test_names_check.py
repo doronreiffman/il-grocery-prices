@@ -26,7 +26,7 @@ from names.check import (CHECK_SCHEMA, CHECK_SYSTEM, CHECKING, EFFORT, FROZEN_CH
                          held_back, to_check, words)
 from names.inputs import MAKER, NAME, Seen, Snapshot, given, read_snapshot, write_snapshot
 from names.prompt import FROZEN_PROMPT_SHA256, user_turn
-from names.release import ReleaseRefused, held, merge_into, read_release, run_of
+from names.release import ReleaseRefused, held, make_release, merge_into, put_run, read_release, run_of
 from shopper.readings import Reading, ReadingInput
 from test_names_batch import (ANSWER, COMMIT, COUNTED, DAY, OPUS, SHARED, SONNET, WORKSPACE, FakeClient, Lost, Saves,
                               Sleeps, code, first_collected, lines_of, message, no_key, record_of, snap, succeeded)
@@ -43,6 +43,8 @@ NAMED = {1: ("Peanut snack in a pack", "Peanut snack"),     # the same words
          9: ("Vintage markers", "Vintage bowls")}
 HELD = 5                                                     # both runs name a brand of it, and the two differ
 IN_DOUBT = [code(n) for n in (3, 4, 7, 8, 9)]
+# Products a later pair of runs reads, as NAMED: 10 and 11 in doubt.
+ADDED = {10: ("Herbal tea", "Herbal coffee"), 11: ("Rice cakes", "Rice crackers"), 12: ("Olive oil", "Olive oil")}
 
 
 def said(verdict, note="synthetic", **kwargs) -> dict:
@@ -65,15 +67,16 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def names_run(data, role, model, made, tag, column) -> Path:
-    """A run of NAMED's products made by the batch's own code, each answer NAMED's name in `column`."""
+def names_run(data, role, model, made, tag, column, named=NAMED, inputs=None) -> Path:
+    """A run of the products of `named` made by the batch's own code, each answer its name there in `column`; `inputs`
+    the snapshot it reads, those products' alone when not given."""
     answers = {}
-    for n, names in NAMED.items():
+    for n, names in named.items():
         brand = ("אסם", "במבה")[column] if n == HELD else ""
         answers[code(n)] = REFUSAL if names[column] is None else succeeded(
             {**ANSWER, "en": names[column], "brand": brand}, model=model)
     folder = data / "names" / "runs" / "2026-12-02" / f"{made:%H%M%S}Z-batch-{tag}"
-    run(FakeClient(answers), sorted(answers), snap(NAMED), model, role, Decimal("5"), folder, lambda: made,
+    run(FakeClient(answers), sorted(answers), inputs or snap(named), model, role, Decimal("5"), folder, lambda: made,
         commit=COMMIT, clean=True, read_all=True, sleep=Sleeps(), arguments={"products": "all", "role": role})
     return folder
 
@@ -532,8 +535,8 @@ def draft_of(data):
 def test_make_holds_what_the_check_held(tmp_path, capsys):
     data, shown, brands = setup(tmp_path)
     folder = a_check(shown, brands)
-    make = ("release", "make", "--shown-run", shown, "--brands-run", brands)
-    assert names(data, *make, "--check", folder) == 0
+    make = ("release", "make", "--shown-run", shown, "--brands-run", brands, "--check", folder)
+    assert names(data, *make) == 0
     out, draft = capsys.readouterr().out, draft_of(data)
     assert draft.held == tuple(code(n) for n in (3, 5, 7, 8)) and not draft.shown           # 5 for its two brands
     # the check's counts, then the draft's line, and nothing after it
@@ -547,27 +550,40 @@ def test_make_holds_what_the_check_held(tmp_path, capsys):
     # the owner can clear a name the check held, as any held one
     review = tmp_path / "review.csv"
     review.write_text(f"barcode,decision\n{code(7)},show\n{code(3)},hold\n")
-    assert names(data, *make, "--check", folder, "--unhold", review) == 0
+    assert names(data, *make, "--unhold", review) == 0
     assert draft_of(data).held == tuple(code(n) for n in (3, 5, 8))
-    # without one, as before, and said on the last line
+    # a make refused once the check is read prints no counts
+    review.write_text(f"barcode,decision\n{code(4)},show\n")
     capsys.readouterr()
-    assert names(data, *make) == 0
-    assert draft_of(data).held == (code(HELD),)
-    assert capsys.readouterr().out.splitlines()[-1].startswith("no check run given")
+    assert names(data, *make, "--unhold", review) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and f"{code(4)} is not held" in captured.err
 
 
-def test_make_shows_names_only_with_a_check(tmp_path, capsys):
+def test_every_release_is_made_with_a_check(tmp_path, capsys):
+    """Shown or search-only, `make` with no --check is refused before a run is read: two run folders that are not
+    there get the same answer as two that are."""
     data, shown, brands = setup(tmp_path)
-    folder, nothing = a_check(shown, brands), tmp_path / "no-run"
-    # refused before either run is read: two folders that are not there get the same answer
-    for runs in ((shown, brands), (nothing, nothing)):
-        assert names(data, "release", "make", "--shown-run", runs[0], "--brands-run", runs[1], "--shown") == 1
-        captured = capsys.readouterr()
-        assert captured.err == ("make --shown needs --check <check run>, the run in which a model checked the names: "
-                                "without it the pages would show the names it holds back; give it, or leave --shown out "
-                                "for a search-only draft; nothing was written\n")
-        assert captured.out == "" and not (data / "names" / "drafts").exists()
-    make = ("release", "make", "--shown-run", shown, "--brands-run", brands, "--check", folder)
+    nothing = tmp_path / "no-run"
+    for runs in ((nothing, nothing), (shown, brands)):
+        for more in ((), ("--shown",)):
+            with pytest.raises(SystemExit) as stopped:
+                names(data, "release", "make", "--shown-run", runs[0], "--brands-run", runs[1], *more)
+            assert stopped.value.code == 2
+            assert "the following arguments are required: --check" in capsys.readouterr().err
+            assert not (data / "names" / "drafts").exists()
+
+
+def test_no_caller_makes_a_release_without_the_names_its_check_holds(tmp_path):
+    data, shown, brands = setup(tmp_path)
+    with pytest.raises(TypeError, match="missing 1 required keyword-only argument: 'checked'"):
+        make_release(data, run_of(shown, "shown"), run_of(brands, "brands"), None, None, scorecard=None, show=False,
+                     now=NOW, stored=[])
+
+
+def test_make_shown_is_the_search_only_draft_shown(tmp_path, capsys):
+    data, shown, brands = setup(tmp_path)
+    make = ("release", "make", "--shown-run", shown, "--brands-run", brands, "--check", a_check(shown, brands))
     assert names(data, *make) == 0
     search_only = draft_of(data)
     capsys.readouterr()
@@ -575,6 +591,35 @@ def test_make_shows_names_only_with_a_check(tmp_path, capsys):
     assert draft_of(data) == replace(search_only, shown=True) and not search_only.shown
     assert draft_of(data).held == tuple(code(n) for n in (3, 5, 7, 8))
     assert ": names on, shown, 4 held, " in capsys.readouterr().out
+
+
+def test_a_shown_release_holds_the_doubtful_names_it_carries_over(tmp_path):
+    """The second release's check reads its own two runs alone. Of the names the merge brings in from the first, those
+    in doubt were read by the first's check, and the ones it did not say fit are held still."""
+    data, shown, brands = setup(tmp_path)
+    store = MemoryStore()
+    for folder in (shown, brands):
+        put_run(store, folder, CHECKED)
+    assert names(data, "release", "make", "--shown-run", shown, "--brands-run", brands, "--check",
+                 a_check(shown, brands)) == 0
+    assert names(data, "release", "put", data / "names" / "drafts" / "2026-12-02.json",
+                 archive=lambda environ, local_env: store) == 0
+    first = read_release((data / "names" / "releases" / "2026-12-02.1.json").read_bytes())
+    assert first.held == tuple(code(n) for n in (3, 5, 7, 8)) and not first.shown
+    # new products, read by a second pair of runs
+    grown, later = snap([*NAMED, *ADDED]), NOW + timedelta(hours=2)
+    (data / LIVING_SNAPSHOT).write_bytes(write_snapshot(grown))
+    new = names_run(data, "shown", OPUS, later, "c003", 0, ADDED, grown)
+    against = names_run(data, "brands", SONNET, later + timedelta(minutes=1), "d004", 1, ADDED, grown)
+    assert names(data, "release", "merge", new) == 0
+    check = a_check(new, against, {code(10): said("doubtful"), code(11): said("fits")},
+                    made=later + timedelta(minutes=5), tag="f006")
+    assert names(data, "release", "make", "--shown-run", new, "--brands-run", against, "--check", check, "--shown") == 0
+    second = draft_of(data)
+    assert second.shown and second.base == first.id
+    assert [line["barcode"] for line in lines_of(new / "names.jsonl")[1:]] == [
+        code(n) for n in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12)]                                # 6 has no reading
+    assert second.held == tuple(code(n) for n in (3, 5, 7, 8, 10))
 
 
 def test_the_held_command_counts_the_check_first(tmp_path, capsys):

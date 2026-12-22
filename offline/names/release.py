@@ -13,8 +13,11 @@ and `merge` read their runs through it.
 
 The held list (`held`). A product is held when both runs read it, both name a brand and the two brands differ, each
 judged after normalising (`shopper.search.normalize`): a brand that normalises to nothing names none. `make_release`
-adds the names a check holds back (`names.check.held_back`) and the previous release's list. The release file does not
-name the check run: its held list is all the site needs of it.
+adds the names a check of the two runs holds back (`names.check.held_back`) and the previous release's list. Every
+release is made with a check, so its caller must say what the check holds, and `names release make` requires one, shown
+or search-only. That covers the names `merge_into` carries over, which this release's check does not read: one in doubt
+was passed by the check of the release it came with, or is in the held list carried over, unless unheld by hand. The
+release file does not name the check run: its held list is all the site needs of it.
 
 The complete names file (`merge_into`, call 13). A shown run's folder gains names.jsonl, the previous release's names
 with this run's readings over them (`merged`), and snapshot.jsonl.gz, a copy of the snapshot the run read, refused
@@ -47,9 +50,9 @@ imported here: the site's build reads release files on Lambda, whose package hol
 `put_release` puts a release file last and once: every file it names must be in the archive at that exact key with that
 SHA-256 (the store's `_sha256`, which S3 answers from the checksum stored at the put), or it is refused with nothing
 put. `changed` gives a new release over the same files (design, section 4: a longer or shorter held list, or names off):
-it may add a file, never replace one. It never changes `shown`: a release file does not name its check, so whether one
-was made cannot be told from it, and a shown release comes from `names release make --check <run> --shown` alone. A
-change over a shown release stays shown, and one over a search-only release stays search-only.
+it may add a file, never replace one. It never changes `shown`: a release file does not name its check, so a shown
+release comes from `names release make --shown` alone, which reads the check. A change over a shown release stays shown,
+and one over a search-only release stays search-only.
 """
 import csv
 import hashlib
@@ -366,9 +369,9 @@ def _ref(data: Path, path: Path) -> FileRef:
 
 def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | None, unhold: bytes | None, *,
                  scorecard: Path | None, show: bool, now: datetime, stored: Iterable[str],
-                 checked: Iterable[str] = ()) -> ReleaseFile:
+                 checked: Iterable[str]) -> ReleaseFile:
     """A release over a shown run and a brands run, names on: held, the previous release's held list together with
-    `held` over the two runs and `checked`, the names a check of them holds back (`names.check.held_back`), less the
+    `held` over the two runs and `checked`, the names the check of them holds back (`names.check.held_back`), less the
     barcodes `unhold` (an --unhold file) unholds; its id the one `now` would give against `stored`; files and
     fingerprints by role (the module's docstring)."""
     _needs(shown.folder, SHOWN_FILES)

@@ -49,7 +49,7 @@ the site run:
     put-run <run>                                           the run's files put in the archive, once (the owner's go)
     held <shown run> <brands run> [--check <check run>]     the held count, then the barcodes, one a line; before
                                                             them, with a check, what it says of the names it was sent
-    make --shown-run <run> --brands-run <run> [--check <run> [--shown]] [--scorecard <file>] [--unhold <csv>]
+    make --shown-run <run> --brands-run <run> --check <run> [--shown] [--scorecard <file>] [--unhold <csv>]
                                                             a draft release, names on, in names/drafts/, the names the
                                                             check held back held too and its counts printed first
     change <release file> [--unhold <csv>] [--hold <barcode>] [--off]
@@ -116,13 +116,13 @@ its own, dispatched before the commands of the other groups, whose last is `rate
 
 `release` (`names.release`) reads runs under names/runs/ and the release files under names/releases/, whose newest is
 the previous release: `merge` starts from its names file, unless its shown fingerprints are not the run's; `make`
-carries its held list over, together with `held` over the two runs, less the barcodes the --unhold file unholds (a
-CSV, `barcode,decision`, "show" unholding). Its `--check` adds the names a check of the two runs holds back, refused
-unless it is a whole check of these very readings (`names.check.check_of`), and prints the check's counts before the
-draft's line, as `held --check` prints them first. Its `--shown` is refused without `--check`, before either run is
-read; with neither, the draft is search-only, holds the rest as ever, and the last line says no check run was given.
-`change` takes no `--shown`: a release file does not name its check, so a shown release comes from `make --check <run>
---shown` alone, and a change leaves a release shown or search-only as it was. `make` and `change` write a draft,
+carries its held list over, together with `held` over the two runs and the names a check of them holds back, less the
+barcodes the --unhold file unholds (a CSV, `barcode,decision`, "show" unholding). Every release, shown or search-only,
+is made with a check of its runs: `--check` is required, and refused unless it is a whole check of these very readings
+(`names.check.check_of`). So a name in doubt that `merge` carries over from an earlier release was passed by that
+release's check, or is held, or was unheld by hand. `make` prints the check's counts before the draft's line. `change`
+takes no `--shown`: a release file does not name its check, so a shown release comes from `make --shown` alone, and a
+change leaves a release shown or search-only as it was. `make` and `change` write a draft,
 names/drafts/<the Israel day it was made>.json, with the id that day would give, and ask nothing of the archive.
 `put` alone puts a release file: it reads the draft's run records, each of the role the release gives it and with the
 prompt, schema and model its fingerprints give that role, then lists the archive's releases, refuses a draft made over
@@ -569,22 +569,14 @@ def _draft_line(path: Path, draft) -> str:
 
 def _make(args, now) -> None:
     """`names release make` (the module's docstring): a draft, nothing remote."""
-    if args.shown and args.check is None:
-        raise Stop("make --shown needs --check <check run>, the run in which a model checked the names: without it the "
-                   "pages would show the names it holds back; give it, or leave --shown out for a search-only draft; "
-                   "nothing was written")
     shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
-    check = None if args.check is None else check_of(args.check, shown, brands)
-    checked = () if check is None else held_back(check)
+    check = check_of(args.check, shown, brands)
     unhold = None if args.unhold is None else args.unhold.read_bytes()
     made = now()
     draft = make_release(args.data, shown, brands, local_release(args.data), unhold, scorecard=args.scorecard,
-                         show=args.shown, now=made, stored=local_ids(args.data), checked=checked)
-    if check is not None:
-        print(_check_line(check))
+                         show=args.shown, now=made, stored=local_ids(args.data), checked=held_back(check))
+    print(_check_line(check))
     print(_draft_line(_write_draft(args.data, draft, made), draft))
-    if args.check is None:
-        print("no check run given (--check): no name is held back for a model's doubt of it")
 
 
 def _change(args, now) -> None:
@@ -940,10 +932,9 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     making = acts.add_parser("make", help="a draft release over a shown run and a brands run; nothing remote")
     making.add_argument("--shown-run", type=Path, required=True, metavar="RUN_FOLDER")
     making.add_argument("--brands-run", type=Path, required=True, metavar="RUN_FOLDER")
-    making.add_argument("--check", type=Path, metavar="CHECK_RUN",
+    making.add_argument("--check", type=Path, required=True, metavar="CHECK_RUN",
                         help="a check of the two runs, whose names doubtful, not finished or never sent are held too")
-    making.add_argument("--shown", action="store_true",
-                        help="the names shown on the pages, not search-only; needs --check")
+    making.add_argument("--shown", action="store_true", help="the names shown on the pages, not search-only")
     making.add_argument("--scorecard", type=Path, metavar="FILE", help="the scorecard the release names")
     making.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
     changing = acts.add_parser("change", help="a draft over a release's files; nothing remote")

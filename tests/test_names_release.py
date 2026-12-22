@@ -31,6 +31,7 @@ from names.score import run_readings
 from shopper.readings import SCHEMA_VERSION, NamesFile, Reading, names_file, read_names_file
 from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, code, hold, snap, succeeded
 from test_names_batch import DAY as SEEN_DAY
+from test_names_check import a_check, said
 from test_store import FakeS3, lock_of
 
 NOW = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)       # 01:30 on 2 December in Israel
@@ -101,6 +102,19 @@ def options(store=None, now=NOW, asked=None):
 
 def release(data, *argv, **kwargs) -> int:
     return main(["--data", str(data), "release", *map(str, argv)], **options(**kwargs))
+
+
+def check_of_the_runs(shown, brands) -> Path:
+    """A check run of the two merged runs that holds nothing back, made once: none of their names is in doubt, so it
+    was sent one that fits."""
+    made = list(shown.parent.glob("*-batch-e005"))
+    return made[0] if made else a_check(shown, brands, {code(3): said("fits")}, tag="e005")
+
+
+def make(data, shown, brands, *more, **kwargs) -> int:
+    """`names release make` of the two runs, with a check of them as every release is made."""
+    return release(data, "make", "--shown-run", shown, "--brands-run", brands, "--check",
+                   check_of_the_runs(shown, brands), *more, **kwargs)
 
 
 def ref(data, path: Path) -> FileRef:
@@ -288,9 +302,10 @@ def test_held_and_make_refuse_a_comparison_run(tmp_path, capsys):
     data, shown, brands = merged_runs(tmp_path)
     compare = a_run(data, "compare", OPUS, OPUS_BRANDS, made=NOW + timedelta(minutes=2), tag="c003",
                     products="held-out")
+    check = check_of_the_runs(shown, brands)
     for argv, role in ((("held", compare, brands), "shown"), (("held", shown, compare), "brands"),
-                       (("make", "--shown-run", compare, "--brands-run", brands), "shown"),
-                       (("make", "--shown-run", shown, "--brands-run", compare), "brands")):
+                       (("make", "--shown-run", compare, "--brands-run", brands, "--check", check), "shown"),
+                       (("make", "--shown-run", shown, "--brands-run", compare, "--check", check), "brands")):
         assert release(data, *argv) == 1
         assert f"a run of role compare, not {role}" in capsys.readouterr().err
     assert not (data / "names" / "drafts").exists()
@@ -559,7 +574,7 @@ def test_the_release_file_goes_last_and_names_every_file_with_its_hash(tmp_path)
     store = S3Store(fake, "archive-bucket")
     for folder in (shown, brands):
         put_run(store, folder, NOW)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     fake.calls.clear()
     assert release(data, "put", data / "names" / "drafts" / "2026-12-02.json", store=store, now=LATER) == 0
     key = "names/releases/2026-12-03.1.json"
@@ -585,7 +600,7 @@ def test_a_release_naming_a_missing_or_changed_file_is_refused(tmp_path, make_st
     for folder in (shown, brands):
         put_run(store, folder, NOW)
     made = make_release(data, run_of(shown, SHOWN), run_of(brands, BRANDS), None, None, scorecard=None, show=False,
-                        now=NOW, stored=[])
+                        now=NOW, stored=[], checked=())
     scorecard = FileRef("names/scorecards/2026-12-02/scorecard.json", "9" * 64)
     store.put_record(scorecard.key + ".bak", b"{}\n", NOW)     # a longer key beside it: the key itself is missing
     before = sorted(store._keys(""))
@@ -623,7 +638,7 @@ def test_make_carries_the_held_list_over_less_those_unheld(tmp_path):
     previous_release(data, [], held=[code(1), code(7), code(8)])
     csv_file = tmp_path / "review.csv"
     csv_file.write_text(f"barcode,decision\n{code(1)},show\n{code(7)},show\n{code(8)},hold\n")
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--unhold", csv_file) == 0
+    assert make(data, shown, brands, "--unhold", csv_file) == 0
     draft = draft_of(data)
     # the previous list (1, 7, 8) and the runs' (1, 2), less 1 and 7 unheld; 1, held again by the runs, stays unheld
     assert draft.held == (code(2), code(8)) and draft.base == "2026-12-01.1"
@@ -631,17 +646,17 @@ def test_make_carries_the_held_list_over_less_those_unheld(tmp_path):
 
 def test_make_with_no_previous_release_holds_the_runs_list_less_those_unheld(tmp_path):
     data, shown, brands = merged_runs(tmp_path)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     assert draft_of(data).held == (code(1), code(2)) and draft_of(data).base is None
     csv_file = tmp_path / "review.csv"
     csv_file.write_text(f"barcode,decision\n{code(1)},show\n")
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--unhold", csv_file) == 0
+    assert make(data, shown, brands, "--unhold", csv_file) == 0
     assert draft_of(data).held == (code(2),)
 
 
 def test_make_keeps_the_fingerprints_by_role(tmp_path):
     data, shown, brands = merged_runs(tmp_path)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     assert draft_of(data).fingerprints == {"shown": {**FROZEN, "model": OPUS}, "brands": {**FROZEN, "model": SONNET}}
     for folder, role in ((shown, "shown"), (brands, "brands")):
         record = json.loads((folder / "record.json").read_text())
@@ -650,13 +665,16 @@ def test_make_keeps_the_fingerprints_by_role(tmp_path):
 
 
 def test_make_refuses_a_shown_run_before_its_merge_and_a_file_outside_data(tmp_path, capsys):
-    data, shown, brands = setup(tmp_path)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 1
+    data, shown, brands = merged_runs(tmp_path)
+    check_of_the_runs(shown, brands)                     # made of the snapshot's copy, which the merge writes
+    for name in ("names.jsonl", "snapshot.jsonl.gz"):
+        (shown / name).unlink()
+    assert make(data, shown, brands) == 1
     assert "merge first" in capsys.readouterr().err
     merge_into(shown, None, data / LIVING_SNAPSHOT)
     outside = tmp_path / "scorecard.json"
     outside.write_text("{}\n")
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--scorecard", outside) == 1
+    assert make(data, shown, brands, "--scorecard", outside) == 1
     assert "not under --data" in capsys.readouterr().err
     assert not (data / "names" / "drafts").exists()
 
@@ -702,7 +720,7 @@ def test_the_make_command(tmp_path, capsys):
     scorecard = data / "names" / "scorecards" / "2026-12-02" / "scorecard.json"
     scorecard.parent.mkdir(parents=True)
     scorecard.write_text("{}\n")
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, "--scorecard", scorecard) == 0
+    assert make(data, shown, brands, "--scorecard", scorecard) == 0
     path = data / "names" / "drafts" / "2026-12-02.json"                # the Israel day it was made
     assert f"the draft {path}" in capsys.readouterr().out
     draft = read_release(path.read_bytes())
@@ -715,7 +733,7 @@ def test_the_make_command(tmp_path, capsys):
                "scorecard": ref(data, scorecard)},
         fingerprints={"shown": {**FROZEN, "model": OPUS}, "brands": {**FROZEN, "model": SONNET}},
         made_at=NOW.isoformat(), base=None)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     assert "scorecard" not in draft_of(data).files
 
 
@@ -724,7 +742,7 @@ def test_put_gives_the_release_an_id_from_the_upload_s_time_not_the_draft_s(tmp_
     store = MemoryStore()
     for folder in (shown, brands):
         put_run(store, folder, NOW)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     draft = data / "names" / "drafts" / "2026-12-02.json"
     assert read_release(draft.read_bytes()).id == "2026-12-02.1"          # the id the made day would give
     assert release(data, "put", draft, store=store, now=LATER) == 0
@@ -737,7 +755,7 @@ def test_the_put_command(tmp_path, capsys):
     store = MemoryStore()
     for folder in (shown, brands):
         put_run(store, folder, NOW)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     capsys.readouterr()
     assert release(data, "put", data / "names" / "drafts" / "2026-12-02.json", store=store, now=LATER) == 0
     key = "names/releases/2026-12-03.1.json"
@@ -753,7 +771,7 @@ def test_put_refuses_a_draft_not_made_over_the_newest_release(tmp_path, capsys):
     store = MemoryStore()
     for folder in (shown, brands):
         put_run(store, folder, NOW)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     first = data / "names" / "drafts" / "2026-12-02.json"
     kept = first.read_bytes()
     assert release(data, "put", first, store=store, now=LATER) == 0
@@ -762,7 +780,7 @@ def test_put_refuses_a_draft_not_made_over_the_newest_release(tmp_path, capsys):
     assert ("the archive's newest release is 2026-12-03.1, and the draft was made over none"
             in capsys.readouterr().err)
     assert sorted(store._keys("names/releases/")) == ["names/releases/2026-12-03.1.json"]
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands, now=LATER) == 0
+    assert make(data, shown, brands, now=LATER) == 0
     assert draft_of(data, "2026-12-03").base == "2026-12-03.1"
     assert release(data, "put", data / "names" / "drafts" / "2026-12-03.json", store=store, now=LATER) == 0
     assert sorted(store._keys("names/releases/")) == ["names/releases/2026-12-03.1.json",
@@ -774,7 +792,7 @@ def test_put_refuses_a_draft_not_made_over_the_newest_release(tmp_path, capsys):
 
 def test_put_refuses_a_draft_naming_a_run_in_another_role(tmp_path, capsys):
     data, shown, brands = merged_runs(tmp_path)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     path = data / "names" / "drafts" / "2026-12-02.json"
     draft = read_release(path.read_bytes())
     swapped = replace(draft, files={**draft.files, "records": draft.files["records"][::-1]})     # a hand edit
@@ -790,7 +808,7 @@ def test_put_refuses_a_draft_naming_a_run_in_another_role(tmp_path, capsys):
 
 def test_put_refuses_a_draft_whose_fingerprints_are_not_its_records(tmp_path, capsys):
     data, shown, brands = merged_runs(tmp_path)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     path = data / "names" / "drafts" / "2026-12-02.json"
     draft = read_release(path.read_bytes())
     for role, folder, mark in ((SHOWN, shown, "model"), (BRANDS, brands, "prompt"), (SHOWN, shown, "schema")):
@@ -811,7 +829,7 @@ def test_the_change_command(tmp_path, capsys):
     store = MemoryStore()
     for folder in (shown, brands):
         put_run(store, folder, NOW)
-    assert release(data, "make", "--shown-run", shown, "--brands-run", brands) == 0
+    assert make(data, shown, brands) == 0
     assert release(data, "put", data / "names" / "drafts" / "2026-12-02.json", store=store, now=LATER) == 0
     base = data / "names" / "releases" / "2026-12-03.1.json"
     csv_file = tmp_path / "review.csv"
