@@ -666,6 +666,18 @@ def test_the_results_box_follows_the_scan_button(kind, follows):
     assert page.count('id="results"') == 1
 
 
+def test_the_note_on_the_english_names_stays_between_the_box_and_the_results():
+    """On a day whose pages show English names, a store page's search section holds one more line, right under the box
+    (`shopper.words.ENGLISH_NOTE`; the owner, 2026-12-22): the results box still goes after the scan button, so the
+    line stays above the button and the results."""
+    dom, _ = _scanning("store")
+    (section,) = dom[1][2]                                           # the main part's one child
+    section[2].insert(2, _el("small", {}, shop_words.ENGLISH_NOTE))  # after the label and the box
+    page = _site(dom)["page"]
+    assert (f'<input id="q"></input><small>English translations done by AI</small>{_shown_button("../")}'
+            '<div id="results" aria-live="polite"></div>') in page
+
+
 @pytest.mark.parametrize("rapid", [False, True], ids=["taps-apart", "a-double-tap"])
 def test_a_tap_asks_for_the_scanners_file_once(rapid):
     # Review Focus 4: the button is off from the tap, so a second and a third tap, before the file answers or while
@@ -1438,9 +1450,9 @@ def _rows(html):
 
 def _row(code, title, english=None):
     """A result's row as the script writes it: the chain's name in its span inside the link, then, for a matched
-    English name, its line, still inside the link; then the barcode."""
-    line = "" if english is None else (f'<span class="english">{MODEL_SPAN.format(english)} '
-                                       f"<small>{shop_words.ENGLISH_IN_RESULTS}</small></span>")
+    English name, its line, still inside the link: the name in the model's span and nothing after it; then the
+    barcode."""
+    line = "" if english is None else f'<span class="english">{MODEL_SPAN.format(english)}</span>'
     return (f'<li><a href="p/{code}.html"><span class="as-listed" lang="he" dir="rtl">{title}</span>{line}</a> '
             f"<small>{code}</small></li>")
 
@@ -1448,9 +1460,9 @@ def _row(code, title, english=None):
 def test_a_matched_english_name_shows_under_the_chain_s():
     """T18-R5: a result whose English name (its word entry's third field, the name as its page shows it) holds every
     word of the search, each the start of one of its words (`tokensOf`, `startsOne`), shows it under the chain's name
-    inside the result's link, so the row stays one tap: in the model's span, escaped, then "in English, by AI" in small
-    print. A match through the Hebrew names, or a search with a word the English name lacks, shows none, though the
-    product has one."""
+    inside the result's link, so the row stays one tap: in the model's span, escaped, alone (the owner, 2026-12-22: who
+    translated it is said once, under the search box). A match through the Hebrew names, or a search with a word the
+    English name lacks, shows none, though the product has one."""
     covered, todays, built = _small_index()
     milk = _rows(_search(["milk"], _served(todays, built))["html"])
     assert milk == {"7290000000031": _row("7290000000031", "חלב תנובה 3%", "Tnuva milk 3%"),
@@ -1480,13 +1492,13 @@ def test_a_matched_english_name_shows_under_the_chain_s():
 def test_a_product_shown_from_today_s_entry_shows_no_english_line():
     """A today's entry holds the chain's normalised title third, a Hebrew name, never an English one: every entry the
     list shows is in the word layout (Task 1's `Found.shown`), a today's entry with "" there, so a product shown from
-    its today's entry shows no English line. With today's list full no word file is read, and no title is labelled "in
-    English, by AI"; and a product today's list holds that the word files read do not (word files of an earlier build,
+    its today's entry shows no English line. With today's list full no word file is read, and no title shows as an
+    English name; and a product today's list holds that the word files read do not (word files of an earlier build,
     which lack a product new today) shows none, beside a word file's product that shows its own."""
     covered, todays, built = _milk_index()
     html = _search(["שוקו"], _served(todays, built))["html"]
     assert len(_listed_codes(html)) == 50
-    assert 'class="english"' not in html and shop_words.ENGLISH_IN_RESULTS not in html
+    assert 'class="english"' not in html and "by-ai" not in html
     fresh = _item("7290000000079", {"ramilevy": "Milk fresh"})       # a chain's name in Latin letters, new today
     tnuva = _item("7290000000086", {"ramilevy": "חלב תנובה"})
     earlier = dict(files(_catalogue(tnuva), {tnuva.code: Extra("Tnuva milk", ("Tnuva milk",))}))
@@ -1495,13 +1507,11 @@ def test_a_product_shown_from_today_s_entry_shows_no_english_line():
                            tnuva.code: _row(tnuva.code, "חלב תנובה", "Tnuva milk")}
 
 
-def test_the_script_s_english_words_are_the_site_s():
-    """The script's copy of the results' words, the JSON between its two /*ENGLISH*/ markers, is the site's: the
-    model's span (`shopper.readings.MODEL_SPAN`) and "in English, by AI" (`shopper.words.ENGLISH_IN_RESULTS`, the
-    design's words, verbatim), as its store names are the columns (test_the_scripts_store_names_are_the_columns)."""
+def test_the_script_s_english_span_is_the_site_s():
+    """The script's copy of the span an English name stands in, the JSON between its two /*ENGLISH*/ markers, is the
+    site's (`shopper.readings.MODEL_SPAN`), as its store names are the columns
+    (test_the_scripts_store_names_are_the_columns); it holds no words of its own."""
     script = (ROOT / "src" / "shopper" / "static" / "search.js").read_text(encoding="utf-8")
     parts = script.split("/*ENGLISH*/")
-    assert len(parts) == 3, "search.js holds its English words between two /*ENGLISH*/ markers"
-    assert json.loads(parts[1]) == {"label": shop_words.ENGLISH_IN_RESULTS, "span": MODEL_SPAN}
-    design = (ROOT / "docs" / "product-names.md").read_text(encoding="utf-8")
-    assert shop_words.ENGLISH_IN_RESULTS == "in English, by AI" and f'"{shop_words.ENGLISH_IN_RESULTS}"' in design
+    assert len(parts) == 3, "search.js holds its English span between two /*ENGLISH*/ markers"
+    assert json.loads(parts[1]) == {"span": MODEL_SPAN}

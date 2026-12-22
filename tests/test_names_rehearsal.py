@@ -88,10 +88,10 @@ HELD_BLOCK = SHOWN_BLOCK | {"held": 1, "shown": 1}
 OFF_BLOCK = {"with": 0, "without": None, "held": 0, "shown": 0, "skipped": None}
 SHOWN_SENTENCE = "2 of the 3 products here show an English name written by AI; 1 has none yet."
 HELD_SENTENCE = ("1 of the 3 products here shows an English name written by AI; 1 more has one that is not shown, "
-                 "because an AI check doubted it; 1 has none yet.")
+                 "because it did not pass a check; 1 has none yet.")
 
-ENGLISH_LINE = re.compile(re.escape(f'<li class="english">{words.ENGLISH_LABEL} ')
-                          + re.escape(MODEL_SPAN).replace(re.escape("{}"), "([^<]*)") + "</li>")
+ENGLISH_LINE = re.compile('<li class="english">' + re.escape(MODEL_SPAN).replace(re.escape("{}"), "([^<]*)")
+                          + re.escape(f" {words.ENGLISH_LABEL}</li>"))
 NAMES_SECTION = re.compile(r'<section id="names">(.*?)</section>')
 
 

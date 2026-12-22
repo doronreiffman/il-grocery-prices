@@ -2703,7 +2703,7 @@ MUTATIONS = {
     "the record page drawn before the day is frozen (q22 build)": (SHOP_BUILD, "for seen, at in read_ledger(new_ledger).items() if seen <= day}", "for seen, at in read_ledger(published).items() if seen <= day}"),
     "the record page's ledger days after the day (q22 build)": (SHOP_BUILD, "for seen, at in read_ledger(new_ledger).items() if seen <= day}", "for seen, at in read_ledger(new_ledger).items()}"),
     "the record page without the scores files (q22 build)": (SHOP_BUILD, "    files += [scores_site_key(summary.day) for summary in known]\n", ""),
-    'the front page without the browse pages (q22 build)': (SHOP_BUILD, '                                         next(iter(browse), None))\n', '                                         None)\n'),
+    'the front page without the browse pages (q22 build)': (SHOP_BUILD, '                                         next(iter(browse), None), english=', '                                         None, english='),
     "basket.html links no item (q22 build)": (SHOP_BUILD, "                                     set(covered_now)),", "                                     set()),"),
     'the product pages told no promotions error (q22 build)': (SHOP_BUILD, 'collected_by, gates, errors, word_extras, Path(staging) / "first")', 'collected_by, gates, {}, word_extras, Path(staging) / "first")'),
     "the outcome without the promotions errors (q22 build)": (SHOP_BUILD, "promotions_errors=errors, due=due_days,", "promotions_errors={}, due=due_days,"),
@@ -5449,8 +5449,8 @@ MUTATIONS = {
         SHOP_SHELL, 'SCAN_TAG = \'<button data-scan="{up}\' + SCANNER',
         'SCAN_TAG = \'<button data-scan="\' + SCANNER'),
     "a store page without the button (q35 scanner pages)": (
-        SHOP_PAGES, 'autocomplete="off">{scan_button(UP)}{link}</section>',
-        'autocomplete="off">{link}</section>'),
+        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(UP)}{link}</section>',
+        'autocomplete="off">{note}{link}</section>'),
     "the store page's button after the browse link (q35 scanner pages)": (
         SHOP_PAGES, '{scan_button(UP)}{link}</section>',
         '{link}{scan_button(UP)}</section>'),
@@ -5493,8 +5493,8 @@ MUTATIONS = {
     # beyond the brief's list, one for each page kind's depth, which the brief's markup states: the button names
     # the scanner from the site's root at its own page's depth
     "a store page's button named from the root's depth (q35 scanner pages)": (
-        SHOP_PAGES, 'autocomplete="off">{scan_button(UP)}',
-        'autocomplete="off">{scan_button("")}'),
+        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(UP)}',
+        'autocomplete="off">{note}{scan_button("")}'),
     "the front page's button named from a folder down (q35 scanner pages)": (
         SHOP_PAGES, '</p>{scan_block("")}</div>\')',
         '</p>{scan_block("../")}</div>\')'),
@@ -5777,7 +5777,7 @@ MUTATIONS = {
     "git's status read over the whole tree, not the paths asked (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"status", "--porcelain", "--", *paths]', '"status", "--porcelain"]'),
     "the put keyed by the put's time, not the scoring's (q50 score cli)": (NAMES_MAIN_FOR_SCORE, 'scoring_key(datetime.fromisoformat(record["made"]), record["id"])', 'scoring_key(now(), record["id"])'),
     "the registry's SHA-256 left out of the scoring (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '                  "registry_sha256": frozen.meta["registry_sha256"], "row_a_commit": at,\n', '                  "row_a_commit": at,\n'),
-    'the held-out half scored before the plan\'s Task 22 (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out":   # until the plan\'s Task 22, whatever the rows\n', '    if False:   # until the plan\'s Task 22, whatever the rows\n'),
+    'the held-out half scored before everything is frozen (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out":   # until everything is frozen, whatever the rows\n', '    if False:   # until everything is frozen, whatever the rows\n'),
     'a put of a file that is not JSON raised, not stopped (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    except (ValueError, TypeError, KeyError):   # not JSON or UTF-8', '    except (TypeError, KeyError):   # not JSON or UTF-8'),
     'a put of a record with a field missing or of another kind raised, not stopped (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    except (ValueError, TypeError, KeyError):   # not JSON or UTF-8', '    except ValueError:   # not JSON or UTF-8'),
     'a scoring with a time of no zone or an id not text put (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '        if made.utcoffset() is None or not isinstance(record["id"], str):\n            raise ValueError\n', ''),
@@ -6275,7 +6275,7 @@ MUTATIONS = {
     "row C's misses worked without the model's names (q50 score)": (NAMES_SCORE, 'half, row, covered, extras or {}),\n', 'half, row, covered, {}),\n'),
     'row C scored with no --extras (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if "C" in args.rows and args.extras is None:\n', '    if False:\n'),
     '--extras taken without row C (q50 score cli)': (NAMES_MAIN_FOR_SCORE, '    if args.extras is not None and "C" not in args.rows:\n', '    if False:\n'),
-    "row C's checks before the held-out refusal (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out":   # until the plan\'s Task 22, whatever the rows\n        raise Stop("score: the held-out half is scored once, at the plan\'s Task 22, with rows A, B and C, when "\n                   "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "\n                   "refused, whatever the rows; nothing was read")\n    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n', '    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n    if args.half == "held_out":   # until the plan\'s Task 22, whatever the rows\n        raise Stop("score: the held-out half is scored once, at the plan\'s Task 22, with rows A, B and C, when "\n                   "everything is frozen (docs/product-names.md, section 8: looking spends it); until then it is "\n                   "refused, whatever the rows; nothing was read")\n'),
+    "row C's checks before the held-out refusal (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '    if args.half == "held_out":   # until everything is frozen, whatever the rows\n        raise Stop("score: the held-out half is scored once, with rows A, B and C, when everything is frozen, after "\n                   "the names are live and search takes small connecting words (docs/product-names.md, section 8: "\n                   "looking spends it); until then it is refused, whatever the rows; nothing was read")\n    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n', '    if "C" in args.rows and args.extras is None:\n        raise Stop("score: row C is scored on a run\'s readings: give --extras <run folder>; nothing was read")\n    if args.extras is not None and "C" not in args.rows:\n        raise Stop("score: --extras gives row C\'s names: add C to --rows; nothing was read")\n    if args.half == "held_out":   # until everything is frozen, whatever the rows\n        raise Stop("score: the held-out half is scored once, with rows A, B and C, when everything is frozen, after "\n                   "the names are live and search takes small connecting words (docs/product-names.md, section 8: "\n                   "looking spends it); until then it is refused, whatever the rows; nothing was read")\n'),
     'rows A, B and C by default (q50 score cli)': (NAMES_MAIN_FOR_SCORE, 'DEFAULT_ROWS = ("A", "B")\n', 'DEFAULT_ROWS = ROWS\n'),
     "the scoring not naming row C's run (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"scored_at": head(SCORER), **named}\n', '"scored_at": head(SCORER)}\n'),
     "row C's readings named by the freeze's SHA-256 (q50 score cli)": (NAMES_MAIN_FOR_SCORE, '"row_c_readings_sha256": _sha256(filed)}', '"row_c_readings_sha256": _sha256(body)}'),
@@ -6957,18 +6957,20 @@ MUTATIONS = {
     # "a today's entry shown in today's layout in the script (q50 script)"; one more for each rule the task adds:
     # its rulings T18-R1, R2, R4, R5, R6, R9 and R10)
     'the English name inside a part (q50 pages)': (SHOP_PRODUCT, '_names(covered, english),\n                      f"<p>{text(BARCODE)} {text(covered.code)}{size}</p>",\n                      scan_block("../"),\n                      *([bars] if bars else []),\n                      *_row(pairs, verdicts, day),\n                      *(_section(key, covered, pairs.get(key), verdicts[key], column_days, day, promotions_errors)\n                        for key in keys),', '_names(covered, None),\n                      f"<p>{text(BARCODE)} {text(covered.code)}{size}</p>",\n                      scan_block("../"),\n                      *([bars] if bars else []),\n                      *_row(pairs, verdicts, day),\n                      *(_section(key, covered, pairs.get(key), verdicts[key], column_days, day, promotions_errors)\n                        .replace("</h2>", "</h2>" + _names(covered, english).replace(\'class="names"\', \'class="part"\'), 1)\n                        for key in keys),'),
-    'the English name unescaped (q50 pages)': (SHOP_PRODUCT, "{MODEL_SPAN.format(text(english))}</li>'", "{MODEL_SPAN.format(english)}</li>'"),
-    'the label missing (q50 pages)': (SHOP_PRODUCT, 'f\'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN', 'f\'<li class="english">{MODEL_SPAN'),
-    'an English line on a page with no English name (q50 pages)': (SHOP_PRODUCT, '    if english is not None:\n        items += f\'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</li>\'\n', '    if True:\n        items += f\'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english or ""))}</li>\'\n'),
+    'the English name unescaped (q50 pages)': (SHOP_PRODUCT, "{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>'", "{MODEL_SPAN.format(english)} {text(ENGLISH_LABEL)}</li>'"),
+    'the label missing (q50 pages)': (SHOP_PRODUCT, '{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>', '{MODEL_SPAN.format(text(english))}</li>'),
+    'the label before the name (q50 pages)': (SHOP_PRODUCT, '{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>', '{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</li>'),
+    'an English line on a page with no English name (q50 pages)': (SHOP_PRODUCT, '    if english is not None:\n        items += f\'<li class="english">{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>\'\n', '    if True:\n        items += f\'<li class="english">{MODEL_SPAN.format(text(english or ""))} {text(ENGLISH_LABEL)}</li>\'\n'),
     "the English name in the tab's title (q50 pages)": (SHOP_PRODUCT, 'return page(f"{covered.code} - {SITE_NAME}", main,', 'return page(f"{english or covered.code} - {SITE_NAME}", main,'),
-    'the English line a paragraph after the names list (q50 pages)': (SHOP_PRODUCT, '        items += f\'<li class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</li>\'\n    return f\'<ul class="names">{items}</ul>\'\n', '        return f\'<ul class="names">{items}</ul><p class="english">{text(ENGLISH_LABEL)} {MODEL_SPAN.format(text(english))}</p>\'\n    return f\'<ul class="names">{items}</ul>\'\n'),
+    'the English line a paragraph after the names list (q50 pages)': (SHOP_PRODUCT, '        items += f\'<li class="english">{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</li>\'\n    return f\'<ul class="names">{items}</ul>\'\n', '        return f\'<ul class="names">{items}</ul><p class="english">{MODEL_SPAN.format(text(english))} {text(ENGLISH_LABEL)}</p>\'\n    return f\'<ul class="names">{items}</ul>\'\n'),
     "the results' line on a Hebrew match (q50 pages)": (SHOP_SEARCH_JS, '  if (!words.every((word) => startsOne(word, tokens))) return "";\n', ''),
     "the results' line when one word of several matches (q50 pages)": (SHOP_SEARCH_JS, 'words.every((word) => startsOne(word, tokens))', 'words.some((word) => startsOne(word, tokens))'),
     "the results' line on a word inside the English name's words (q50 pages)": (SHOP_SEARCH_JS, 'words.every((word) => startsOne(word, tokens))', 'words.every((word) => tokens.some((token) => token.includes(word)))'),
     "the results' English name unescaped (q50 pages)": (SHOP_SEARCH_JS, 'open + escapeHtml(english) + close', 'open + english + close'),
     "the results' English line outside the link (q50 pages)": (SHOP_SEARCH_JS, '"</span>" +\n      englishLine(english, words)) + " <small>"', '"</span>") +\n      englishLine(english, words) + " <small>"'),
     "the results' English name put in its span by replace() (q50 pages)": (SHOP_SEARCH_JS, '"<span class=\\"english\\">" + open + escapeHtml(english) + close', '"<span class=\\"english\\">" + ENGLISH.span.replace("{}", escapeHtml(english))'),
-    "the script's English words not the site's (q50 pages)": (SHOP_SEARCH_JS, '"label": "in English, by AI"', '"label": "English, by AI"'),
+    "a result's note put back (q50 pages)": (SHOP_SEARCH_JS, 'escapeHtml(english) + close + "</span>";', 'escapeHtml(english) + close + " <small>in English, by AI</small></span>";'),
+    "the script's English span not the site's (q50 pages)": (SHOP_SEARCH_JS, '"<span class=\\"by-ai\\" lang=\\"en\\">{}</span>"', '"<span class=\\"by-ai\\">{}</span>"'),
     'the model span cut before it is read (q50 pages)': (SHOP_CHECK, '    model = _model_problems(page_text)\n', '    model = _model_problems(_cut_model(page_text))\n'),
     'banned phrases in the model span inside words (q50 pages)': (SHOP_CHECK, '    raw, marked = _cut_spans(_cut_model(page_text))\n', '    raw, marked = _cut_spans(page_text)\n'),
     "an always phrase in the model's span counted (q50 pages)": (SHOP_CHECK, 'for phrase in ALWAYS if not says(phrase, read)]', 'for phrase in ALWAYS if not says(phrase, read, flatten(strip_tags(page_text)))]'),
@@ -6983,16 +6985,15 @@ MUTATIONS = {
     "the count's verb plural for a 1 (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, "_plural(shown, 'shows', 'show')", "'show'"),
     'the English name not passed to the pages (q50 pages)': (SHOP_BUILD, 'english=english(self.extras, found.code)', 'english=None'),
     'the English name left out of the pages drawn again (q50 pages)': (SHOP_BUILD, 'shown_by, gates, errors, word_extras, Path(staging) / "again")', 'shown_by, gates, errors, {}, Path(staging) / "again")'),
-    'the method page given no names (q50 pages)': (SHOP_BUILD, 'names=_names_shown(chosen.used, shown)),', 'names=None),'),
+    'the method page given no names (q50 pages)': (SHOP_BUILD, 'names=names_shown),', 'names=None),'),
     'the method section for a search-only release (q50 pages)': (SHOP_BUILD, '    if used is None or not used.names_on or not used.shown:\n', '    if used is None or not used.names_on:\n'),
     'the method section for a release with names off (q50 pages)': (SHOP_BUILD, '    if used is None or not used.names_on or not used.shown:\n', '    if used is None or not used.shown:\n'),
     "the method page's covered count without the products with none (q50 pages)": (SHOP_BUILD, 'covered=found["with"] + found["without"]', 'covered=found["with"]'),
     'the English line left out of print (q50 pages)': (LOOK, '@media print{.store,', '@media print{.english,.store,'),
     'the English line not muted (q50 pages)': (LOOK, '.english{display:block;color:var(--ink-2);', '.english{display:block;color:var(--ink);'),
-    # Task 18's fix round 1 (its review: the timing script's calls, and the results' label on the name's line).
+    # Task 18's fix round 1 (its review: the timing script's calls).
     "the timing script's one pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, staging)', 'gates, {}, staging)'),
     "the timing script's profiled pass called without the extras (q22 speed)": (TIME_SITE_RUN, 'gates, {}, {}, work / "profiled")', 'gates, {}, work / "profiled")'),
-    "the results' label on a line of its own in a store page's search (q50 pages)": (LOOK, '.english small{display:inline}\n', ''),
     # Task 22, the words (q50 pages): the method page's names section of four paragraphs, in order, and its words, the
     # owner's of 2026-12-22. "a clause of 0 held back shown" above was "a clause of 0 waiting for a check shown".
     'the read left out of the names section (q50 pages)': (SHOP_PAGES, 'names.without), NAMES_READ, NAMES_FIRST_READ,\n', 'names.without), NAMES_FIRST_READ,\n'),
@@ -7001,10 +7002,23 @@ MUTATIONS = {
     'the first read before the read (q50 pages)': (SHOP_PAGES, 'names.without), NAMES_READ, NAMES_FIRST_READ,\n', 'names.without), NAMES_FIRST_READ, NAMES_READ,\n'),
     'the names section one paragraph (q50 pages)': (SHOP_PAGES, '*(f"<p>{text(sentence)}</p>" for sentence in said))', 'f"<p>{text(chr(32).join(said))}</p>")'),
     "the held clause's verb plural for a 1 (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, "_plural(held, 'has', 'have')", "'have'"),
-    'the held clause without its reason (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, 'one that is not shown, because an AI check "\n                     "doubted it")\n', 'one that is not shown")\n'),
+    'the held clause without its reason (q50 pages)': (SHOP_WORDS_FOR_SHOP_PAGES, 'one that is not shown, because it did not pass "\n                     "a check")\n', 'one that is not shown")\n'),
     "the read's count of wrong names changed (q50 pages)": (SHOP_WORDS, '20 more picked at random. 2 of the 200 said', '20 more picked at random. 1 of the 200 said'),
     "the first read's limit changed (q50 pages)": (SHOP_WORDS, 'over the limit of 4 set beforehand', 'over the limit of 5 set beforehand'),
     "the names' cost changed (q50 pages)": (SHOP_WORDS, 'The names cost $72 to write and check', 'The names cost $47 to write and check'),
+    # Task 23, the owner's read of 2026-12-22 (q50 pages): who translated the English names, said once a page (a line
+    # under a store page's search box, a label after a product page's name), the name in the listed names' ink, and the
+    # held clause's reason. "a result's note put back" and "the label before the name" stand above with their page's.
+    'a store page without the line on the English names (q50 pages)': (SHOP_PAGES, '    note = f"<small>{text(ENGLISH_NOTE)}</small>" if english else ""\n', '    note = ""\n'),
+    'the line on the English names on a page told of none (q50 pages)': (SHOP_PAGES, '{text(ENGLISH_NOTE)}</small>" if english else ""\n', '{text(ENGLISH_NOTE)}</small>"\n'),
+    'the line on the English names below the button and the results (q50 pages)': (SHOP_PAGES, '{note}{scan_button(UP)}{link}</section>', '{scan_button(UP)}{note}{link}</section>'),
+    'the store pages not told that the names show (q50 pages)': (SHOP_BUILD, 'english=names_shown is not None)', 'english=False)'),
+    'the store pages told that names show on every day (q50 pages)': (SHOP_BUILD, 'english=names_shown is not None)', 'english=True)'),
+    "the line's words not the owner's (q50 pages)": (SHOP_WORDS, 'ENGLISH_NOTE = "English translations done by AI"', 'ENGLISH_NOTE = "English names done by AI"'),
+    "the label without its brackets (q50 pages)": (SHOP_WORDS, 'ENGLISH_LABEL = "(translated by AI)"', 'ENGLISH_LABEL = "translated by AI"'),
+    "the held clause's old reason (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, 'because it did not pass "\n                     "a check")\n', 'because an AI check "\n                     "doubted it")\n'),
+    "the English name not in the listed names' ink (q50 pages)": (LOOK, '.names .as-listed,.names .by-ai{', '.names .as-listed{'),
+    'the line against the search box (q50 pages)': (LOOK, '.search>small{margin-top:.6rem}\n', ''),
     # Task 19 (q50 rehearsal): the break of "a hash unchecked (q50 choose)", caught by the rehearsal's seventh morning,
     # whose newest release names a names file the archive holds other bytes for.
     'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),

@@ -91,6 +91,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .sub{max-width:34rem;margin-top:1rem;font-size:1.0625rem}
 .search{margin-top:1.75rem}
 .search label{display:block;margin-bottom:.4rem;font-weight:700}
+.search>small{margin-top:.6rem}
 .search input{width:100%;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
@@ -116,9 +117,8 @@ table.front td+td{font-weight:700}
 table.front td+td+td{color:var(--ink-2);font-weight:400}
 .t-product h1{font:700 1.875rem/1.15 var(--text);letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
 .t-product .names{margin-top:.6rem;padding:0;list-style:none;color:var(--ink-2);font-size:.875rem;line-height:1.55}
-.names .as-listed{color:var(--ink);font-weight:500}
+.names .as-listed,.names .by-ai{color:var(--ink);font-weight:500}
 .english{display:block;color:var(--ink-2);font-size:.875rem;font-weight:400}
-.english small{display:inline}
 .names+p{margin-top:.5rem;color:var(--ink-2);font-size:.875rem;font-variant-numeric:tabular-nums}
 .t-product section[data-column]>h2{margin-top:1.75rem;font:600 .75rem/1.35 var(--text);letter-spacing:.09em;color:var(--ink-2)}
 .t-product section[data-column]:has(.verdict b)>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

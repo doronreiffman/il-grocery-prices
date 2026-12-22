@@ -262,9 +262,9 @@ def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, p
                       products=products)
 
 
-def _storepage(front=None, days=None, marking=("shufersal",), browse="browse/05d2.html") -> str:
+def _storepage(front=None, days=None, marking=("shufersal",), browse="browse/05d2.html", **more) -> str:
     return render_store(_front() if front is None else front, _days() if days is None else days, DAY, "12:03",
-                        marking, browse)
+                        marking, browse, **more)
 
 
 def _lede(page: str) -> str:
@@ -325,6 +325,25 @@ def test_a_store_page_has_the_always_phrases_and_the_search_box():
             and NO_DEALS not in _storepage())
     assert (f'<input id="q" type="search" autocomplete="off">{shell_module.scan_button("../")}</section>'
             in _storepage(browse=None))
+
+
+def test_a_store_page_says_once_that_ai_translated_the_names():
+    """The owner's read of 2026-12-22: on a day whose pages show English names (`english`, the build's word), one line
+    of small print in the search section, directly under the box and above the scanner's button, after which search.js
+    puts the results: "English translations done by AI", once on the page. On any other day the page is the one drawn
+    without the argument, byte for byte, and the line is all that differs."""
+    line, button = "<small>English translations done by AI</small>", shell_module.scan_button("../")
+    for column in COLUMNS:
+        front = _front(column.key, rows=[])
+        plain, page = _storepage(front), _storepage(front, english=True)
+        assert ('<section class="search"><label for="q">Type a product name or the barcode</label>'
+                f'<input id="q" type="search" autocomplete="off">{line}{button}'
+                '<p><a href="../browse/05d2.html">Browse by first letter</a></p></section>') in page, column.key
+        assert page.count(words_module.ENGLISH_NOTE) == 1 and page.replace(line, "") == plain, column.key
+        assert _storepage(front, english=False) == plain and "by AI" not in plain, column.key
+        _no_never_phrase_and_no_pronoun(page)
+    assert (f'<input id="q" type="search" autocomplete="off">{line}{button}</section>'
+            in _storepage(browse=None, english=True))
 
 
 def test_every_page_header_names_the_site_and_the_day():
@@ -1290,7 +1309,7 @@ def test_the_method_page_s_names_section():
     2026-12-22): a section "English names written by AI", after "measured", of four paragraphs in order: the counts of
     the names the pages show, how the names were read, the read before it, and what they cost. The counts, each with
     thousands separators, are one sentence: how many of the covered products show an English name, how many more have
-    one not shown, because an AI check doubted it (held), how many have none yet. A clause whose number is 0 is left
+    one not shown, because it did not pass a check (held), how many have none yet. A clause whose number is 0 is left
     out, a verb agrees with a 1, and with no names (`names` None: no release, names off, a search-only release) the
     page is the one drawn without the argument, byte for byte. No NEVER phrase, no "we", "our" or "us"."""
     assert words_module.NAMES_TITLE == "English names written by AI"
@@ -1302,7 +1321,7 @@ def test_the_method_page_s_names_section():
                          names=NamesShown(covered=25071, shown=24549, held=11, without=511))
     assert _names_section(page) == (
         "<h2>English names written by AI</h2><p>24,549 of the 25,071 products here show an English name written by "
-        "AI; 11 more have one that is not shown, because an AI check doubted it; 511 have none yet.</p>" + NAMES_SAID)
+        "AI; 11 more have one that is not shown, because it did not pass a check; 511 have none yet.</p>" + NAMES_SAID)
     top = _TopSections()
     top.feed(page)
     assert top.ids == ["columns", "carrefour", "outside", "floor", "rules", "never", "measured", "names", "law",
@@ -1313,12 +1332,12 @@ def test_the_method_page_s_names_section():
             ((25071, 24560, 0, 511), "24,560 of the 25,071 products here show an English name written by AI; 511 "
                                      "have none yet."),
             ((25071, 25060, 11, 0), "25,060 of the 25,071 products here show an English name written by AI; 11 more "
-                                    "have one that is not shown, because an AI check doubted it."),
+                                    "have one that is not shown, because it did not pass a check."),
             ((1500, 1500, 0, 0), "1,500 of the 1,500 products here show an English name written by AI."),
             ((3, 1, 1, 1), "1 of the 3 products here shows an English name written by AI; 1 more has one that is not "
-                           "shown, because an AI check doubted it; 1 has none yet."),
+                           "shown, because it did not pass a check; 1 has none yet."),
             ((2, 0, 2, 0), "0 of the 2 products here show an English name written by AI; 2 more have one that is not "
-                           "shown, because an AI check doubted it.")):
+                           "shown, because it did not pass a check.")):
         names = NamesShown(*counts)
         assert words_module.english_counts(*counts) == sentence
         found = _names_section(render_method(BASKET, METHOD_EXCLUSIONS, _columns(), BASKET_DAY, "12:03",

@@ -1331,32 +1331,45 @@ def test_print_leaves_out_the_controls():
 
 def test_the_english_line_is_styled_and_printed():
     """The model's English name (q50, the product-names plan's Task 18 and its ruling T18-R9): its line, the product
-    page's `li.english` and a search result's `span.english`, is the top-level rule `.english`, a line of its own,
+    page's `li.english` and a search result's `span.english`, is the one rule `.english`, a line of its own,
     small and muted with the existing --ink-2 token (no new colour) and not bold inside a result's bold link; print
     keeps it: no rule hides it, and the stylesheet keeps a single print rule."""
-    found = [rule for rule in _rules() if ".english" in rule.selector]
-    assert [(rule.media, rule.selector) for rule in found] == [("", ".english"), ("", ".english small")]
-    assert dict(found[0].declarations) == {"display": "block", "color": "var(--ink-2)", "font-size": ".875rem",
-                                           "font-weight": "400"}
+    (found,) = [rule for rule in _rules() if ".english" in rule.selector]
+    assert (found.media, found.selector) == ("", ".english")
+    assert dict(found.declarations) == {"display": "block", "color": "var(--ink-2)", "font-size": ".875rem",
+                                        "font-weight": "400"}
     hidden = [rule for rule in _rules() if ("display", "none") in rule.declarations
               and any("english" in part or "by-ai" in part for part in split(rule.selector, ","))]
     assert hidden == []
     assert SHEET.read_text(encoding="utf-8").count("@media print{") == 1
 
 
-def test_the_results_label_stays_on_the_english_name_s_line():
-    """Search results show only where the search box is, a store page's `<section class="search">`
-    (src/shopper/pages.py:280-285), and search.js puts the results box inside it, after the scanner's button; there
-    `section small` is a line of its own. The label "in English, by AI" stays on the English name's line there
-    (docs/site-look.md, "The English name"): `.english small` is inline at the top level, more specific than
-    `section small`, and no rule for a result's small print sets its display."""
-    found = [(rule.media, rule.selector, dict(rule.declarations)) for rule in _rules()
-             if ".english small" in split(rule.selector, ",")]
-    assert found == [("", ".english small", {"display": "inline"})]
-    section = [dict(rule.declarations) for rule in _rules() if "section small" in split(rule.selector, ",")]
-    assert [declared.get("display") for declared in section] == ["block"]
-    results = [dict(rule.declarations) for rule in _rules() if "#results small" in split(rule.selector, ",")]
-    assert results and all("display" not in declared for declared in results)
+def test_the_english_name_wears_the_listed_names_ink():
+    """On a product page the English name reads as one of the names above it (the owner, 2026-12-22): in the names list
+    the model's span takes the chains' span's ink and weight, from the one rule that sets both, and no other rule
+    dresses it."""
+    dressed = {name: [(rule.media, rule.declarations) for rule in _rules()
+                      if f".names .{name}" in split(rule.selector, ",")] for name in ("as-listed", "by-ai")}
+    assert dressed["as-listed"] == [("", [("color", "var(--ink)"), ("font-weight", "500")])]
+    assert dressed["by-ai"] == dressed["as-listed"]
+    assert sum("by-ai" in rule.selector for rule in _rules()) == 1
+
+
+def test_the_note_under_the_search_box_is_small_print():
+    """A store page's one line on the English names (the owner, 2026-12-22; src/shopper/pages.py's `_search`), a
+    `<small>` of the search section itself: small print on a line of its own in the second ink, as every section's
+    (`small`, `section small`), so the button starts under it at every width; .6rem under the box, clear of the 6 pixels
+    the box's focus ring takes there while a shopper types, and the button's own 1rem over the button. No other rule
+    dresses it, and a result's small print, deeper in the section, is not it."""
+    notes = [(rule.media, rule.declarations) for rule in _rules() if ".search>small" in split(rule.selector, ",")]
+    assert notes == [("", [("margin-top", ".6rem")])]
+    assert not [rule.selector for rule in _rules() if ".search small" in rule.selector]
+    assert _declared("small")["font-size"] == ".8125rem"
+    (section,) = [dict(rule.declarations) for rule in _rules() if "section small" in split(rule.selector, ",")]
+    assert section == {"display": "block", "color": "var(--ink-2)", "font-weight": "400"}
+    ring = _declared(":focus-visible")
+    assert (ring["outline"].split()[0], ring["outline-offset"]) == ("3px", "3px")
+    assert _declared("[data-scan]")["margin-top"] == "1rem"
 
 
 def test_the_headers_no_deal_is_the_yellow_label():

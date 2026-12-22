@@ -14,7 +14,6 @@ from decimal import Decimal
 from fractions import Fraction
 from html import unescape
 from html.parser import HTMLParser
-from pathlib import Path
 
 import pytest
 
@@ -894,9 +893,6 @@ def test_names_each_with_the_columns_listing_it():
 # The model's English name (q50, the product-names plan's Task 18 and its ruling T18-R9; docs/product-names.md,
 # section 6)
 
-PRODUCT_NAMES = (Path(__file__).parent.parent / "docs" / "product-names.md").read_text(encoding="utf-8")
-
-
 def _with_english(english: str | None) -> str:
     """`_typical()`'s page given the English name `english`."""
     covered, pairs = _typical()
@@ -905,17 +901,18 @@ def _with_english(english: str | None) -> str:
 
 
 def test_the_english_name_sits_under_the_names_outside_every_part():
-    """T18-R9 (the owner's pick, 2026-12-17): the English name is the names list's last item, `<li class="english">`:
-    the design's label, then the name in the model's span (`shopper.readings.MODEL_SPAN`), under the names as each
-    chain lists them, outside every store type's part. `main` keeps its four children above the badge row, so the grid
-    from 64rem places the row as before (test_elsewhere_today_starts_level_with_the_label)."""
-    assert words.ENGLISH_LABEL == "English name written by AI"
-    assert f'labelled "{words.ENGLISH_LABEL}"' in PRODUCT_NAMES               # the design's words, verbatim
+    """T18-R9 (the owner's pick, 2026-12-17): the English name is the names list's last item, `<li class="english">`, in
+    the shape of the names above it, "<name> (as Rami Levy lists it)" (the owner, 2026-12-22): the name in the model's
+    span (`shopper.readings.MODEL_SPAN`), a space, then the label, "(translated by AI)"; outside every store type's
+    part. `main` keeps its four children above the badge row, so the grid from 64rem places the row as before
+    (test_elsewhere_today_starts_level_with_the_label)."""
     page = _with_english("Milk 3%, 6 pack")
     names = re.search(r'<ul class="names">(.*?)</ul>', page, re.DOTALL).group(1)
     items = re.findall(r"<li\b[^>]*>.*?</li>", names, re.DOTALL)
     assert len(items) == 3                                                    # the two chains' names, then it
-    assert items[-1] == f'<li class="english">{words.ENGLISH_LABEL} {MODEL_SPAN.format("Milk 3%, 6 pack")}</li>'
+    assert items[-1] == f'<li class="english">{MODEL_SPAN.format("Milk 3%, 6 pack")} (translated by AI)</li>'
+    assert _read(items[-1]) == "Milk 3%, 6 pack (translated by AI)"           # as it reads
+    assert all(re.fullmatch(r"<li><span [^>]*>[^<]+</span> \(as [^()]+\)</li>", item) for item in items[:-1])
     assert page.count(words.ENGLISH_LABEL) == 1 and page.count('class="by-ai"') == 1
     for body in _sections(page).values():
         assert "by-ai" not in body and words.ENGLISH_LABEL not in body

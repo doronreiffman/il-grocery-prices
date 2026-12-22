@@ -23,12 +23,13 @@ scanner's button (below). `up` is the path from the page's folder to the site's 
 `store/` and "" for the root pages, so every link, the stylesheet and the script resolve in the build.
 
 The barcode scanner's button (q35: docs/barcode-scanner.md, "Where the button sits" and "How it loads"), "Scan a
-barcode" (`shopper.words.SCAN_BUTTON`), goes on three page kinds and no other: each store type's front page, directly
-under its search box (`scan_button`), and every product page and the root, each in its block, `<div class="scan">`,
-where search.js puts a failure's line (`scan_block`). The build writes it with the `hidden` attribute (SCAN_TAG), so a
-browser without the script shows no dead button; search.js shows it. Its `data-scan` names the scanner's script,
-`scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's root at the page's depth (`up`), which
-search.js loads as written on the first tap: nothing of the scanner loads before a tap.
+barcode" (`shopper.words.SCAN_BUTTON`), goes on three page kinds and no other: each store type's front page, under
+its search box and the line `shopper.pages` may write there (`scan_button`), and every product page and the root, each
+in its block, `<div class="scan">`, where search.js puts a failure's line (`scan_block`). The build writes it with the
+`hidden` attribute (SCAN_TAG), so a browser without the script shows no dead button; search.js shows it. Its
+`data-scan` names the scanner's script, `scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's
+root at the page's depth (`up`), which search.js loads as written on the first tap: nothing of the scanner loads before
+a tap.
 
 The front page alone (the owner, 2026-11-23: the post links the front page; a shared product or store page keeps a
 bare card) carries the link preview card's tags between its title and the stylesheet (docs/link-preview.md, "What
