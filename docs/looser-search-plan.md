@@ -47,7 +47,7 @@ None. Every task edits `search.js`, the pinned page bytes and `scripts/mutation_
 - **Today's search does not change:** for a search with something in today's list that is not a "without" search, the products and their order are today's, exactly.
 - **The index does not change:** `git diff main -- src/shopper/build.py src/basket template.yaml site-template.yaml` prints nothing at the end, and no word file's bytes move in the golden pin.
 - **The twins agree.** The Python function and the script give the same products, order, `flagged`, `near`, `matched` and keys read, on every shared case.
-- **A failed read ends the looser step** and today's answer stands. A failure never drops a product.
+- **A failed read ends the looser step** and today's answer stands. A failure never drops a product, but on a "without" search, whose products are then judged by the names today's search has for them (Deviations, Task 4b).
 - **Words compare after `normalize`:** final letters are plain in every constant, test and planted bug.
 - **`search.js` stays ASCII.** Hebrew in it is JSON with backslash-u escapes, written by a script, never typed. After any edit, `LC_ALL=C grep -c '[^ -~	]' src/shopper/static/search.js` prints 0.
 - **Golden repin:** a task that edits `search.js` runs `tests/test_golden_90.py` and sees it fail on the pin alone, repins (`GOLDEN_90_REPIN=1 $PY -m pytest tests/test_golden_90.py -k pinned`), and checks with `git diff` that only `search.js`'s lines moved.
@@ -265,6 +265,10 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
   5. A word holding a comma, slash, plus, ampersand or semicolon is a second thing.
   6. A short form followed by ו says the next thing too only when it starts with ל ("ללת"ס ומלח", not "זירו ומלח").
   7. A name's last run is not the thing when it is longer than the start it matched and one of the words of point 2 starts with it ("ללא חלבו" may be cut from "חלבון"); after a "low" word it still counts, which keeps the product out.
+- **2026-12-23, Task 3:** two rules made exact. "Holds more than `TOP`" (steps 3 and 5) is asked of each start the picked part reads, not of the sum of their counts, since only a start over 50 is stored in part. A "without" search with an empty list and `adds` False reads nothing more, since nothing could be shown.
+- **2026-12-23, Task 4, more searches get no near match.** The task's review found that the plan's list let the everyday short form ל"ג through: "לחם ל"ג פרוס" showed ordinary bread. `takes_near` is now False also for: every short form of the table, whole, in one run, or when its runs are joined ("ל.ג"); ללת and לת; לא, ולא, שלא as typed; not, חסר, חסרי, חסרת, gf, דלי, דלות, מופחתות, קטו; the starts כשלפ, pesach, ויגנ, keto, קטוג, diet, דיאט, non, low, מופחת; and a run of four characters or more that begins a diet start, unless it is itself a thing's start ("סוכר" begins "סוכרת"). On the practice half: the same 41 gained, none lost, the same 27 near lists.
+- **2026-12-23, Task 4b, the owner's decision.** Step 7 left today's list unjudged when a file failed on a "without" search, so "peanut free" could list peanuts. The owner: what cannot be confirmed goes, then too. Step 3's stop, a half-typed word, stays as it is.
+- **2026-12-23, Task 5, found before it was built.** The scorer gives every product `Extra("", names)`, an English name never shown, and rule 6 lets only a shown one vouch: row C would have judged "without" searches as the site does not. `names score` gains `--release <release file>`: a name is shown unless the release holds it back. The practice run uses the live release, 2026-12-22.1.
 
 ## Questions for the owner
 
