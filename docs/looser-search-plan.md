@@ -19,8 +19,10 @@
 | main is what is live | dccfcf0, deployed 22 December; the branch q88-looser-search is cut from it | `git worktree list`; the deploy's record |
 | The baseline is clean | 4,985 planted bugs, none stale; `tests/test_wordindex.py` 45 passed (6 s), `tests/test_search_js.py` 233 passed (21 s) | run in this worktree |
 | The full suite's baseline | 4,573 tests and 1 skipped, 99.91% coverage | README, from CI on 22 December |
-| The rules below give the design's figures | 41 practice searches gained, none lost; no list moved outside "without" searches; two products dropped in the 11 that are | a prototype following these rules to the letter, over the site's own files |
-| The "without" rule keeps what fits | nothing dropped from any of the 22 searches tried for no gluten, sugar, lactose, salt, skin, caffeine or alcohol that show something today; every product dropped from "ללא בוטנים", "peanut free", "nut free", "milk free chocolate", "שוקולד בלי חלב" | the same prototype |
+| The rules below give the design's figures | 41 practice searches gained, none lost; no list moved outside "without" searches; seven products gone in the 11 that are, none searched for | a prototype following these rules to the letter, over the site's own files |
+| The "without" rule keeps what fits and drops what does not | the design's table of 30 searches by hand | the same prototype |
+| A held name can be told in the index | a word entry's English is "" for one | `shopper.wordindex.entry`; the design's file layout |
+| The plan was reviewed | independently, 23 December: 3 Critical, 10 Important, the rest Minor; each reproduced or read at its source, then folded in here and in the design | the review, kept in the project's records |
 | `lookup` has one caller outside tests | `offline/names/score.py:167`; the site's build uses only `files` | grep |
 | No file the index publishes changes | the rules read names and sizes already filed | `shopper.wordindex.entry` |
 | Lambda's memory and time do not change | the site run neither imports `looser` nor writes another file | the same; read again on the first morning |
@@ -56,9 +58,9 @@ None. Every task edits `search.js`, the pinned page bytes and `scripts/mutation_
 
 ## Review Focus
 
-1. **A half-typed "without" search** ("ללא גל" on the way to "גלוטן"): the list neither empties nor flickers. A start stored as its first 50 only cannot judge the rest, so today's list stands. (Task 3)
-2. **"ללא תוספת סוכר" and "no added sugar"** are about the sugar, not the word "added": nothing true is dropped. (Tasks 2 and 3)
-3. **A word file that does not load** during a "without" search: today's list, never an emptied one. (Task 3)
+1. **Two things ruled out** ("ללא גלוטן ובוטנים", "no gluten or soy"): nothing holding the second thing is ever added. (Task 3)
+2. **A half-typed "without" search:** a start stored as its first 50 only cannot judge the rest, so today's list stands. (Task 3)
+3. **A word file that does not load** during a "without" search: today's list, never an emptied one; and no near line about a list nobody could read. (Tasks 3 and 4)
 4. **An English near match keeps its English name,** though the product lacks one of the words typed. (Task 4)
 5. **A quick typist:** an old search's slower answer never replaces a newer one's, with more files to wait for. (Task 4)
 
@@ -80,72 +82,94 @@ None. Every task edits `search.js`, the pinned page bytes and `scripts/mutation_
 
 **Interfaces:** Produces: a node is `[count, parts, whole]`, three whole numbers with `0 <= parts <= count`; any other reads as no node in both twins, and as "not a manifest of version 1" in the site check.
 
-- [ ] **Step 1: Failing tests.** Add `[1, 2, 0]`, `[1, 4294967296, 0]` and `[1, -1, 0]` to the shared wrong shapes (`wrong_shapes` in `tests/test_wordindex.py`, which the script's and the check's tests also read); each gives today's list, reads no word file and raises nothing. `[2, 2, 1]` still reads.
-- [ ] **Step 2: Run them.** The huge count fails or hangs: run it under `perl -e 'alarm 60; exec @ARGV'`.
+- [ ] **Step 1: Failing tests.** Add `[1, 2, 0]`, `[1, -1, 0]` and `[1, 4294967296, 0]`, in that order, to the shared wrong shapes (`wrong_shapes` in `tests/test_wordindex.py`, which the script's and the check's tests also read; the two counts of cases, 20 and 12, rise by three). Each gives today's list, reads no word file and raises nothing, in a search that ends on the bad node as well as one that passes it. `[2, 2, 1]` still reads.
+- [ ] **Step 2: Run them** under `perl -e 'alarm 5; exec @ARGV'`: the huge count fills memory fast, so it never runs longer before the fix.
 - [ ] **Step 3: Implement** in the three places.
 - [ ] **Step 4: Run** the three test files, then the golden repin. Expected: all pass.
 - [ ] **Step 5: Three planted bugs** `(q88 repair)`, one a file, each dropping the bound. All caught. Commit.
 
-### Task 2: A search's parts and the "without" phrase (Opus)
+### Task 2: A search's parts, and who may say "without" (Opus)
 
-**Files:** create `src/shopper/looser.py`, `tests/test_looser.py`, `tests/test_looser_js.py`; modify `search.js`, `tests/search_harness.js` (op `parts`: `[[word, ...], ...]` to `[{parts, near}, ...]`; op `says`: `[[names, word], ...]` to `[bool, ...]`).
+**Files:** create `src/shopper/looser.py`, `tests/test_looser.py`, `tests/test_looser_js.py`; modify `search.js`, `tests/search_harness.js` (ops `parts`, `fits` and `near`, each a list of calls).
 
-**Interfaces:** Produces, in Python (the script's `partsOf`, `saysWithout` and `takesNear` are the same):
+**Interfaces:** Produces, in Python (the script's `partsOf`, `fitsWithout` and `takesNear` are the same):
 
 ```python
 WORDS: dict      # the table both twins read; the script's copy sits between two LOOSER markers
 @dataclass(frozen=True)
 class Part:
     forms: tuple[tuple[str, ...], ...]   # a product holds the part in any one form, by holding all the form's words
-    without: bool = False                # forms is then the one word it is about
-def parts_of(words: Sequence[str]) -> tuple[Part, ...]
-def says_without(names: Iterable[str], word: str) -> bool
+    without: bool = False                # forms is then the one word of the thing
+    size: bool = False
+@dataclass(frozen=True)
+class Parsed:
+    parts: tuple[Part, ...]
+    adds: bool                           # False: a second thing with no "without" of its own; the looser step adds nothing
+def parse(words: Sequence[str]) -> Parsed
+def fits_without(entry: list, thing: str) -> bool      # a word entry, as shopper.wordindex files it
 def takes_near(words: Sequence[str]) -> bool
 ```
 
-**The table's words** (each kept normalised): small: של עם. Before: בלי ללא נטול נטולת נטולי no without. After: free, not when the next word is range. Added: תוספת תוס ת added. Letters: ב ו ל מ. Units: kg: קילו קילוגרם קג kilo kilos kg; l: ליטר ליטרים ל liter liters litre litres l; g: גרם גר ג gram grams g; ml: מיליליטר מל ml. Units that stand alone: קילו קילוגרם ליטר kilo liter litre. Half: חצי; and a half: וחצי. No near matches: every "before" word, free, non, vegan, vegetarian, kosher, parve, pareve, טבעוני טבעונית טבעוניים צמחוני צמחונית צמחוניים כשר כשרה כשרים פרווה פרוה, and any word starting לל.
+**The table's words** (each kept normalised):
+- small: של עם. Letters that attach: ב ו ל מ (for rule 8: ו ה ל ב ש מ כ).
+- before: בלי ללא נטול נטולת נטולי, each also with ו in front; no without. Added: תוספת תוס ת added. Second thing: a word starting with ו that is no "before" word, and, or, nor, &.
+- low: דל דלת דלי מופחת מופחתת מופחתי low reduced.
+- units: kg: קילו קילוגרם קג kilo kilos kg; l: ליטר ליטרים ל liter liters litre litres l; g: גרם גר ג gram grams g; ml: מיליליטר מל ml. Alone: קילו קילוגרם ליטר kilo liter litre. Fractions: חצי half; רבע quarter. And a half: וחצי.
+- things, each by its start in Hebrew and English, with its short forms: גלוטן gluten (ללג לג); סוכר sugar (ללס ללתס לס לתס זירו zero); מלח salt (ללתמ ללמ); לקטוז lactose; חלב milk; בוטנ peanut; אגוז nut; ביצ egg; סויה soy; שומנ fat; קפאינ caffeine; אלכוהול alcohol.
+- diet starts: טבעונ צמחונ כשר פרוו פרוה צליאק אלרג סוכרת גלוטנ; vegan vegetarian kosher parve pareve gluten celiac coeliac allerg diabet.
 
-**`parts_of`, word by word, the first that fits:**
-1. A "before" word with a word after it: a without part about that word; when that word is an "added" word with another after it, about the other.
-2. "free", not followed by "range", with an ordinary word just before it: that word's part becomes a without part about the word as typed. A word ending "-free" is a without part about what stands before the hyphen.
-3. A size: an amount (`[0-9]{1,5}` with at most three decimals) and a unit, apart or joined; חצי and a kilo or litre unit; or a unit that stands alone, for one. A following וחצי adds a half to kilos and litres. Two forms: the words as typed, and the size word the index files (`2kg`, `1.5l`; under one kilo or litre, `500g`, `500ml`).
+**`parse`, word by word, the first that fits:**
+1. A "before" word with a word after it: a without part about that word; when that word is an "added" word with another after it, about the other. When the next word is then a second thing, `adds` is False.
+2. "free" just after an ordinary part whose typed word is all Latin letters, digits or hyphens, and not before a start of "range": that part becomes a without part about the word as typed. A word ending "-free", with something before the hyphen, is a without part about that. When the word before the thing is and, or, nor or &, `adds` is False.
+3. A size: an amount (`[0-9]{1,5}` with at most three decimals) and a unit, apart or joined; a fraction and a kilo or litre unit; or a unit that stands alone, for one. A following וחצי adds a half to kilos and litres, not after a fraction. Two forms: the words as typed, and the size word the index files (`2kg`, `1.5l`; under one kilo or litre, `500g`, `500ml`), written as `basket.units.plain` writes the `Decimal`.
 4. A small word: no part.
-5. Any other word: itself and, when it has four letters or more and starts with one of the four letters, itself without that letter.
+5. Any other word: itself and, when it has four characters or more and starts with one of the four letters, itself without that letter.
 
-**`says_without`:** in one name, cut into runs of letters and digits, a "before" word is followed by a run starting with the word, with one "added" run allowed between; or "free" is preceded by a run starting with it.
+**`fits_without`:** the thing's row is the one whose Hebrew or English start the thing starts with, or, from three characters, that starts with it; its words are the thing and both starts. With no row, the thing alone. Names are cut into runs with the index's own letter-or-digit test. The published names (the entry's first `p`) say it when, in one of them:
+- a "before" word is followed by a run starting with a word of the row, one "added" run allowed between, or by that and then ו or "and" with such a run ("ללא תוספת סוכר ומלח" says no salt); or "free" is preceded by such a run;
+- cut into runs of letters alone (so "ללתס250" gives ללתס): a run is one of the short forms; or a run ל is followed by a run starting with a word of the row, or by one that makes a short form with it (ל.ג); or the last run has three letters or more, a word of the row starts with it, and a "before" word stands before it, "added" allowed between.
+
+The model's names say it by the first of the two alone, only when the entry's English is not "", and not when a published name has a "low" word right before a run starting with a word of the row.
+
+**`takes_near`** is False when some word, or its runs, each also with one attached letter taken off, is a "before" or "low" word, "non", or starts with לל or a diet start; or when a word holds "free" or ends in "less".
 
 - [ ] **Step 1: Failing tests**, in Python, and the same cases through the script. Inputs are normalised first:
 
 | Search | Parts (forms; W marks a without part) |
 |---|---|
-| מיונז של יוחננוף | מיונז, without "מ" too; יוחננופ |
+| מיונז של יוחננוף | מיונז or יונז; יוחננופ |
 | ספרייט זירו בפחית | ספרייט; זירו; בפחית or פחית |
-| עוף בר | עופ; בר (three letters or fewer keep their first letter) |
+| עוף בר | עופ; בר (under four characters keeps its first letter) |
 | חומוס אסלי קילו | חומוס; אסלי; קילו or 1kg |
 | 2 liter milk | "2" with "liter", or 2l; milk |
-| 1.5 ליטר, 500 גרם, 750מל, חצי קילו, קילו וחצי, 2 קילו וחצי | 1.5l; 500g; 750ml; 500g; 1.5kg; 2.5kg (each beside its typed form) |
-| ל, ג, גרם, 1234567 קילו | no size: each word itself |
-| עוגיות בלי סוכר | עוגיות; W סוכר |
+| 1.5 ליטר, 500 גרם, 750מל, חצי קילו, רבע קילו, half kilo | 1.5l; 500g; 750ml; 500g; 250g; 500g (each beside its typed form) |
+| קילו וחצי, 2 קילו וחצי, 12345.678 קילו | 1.5kg; 2.5kg; 12345.678kg |
+| ל, ג, גרם | no size: each word itself |
+| 1234567 קילו | 1234567; קילו or 1kg |
+| עוגיות בלי סוכר, עוגיות ובלי סוכר | עוגיות; W סוכר |
 | ללא תוספת סוכר, no added sugar | W סוכר; W sugar |
 | ללא תוספת | W תוספת |
-| חלב בלי | חלב; בלי (nothing follows it), without its first letter too |
+| חלב בלי | חלב; בלי (nothing follows it) |
 | gluten free bread, gluten-free bread, bread without gluten | each holds W gluten and bread |
-| free range eggs, eggs free range | no without part |
+| ללא גלוטן ובוטנים, no gluten or soy, peanut and gluten free | W גלוטנ, W gluten, W gluten; `adds` False in each |
+| ללא גלוטן וללא בוטנים | W גלוטנ; W בוטנימ; `adds` True |
+| free range eggs, eggs free range, eggs free ra, חטיף free בוטנים, a lone -free | no without part |
+| 500 ml free | the size, then free |
 | של עם | none |
 
-  `says_without`: true for "עוגיות ללא סוכר", "ממרח ללא תוספת סוכר", "חלב נטול לקטוז" (לקטוז), "sugar-free cookies" (sugar), "no added sugar jam" (sugar), "לחם ללא גלו" (גלו). False for "חטיף קוקוס עם בוטנים ללא גלוטן" (בוטנים), "toso lactose-free milk chocolate" (milk), "free peanut bars" (peanut), "sugar free milk chocolate" (milk), and for two names holding "ללא" and "סוכר" apart.
-  `takes_near`: false for one search holding each no-near word, for "dairy-free oat drink" and for one with ללג; true for "שקיות זיפ לוק".
+  `fits_without`, over entries made in the test. True: "עוגיות ללא סוכר" (סוכר, sugar); "ממרח ללא תוספת סוכר"; "קטשופ ללת"ס ומלח" (מלח); "עוגיות ללת"ס250"; "לחמניות ל.ג 3*120גר" and "לחם ללא גלו" (גלוטן); a shown English "Gluten free buns" over a label "לחמניות ללא" (גלוטן); "קולה זירו" (סוכר). False: "חטיף קוקוס עם בוטנים ללא גלוטן" (בוטנים); "Sugar free milk chocolate" (milk); a held "חלב ללא לקטוז" over "חלב מועשר"; a shown "Milk 2% lactose free" over "חלב דל לקטוז 2%" (לקטוז, lactose); "זיתים ללא ג" (גלוטן: two letters or fewer do not say which thing); two names, one with ללא and one with סוכר.
+  `takes_near`: false for one search for each word and kind of the rule, among them "חטיף לאלרגיים", "גלידה לטבעונים", "glutenfree cookies", "peanut-less bar", "dairy-free drink", "לחם ובלי סוכר"; true for "שקיות זיפ לוק".
   The script's table equals `WORDS` (read back between its markers, as `test_normalize_agrees_with_python` reads `NORMALIZE`).
 - [ ] **Step 2: Run them:** they fail, the module missing.
-- [ ] **Step 3: Implement** both. In the script, amounts are worked in thousandths (`Math.round`), so 0.29 kilo is 290g in both.
+- [ ] **Step 3: Implement** both. Characters are counted by code point (`Array.from`). In the script, amounts are worked in whole thousandths.
 - [ ] **Step 4: Run** both test files, the ASCII check, the golden repin.
-- [ ] **Step 5: Planted bugs** `(q88 parts)`: one for each of the five rules, for "added", "range", the four-letter bound, each side of `says_without`, one name against two, and לל; in both files where the rule stands in both. All caught. Commit.
+- [ ] **Step 5: Planted bugs** `(q88 parts)` and `(q88 without)`: one for each rule, bound and kind above; in both files where the rule stands in both. All caught. Commit.
 
 ### Task 3: The rules' search (Opus)
 
 **Files:** modify `src/shopper/looser.py`, `search.js` (`looserFor`, and `withWords` calling it in place of `wordsFor`), `tests/search_harness.js` (op `looser`, shaped as `words`), `tests/words_registry.py`, both looser test files.
 
-**Interfaces:** Consumes: Task 2's; `lookup`, `Found`, `_load`, `_order_key`, `SHOWN`, `TOP` of `shopper.wordindex`. Produces:
+**Interfaces:** Consumes: Task 2's; `lookup`, `_load`, `_is_node`, `_is_entry`, `_order_key`, `SHOWN`, `TOP` of `shopper.wordindex`. Produces:
 
 ```python
 @dataclass(frozen=True)
@@ -155,31 +179,35 @@ class Answer:
     near: bool                           # Task 4; False here
     matched: dict[str, tuple[str, ...]]  # barcode -> the words it matched on, for a product the looser step brought
     read: list[str]                      # lookup's keys, then the looser step's, each once
-def search(read: Callable[[str], bytes | None], query: str, today: list[list]) -> Answer
+def search(read: Callable[[str], bytes | None], query: str, today: list[list], today_read: bool = True) -> Answer
 ```
 
+`today_read` is False when today's own files could not be read: Task 4 then gives no near match.
+
 **The steps:**
-1. `lookup(read, query, today)`. With something shown and no without part, or with no parts, that is the answer.
-2. **Which files.** Each word of two letters or more is looked up in the manifest as `pick` walks it. A form with a word no product has is out; a part with every form out is held by nobody. A form's node is its words' best by `pick`'s order; a part's files are its forms' together, its kind the worst of theirs, its count their sum. A part whose words are all one letter picks no file but still filters. The part read is the best by kind, then count, then place in the search. With no part to read, and none held by nobody, the answer is step 1's.
-3. **A first 50 only.** For a "without" search whose picked part is a start holding more than `TOP` products, the answer is step 1's.
-4. **Matches:** the entries in those files that hold every part, a without part also by `says_without` over the entry's names. A product is ranked by `_order_key` on the words of the first form it holds of each part, joined by spaces.
+1. `lookup(read, query, today)`. With something shown and no without part, with no parts, or with sizes alone, that is the answer.
+2. **Which files.** Each word of two characters or more is walked in the manifest as `pick` walks it (`pick` itself cannot serve: it says None both for a word no product has and for nothing to look up). A form with a word no product has is out; a part with every form out is held by nobody. A part with a form left whose words are all of one character picks no file but still filters. Any other part's files are its forms' together, each form's those of its best word by `pick`'s order; its kind is the worst of its forms', its count their sum. The part read is the best by kind, then count, then place in the search. With no part to read, and none held by nobody, the answer is step 1's.
+3. **A first 50 only.** For a "without" search whose picked part is a start holding more than `TOP` products, the answer is step 1's, the manifest in `read`.
+4. **Matches:** the entries in those files that hold every part, a without part also by `fits_without`. A product is ranked by `_order_key` on the words of the first form it holds of each part, joined by spaces.
 5. **An empty list:** the matches, at most `SHOWN`, `flagged` when the picked part is a start holding more than `TOP` and there is more than one part.
-6. **A "without" search:** step 1's products that say every without part, in their order, each judged by its entry in the files read, else by the entry step 1 showed; then the other matches; at most `SHOWN`. A part held by nobody leaves no matches, and step 1's products are judged all the same.
-7. A file missing, unreadable or of another shape: step 1's answer, its keys and the failed one in `read`.
+6. **A "without" search:** step 1's products that fit every without part, in their order, each judged by its entry in the files read, else by the entry step 1 showed; then, when `adds`, the other matches; at most `SHOWN`, never flagged. With a part held by nobody there are no matches, and step 1's products are judged all the same.
+7. A file missing, unreadable or of another shape: step 1's answer, the failed key in `read`.
+
+**The page.** The looser step reads through a `get` of its own, whose failure does not set `withWords`'s `failed`: a looser file that fails leaves what today's search says, "Nothing found" on an empty list, not the line about the network.
 
 - [ ] **Step 1: Failing tests** in Python, on a small catalogue made in the test:
-  - `test_a_small_word_an_attached_letter_and_a_size_word_find_the_product`: the four table examples of the design's rules.
+  - `test_a_small_word_an_attached_letter_and_a_size_word_find_the_product`; `test_a_size_alone_is_todays`.
   - `test_a_search_that_shows_something_is_todays`: over `_searches(world)` at both limits, every search without a without part whose `lookup` shows something gives an `Answer` equal to it, with `matched == {}`.
-  - `test_without_peanuts_never_shows_peanuts`: a bar "חטיף קוקוס עם בוטנים" with the model's names "gluten-free coconut peanut snack bar" and "חטיף קוקוס ללא גלוטן": "ללא בוטנים", "חטיף בלי בוטנים" and "peanut free" show nothing; "ללא גלוטן" and "gluten free" show it.
-  - `test_without_milk_drops_the_milk_chocolate_and_keeps_order`, `test_no_added_sugar_drops_nothing_true`, `test_bread_without_gluten_gains_the_others_after_todays`.
+  - `test_without_peanuts_never_shows_peanuts`: a bar "חטיף קוקוס עם בוטנים" that one chain lists as "חטיף קוקוס ל.גלוטן", with the shown name "Gluten-free coconut peanut snack bar": "ללא בוטנים", "חטיף בלי בוטנים", "peanut free", "ללא גלוטן ובוטנים", "ללא גלוטן וללא בוטנים" and "no gluten or peanuts" show nothing; "ללא גלוטן" and "gluten free" show it.
+  - `test_without_milk_drops_the_milk_chocolate_and_keeps_order`; `test_no_added_sugar_drops_nothing_true`; `test_bread_without_gluten_gains_the_others_after_todays`; `test_low_lactose_is_not_without`; `test_a_held_name_finds_and_never_vouches`.
   - `test_a_full_today_is_judged_too`: 50 in today's list, one that does not fit goes.
-  - `test_a_start_of_more_than_50_leaves_todays_list` (Review Focus 1); `test_a_failed_file_leaves_todays_list` (Review Focus 3), for the manifest, a leaf and a later part of a big node.
-  - `test_the_rules_are_brute_force`: `brute_looser(entries, query, today)` in `words_registry.py` answers steps 4 to 6 from every entry with no index. Over searches made from the world's tokens (two joined by של, one with ב in front, one with a size phrase, one with ללא and one with free) at both limits, the answers are equal when not flagged. A `Counter` proves each kind was met: leaf, whole, start, added, dropped, empty.
+  - `test_a_start_of_more_than_50_leaves_todays_list`; `test_a_failed_file_leaves_todays_list`, for the manifest, a leaf and a later part of a big node.
+  - `test_the_rules_are_brute_force`: `brute_looser(entries, query, today)` in `words_registry.py` answers steps 4 to 6 from every entry with no index, over a second small registry made there, whose names hold "before" words, short forms and "free" (the first registry's vocabulary stays, since other suites rest on it). Searches made from its tokens (two joined by של, one with ב in front, one with a size, with ללא, with free, with two things) at both limits; equal but where flagged or stopped by step 3, each such case counted by name. A `Counter` proves each kind was met: leaf, whole, start, added, dropped, empty.
 - [ ] **Step 2: Run them:** they fail, `search` missing.
 - [ ] **Step 3: Implement** `search`; run to green.
-- [ ] **Step 4: The script.** `test_the_script_answers_as_python`: every search above through the op `looser` equals Python's `Answer`, `read` included; then `looserFor`, and `withWords` on it. `tests/test_search_js.py` passes unedited but for searches that now go on to read more, each named in the commit.
+- [ ] **Step 4: The script.** `test_the_script_answers_as_python`: every search above through the op `looser` equals Python's `Answer`, `read` included; then `looserFor`, and `withWords` on it. On the page: `test_a_without_search_that_empties_the_list_says_nothing_found`; `test_a_looser_file_that_fails_says_what_today_says`. `tests/test_search_js.py` passes unedited but for searches that now go on to read more, each named in the commit.
 - [ ] **Step 5: Run** the looser, search and word index test files; the ASCII check; the golden repin.
-- [ ] **Step 6: Planted bugs** `(q88 rules)`, in both files: one for each numbered step's rule, and for a dropped product kept, a kept product reordered and a failure that empties the list. All caught. Commit.
+- [ ] **Step 6: Planted bugs** `(q88 rules)`, in both files: one for each numbered step's rule, and for a dropped product kept, a kept product reordered, `adds` ignored and a failure that empties the list. All caught. Commit.
 
 ### Task 4: Near matches and the page's lines (Opus)
 
@@ -187,31 +215,31 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list]) -
 
 **Interfaces:** Consumes: Task 3's `search` and steps. Produces: `NEAR = 10`, `NEAR_PARTS = 3`; `Answer.near`; in the script `listing(root, found, words, flagged, matched)`.
 
-**The steps,** when the rules find nothing, the list is empty, there are `NEAR_PARTS` parts or more and `takes_near(words)`:
+**The steps,** when there is no without part, the list is empty, the rules found nothing and were not flagged, `today_read` is True, there are `NEAR_PARTS` parts or more and `takes_near(words)`:
 1. Here a word is held only as a whole token. In the manifest, a word with no node, or ending on a big node that is no whole token, is held by nobody.
-2. Two parts or more held by nobody: nothing. One: read the files of the best remaining part. None: those of the best two.
-3. A product holding all the parts but one is a near match. They are grouped by the part they lack, the smallest group first, then the part's place in the search; inside a group, Task 3's order on the words held. The first `NEAR` are shown, `near` true, `flagged` false.
+2. Two parts or more held by nobody: nothing. One: read the files of the best remaining part. None: those of the best two; with fewer than two that can be looked up, nothing.
+3. A product holding all the parts but one is a near match. They are grouped by the part they lack: the size parts' groups first, then the smallest group, then the part's place in the search; inside a group, Task 3's order on the words held. The first `NEAR` are shown, `near` true, `flagged` false.
 
 **The page.** Above a near list: `<p>Nothing has all of those words. These have all but one.</p>`. A product in `matched` shows its English name when that name holds every word it matched on; any other, by the words typed, as today.
 
 - [ ] **Step 1: Failing tests:**
-  - `test_all_but_one_word_is_a_near_match`, for a word nobody has and for three words each held but never together; `test_a_near_word_is_a_whole_word` ("tub" does not find "Tuborg"); `test_two_words_get_none`; `test_a_search_for_a_diet_gets_none`, one for each no-near word; `test_the_smallest_group_comes_first`; `test_at_most_ten`.
+  - `test_all_but_one_word_is_a_near_match`, for a word nobody has and for three words each held but never together; `test_a_near_word_is_a_whole_word` ("tub" does not find "Tuborg"); `test_two_words_get_none`; `test_a_search_for_a_diet_gets_none`; `test_the_group_lacking_the_size_comes_first_then_the_smallest`; `test_at_most_ten`; `test_no_near_match_when_todays_files_failed`.
   - `test_near_matches_are_brute_force`, with `brute_near` in `words_registry.py`, at both limits; the script equals Python on every case.
-  - On the page: `test_the_near_line_stands_above_the_list`; `test_a_rules_match_has_no_line`; `test_an_english_near_match_keeps_its_english_name` (Review Focus 4); `test_a_slow_looser_answer_never_replaces_a_newer_one` (Review Focus 5), with the harness's `delay` on a word file; `test_a_near_file_that_fails_says_what_today_says`.
+  - On the page: `test_the_near_line_stands_above_the_list`; `test_a_rules_match_has_no_line`; `test_an_english_near_match_keeps_its_english_name`; `test_a_slow_looser_answer_never_replaces_a_newer_one`, with the harness's `delay` on a word file; `test_the_near_line_passes_the_page_words` (`shopper.words.NEVER`, and no "we", "our" or "us").
 - [ ] **Step 2: Run them:** they fail.
 - [ ] **Step 3: Implement** both twins and the page.
-- [ ] **Step 4: Run** the looser, search, page-word (`tests/test_shop_words.py`) and golden tests; the ASCII check; the repin.
-- [ ] **Step 5: Planted bugs** `(q88 near)` and `(q88 page)`: whole words, three parts, ten, each side of step 2, the groups' order, the diet words' use, the line, the English name. All caught. Commit.
+- [ ] **Step 4: Run** the looser, search and golden tests; the ASCII check; the repin.
+- [ ] **Step 5: Planted bugs** `(q88 near)` and `(q88 page)`: whole words, three parts, ten, each side of step 2, the groups' order, `takes_near`'s use, `today_read`, the line, the English name. All caught. Commit.
 
 ### Task 5: The scorer, and the practice half again (Opus for the code; main session for the run)
 
 **Files:** modify `offline/names/score.py` (`_ranked_lists`, the docstring's "The rows"); test `tests/test_names_score.py`.
 
-**Interfaces:** Consumes: `shopper.looser.search`. Produces: rows B and C are the live search; row A is still commit 7ff9faf's code. A miss's cause is worked as before.
+**Interfaces:** Consumes: `shopper.looser.search`. Produces: rows B and C are the live search; row A is still commit 7ff9faf's code. A miss's cause is worked as before, with one more: "dropped: a 'without' search it does not fit".
 
-- [ ] **Step 1: Failing test** `test_rows_b_and_c_score_the_looser_search`: a search with של finds its product in rows B and C, not in A.
+- [ ] **Step 1: Failing test** `test_rows_b_and_c_score_the_looser_search`: a search with של finds its product in rows B and C, not in A; a product a "without" search drops has the new cause.
 - [ ] **Step 2: Implement;** the test file passes; one planted bug `(q88 score)`, `lookup` put back. Commit.
-- [ ] **Step 3 (main session): Score the practice half,** rows A, B and C, with the full run's names (`names score --half tuning`). Expected for row C, first 10: everyday 45.3%, brand or variant 76.7%, English 60.2%, another chain's name 99.2%. Any other figure is explained, search by search, before Task 6. The design's 28 hand searches are run through `search` and held to its text.
+- [ ] **Step 3 (main session): Score the practice half,** rows A, B and C, with the full run's names (`names score --half tuning`). Expected for row C, first 10: everyday 45.3%, brand or variant 76.7%, English 60.2%, another chain's name 99.2%. Any other figure is explained, search by search, before Task 6. The design's table of 30 searches by hand is run through `search` and held to it.
 
 ### Task 6: Docs, the whole-branch review, live (main session; the owner's steps as marked)
 
@@ -220,10 +248,11 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list]) -
 - [ ] **Step 3 (owner's go): merge into main and push.**
 - [ ] **Step 4 (owner's go): deploy,** after that day's site run and clear of the collector's schedules. Expected change set: both functions' code and the DuckDB layer's churn; nothing else. Search changes with the next day's site run, which uploads the new script.
 - [ ] **Step 5: The first morning,** read-only: no alert, the run's seconds and memory against the day before, the live script's bytes equal to the build's.
-- [ ] **Step 6 (owner): the phone.** On a store page: "חומוס אסלי קילו", "לחם בלי גלוטן" (over 30 products), "ללא בוטנים" (nothing with peanuts), "שקיות זיפ לוק" (the line, then zipper bags), and one search that worked before.
+- [ ] **Step 6 (owner): the phone.** On a store page: "חומוס אסלי קילו", "לחם בלי גלוטן" (over 30 products), "ללא בוטנים" ("Nothing found"), "שקיות זיפ לוק" (the line, then zipper bags), and one search that worked before.
 
 ## Deviations
 
 ## Questions for the owner
 
-1. **A line under "without" results?** The site knows products' names, not their ingredients. "Going by product names only. Check the label." would stand under every "without" list. Recommended: yes. It is one line in Task 4, and someone with an allergy may rely on the list.
+1. **A line under "without" results?** The site knows products' names, not their ingredients, and some names are written by AI. "Going by product names, some written by AI. Check the label." would stand under every "without" list. Recommended: yes. It is one line in Task 4, and someone with an allergy may rely on the list.
+2. **Who may say "without"** (the design's rule 6, tightened by the review): a chain's label, or an English name the site shows that no label contradicts. Recommended: as written.

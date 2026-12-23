@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships.
 
-**Status:** approved by the owner on 23 December 2026, with one change of that day: a "without" search drops the products that do not fit it, those shown today included (rule 6). Its plan is [looser-search-plan.md](looser-search-plan.md); nothing is built. The owner settled on 22 December that search changes before the held-out test searches are scored, and on 23 December that near matches are part of the change. The calls this document makes are listed in its last section, and the owner can overturn any.
+**Status:** approved by the owner on 23 December 2026, with one change of that day: a "without" search drops the products that do not fit it, those shown today included. The plan's review the same day tightened rules 6 to 8 (who may say "without", two things ruled out, which searches get no near match), and that text waits for the owner's word with the plan, [looser-search-plan.md](looser-search-plan.md). Nothing is built. The calls this document makes are listed in its last section, and the owner can overturn any.
 
 ## Why
 
@@ -18,22 +18,26 @@ A search finds a product when every typed word starts a word of one of its names
 
 Today's search runs first, unchanged. What follows runs in the browser, on the files the site already publishes.
 
-1. **When.** The rules (3 to 5) run when today's list is empty. A "without" search (rule 6) always runs them.
+1. **When.** The rules (3 to 5) run when today's list is empty and the search is more than a size. A "without" search (rule 6) always runs them.
 2. **Parts.** The search is cut into parts, each a word or a short phrase with the forms it may take. A product matches when it holds every part in one of its forms, by today's rule: each word of the form starts a word of one of its names.
 3. **Small words.** "של" and "עם" are left out.
-4. **Attached letters.** A word of four letters or more starting with ב, ו, ל or מ may also match without that letter: "בפחית", "פחית".
-5. **Size words.** An amount and a unit may also match the size word the index files: "2 קילו" and "2 kilo" as "2kg", "חצי ליטר" as "500ml", "קילו וחצי" as "1.5kg". A lone "קילו" or "ליטר" is one of them. The units: kilograms, litres, grams and millilitres, in Hebrew and English, in full and in short; the one-letter forms only beside a number.
-6. **"Without".** A search is a "without" search when it holds one of these with the word it is about: "בלי", "ללא", "נטול", "נטולת", "נטולי", "no" or "without" before the word, or "free" after it, joined by a hyphen or not ("free range" is not one). "תוספת" and its short forms, and "added", may stand between: "ללא תוספת סוכר" is about the sugar. The two make one part, and a product holds that part only when one of its names says it as a phrase: any of the words before, or "free" after, right beside the word, "added" allowed between. So "בלי בוטנים" is not met by a name with "ללא סוכר" and "בוטנים" apart. The list is then today's products that hold the part, in today's order, and after them the others that match, up to 50. Every other product goes, and when none is left the page says "Nothing found".
-7. **Near matches.** When the rules find nothing either, and the search has three parts or more, the products holding all the parts but one are shown, ten at most. Here a word must match a whole word, not only its start: otherwise "tub" finds Tuborg. The products that lack the same part stand together, the smallest group first, and inside a group in today's order.
-8. **No near matches for a diet.** A search gets none when it holds any of rule 6's words, alone or joined by a hyphen, "non", a word starting with "לל" (the labels' short forms, such as לל"ג), or a word for vegan, vegetarian, kosher or parve, in either language. It shows "Nothing found", as today.
+4. **Attached letters.** A word of four characters or more starting with ב, ו, ל or מ may also match without that letter: "בפחית", "פחית".
+5. **Size words.** An amount and a unit may also match the size word the index files: "2 קילו" and "2 kilo" as "2kg", "חצי ליטר" as "500ml", "רבע קילו" as "250g", "קילו וחצי" as "1.5kg". A lone "קילו" or "ליטר" is one of them. The units: kilograms, litres, grams and millilitres, in Hebrew and English, in full and in short; the one-letter forms only beside a number.
+6. **"Without".** A search is a "without" search when it names a thing after "בלי", "ללא", "נטול", "נטולת" or "נטולי" (with ו in front or not), "no" or "without", or before "free" (a word in Latin letters, joined by a hyphen or not; "free range" is not one). "תוספת" and "added" may stand between: "ללא תוספת סוכר" is about the sugar.
+   - **Who may say it.** A product must hold the thing as a word, as today, and be said to be without it. A chain's own name may say so: the phrase in one name; the phrase cut off at the name's end with three letters or more of the thing left; or the labels' short forms (לל"ג and ל"ג for gluten; לל"ס, ללת"ס, ל"ס and "zero" for sugar; ללת"מ for salt). So may the model's names, but only for a product whose English name the site shows, and never against a chain's name that calls the product low in the thing, or reduced. A name held back from the pages finds a product and vouches for nothing.
+   - **Twelve things are known in both languages** (gluten, sugar, salt, lactose, milk, peanut, nut, egg, soy, fat, caffeine, alcohol), so a Hebrew name answers an English search and the other way round.
+   - **The list** is today's products that fit, in today's order, then the others that match, up to 50. Every other product goes, and when none is left the page says "Nothing found".
+   - **Two things.** Each with its own "without" word, a product must be without both. When the second only follows ו, "and", "or" or "nor" ("ללא גלוטן ובוטנים"), nothing is added to today's list: a second thing cannot be told from a flavour ("נטול לקטוז וניל").
+7. **Near matches.** When the rules find nothing either, and the search has three parts or more, the products holding all the parts but one are shown, ten at most. Here a word must match a whole word, not only its start: otherwise "tub" finds Tuborg. The products that lack the same part stand together: those lacking the size first, then the smallest group, and inside a group in today's order.
+8. **No near matches for a diet.** A search gets none when a word in it, with one attached letter taken off or not, is about one: any of rule 6's words, anything holding "free" or ending in "less", "non", low or reduced, a word starting with "לל", and the starts of vegan, vegetarian, kosher, parve, gluten, coeliac, allergic and diabetic, in both languages. It shows "Nothing found", as today.
 
 **What the page says.** Above near matches: "Nothing has all of those words. These have all but one." The rules say nothing. A product's English name shows under the chain's when it holds the words the product matched on, not every word typed: otherwise a near match for an English search would lose it.
 
-**What it reads.** The manifest, already read, tells most of the words no product has. For the rules, the script reads the files of the one part with the fewest products. For near matches it reads those of the two parts with the fewest, since a product that lacks one part holds at least one of any two; when one part is known to be nowhere, one is enough. A "without" search judges today's products by the entries those files hold, and one they do not hold by the names today's search has for it. The index stores only the first 50 products for the start of a common word, so while such a word is half typed ("ללא גל"), today's list stands. A file that cannot be read ends the step, and the page shows what it shows today.
+**What it reads.** The manifest, already read, tells most of the words no product has. For the rules, the script reads the files of the one part that is cheapest by today's own order: one whole file first, then a whole word's, then the fewest products. For near matches it reads those of the two cheapest, since a product that lacks one part holds at least one of any two; when one part is known to be nowhere, one is enough. A "without" search judges today's products by the entries those files hold, and one they do not hold by the names today's search has for it. The index stores only the first 50 products for the start of a common word, so while such a word is half typed, today's list stands. A file that cannot be read ends the step, and the page shows what it shows today; it never says "these have all but one" about a list it could not read.
 
-**Where it lives.** `src/shopper/static/search.js`, and its Python twin `src/shopper/wordindex.py`, which the tests hold to each other and the scorer uses. No file of the index changes, so no key, layout or upload does.
+**Where it lives.** `src/shopper/static/search.js`, and its Python twin, a new module `src/shopper/looser.py`, which the tests hold to each other and the scorer uses. No file of the index changes, so no key, layout or upload does.
 
-**One repair goes with it,** left by the names' build for the next change to the script: a manifest naming more file parts for a word than it has products is read as damaged, by the script, the twin and the site check. Today a huge count would stop the script or hang the check. No build writes one.
+**One repair goes with it,** left by the names' build for the next change to the script: a manifest naming more file parts for a word than it has products is read as damaged, by the script, the twin and the site check. Today a huge count could stop the script or hang the check. No build writes one.
 
 ## Measured
 
@@ -46,25 +50,49 @@ On the practice half of the test, 23 December 2026, with a prototype in Python o
 | Everyday (150) | 44.7% | 45.3% |
 | Another chain's name (495) | 99.2% | 99.2% |
 
-- **41 searches gained, none lost.** Of the 71 empty lists, the rules fill 24 (the product in the first 10 for 20) and near matches 27 (20); 20 stay empty. One more gain is a "without" search whose list was short.
-- **Nothing shown today moved** in the 934 searches that are not "without" searches. In the 11 that are, two products went, neither the one searched for.
-- **"Without" searches, by hand.** 28 common ones, 14 in each language, 23 December. Every product went from "ללא בוטנים" (3), "peanut free" (5), "nut free" (2), "milk free chocolate" (10) and "שוקולד בלי חלב" (1), and 49 of 50 from "ללא חלב". None went from the searches for no gluten, sugar, lactose, caffeine or alcohol, and "לחם בלי גלוטן" grew from 3 to 37.
+- **41 searches gained, none lost.** Of the 71 empty lists, the rules fill 24, four of them "without" searches, and near matches 27; each brings the product into the first 10 for 20. 20 stay empty. One more gain is a "without" search whose list was short.
+- **Nothing shown today moved** in the 931 different searches that are not "without" searches. In the 11 that are, seven products went, none of them the one searched for.
+- **"Without" searches, by hand:** 30, in the table below.
 - **Near matches need three parts.** On searches of two words the product reached the first 10 for 3 of 18, among much noise ("lm blue" gave soap); on three or more, 20 of 29.
-- **Downloads.** The rules read 1 or 2 more files, 4.5 KB compressed at the median and 21 at most; near matches 1 or 2 more, 16.5 KB and 49; the "without" searches by hand, 0 to 2 more and 46 KB at most. Typed letter by letter, a search that finds something today read nothing more, in 80 drawn at random.
-- **While typing,** near matches can come and go before the last word is whole: at 111 of the 876 letters typed over the 71 searches.
+- **Downloads.** The rules read up to 2 more files, 14 KB compressed at most; near matches 1 or 2, 15 KB at the median and 53 at most; the "without" searches by hand up to 49 KB, and 118 KB typed letter by letter. Typed so, a search that finds something today read nothing more, in 80 drawn at random.
+- **While typing,** lists can come and go before the last word is whole: near matches showed at 111 of the 876 letters typed over the 71 searches. "eggs free" empties the list until the "r" of "range".
 
 **What these figures are not.** The rules were chosen on these same searches, so the held-out half will likely show less. A model that had seen the products' names wrote the searches; no shopper did.
 
+**"Without" searches, by hand:** products today, how many of them go, and the list after.
+
+| Search | Today | Go | After | Search | Today | Go | After |
+|---|---|---|---|---|---|---|---|
+| ללא גלוטן | 50 | 0 | 50 | gluten free bread | 21 | 1 | 20 |
+| לחם בלי גלוטן | 3 | 0 | 36 | gluten-free pasta | 4 | 0 | 15 |
+| לחם ללא גלוטן | 37 | 1 | 36 | sugar free chocolate | 29 | 4 | 33 |
+| ללא סוכר | 50 | 0 | 50 | lactose free milk | 11 | 3 | 8 |
+| שוקולד ללא סוכר | 49 | 6 | 43 | no added sugar | 50 | 4 | 50 |
+| עוגיות ללא סוכר | 46 | 5 | 41 | cookies without sugar | 0 | 0 | 23 |
+| קטשופ ללא תוספת סוכר | 2 | 0 | 2 | ketchup no salt | 1 | 0 | 1 |
+| קולה ללא סוכר | 10 | 0 | 12 | ללא בוטנים | 3 | 3 | 0 |
+| ללא לקטוז | 21 | 10 | 14 | חטיף גרנולה בלי בוטנים | 0 | 0 | 0 |
+| חלב בלי לקטוז | 2 | 0 | 8 | שוקולד בלי חלב | 1 | 1 | 0 |
+| ללא מלח | 29 | 3 | 26 | ללא חלב | 50 | 49 | 1 |
+| קפה נטול קפאין | 10 | 1 | 9 | peanut free | 5 | 5 | 0 |
+| gluten free | 50 | 0 | 50 | nut free | 2 | 2 | 0 |
+| milk free chocolate | 10 | 10 | 0 | ללא גלוטן ובוטנים | 0 | 0 | 0 |
+| ללא גלוטן וללא בוטנים | 0 | 0 | 0 | שוקולד ללא סוכר וללא חלב | 0 | 0 | 0 |
+
+A product that goes is one no chain's name vouches for and whose own English name is held back, or whose label says low. Some of them do fit, their labels cut short ("האופה - קמח לחם ללא").
+
 ## Left as it is
 
-- The site reads names, not ingredients. A "without" search shows the products whose names say so; it is no statement about allergens, and a product that has none of the thing but does not say so in its names is not shown.
+- Two kilograms and two litres are one size in the index, so "2 קילו סוכר" shows a two-litre cola whose name says "ללא סוכר".
+- An attached letter can be part of the word: "מסטיק עם שוקולד" finds a chocolate "סטיק".
+- The site reads names, not ingredients. A "without" search shows the products said to be without the thing, by a label or by an English name written by AI that passed its check; it is no statement about allergens. A product that has none of the thing but does not say so is not shown.
 - A word file whose name is too long for the disk: it needs over 150,000 bytes of products sharing one word's first 51 letters.
 
 ## Tests
 
 - Each rule tested on made-up names, in Python and in the script, by the shared cases that hold the two together; a planted bug for each rule and each bound.
 - For every case where today's list is not empty and the search is not a "without" search: the same products in the same places.
-- The peanuts and milk chocolate cases in both languages, "ללא תוספת סוכר", "free range", and one for each diet word: no near match.
+- The table above, by hand; and one search for each kind of rule 8: no near match.
 - The practice half rescored by the project's own scorer, and set against the table above; a difference is explained before the change ships.
 - Then the owner's look on the phone, after the first morning.
 
@@ -81,7 +109,7 @@ The held-out half is scored once, with rows B and C on this search and row A on 
 1. The rules run on an empty list only, "without" searches apart (the owner's change). Run on every search, their matches added after today's, they gained 2 more practice searches, for looser products and more downloads on lists that already work.
 2. "של" and "עם" only. "את", "או" and "גם", and in English "with", "of", "and", "for", "the", "in" and "a", recovered no practice search.
 3. Four letters (ב, ו, ל, מ): adding ה, ש and כ recovered none.
-4. Near matches stop at ten.
+4. Near matches stop at ten, and those lacking only the size come first: otherwise "שישיית מים 1.5 ליטר" leads with beer.
 5. The words of rule 8, wider than the practice searches need: a wrong near match there can harm someone, and "Nothing found" cannot.
 6. The line above near matches, as worded.
-7. English "without" searches are read as the Hebrew ones are: the wrong lists are as wrong there.
+7. Who may say "without": the labels alone would lose about a fifth of the products said to be without gluten, since chains cut names short; every model name would let a held one call cookies gluten free whose label says only "no added sugar".
