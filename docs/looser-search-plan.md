@@ -20,7 +20,7 @@
 | The baseline is clean | 4,985 planted bugs, none stale; `tests/test_wordindex.py` 45 passed (6 s), `tests/test_search_js.py` 233 passed (21 s) | run in this worktree |
 | The full suite's baseline | 4,573 tests and 1 skipped, 99.91% coverage | README, from CI on 22 December |
 | The rules below give the design's figures | 41 practice searches gained, none lost; no list moved outside "without" searches; two products dropped in the 11 that are | a prototype following these rules to the letter, over the site's own files |
-| The "without" rule keeps what fits | nothing dropped from 19 of the searches for no gluten, sugar, lactose, salt, skin, caffeine or alcohol; every product dropped from "ללא בוטנים", "peanut free", "nut free", "milk free chocolate", "שוקולד בלי חלב" | the same prototype |
+| The "without" rule keeps what fits | nothing dropped from any of the 22 searches tried for no gluten, sugar, lactose, salt, skin, caffeine or alcohol that show something today; every product dropped from "ללא בוטנים", "peanut free", "nut free", "milk free chocolate", "שוקולד בלי חלב" | the same prototype |
 | `lookup` has one caller outside tests | `offline/names/score.py:167`; the site's build uses only `files` | grep |
 | No file the index publishes changes | the rules read names and sizes already filed | `shopper.wordindex.entry` |
 | Lambda's memory and time do not change | the site run neither imports `looser` nor writes another file | the same; read again on the first morning |
