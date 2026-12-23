@@ -59,8 +59,8 @@ None. Every task edits `search.js`, the pinned page bytes and `scripts/mutation_
 ## Review Focus
 
 1. **Two things ruled out** ("ללא גלוטן ובוטנים", "no gluten or soy"): nothing holding the second thing is ever added. (Task 3)
-2. **A half-typed "without" search:** a start stored as its first 50 only cannot judge the rest, so today's list stands. (Task 3)
-3. **A word file that does not load** during a "without" search: today's list, never an emptied one; and no near line about a list nobody could read. (Tasks 3 and 4)
+2. **A half-typed "without" search:** a start stored as its first 50 only cannot bring others in, so nothing is added; today's products are judged by the names today's search has for them (Deviations, the fix wave). (Task 3)
+3. **A word file that does not load** during a "without" search: today's products, judged the same way (Deviations, Task 4b); and no near line about a list nobody could read. (Tasks 3 and 4)
 4. **An English near match keeps its English name,** though the product lacks one of the words typed. (Task 4)
 5. **A quick typist:** an old search's slower answer never replaces a newer one's, with more files to wait for. (Task 4)
 
@@ -270,6 +270,16 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 - **2026-12-23, Task 4b, the owner's decision.** Step 7 left today's list unjudged when a file failed on a "without" search, so "peanut free" could list peanuts. The owner: what cannot be confirmed goes, then too. Step 3's stop, a half-typed word, stays as it is.
 - **2026-12-23, Task 5, found before it was built.** The scorer gives every product `Extra("", names)`, an English name never shown, and rule 6 lets only a shown one vouch: row C would have judged "without" searches as the site does not. `names score` gains `--release <release file>`: a name is shown unless the release holds it back. The practice run uses the live release, 2026-12-22.1.
 - **2026-12-23, Task 5 Step 3, the practice half scored** with the real scorer (201901Z-score-33e8, at 343e6d4, over release 2026-12-22.1): row C, first 10: everyday 45.3%, brand or variant 76.7%, English 60.2%, another chain's name 99.2%, each the plan's expected figure. Row B, the published names alone on this search: 27.3%, 58.9%, 0.0%, 99.2%. The held-out half was not scored.
+
+- **2026-12-23, Task 3, four rulings the plan's text does not show.** `pick` serves after all, one form at a time behind a check of length. The test that ordinary searches are today's takes one in seven of the generated searches, at both limits. The looser step asks once more for a manifest today's search could not read, which rescues a single failure. When the manifest itself is down, an emptied "without" list shows the line about the network, since today's search needed that file too.
+- **2026-12-24, the whole-branch review and its fix wave** (3dcc416, 5e2588a). The review: ready to merge, with fixes. Its one Critical point: any way of saying "without" that the tables lack brought a near list of the very products ("חטיף נקי מבוטנים": ten peanut snacks). Changed:
+  1. No near match for a search that names one of the twelve things, or sesame, however it says so. Tried on 723 phrasings over real names: 356 brought a near list holding the thing before, none after. The practice half keeps 40 of its 41 gains.
+  2. נטולות, נטולה, נטולים and בלא are "before" words; more words stop near matches (the design, rule 8).
+  3. In a name, ו and "and" carry a "without" on for sugar and salt alone. A two-letter short form says nothing at a name's end. A ל after מ is a millilitre.
+  4. Step 3's stop judges a "without" search as a failed file does.
+  5. **The owner, 23 December:** a label cut off at "without" itself no longer counts with a hidden name of the model's; at least one letter of the thing must be left. 13 products leave the gluten lists and 13 the sugar lists; four of the design's 30 hand rows change.
+  6. The scorer refuses a release that is not the run's, or whose names are off or not shown.
+- **2026-12-24, the practice half scored again** on the finished code (222228Z-score-52a9, at 5e2588a, release 2026-12-22.1): row C, first 10: everyday 45.3%, brand or variant 76.1%, English 60.2%, another chain's name 99.2%.
 
 ## Questions for the owner
 
