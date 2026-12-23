@@ -1143,6 +1143,14 @@ def test_a_file_the_manifest_names_missing_is_refused(site):
     assert check_site(site) == []                                               # no leaf file asked of a big node
 
 
+def test_a_node_of_as_many_parts_as_products_is_taken(site):
+    """A node's parts run from 0 to its count, the count included: a big node with one product a file."""
+    (site / WORD_MANIFEST).write_bytes(b'{"v":1,"nodes":{"ab":[2,2,1]}}')
+    for part in range(2):
+        (site / node_key("ab", part)).write_bytes(b"[]")
+    assert check_site(site) == []
+
+
 def test_word_files_without_a_manifest_are_refused(site):
     (site / WORD_MANIFEST).unlink()
     assert check_site(site) == [f"{WORD_MANIFEST}: missing, though search/w/ holds word files"]
@@ -1174,7 +1182,7 @@ def test_each_manifest_the_twins_read_as_no_index_is_refused(site):
         (site / key).write_bytes(body)
     assert check_site(site) == []                                               # the premise: the twins' index passes
     cases = [(what, value) for what, _, key, value in wrong_shapes(built) if key == WORD_MANIFEST]
-    assert len(cases) == 12 and {"version true", "a node's count true"} <= {what for what, _ in cases}
+    assert len(cases) == 15 and {"version true", "a node's count true"} <= {what for what, _ in cases}
     for what, value in cases:
         (site / WORD_MANIFEST).write_bytes(json.dumps(value, ensure_ascii=False).encode())
         assert check_site(site) == [f"{WORD_MANIFEST}: not a manifest of version 1"], what

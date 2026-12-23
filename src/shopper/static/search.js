@@ -69,31 +69,47 @@
    file that cannot be read leaves today's list, and when nothing is shown after a request failed, the failure message
    shows. The list is followed by the flagged sentence when only a node's first 50 were stored. A manifest is read
    only when it is an object whose v is 1 (true is not) and whose nodes are an object, a node only when its value is
-   three whole numbers, and a word file only when it is a list of word entries, each a list of strings but for a whole
-   number p in its fourth place, with one name or more: anything else reads as a file that cannot be read, as in
-   Python. While today's lookup waits on the network (the list of pieces, or the query's piece, not answered yet) and
-   the query has a word of two characters, the word step's first file is asked for at once, not after the lookup
-   (q70): as soon as the manifest is in, the search asks for the file the word step reads first (firstWordKey: a leaf's
-   file, or part 0), and the word step then reads that request; later parts wait for the word step. Once both are in,
-   the lookup ends at once and the word step asks for its own files, so nothing is asked for early. A search whose list
-   today holds 50 may ask for that file and read none. An early request still on its way when the word step reaches it
-   is shared; one that has failed by then is asked for once more by the word step, which judges it as before.
+   three whole numbers, its parts from 0 to its count, and a word file only when it is a list of word entries, each a
+   list of strings but for a whole number p in its fourth place, with one name or more: anything else reads as a file
+   that cannot be read, as in Python. While today's lookup waits on the network (the list of pieces, or the query's
+   piece, not answered yet) and the query has a word of two characters, the word step's first file is asked for at
+   once, not after the lookup (q70): as soon as the manifest is in, the search asks for the file the word step reads
+   first (firstWordKey: a leaf's file, or part 0), and the word step then reads that request; later parts wait for the
+   word step. Once both are in, the lookup ends at once and the word step asks for its own files, so nothing is asked
+   for early. A search whose list today holds 50 may ask for that file and read none. An early request still on its
+   way when the word step reaches it is shared; one that has failed by then is asked for once more by the word step,
+   which judges it as before.
 
    The model's English name (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
    T18-R5). A result whose word entry holds an English name, its third field (the name as the product's page shows it,
    "" for none, and "" in every entry read from today's pieces, which asWordEntry puts in the word layout), shows that
-   name under the chain's when every word of the query starts one of its words (tokensOf, startsOne): inside the
-   result's link, so the row stays one tap, in the model's span with the name escaped, and nothing after it: the page
-   says once, under the search box, that AI translated the names (shopper/pages.py). The span is in the JSON between
-   the two ENGLISH markers below; a test holds it to shopper/readings.py's MODEL_SPAN.
+   name under the chain's when every word of the query (of a looser match, every word it matched on) starts one of its
+   words (tokensOf, startsOne): inside the result's link, so the row stays one tap, in the model's span with the name
+   escaped, and nothing after it: the page says once, under the search box, that AI translated the names
+   (shopper/pages.py). The span is in the JSON between the two ENGLISH markers below; a test holds it to
+   shopper/readings.py's MODEL_SPAN.
+
+   A looser search (docs/looser-search.md), whose words and rules are shopper/looser.py's: partsOf cuts a search into
+   the parts a product must hold, each in one of its forms, fitsWithout says whether a product's names say it is
+   without a thing, and takesNear whether a search may show near matches. Its table is the JSON between the two LOOSER
+   markers below; a test reads it back. looserFor is what every search of a name shows: the word index's answer when it
+   holds something and the search has no "without", else what the looser step makes of the word files of the search's
+   cheapest part, and when that is nothing, the near matches (nearOf), the products that hold every part but one. That
+   step's files are read quietly: one that fails never brings the failure message, and leaves the word index's answer,
+   of which a "without" search keeps the products whose names, as shown, say they are without the thing. So it does
+   when the index keeps only the first 50 of what its cheapest part is read from.
+   The page says NEAR_LINE above near matches, and CAUTION last under any list of a "without" search. A product the
+   looser step brought shows its English name when that holds every word the product matched on (looserFor's matched),
+   any other when it holds every word typed.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
    answer that arrives after the query changed is not shown. Results are written as text the script has escaped; they
    go in a box it adds after the search box, or after the scan button where the page has one. It exports normalize,
    pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and FAILED, the
-   word index's tokensOf, asWordEntry, stepOf, pickNode, wordsFor and firstWordKey, and the picker's NAMES, PICK_KEY
-   and functions, when `module` exists, for tests/search_harness.js. */
+   word index's tokensOf, asWordEntry, stepOf, pickNode, wordsFor and firstWordKey, the looser search's partsOf,
+   fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when `module` exists, for
+   tests/search_harness.js. */
 "use strict";
 
 const NORMALIZE = /*NORMALIZE*/{
@@ -120,6 +136,124 @@ const YOURS = "Your store";          // the root's shortcut to the picked store 
 const ENGLISH = /*ENGLISH*/{
   "span": "<span class=\"by-ai\" lang=\"en\">{}</span>"
 }/*ENGLISH*/;
+const LOOSER = /*LOOSER*/{
+  "small": ["\u05e9\u05dc", "\u05e2\u05de"],
+  "attached": ["\u05d1", "\u05d5", "\u05dc", "\u05de"],
+  "before": {
+    "he": [
+      "\u05d1\u05dc\u05d9", "\u05dc\u05dc\u05d0", "\u05d1\u05dc\u05d0", "\u05e0\u05d8\u05d5\u05dc",
+      "\u05e0\u05d8\u05d5\u05dc\u05ea", "\u05e0\u05d8\u05d5\u05dc\u05d9", "\u05e0\u05d8\u05d5\u05dc\u05d5\u05ea",
+      "\u05e0\u05d8\u05d5\u05dc\u05d4", "\u05e0\u05d8\u05d5\u05dc\u05d9\u05de", "\u05d5\u05d1\u05dc\u05d9",
+      "\u05d5\u05dc\u05dc\u05d0", "\u05d5\u05d1\u05dc\u05d0", "\u05d5\u05e0\u05d8\u05d5\u05dc",
+      "\u05d5\u05e0\u05d8\u05d5\u05dc\u05ea", "\u05d5\u05e0\u05d8\u05d5\u05dc\u05d9",
+      "\u05d5\u05e0\u05d8\u05d5\u05dc\u05d5\u05ea", "\u05d5\u05e0\u05d8\u05d5\u05dc\u05d4",
+      "\u05d5\u05e0\u05d8\u05d5\u05dc\u05d9\u05de"
+    ],
+    "en": ["no", "without"]
+  },
+  "said": {"he": ["\u05dc\u05dc\u05ea", "\u05dc\u05ea"], "en": ["non"]},
+  "added": [
+    "\u05ea\u05d5\u05e1\u05e4\u05ea", "\u05ea\u05d5\u05e1\u05e4", "\u05ea\u05d5\u05e1", "\u05ea\u05d5", "\u05ea",
+    "added"
+  ],
+  "also": ["\u05d0\u05d5", "and", "or", "nor"],
+  "marks": [",", "/", "+", "&", ";"],
+  "free_otherwise": ["range", "from", "of"],
+  "low": [
+    "\u05d3\u05dc", "\u05d3\u05dc\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea\u05ea",
+    "\u05de\u05d5\u05e4\u05d7\u05ea\u05d9", "low", "reduced"
+  ],
+  "units": {
+    "kg": [
+      "\u05e7\u05d9\u05dc\u05d5", "\u05e7\u05d9\u05dc\u05d5\u05d2\u05e8\u05de", "\u05e7\u05d2", "kilo", "kilos", "kg"
+    ],
+    "l": [
+      "\u05dc\u05d9\u05d8\u05e8", "\u05dc\u05d9\u05d8\u05e8\u05d9\u05de", "\u05dc", "liter", "liters", "litre",
+      "litres", "l"
+    ],
+    "g": ["\u05d2\u05e8\u05de", "\u05d2\u05e8", "\u05d2", "gram", "grams", "g"],
+    "ml": ["\u05de\u05d9\u05dc\u05d9\u05dc\u05d9\u05d8\u05e8", "\u05de\u05dc", "ml"]
+  },
+  "alone": [
+    "\u05e7\u05d9\u05dc\u05d5", "\u05e7\u05d9\u05dc\u05d5\u05d2\u05e8\u05de", "\u05dc\u05d9\u05d8\u05e8", "kilo",
+    "liter", "litre"
+  ],
+  "fractions": {"0.5": ["\u05d7\u05e6\u05d9", "half"], "0.25": ["\u05e8\u05d1\u05e2", "quarter"]},
+  "half_more": "\u05d5\u05d7\u05e6\u05d9",
+  "vav": "\u05d5",
+  "lamed": "\u05dc",
+  "mem": "\u05de",
+  "things": [
+    {"starts": ["\u05d2\u05dc\u05d5\u05d8\u05e0", "gluten"], "short": ["\u05dc\u05dc\u05d2", "\u05dc\u05d2"]},
+    {
+      "starts": ["\u05e1\u05d5\u05db\u05e8", "sugar"],
+      "short": [
+        "\u05dc\u05dc\u05e1", "\u05dc\u05dc\u05ea\u05e1", "\u05dc\u05dc\u05ea\u05e1\u05db", "\u05dc\u05e1",
+        "\u05dc\u05ea\u05e1", "\u05d6\u05d9\u05e8\u05d5", "zero", "unsweetened"
+      ],
+      "carried": true
+    },
+    {
+      "starts": ["\u05de\u05dc\u05d7", "salt"],
+      "short": ["\u05dc\u05dc\u05ea\u05de", "\u05dc\u05dc\u05de", "unsalted"],
+      "carried": true
+    },
+    {"starts": ["\u05dc\u05e7\u05d8\u05d5\u05d6", "lactose"], "short": []},
+    {"starts": ["\u05d7\u05dc\u05d1", "milk", "dairy"], "short": []},
+    {"starts": ["\u05d1\u05d5\u05d8\u05e0", "peanut"], "short": []},
+    {"starts": ["\u05d0\u05d2\u05d5\u05d6", "nut"], "short": []},
+    {"starts": ["\u05d1\u05d9\u05e6", "egg"], "short": []},
+    {"starts": ["\u05e1\u05d5\u05d9\u05d4", "soy"], "short": []},
+    {"starts": ["\u05e9\u05d5\u05de\u05e0", "fat"], "short": []},
+    {"starts": ["\u05e7\u05e4\u05d0\u05d9\u05e0", "caffeine"], "short": ["decaf"]},
+    {"starts": ["\u05d0\u05dc\u05db\u05d5\u05d4\u05d5\u05dc", "alcohol"], "short": []}
+  ],
+  "others": [
+    "\u05e1\u05d5\u05db\u05e8\u05dc\u05d5\u05d6", "\u05e1\u05d5\u05db\u05e8\u05d6\u05d9\u05ea",
+    "\u05e1\u05d5\u05db\u05e8\u05d9\u05d4", "\u05e1\u05d5\u05db\u05e8\u05d9\u05d5",
+    "\u05e1\u05d5\u05db\u05e8\u05d9\u05d9", "\u05e1\u05d5\u05db\u05e8\u05d9\u05ea", "\u05d7\u05dc\u05d1\u05d5\u05e0",
+    "\u05d7\u05dc\u05d1\u05d4", "eggplant", "nutmeg"
+  ],
+  "diet": [
+    "\u05dc\u05dc", "\u05d8\u05d1\u05e2\u05d5\u05e0", "\u05d8\u05d9\u05d1\u05e2\u05d5\u05e0",
+    "\u05e6\u05de\u05d7\u05d5\u05e0", "\u05e6\u05de\u05d7\u05d9", "\u05db\u05e9\u05e8", "\u05e4\u05e1\u05d7",
+    "\u05d7\u05dc\u05d0\u05dc", "\u05e4\u05e8\u05d5\u05d5", "\u05e4\u05e8\u05d5\u05d4",
+    "\u05e4\u05d0\u05e8\u05d5\u05d5", "\u05e6\u05dc\u05d9\u05d0\u05e7", "\u05e8\u05d2\u05d9\u05e9",
+    "\u05d2\u05dc\u05d5\u05d8\u05e0", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal",
+    "parve", "pareve", "gluten", "celiac", "coeliac", "sensitiv", "intoleran", "diabet", "\u05db\u05e9\u05dc\u05e4",
+    "pesach", "\u05d5\u05d9\u05d2\u05e0", "\u05d5\u05d9\u05d2\u05d0\u05e0", "keto", "\u05e7\u05d8\u05d5\u05d2",
+    "diet", "\u05d3\u05d9\u05d0\u05d8", "non", "low", "\u05de\u05d5\u05e4\u05d7\u05ea"
+  ],
+  "diet_things": [
+    "\u05e9\u05d5\u05de\u05e9\u05d5\u05de", "\u05e9\u05e7\u05d3", "\u05dc\u05d5\u05d6", "\u05e7\u05e9\u05d9\u05d5",
+    "\u05e4\u05d9\u05e1\u05d8\u05d5\u05e7", "\u05e4\u05e7\u05d0\u05e0", "\u05de\u05e7\u05d3\u05de\u05d9",
+    "\u05e7\u05d5\u05e7\u05d5\u05e1", "\u05d7\u05d9\u05d8\u05d4", "\u05d7\u05d9\u05d8\u05d9\u05de",
+    "\u05db\u05d5\u05e1\u05de", "\u05e9\u05d9\u05e4\u05d5\u05e0", "\u05e9\u05e2\u05d5\u05e8\u05d4",
+    "\u05e9\u05d9\u05d1\u05d5\u05dc\u05ea", "\u05d3\u05d2\u05d9\u05de", "\u05d7\u05e8\u05d3\u05dc",
+    "\u05d8\u05d7\u05d9\u05e0", "\u05e1\u05dc\u05e8\u05d9", "\u05ea\u05d5\u05e8\u05de\u05d5\u05e1",
+    "\u05e9\u05e8\u05d9\u05de\u05e4\u05e1", "\u05e1\u05e8\u05d8\u05e0", "\u05d7\u05e1\u05d9\u05dc\u05d5\u05e0",
+    "\u05e6\u05d3\u05e4", "\u05e1\u05d5\u05dc\u05e4\u05d9\u05d8", "\u05d2\u05d5\u05e4\u05e8\u05d9\u05ea", "sesame",
+    "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan", "macadamia", "coconut", "wheat", "spelt", "rye",
+    "barley", "oat", "fish", "mustard", "tahini", "celery", "lupin", "shrimp", "prawn", "crab", "lobster",
+    "shellfish", "sulphite", "sulfite"
+  ],
+  "diet_inside": ["free", "allerg", "\u05d0\u05dc\u05e8\u05d2"],
+  "diet_words": [
+    "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf", "\u05d3\u05dc\u05d9",
+    "\u05d3\u05dc\u05d5\u05ea", "\u05e7\u05d8\u05d5", "\u05e0\u05e7\u05d9", "\u05e0\u05e7\u05d9\u05d9\u05d4",
+    "\u05e0\u05e7\u05d9\u05d5\u05ea", "\u05e0\u05e7\u05d9\u05d9\u05de", "\u05e4\u05d7\u05d5\u05ea",
+    "\u05de\u05d4\u05d3\u05e8\u05d9\u05e0", "\u05d1\u05d3\u05e6"
+  ],
+  "diet_typed": [
+    "\u05dc\u05d0", "\u05d5\u05dc\u05d0", "\u05e9\u05dc\u05d0", "\u05d0\u05d9\u05e0", "\u05d5\u05d0\u05d9\u05e0",
+    "\u05e9\u05d0\u05d9\u05e0", "\u05d0\u05d9\u05e0\u05d5", "\u05d0\u05d9\u05e0\u05d4", "\u05d0\u05d9\u05e0\u05de",
+    "\u05d0\u05d9\u05e0\u05e0", "\u05e9\u05d0\u05d9\u05e0\u05d5", "\u05e9\u05d0\u05d9\u05e0\u05d4",
+    "\u05e9\u05d0\u05d9\u05e0\u05de", "\u05e9\u05d0\u05d9\u05e0\u05e0", "\u05d1\u05dc\u05d2", "\u05d1\u05dc\u05e1",
+    "\u05d0\u05e4\u05e1", "safe", "veg"
+  ],
+  "diet_whole": ["w/o", "0", "0%", "0.0", "0.0%"],
+  "diet_attached": ["\u05d5", "\u05d4", "\u05dc", "\u05d1", "\u05e9", "\u05de", "\u05db"]
+}/*LOOSER*/;   // the words of a looser search: shopper/looser.py's WORDS
 
 // search
 
@@ -178,6 +312,8 @@ const KINDS = ["leaf", "whole", "start"];    // pickNode's preference, first to 
 const FLAGGED = "There may be more matches. Type more letters to find them.";   // a flagged list of 1 to 49
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
 const FLAGGED_NONE = "Nothing found yet. Type more of the name to find matches.";
+const NEAR_LINE = "Nothing has all of those words. These have all but one.";      // above near matches
+const CAUTION = "Going by product names, some written by AI. Check the label.";   // last, under a "without" list
 
 function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by code point
   let i = 0;
@@ -233,11 +369,14 @@ function stepOf(query, entry) {
   return stepIn(wanted, wanted.split(" "), entry);
 }
 
-function ranked(query, words, entries) {   // by step, then the normalised title, then the barcode
-  return entries
-    .map((entry) => [stepIn(query, words, entry), entry])
+function inOrder(stepped) {   // each [its step, the entry]: by step, then the normalised title, then the barcode
+  return stepped
     .sort(([a, x], [b, y]) => a[0] - b[0] || a[1] - b[1] || textOrder(x[4], y[4]) || textOrder(x[0], y[0]))
     .map(([, entry]) => entry);
+}
+
+function ranked(query, words, entries) {
+  return inOrder(entries.map((entry) => [stepIn(query, words, entry), entry]));
 }
 
 function holdsWords(words, entry) {   // every word starts a token of some name
@@ -245,8 +384,9 @@ function holdsWords(words, entry) {   // every word starts a token of some name
   return words.every((word) => tokens.some((held) => startsOne(word, held)));
 }
 
-function isNode(value) {   // a manifest's node: [count, parts, whole], three whole numbers
-  return Array.isArray(value) && value.length === 3 && value.every(Number.isInteger);
+function isNode(value) {   // a manifest's node: [count, parts, whole], whole numbers, parts from 0 to count
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isInteger) &&
+    value[1] >= 0 && value[1] <= value[0];
 }
 
 function isWordEntry(value) {   // a list of strings but for a whole number p in its fourth place, with one name or more
@@ -298,7 +438,7 @@ function nodeKeys(node) {   // the files a node's search reads, in order: a leaf
 
 function firstWordKey(manifest, query) {   // the word file wordsFor reads first, known before today's list, or null
   const node = nodeFor(manifest, normalize(query).split(" "));   // a word of one character walks nothing (pickNode)
-  return node === null ? null : (nodeKeys(node)[0] ?? null);   // null for a node of no parts
+  return node === null ? null : nodeKeys(node)[0];
 }
 
 async function wordsFor(get, query, today) {   // today's list and the word index's best matches, ranked
@@ -338,6 +478,347 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
   return { shown: ranked(wanted, words, shown.concat(added)).slice(0, MAX_SHOWN), flagged, read };
 }
 
+// a looser search: its parts, who may say "without", and what it shows (shopper/looser.py's twin, rule by rule)
+
+const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);
+const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // after which a name may be cut in the thing
+const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);
+const SHORT = LOOSER.things.flatMap((row) => row.short);
+const SHORT_LAMED = SHORT.filter((word) => word.startsWith(LOOSER.lamed));
+const AS_TYPED = SHORT.concat(LOOSER.said.he, LOOSER.diet_typed);   // stop near matches as typed
+const AVOIDED = LOOSER.things.flatMap((row) => row.starts).concat(LOOSER.diet_things);   // no near match for these
+const DIET = LOOSER.diet.concat(LOOSER.diet_inside);
+const HALVES = Object.values(LOOSER.fractions).flat().concat(LOOSER.half_more);   // before a lamed: a litre
+const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.diet_words);
+const SMALLER = { kg: "g", l: "ml" };   // what less than one kilo or litre is written in
+const ATTACHED_FROM = 4;   // the characters a word needs for its first letter to come off
+const START_FROM = 4;      // the characters a half-typed thing, or word of a diet, needs to be known
+const LEFT_ENOUGH = 3;     // the letters of the thing a cut name needs to say it alone
+const LAST_ENOUGH = 3;     // the letters a short form needs to say it as a name's last run
+const NEAR = 10;           // the near matches shown, at most
+const NEAR_PARTS = 3;      // the parts a search needs to have any
+const FREE = "-free";
+
+function lengthOf(text) {   // in code points, as Python counts
+  return Array.from(text).length;
+}
+
+function unitOf(word) {   // "kg", "l", "g" or "ml", or undefined
+  return Object.keys(LOOSER.units).find((unit) => LOOSER.units[unit].includes(word));
+}
+
+function thousandths(amount) {   // "1.5" as 1500: amounts are worked in whole thousandths, never in parts of one
+  const [whole, part = ""] = amount.split(".");
+  return Number(whole) * 1000 + Number(part.padEnd(3, "0"));
+}
+
+function sizeAt(words, at) {   // [how many words from `at` make a size, the size word the index files], or null
+  const word = words[at];
+  const after = words[at + 1] ?? "";
+  const typed = /^([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)$/.exec(word);
+  const fraction = Object.keys(LOOSER.fractions).find((amount) => LOOSER.fractions[amount].includes(word));
+  let amount = 1000;
+  let unit;
+  let used = 1;
+  if (typed !== null) {
+    amount = thousandths(typed[1]);
+    unit = unitOf(typed[2] || after);
+    if (typed[2] === "") used = 2;
+  } else if (fraction !== undefined && SMALLER[unitOf(after)] !== undefined) {
+    amount = thousandths(fraction);
+    unit = unitOf(after);
+    used = 2;
+  } else if (LOOSER.alone.includes(word)) {
+    unit = unitOf(word);
+  }
+  if (unit === undefined) return null;
+  if (SMALLER[unit] !== undefined) {
+    if (fraction === undefined && words[at + used] === LOOSER.half_more) {
+      amount += 500;
+      used += 1;
+    }
+    if (amount < 1000) return [used, amount + SMALLER[unit]];   // thousandths of a kilo are grams
+  }
+  return [used, amount / 1000 + unit];
+}
+
+function formsOf(word) {   // the word and, from four characters, the word without a first letter that attaches
+  return lengthOf(word) >= ATTACHED_FROM && LOOSER.attached.includes(word[0]) ? [[word], [word.slice(1)]] : [[word]];
+}
+
+function isSeveral(word) {   // a word that names more than one thing by itself, a mark between them
+  return LOOSER.marks.some((mark) => word.includes(mark));
+}
+
+function isSecond(word) {   // a second thing: "or" and "and", a word they are attached to, or a word with a mark
+  const attached = word.startsWith(LOOSER.vav) && !BEFORE.includes(word) && word !== LOOSER.half_more;
+  return attached || LOOSER.also.includes(word) || isSeveral(word);
+}
+
+function partsOf(words) {   // a normalised search's parts, and whether the looser step may add products
+  const parts = [];
+  const things = new Set();       // the places of the words a "without" names
+  let since = words.length;       // the place a second thing counts from
+  let ordinaryAt = null;          // the place of the word the last part was made of, by rule 5
+  let at = 0;
+  const without = (place, word) => {
+    things.add(place);
+    return { forms: [[word]], without: true, size: false };
+  };
+  while (at < words.length) {
+    const word = words[at];
+    const size = sizeAt(words, at);
+    if (BEFORE.includes(word) && at + 1 < words.length) {
+      const thing = LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ? at + 2 : at + 1;
+      parts.push(without(thing, words[thing]));
+      since = Math.min(since, thing + 1);
+      at = thing + 1;
+    } else if (word === "free" && ordinaryAt === at - 1 && /^[a-z0-9-]+$/.test(words[at - 1]) &&
+        !(at + 1 < words.length && "range".startsWith(words[at + 1]))) {
+      parts[parts.length - 1] = without(at - 1, words[at - 1]);
+      since = 0;
+      at += 1;
+    } else if (word.endsWith(FREE) && word !== FREE) {
+      parts.push(without(at, word.slice(0, -FREE.length)));
+      since = 0;
+      at += 1;
+    } else if (size !== null) {
+      const [used, filed] = size;
+      parts.push({ forms: [words.slice(at, at + used), [filed]], without: false, size: true });
+      at += used;
+    } else {
+      if (!LOOSER.small.includes(word)) {
+        parts.push({ forms: formsOf(word), without: false, size: false });
+        ordinaryAt = at;
+      }
+      at += 1;
+    }
+  }
+  const second = words.some((word, place) =>
+    (things.has(place) ? isSeveral(word) : place >= since && isSecond(word)));
+  return { parts, adds: !second };
+}
+
+function runsOf(name) {   // a normalised name's runs of letters and runs of digits, in order
+  return name.match(/\p{L}+|\p{N}+/gu) || [];
+}
+
+function startsWithOne(text, starts) {
+  return starts.some((start) => text.startsWith(start));
+}
+
+// a thing as names may write it: its starts, its short forms, the starts of what is never it, whether it has a row, and
+// whether "and" brings it the "without" of the thing before it
+function thingOf(word) {
+  const other = startsWithOne(word, LOOSER.others);
+  const row = other ? undefined : LOOSER.things.find(({ starts }) => starts.some((start) =>
+    word.startsWith(start) || (lengthOf(word) >= START_FROM && start.startsWith(word))));
+  return row === undefined ? { starts: [word], short: [], others: other ? [] : LOOSER.others, row: false }
+    : { starts: row.starts.concat(word), short: row.short, others: LOOSER.others, row: true, carried: row.carried };
+}
+
+function named(run, { starts, others }, last) {   // whether a run of a name is the thing
+  const cut = last && !starts.includes(run) && others.some((other) => other.startsWith(run));   // another, cut short
+  return startsWithOne(run, starts) && !startsWithOne(run, others) && !cut;
+}
+
+function says(name, thing) {   // whether one name says it is without the thing
+  const runs = runsOf(name);
+  const runAt = (place) => runs[place] ?? "";
+  const isLast = (place) => place === runs.length - 1;
+  const held = (place) => named(runAt(place), thing, isLast(place));
+  const joined = (place) =>   // the thing, "and" attached to it
+    thing.carried && runAt(place).startsWith(LOOSER.vav) && named(runAt(place).slice(1), thing, isLast(place));
+  return runs.some((run, at) => {
+    const before = runAt(at - 1);
+    const after = runAt(at + 1);
+    const lamed = run === LOOSER.lamed && before !== LOOSER.mem;   // after a mem, a millilitre
+    if (thing.short.includes(run) && (!isLast(at) || lengthOf(run) >= LAST_ENOUGH)) return true;
+    if (lamed && thing.short.includes(run + after)) return true;
+    if (SHORT_LAMED.includes(run) && joined(at + 1)) return true;
+    if (run === "free" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;
+    const litre = lamed && (HALVES.includes(before) || /^\p{N}/u.test(before));
+    if (!SAID.includes(run) && (!lamed || litre)) return false;
+    const place = LOOSER.added.includes(after) ? at + 2 : at + 1;
+    return held(at + 1) || held(place) || joined(place + 1) ||
+      (thing.carried && runAt(place + 1) === "and" && held(place + 2));
+  });
+}
+
+function leftOf(name, { starts }) {   // how many letters of the thing a name cut in it ends with; 0: any other name
+  const runs = runsOf(name);
+  const end = Math.max(-1, ...runs.map((run, place) => (CUT.includes(run) ? place : -1)));
+  const rest = end === -1 ? [] : runs.slice(end + 1);
+  if (rest.length > 0 && LOOSER.added.includes(rest[0])) rest.shift();
+  return rest.length === 1 && starts.some((start) => start.startsWith(rest[0])) ? lengthOf(rest[0]) : 0;
+}
+
+function callsLow(name, thing) {   // whether a name calls the product low in the thing; in doubt at its end, it does
+  const runs = runsOf(name);
+  return runs.some((run, at) => LOOSER.low.includes(run) && named(runs[at + 1] ?? "", thing, false));
+}
+
+function fitsWithout(entry, word) {   // whether a name that may vouch for it says a word entry is without the thing
+  const thing = thingOf(word);
+  const published = entry.slice(4, 4 + entry[3]);
+  const left = Math.max(0, ...published.map((name) => leftOf(name, thing)));
+  if (published.some((name) => says(name, thing))) return true;
+  if (thing.row && left >= LEFT_ENOUGH) return true;
+  if (entry[2] === "" || published.some((name) => callsLow(name, thing))) return false;
+  if (says(normalize(entry[2]), thing)) return true;
+  return left > 0 && entry.slice(4 + entry[3]).some((name) => says(name, thing));
+}
+
+function begins(run, starts) {   // starts with one of the starts or, from four characters, is the beginning of one
+  return startsWithOne(run, starts) || (lengthOf(run) >= START_FROM && starts.some((start) => start.startsWith(run)));
+}
+
+function lessLetters(run) {   // a run, then without one letter that attaches, then without two
+  const forms = [run];
+  while (forms.length < 3 && LOOSER.diet_attached.includes(run[forms.length - 1])) forms.push(run.slice(forms.length));
+  return forms;
+}
+
+function takesNear(words) {   // whether a search may show near matches: not one about a diet, or a thing to avoid
+  const asTyped = (word) => runsOf(word).concat(word.replace(/\P{L}/gu, "")).some((run) => AS_TYPED.includes(run));
+  const isAvoided = (form) => begins(form, AVOIDED) && !startsWithOne(form, LOOSER.others);
+  const isDiet = (form) => NOT_NEAR.includes(form) || begins(form, DIET);
+  return !words.some((word) => LOOSER.diet_whole.includes(word) || word.endsWith("less") ||
+    LOOSER.diet_inside.some((part) => word.includes(part)) || asTyped(word) ||
+    runsOf(word).map(lessLetters).some((forms) => forms.some(isAvoided) || forms.slice(0, 2).some(isDiet)));
+}
+
+function canWalk(manifest, words) {   // whether it is a manifest, and each node on the way to one of the words a node
+  const nodes = manifest?.v === WORD_VERSION ? manifest.nodes : null;
+  if (nodes === null || typeof nodes !== "object" || Array.isArray(nodes)) return false;
+  return words.every((word) => Array.from(word).every((_, at, letters) => {
+    const start = letters.slice(0, at + 1).join("");
+    return at === 0 || !Object.prototype.hasOwnProperty.call(nodes, start) || isNode(nodes[start]);
+  }));
+}
+
+function startsOnly(manifest, word) {   // whether products have words that start with it, and none that is it
+  const node = pickNode(manifest, [word]);
+  return node !== null && node.kind === "start";
+}
+
+// The nodes whose files hold every product that holds a part; null: none does. With whole, a word is held only as a
+// whole token.
+function nodesOf(manifest, { forms }, whole = false) {
+  const found = new Map();
+  for (const form of forms) {
+    if (!hasWordOfTwo(form)) return [];   // no file to read for it: the part only filters
+    const node = whole && form.some((word) => startsOnly(manifest, word)) ? null : pickNode(manifest, form);
+    if (node !== null) found.set(node.prefix, node);   // once, though two forms share it
+  }
+  return found.size === 0 ? null : Array.from(found.values());
+}
+
+function costOf(nodes) {   // what a part is picked by, the least first: its nodes' worst kind, then their products
+  return [Math.max(0, ...nodes.map(({ kind }) => KINDS.indexOf(kind))),
+    nodes.reduce((sum, { count }) => sum + count, 0)];
+}
+
+function byCost(a, b) {   // the order of two parts' nodes, the least costly first
+  const [kind, count] = costOf(a);
+  const [otherKind, otherCount] = costOf(b);
+  return kind - otherKind || count - otherCount;
+}
+
+function cheapest(nodes) {   // the nodes of the one part to read, given each part's, or null when no part has any
+  if (nodes.includes(null)) return [];   // a part held by nobody: nothing matches, so nothing is read
+  const some = nodes.filter((held) => held.length > 0);
+  return some.length === 0 ? null : some.sort(byCost)[0];   // a tie: the first in the search, as sort keeps it
+}
+
+async function entriesOf(load, nodes) {   // the products the nodes' files hold, by barcode, or null: a file not read
+  const held = new Map();
+  for (const key of nodes.flatMap(nodeKeys)) {
+    const part = await load(key);
+    if (!Array.isArray(part) || !part.every(isWordEntry)) return null;
+    for (const entry of part) if (!held.has(entry[0])) held.set(entry[0], entry);
+  }
+  return held;
+}
+
+// The near matches in order, each [its entry, the words of the parts it holds]: the products that hold every part but
+// one, a word held only as a whole token. None when a file cannot be read.
+async function nearOf(load, manifest, parts) {
+  const nodes = parts.map((part) => nodesOf(manifest, part, true));
+  const nowhere = nodes.filter((held) => held === null).length;
+  const wanted = nowhere > 0 ? 1 : 2;   // a product that lacks one part holds one of any two
+  const best = nodes.filter((held) => held !== null && held.length > 0).sort(byCost).slice(0, wanted);
+  if (nowhere > 1 || best.length < wanted) return [];
+  const held = await entriesOf(load, best.flat());
+  if (held === null) return [];
+  const groups = parts.map(() => []);   // by the place of the part they lack
+  const matched = new Map();
+  for (const entry of held.values()) {
+    const tokens = new Set(entry.slice(4).flatMap(tokensOf));
+    const forms = parts.map((part) => part.forms.find((form) => form.every((word) => tokens.has(word))));
+    if (forms.filter((form) => form === undefined).length !== 1) continue;
+    const words = forms.flatMap((form) => form || []);
+    matched.set(entry, words);
+    groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry), entry]);
+  }
+  const places = Array.from(parts.keys()).sort((a, b) =>   // those that lack a size, then the smallest group
+    parts[b].size - parts[a].size || groups[a].length - groups[b].length);   // a tie: the search's order
+  return places.flatMap((place) => inOrder(groups[place])).slice(0, NEAR).map((entry) => [entry, matched.get(entry)]);
+}
+
+// wordsFor's answer, or what the looser step makes of it. wordsFor reads through get, the looser step through quietGet;
+// todayRead is false when today's own files could not be read: then there is no near match. A manifest wordsFor could
+// not read is asked for once more by the looser step, which makes up for a single failure.
+async function looserFor(get, quietGet, query, today, todayRead) {
+  const found = await wordsFor(get, query, today);
+  const typed = normalize(query).split(" ");
+  const { parts, adds } = partsOf(typed);
+  const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);
+  const read = new Set(found.read);
+  const answer = (shown = found.shown, flagged = found.flagged, matched = {}, near = false) =>
+    ({ shown, flagged, near, matched, read: Array.from(read) });
+  const load = (key) => {   // the key's JSON, or null when it cannot be read
+    read.add(key);
+    return quietGet(key).catch(() => null);
+  };
+  const filed = parts.flatMap(({ forms }) => forms.flat());
+  if (found.shown.length > 0 && things.length === 0) return answer();
+  if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add
+  if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();
+  const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
+  const judged = (held) => found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
+  // what is left when a file cannot be had, or holds a start's first 50 and no more
+  const failed = () => (things.length > 0 ? answer(judged(new Map()), false) : answer());
+  const manifest = await load(WORD_MANIFEST);
+  if (!canWalk(manifest, filed)) return failed();
+  const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
+  if (picked === null) return answer();
+  const firstOnly = picked.some(({ kind, count }) => kind === "start" && count > WORD_TOP);
+  if (firstOnly && things.length > 0) return failed();
+  const held = await entriesOf(load, picked);
+  if (held === null) return failed();
+
+  const kept = judged(held);
+  const listed = new Set(found.shown.map((entry) => entry[0]));
+  const matched = new Map();
+  const others = [];
+  for (const entry of adds ? held.values() : []) {
+    const forms = parts.map((part) => part.forms.find((form) => holdsWords(form, entry)));
+    if (listed.has(entry[0]) || forms.includes(undefined) || !fits(entry)) continue;
+    const words = forms.flat();
+    matched.set(entry[0], words);
+    others.push([stepIn(words.join(" "), words, entry), entry]);
+  }
+  if (matched.size === 0 && !firstOnly && todayRead && parts.length >= NEAR_PARTS && takesNear(typed)) {
+    const near = await nearOf(load, manifest, parts);
+    return answer(near.map(([entry]) => entry), false,
+      Object.fromEntries(near.map(([[code], words]) => [code, words])), near.length > 0);
+  }
+  const brought = inOrder(others).slice(0, MAX_SHOWN - kept.length);
+  return answer(kept.concat(brought), firstOnly && parts.length > 1,
+    Object.fromEntries(brought.map(([code]) => [code, matched.get(code)])));
+}
+
 function escapeHtml(text) {
   const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
   return String(text).replace(/[&<>"']/g, (char) => escapes[char]);
@@ -355,10 +836,12 @@ function englishLine(english, words) {   // a word entry's English name under th
   return "<span class=\"english\">" + open + escapeHtml(english) + close + "</span>";
 }
 
-function listing(root, found, words, flagged = false) {   // words: the query's; flagged: the 50 end with FLAGGED_FULL
+// words: the query's; flagged: the 50 end with FLAGGED_FULL; matched: barcode -> the words a looser match goes by
+function listing(root, found, words, flagged, matched) {
+  const wordsOf = (code) => (Object.prototype.hasOwnProperty.call(matched, code) ? matched[code] : words);
   const rows = found.map(([code, title, english]) =>
     "<li>" + link(root, code, "<span class=\"as-listed\" lang=\"he\" dir=\"rtl\">" + escapeHtml(title) + "</span>" +
-      englishLine(english, words)) + " <small>" + escapeHtml(code) + "</small></li>");
+      englishLine(english, wordsOf(code))) + " <small>" + escapeHtml(code) + "</small></li>");
   const more = found.length !== MAX_SHOWN ? "" : flagged ? "<p>" + FLAGGED_FULL + "</p>"
     : "<p>Showing up to " + MAX_SHOWN + " names. Type more of the name to narrow them.</p>";
   return "<ul>" + rows.join("") + "</ul>" + more;
@@ -522,7 +1005,7 @@ function startSearch(box, root) {
     }
   }
 
-  async function withWords(query) {   // today's lookup, then the word index's
+  async function withWords(query) {   // today's lookup, then the word index's and the looser step
     if (hasWordOfTwo(query.split(" ")) && todayWaits(query)) {   // only then does an early start win time
       fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
         const first = firstWordKey(manifest, query);
@@ -537,15 +1020,19 @@ function startSearch(box, root) {
     } catch (error) {
       failed = true;   // today's list not known: the word step runs without it
     }
-    const get = (key) => fetched(root + key).catch((error) => {
+    const quietGet = (key) => fetched(root + key);
+    const get = (key) => quietGet(key).catch((error) => {
       failed = true;
       throw error;
     });
-    const found = await wordsFor(get, query, today);
+    const found = await looserFor(get, quietGet, query, today, !failed);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
-    const list = listing(root, found.shown, query.split(" "), found.flagged);   // a flagged 50 ends with its own line
-    return list + (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "");
+    const words = query.split(" ");
+    const list = listing(root, found.shown, words, found.flagged, found.matched);   // a full one ends with its line
+    return (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list +
+      (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "") +
+      (partsOf(words).parts.some((part) => part.without) ? "<p>" + CAUTION + "</p>" : "");
   }
 
   async function answer(raw) {
@@ -659,7 +1146,7 @@ function start() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
-    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey,
+    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey, partsOf, fitsWithout, takesNear, looserFor,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }

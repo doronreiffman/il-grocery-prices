@@ -1,0 +1,565 @@
+"""A looser search: what a search that finds nothing, or says "without", is cut into, which products may be said to be
+without a thing, and what the search then shows (docs/looser-search.md, "The design"; the looser-search plan's Tasks 2
+to 4). The Python twin of `static/search.js`'s `partsOf`, `fitsWithout`, `takesNear` and `looserFor`, which
+tests/test_looser_js.py holds to it.
+
+The table. `WORDS` is every word the rules know, normalised (`shopper.search.normalize`: final letters plain, no quotes)
+and split into Hebrew ("he") and English ("en") where a rule asks which. The script holds the same JSON between two
+`/*LOOSER*/` markers, in ASCII, and a test reads it back.
+
+Parts (`parse`). A search's words are read from the first on, and the first rule that fits takes one or more of them:
+  1. a "before" word with a word after it: a part about the thing named, the word after it, or the one after that when
+     an "added" word stands between ("ללא תוספת סוכר" is about the sugar);
+  2. "free" just after a word of rule 5 in the letters a to z, digits and hyphens, and not before a start of "range":
+     that word's part becomes one about the thing it names. A word ending in "-free" is one about what stands before;
+  3. a size: an amount (at most five digits and three decimals) and a unit, in two words or one; a fraction and a unit
+     of kilos or litres; or a unit that stands alone, for one. "וחצי" after kilos or litres adds a half, but not after a
+     fraction. It has two forms: the words as typed, and the size word the index files ("1.5kg"; below one, "500g");
+  4. a small word: no part;
+  5. any other word: itself and, from four characters, itself without a first letter that attaches (ב, ו, ל or מ).
+A product holds a part when it holds every word of one of its forms.
+
+A second thing. `adds` is False when the search names a second thing with no "without" of its own, since it cannot be
+told from a flavour. A second thing is a word of `also` ("או", "and"), a word "ו" is attached to ("ובוטנים", but not
+"וללא" or "וחצי"), or a word with one of `marks` in it ("חלב/סויה"). Beside a "before" word it counts only after the
+thing; beside "free", anywhere. The word a "without" names is no second thing, unless it has a mark in it: "ללא
+גלוטן/בוטנים" names two itself.
+
+Who may say "without" (`fits_without`). A thing is known by the starts of its row in the table, in both languages: the
+row with a start the thing starts with or, from four characters, that starts with the thing. A thing with no row is
+known by itself. Some words start as a thing does and are another (`others`: "חלבון", protein, is no milk): one of them
+is never read as the thing, and as the thing searched for it has no row. Nor is a name's last run, when it is longer
+than the start and one of them starts with it: the name may be cut inside that word ("ללא חלבו"). A name is cut into
+runs of letters and runs of digits, by the index's own test (`shopper.wordindex`, "Tokens"). It says it is without the
+thing (`_says`) in one of these ways:
+  - a short form of the row ("ללג", "ל.ג"), but for one of two letters as the last run: "לג" may be "לגבר" cut short;
+  - a "said" word, or a lone "ל", before the thing, with an "added" word between them or not. A "ל" right after digits,
+    a fraction or "וחצי" is a litre, and says nothing. Right after "מ" it is a millilitre, and opens no "ל.ג" either;
+  - for a thing whose row is `carried`, sugar or salt, the same before another thing that "ו" or "and" joins this one
+    to ("ללא סוכר ומלח"), or any row's short form that starts with "ל" before "ו" and the thing ("ללת"ס ומלח", but
+    not "זירו ומלח"). Any other thing joined so may be in the product: "ללא סוכר ואגוזים" has nuts;
+  - "free" after the thing, but not before a word of `free_otherwise` ("free range", "free from").
+A name is cut in the thing (`_left`) when it ends in the first letters of it after a "without", an "added" word between
+them or not: chains cut long names short. A product fits when, in this order:
+  - a published name says it, or, for a thing with a row, is cut with three letters or more of the thing left (a thing
+    with no row can share them with another: "שומ" is the start of garlic, fat and sesame);
+  - its English name is shown, no published name calls it low in the thing, and that English name says it, or a
+    published name is cut in the thing, one letter enough, and any name of the model's says it.
+So a name cut at "without" itself, with no letter of what, tells nothing beside a hidden name of the model's, which may
+guess; and a name held back from the pages, whose entry shows no English, finds a product and vouches for nothing.
+
+No near match (`takes_near`). A search about a diet, or that names a thing to avoid, gets none: a wrong one could harm
+someone, and "Nothing found" cannot, so the rule is wide. It is a search with one of these:
+  - a word that holds one of `diet_inside` ("free") or ends in "less", or that is one of `diet_whole` ("w/o", "0%");
+  - a run of letters, or all of a word's letters read as one ("ל.ג" as "לג"), that is a short form of any row, a "said"
+    word in Hebrew, or one of `diet_typed`. As typed alone: "מלא", whole wheat, less its first letter is "לא";
+  - a run of letters, as it stands or without one letter that attaches, or two ("שמבוטנים"), that begins as a thing in
+    the table does or one of `diet_things`, the other foods people avoid by name, and is none of `others`. So no way of
+    saying "without" has to be known: "נקי מבוטנים", "peanut safe";
+  - a run of letters, as it stands or without one letter that attaches, that is a "before" or a "low" word or one of
+    `diet_words`, or begins as one of `diet` or `diet_inside` does ("לל" opens the short forms).
+A run begins so (`_begins`) when it starts with the start or, from four characters, is itself the beginning of it
+("vega", "hazel"): so near matches do not come and go while such a word is typed.
+
+The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
+nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
+False, so that nothing could be shown; when the search is sizes alone; and when no word of a part has the two characters
+the index files. Else the looser step reads more of the same files, the manifest first.
+  - Which files. A form is looked up by its best word (`shopper.wordindex.pick`), and is out when no product has one of
+    its words; a part with every form out is held by nobody. A part is read from the files of all its forms, each file
+    once; its kind is the worst of theirs and its count the sum. The one part read is the best by kind, then count, then
+    place in the search. A part with a form of one-character words alone picks no file, but products must hold it too;
+    when every part is such a one ("2 ג x"), the lookup's answer stands.
+  - Matches. The products in those files that hold every part and, by `fits_without`, are without each thing named. They
+    are ranked as the word index ranks, by the words of the first form each holds of each part.
+  - The list. Without a "without", the matches. With one, the lookup's products that fit, in their order, each judged by
+    its entry in the files read, else by the one the lookup showed; then, when `adds`, the other matches. With a part
+    held by nobody there are no matches, and no file is read.
+  - A start's first 50. The index keeps no more of a part-typed start. When a start of more is among those the part is
+    read from, each asked on its own count, a "without" search reads no word file and is answered as after a failure,
+    below, and any other of two parts or more is flagged.
+A file that is missing, unreadable or of another shape ("Shapes" in `shopper.wordindex`), a node the search walks
+included, ends the step, and nothing is added. The lookup's answer stands; but for a "without" search its products are
+still judged, each by the entry the lookup showed, and those that fit are the list, not flagged. A failure may cost such
+a list a product that fits; it never leaves one that does not. So the one "without" list left unjudged is that of a
+search no part of which has a file to read ("ללא ג").
+
+Near matches (`_near`). When the step above has nothing to show and is not flagged, today's own files were read, and the
+search has `NEAR_PARTS` parts or more and `takes_near` (a "without" search never does), the products that hold every
+part but one are shown, the first `NEAR` of them.
+  - Here a word is held only as a whole token: as a start, "tub" would find Tuborg. So a word that ends on a part-typed
+    start is held by nobody. One that ends on a leaf may be, too, which only the leaf's file tells.
+  - Which files. A product that lacks one part holds at least one of any two, so those of the best two parts are read,
+    or of the best one when a part is held by nobody, which is then the part lacked. None are, and nothing is shown,
+    when two parts are held by nobody, or when fewer parts than that can be looked up.
+  - The order. Products that lack the same part stand together: those that lack a size first, then the smallest group,
+    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold.
+"""
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from itertools import groupby
+
+from basket.units import plain
+from shopper.search import normalize
+from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _is_entry, _is_node, _letter_or_digit, _load,
+                               _matches, _name_tokens, _order_key, lookup, node_key, pick)
+
+WORDS: dict = {
+    "small": ["של", "עמ"],
+    "attached": ["ב", "ו", "ל", "מ"],                    # the letters rule 5 takes off
+    "before": {"he": ["בלי", "ללא", "בלא", "נטול", "נטולת", "נטולי", "נטולות", "נטולה", "נטולימ", "ובלי", "וללא",
+                      "ובלא", "ונטול", "ונטולת", "ונטולי", "ונטולות", "ונטולה", "ונטולימ"],
+               "en": ["no", "without"]},
+    "said": {"he": ["ללת", "לת"], "en": ["non"]},        # beside the "before" words, in a product's name only
+    "added": ["תוספת", "תוספ", "תוס", "תו", "ת", "added"],
+    "also": ["או", "and", "or", "nor"],
+    "marks": [",", "/", "+", "&", ";"],                  # in a word of a search, it names more than one thing
+    "free_otherwise": ["range", "from", "of"],           # after "free" in a name, it says nothing of the word before
+    "low": ["דל", "דלת", "מופחת", "מופחתת", "מופחתי", "low", "reduced"],
+    "units": {"kg": ["קילו", "קילוגרמ", "קג", "kilo", "kilos", "kg"],
+              "l": ["ליטר", "ליטרימ", "ל", "liter", "liters", "litre", "litres", "l"],
+              "g": ["גרמ", "גר", "ג", "gram", "grams", "g"],
+              "ml": ["מיליליטר", "מל", "ml"]},
+    "alone": ["קילו", "קילוגרמ", "ליטר", "kilo", "liter", "litre"],
+    "fractions": {"0.5": ["חצי", "half"], "0.25": ["רבע", "quarter"]},
+    "half_more": "וחצי",
+    "vav": "ו",                                          # "and", attached
+    "lamed": "ל",                                        # alone in a name, "ללא" cut short, or a litre;
+    "mem": "מ",                                          # right after this, a millilitre
+    "things": [{"starts": ["גלוטנ", "gluten"], "short": ["ללג", "לג"]},
+               {"starts": ["סוכר", "sugar"],
+                "short": ["ללס", "ללתס", "ללתסכ", "לס", "לתס", "זירו", "zero", "unsweetened"], "carried": True},
+               {"starts": ["מלח", "salt"], "short": ["ללתמ", "ללמ", "unsalted"], "carried": True},
+               {"starts": ["לקטוז", "lactose"], "short": []},
+               {"starts": ["חלב", "milk", "dairy"], "short": []},
+               {"starts": ["בוטנ", "peanut"], "short": []},
+               {"starts": ["אגוז", "nut"], "short": []},
+               {"starts": ["ביצ", "egg"], "short": []},
+               {"starts": ["סויה", "soy"], "short": []},
+               {"starts": ["שומנ", "fat"], "short": []},
+               {"starts": ["קפאינ", "caffeine"], "short": ["decaf"]},
+               {"starts": ["אלכוהול", "alcohol"], "short": []}],
+    "others": ["סוכרלוז", "סוכרזית", "סוכריה", "סוכריו", "סוכריי", "סוכרית", "חלבונ", "חלבה", "eggplant",
+               "nutmeg"],                                # never a thing above
+    "diet": ["לל", "טבעונ", "טיבעונ", "צמחונ", "צמחי", "כשר", "פסח", "חלאל", "פרוו", "פרוה", "פארוו", "צליאק", "רגיש",
+             "גלוטנ", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve", "pareve",
+             "gluten", "celiac", "coeliac", "sensitiv", "intoleran", "diabet", "כשלפ", "pesach", "ויגנ", "ויגאנ",
+             "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת"],
+    "diet_things": ["שומשומ", "שקד", "לוז", "קשיו", "פיסטוק", "פקאנ", "מקדמי", "קוקוס", "חיטה", "חיטימ", "כוסמ",
+                    "שיפונ", "שעורה", "שיבולת", "דגימ", "חרדל", "טחינ", "סלרי", "תורמוס", "שרימפס", "סרטנ", "חסילונ",
+                    "צדפ", "סולפיט", "גופרית", "sesame", "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan",
+                    "macadamia", "coconut", "wheat", "spelt", "rye", "barley", "oat", "fish", "mustard", "tahini",
+                    "celery", "lupin", "shrimp", "prawn", "crab", "lobster", "shellfish", "sulphite",
+                    "sulfite"],                          # beside the things above, for `takes_near` alone
+    "diet_inside": ["free", "allerg", "אלרג"],           # these anywhere in a word
+    "diet_words": ["not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו", "נקי", "נקייה", "נקיות", "נקיימ", "פחות",
+                   "מהדרינ", "בדצ"],                     # these whole, not as starts
+    "diet_typed": ["לא", "ולא", "שלא", "אינ", "ואינ", "שאינ", "אינו", "אינה", "אינמ", "איננ", "שאינו", "שאינה", "שאינמ",
+                   "שאיננ", "בלג", "בלס", "אפס", "safe", "veg"],     # these whole, and no letter taken off to find them
+    "diet_whole": ["w/o", "0", "0%", "0.0", "0.0%"],     # these as the whole of a word, marks and all
+    "diet_attached": ["ו", "ה", "ל", "ב", "ש", "מ", "כ"],     # the letters `takes_near` takes off
+}
+BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])
+CUT = frozenset(WORDS["before"]["he"] + WORDS["said"]["he"])        # after which a name may be cut in the thing
+SAID = CUT | BEFORE | frozenset(WORDS["said"]["en"])
+UNIT = {word: unit for unit, words in WORDS["units"].items() for word in words}
+FRACTION = {word: Decimal(amount) for amount, words in WORDS["fractions"].items() for word in words}
+HALVES = frozenset(FRACTION) | {WORDS["half_more"]}                 # before a "ל", what makes it a litre, as digits do
+SMALLER = {"kg": "g", "l": "ml"}                                    # what less than one kilo or litre is written in
+SHORT_LAMED = frozenset(word for row in WORDS["things"] for word in row["short"] if word.startswith(WORDS["lamed"]))
+SHORT = frozenset(word for row in WORDS["things"] for word in row["short"])
+AS_TYPED = SHORT | frozenset(WORDS["said"]["he"]) | frozenset(WORDS["diet_typed"])        # stop near matches as typed
+AVOIDED = (*(start for row in WORDS["things"] for start in row["starts"]), *WORDS["diet_things"])
+OTHERS = tuple(WORDS["others"])
+NOT_NEAR = BEFORE | frozenset(WORDS["low"]) | frozenset(WORDS["diet_words"])
+DIET = (*WORDS["diet"], *WORDS["diet_inside"])
+ATTACHED_FROM = 4                    # the characters a word needs for its first letter to come off
+START_FROM = 4                       # the characters a half-typed thing, or word of a diet, needs to be known
+LEFT_ENOUGH = 3                      # the letters of the thing a cut name needs to say it alone
+LAST_ENOUGH = 3                      # the letters a short form needs to say it as a name's last run
+NEAR = 10                            # the near matches shown, at most
+NEAR_PARTS = 3                       # the parts a search needs to have any
+AMOUNT = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)")           # and what is joined to it
+LATIN = re.compile(r"[a-z0-9-]+")
+FREE = "-free"
+
+
+@dataclass(frozen=True)
+class Part:
+    """What a product must hold (the module's docstring, "Parts")."""
+    forms: tuple[tuple[str, ...], ...]   # a product holds the part in any one form, by holding all the form's words
+    without: bool = False                # forms is then the one word of the thing
+    size: bool = False
+
+
+@dataclass(frozen=True)
+class Parsed:
+    parts: tuple[Part, ...]
+    adds: bool                           # False: a second thing with no "without" of its own, so nothing is added
+
+
+def parse(words: Sequence[str]) -> Parsed:
+    """The parts of a normalised search's words, and whether the looser step may add products (the module's docstring,
+    "Parts")."""
+    parts = []
+    things = set()                       # the places of the words a "without" names
+    since = len(words)                   # the place a second thing counts from
+    ordinary_at = None                   # the place of the word the last part was made of, by rule 5
+    at = 0
+    while at < len(words):
+        word = words[at]
+        size = _size(words, at)
+        if word in BEFORE and at + 1 < len(words):
+            thing = at + 2 if words[at + 1] in WORDS["added"] and at + 2 < len(words) else at + 1
+            parts.append(Part(((words[thing],),), without=True))
+            things.add(thing)
+            since = min(since, thing + 1)
+            at = thing + 1
+        elif word == "free" and ordinary_at == at - 1 and LATIN.fullmatch(words[at - 1]) and not (
+                at + 1 < len(words) and "range".startswith(words[at + 1])):
+            parts[-1] = Part(((words[at - 1],),), without=True)
+            things.add(at - 1)
+            since = 0
+            at += 1
+        elif word.endswith(FREE) and word != FREE:
+            parts.append(Part(((word.removesuffix(FREE),),), without=True))
+            things.add(at)
+            since = 0
+            at += 1
+        elif size:
+            used, filed = size
+            parts.append(Part((tuple(words[at:at + used]), (filed,)), size=True))
+            at += used
+        else:
+            if word not in WORDS["small"]:
+                parts.append(Part(_forms(word)))
+                ordinary_at = at
+            at += 1
+    second = any(_several(word) if place in things else place >= since and _second(word)
+                 for place, word in enumerate(words))
+    return Parsed(tuple(parts), not second)
+
+
+def _forms(word: str) -> tuple[tuple[str, ...], ...]:
+    if len(word) >= ATTACHED_FROM and word[0] in WORDS["attached"]:
+        return (word,), (word[1:],)
+    return ((word,),)
+
+
+def _several(word: str) -> bool:
+    """Whether a word names more than one thing by itself: "חלב/סויה"."""
+    return any(mark in word for mark in WORDS["marks"])
+
+
+def _second(word: str) -> bool:
+    """Whether a word names a second thing (the module's docstring, "A second thing")."""
+    attached = word.startswith(WORDS["vav"]) and word not in BEFORE and word != WORDS["half_more"]
+    return attached or word in WORDS["also"] or _several(word)
+
+
+def _at(words: Sequence[str], place: int) -> str:
+    """The word at a place, or "" past the last."""
+    return words[place] if place < len(words) else ""
+
+
+def _size(words: Sequence[str], at: int) -> tuple[int, str] | None:
+    """How many words from the place `at` make a size, and the size word the index files; None when they make none."""
+    word, after = words[at], _at(words, at + 1)
+    typed = AMOUNT.fullmatch(word)
+    if typed:
+        amount, unit, used = Decimal(typed[1]), UNIT.get(typed[2] or after), 1 if typed[2] else 2
+    elif word in FRACTION and UNIT.get(after) in SMALLER:
+        amount, unit, used = FRACTION[word], UNIT[after], 2
+    elif word in WORDS["alone"]:
+        amount, unit, used = Decimal(1), UNIT[word], 1
+    else:
+        return None
+    if unit is None:
+        return None
+    if unit in SMALLER:
+        if word not in FRACTION and _at(words, at + used) == WORDS["half_more"]:
+            amount, used = amount + Decimal("0.5"), used + 1
+        if amount < 1:
+            amount, unit = amount * 1000, SMALLER[unit]
+    return used, plain(amount) + unit
+
+
+def _kind(char: str) -> str:
+    """"letter", "digit" or "": the index's own test, and `str.isalpha`, which is true of the categories L alone."""
+    if not _letter_or_digit(char):
+        return ""
+    return "letter" if char.isalpha() else "digit"
+
+
+def _runs(name: str) -> list[str]:
+    """A normalised name's runs of letters and runs of digits, in order."""
+    return ["".join(run) for kind, run in groupby(name, _kind) if kind]
+
+
+@dataclass(frozen=True)
+class _Thing:
+    """A thing as names may write it (the module's docstring, "Who may say")."""
+    starts: tuple[str, ...]
+    short: frozenset[str]
+    others: tuple[str, ...]              # the starts of the words that are never it
+    row: bool                            # False: known by itself alone
+    carried: bool = False                # whether "and" brings it the "without" of the thing before it
+
+    def named(self, run: str, last: bool) -> bool:
+        """Whether a run of a name is the thing. The last run may be another word cut short, and is then not."""
+        cut = last and run not in self.starts and any(other.startswith(run) for other in self.others)
+        return run.startswith(self.starts) and not run.startswith(self.others) and not cut
+
+
+def _thing(word: str) -> _Thing:
+    """The thing a normalised word of a search names: its row in the table, or the word alone."""
+    if word.startswith(OTHERS):
+        return _Thing((word,), frozenset(), (), False)
+    half_typed = len(word) >= START_FROM
+    for row in WORDS["things"]:
+        if any(word.startswith(start) or (half_typed and start.startswith(word)) for start in row["starts"]):
+            return _Thing((*row["starts"], word), frozenset(row["short"]), OTHERS, True, "carried" in row)
+    return _Thing((word,), frozenset(), OTHERS, False)
+
+
+def _says(name: str, thing: _Thing) -> bool:
+    """Whether one name says it is without the thing."""
+    runs = _runs(name)
+    last = len(runs) - 1
+
+    def held(place: int) -> bool:                      # the thing
+        return thing.named(_at(runs, place), place == last)
+
+    def joined(place: int) -> bool:                    # the thing, "and" attached to it
+        run = _at(runs, place)
+        return thing.carried and run.startswith(WORDS["vav"]) and thing.named(run[1:], place == last)
+
+    for at, run in enumerate(runs):
+        before, after = runs[at - 1] if at else "", _at(runs, at + 1)
+        lamed = run == WORDS["lamed"] and before != WORDS["mem"]                            # never in "250 מ.ל"
+        short = run in thing.short and (at < last or len(run) >= LAST_ENOUGH)
+        if short or (lamed and run + after in thing.short):
+            return True
+        if run in SHORT_LAMED and joined(at + 1):
+            return True
+        if run == "free" and thing.named(before, False) and after not in WORDS["free_otherwise"]:
+            return True
+        litre = lamed and before != "" and (before in HALVES or not before.isalpha())       # "1ל", "חצי ל"
+        if run in SAID or (lamed and not litre):
+            place = at + 2 if after in WORDS["added"] else at + 1
+            if held(at + 1) or held(place) or joined(place + 1):
+                return True
+            if thing.carried and _at(runs, place + 1) == "and" and held(place + 2):
+                return True
+    return False
+
+
+def _left(name: str, thing: _Thing) -> int:
+    """How many letters of the thing a name cut in it ends with; 0 for any other name."""
+    runs = _runs(name)
+    ends = [place for place, run in enumerate(runs) if run in CUT]
+    rest = runs[ends[-1] + 1:] if ends else []
+    if rest and rest[0] in WORDS["added"]:
+        rest = rest[1:]
+    return len(rest[0]) if len(rest) == 1 and any(start.startswith(rest[0]) for start in thing.starts) else 0
+
+
+def _low(name: str, thing: _Thing) -> bool:
+    """Whether a name calls the product low in the thing, or reduced. A last run that may be another word cut short
+    counts as the thing here: in doubt, a product is not said to be without it."""
+    runs = _runs(name)
+    return any(run in WORDS["low"] and thing.named(after, False) for run, after in zip(runs, runs[1:]))
+
+
+def fits_without(entry: list, thing: str) -> bool:
+    """Whether a name that may vouch for it says a product is without `thing`, a normalised word (the module's
+    docstring, "Who may say"). `entry` is a word entry, as `shopper.wordindex` files it."""
+    known = _thing(thing)
+    published, model = entry[4:4 + entry[3]], entry[4 + entry[3]:]
+    left = max((_left(name, known) for name in published), default=0)
+    if any(_says(name, known) for name in published) or (known.row and left >= LEFT_ENOUGH):
+        return True
+    if entry[2] == "" or any(_low(name, known) for name in published):
+        return False
+    if _says(normalize(entry[2]), known):
+        return True
+    return left > 0 and any(_says(name, known) for name in model)
+
+
+def _begins(run: str, starts: tuple[str, ...]) -> bool:
+    """Whether a run starts with one of the starts or, from four characters, is itself the beginning of one."""
+    return run.startswith(starts) or (len(run) >= START_FROM and any(start.startswith(run) for start in starts))
+
+
+def takes_near(words: Sequence[str]) -> bool:
+    """Whether a search may show near matches: not one about a diet, or that names a thing to avoid (the module's
+    docstring, "No near match")."""
+    for word in words:
+        runs = _runs(word)
+        letters = "".join(run for run in runs if run.isalpha())
+        if word in WORDS["diet_whole"] or word.endswith("less") or any(part in word for part in WORDS["diet_inside"]):
+            return False
+        if not AS_TYPED.isdisjoint([*runs, letters]):
+            return False
+        for run in runs:
+            forms = [run]                    # and without one letter that attaches, then two
+            while len(forms) < 3 and forms[-1][:1] in WORDS["diet_attached"]:
+                forms.append(forms[-1][1:])
+            if any(_begins(form, AVOIDED) and not form.startswith(OTHERS) for form in forms):
+                return False
+            if any(form in NOT_NEAR or _begins(form, DIET) for form in forms[:2]):
+                return False
+    return True
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What a search shows (the module's docstring, "The search")."""
+    shown: list[list]                    # word entries, at most SHOWN, in order, each product once
+    flagged: bool                        # a start's first 50 only, with more that may match
+    near: bool                           # the list is near matches: each product lacks one part of the search
+    matched: dict[str, tuple[str, ...]]  # barcode -> the words it matched on, for a product the looser step brought
+    read: list[str]                      # the lookup's keys, then the looser step's, each once
+
+
+def search(read: Callable[[str], bytes | None], query: str, today: list[list], today_read: bool = True) -> Answer:
+    """The list a search shows, the looser step included (the module's docstring, "The search"). `read` gives a site
+    key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read:
+    then there is no near match."""
+    found = lookup(read, query, today)
+    words = normalize(query).split(" ")
+    parsed, keys = parse(words), list(found.read)
+    parts = parsed.parts
+    things = [part.forms[0][0] for part in parts if part.without]
+
+    def answer(shown: list[list] = found.shown, flagged: bool = found.flagged, matched: dict | None = None,
+               near: bool = False) -> Answer:
+        return Answer(shown, flagged, near, matched or {}, list(dict.fromkeys(keys)))
+
+    filed = {word for part in parts for form in part.forms for word in form if len(word) >= 2}
+    if (found.shown and not things) or all(part.size for part in parts) or not filed:
+        return answer()
+    if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add
+        return answer()
+
+    def judged(held: Mapping[str, list]) -> list[list]:
+        """The lookup's products that fit, each by its entry in the files read, else by the one the lookup showed."""
+        return [item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]
+
+    def failed() -> Answer:
+        """What is left when a file cannot be had, or holds a start's first 50 and no more."""
+        return answer(judged({}), False) if things else answer()
+
+    manifest = _manifest(read, filed, keys)
+    if manifest is None:
+        return failed()
+    nodes = [_nodes(manifest, part) for part in parts]
+    picked = [] if None in nodes else min(filter(None, nodes), key=_cost, default=None)
+    if picked is None:
+        return answer()
+    first_only = any(node.kind == "start" and node.count > TOP for node in picked)
+    if first_only and things:
+        return failed()
+    held = _entries(read, picked, keys)
+    if held is None:
+        return failed()
+
+    toks = {code: _name_tokens(item) for code, item in held.items()}
+    matched = {}
+    for code, item in held.items():
+        forms = [next((form for form in part.forms if _matches(form, toks[code])), None) for part in parts]
+        if None not in forms and _fits(item, things):
+            matched[code] = tuple(word for form in forms for word in form)
+    if not matched and not first_only and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
+        near = _near(read, manifest, parts, keys)
+        return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
+    kept = judged(held)
+
+    def place(code: str) -> tuple:
+        return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code])
+
+    others = matched.keys() - {item[0] for item in found.shown} if parsed.adds else ()
+    brought = sorted(others, key=place)[:SHOWN - len(kept)]
+    return answer(kept + [held[code] for code in brought], first_only and len(parts) > 1,
+                  {code: matched[code] for code in brought})
+
+
+def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part],
+          keys: list[str]) -> list[tuple[list, tuple[str, ...]]]:
+    """The near matches in order, each with the words of the parts it holds (the module's docstring, "Near matches");
+    none when a file cannot be read."""
+    nodes = [_nodes(manifest, part, whole=True) for part in parts]
+    nowhere = nodes.count(None)
+    wanted = 1 if nowhere else 2
+    best = sorted(filter(None, nodes), key=_cost)[:wanted]
+    if nowhere > 1 or len(best) < wanted:
+        return []
+    held = _entries(read, [node for picked in best for node in picked], keys)
+    if held is None:
+        return []
+    groups = [[] for _ in parts]                             # by the place of the part they lack
+    for item in held.values():
+        toks = _name_tokens(item)
+        whole = {token for name in toks for token in name}
+        forms = [next((form for form in part.forms if whole.issuperset(form)), None) for part in parts]
+        if forms.count(None) == 1:
+            by = tuple(word for form in forms if form for word in form)
+            groups[forms.index(None)].append((_order_key(" ".join(by), by, item, toks), item, by))
+    places = sorted(range(len(parts)), key=lambda place: (not parts[place].size, len(groups[place]), place))
+    return [(item, by) for place in places for _, item, by in sorted(groups[place])][:NEAR]
+
+
+def _fits(item: list, things: Iterable[str]) -> bool:
+    return all(fits_without(item, thing) for thing in things)
+
+
+def _manifest(read: Callable[[str], bytes | None], words: Iterable[str], keys: list[str]) -> dict | None:
+    """The manifest, or None when it cannot be had, or when it or a node on the way to one of the words is of another
+    shape."""
+    manifest = _load(read, MANIFEST, keys)
+    if not isinstance(manifest, dict) or type(manifest.get("v")) is not int or manifest["v"] != VERSION:
+        return None
+    nodes = manifest.get("nodes")
+    if not isinstance(nodes, dict):
+        return None
+    starts = {word[:end] for word in words for end in range(2, len(word) + 1)}
+    return manifest if all(_is_node(nodes[start]) for start in starts if start in nodes) else None
+
+
+def _nodes(manifest: Mapping, part: Part, whole: bool = False) -> list[Node] | None:
+    """The nodes whose files hold every product that holds the part: each form's, each once. None when nobody holds it;
+    none to read when a form's words are all of one character. With `whole`, a word is held only as a whole token."""
+    found = {}
+    for form in part.forms:
+        if all(len(word) < 2 for word in form):
+            return []
+        node = None if whole and any(_starts_only(manifest, word) for word in form) else pick(manifest, form)
+        if node:
+            found[node] = None
+    return list(found) or None
+
+
+def _starts_only(manifest: Mapping, word: str) -> bool:
+    """Whether the manifest tells that products have words that start with this one and none that is it."""
+    node = pick(manifest, [word])
+    return node is not None and node.kind == "start"
+
+
+def _cost(nodes: Sequence[Node]) -> tuple[int, int]:
+    """What a part's files are chosen by, the least first: the worst of their kinds, then their products."""
+    return max((KINDS.index(node.kind) for node in nodes), default=0), sum(node.count for node in nodes)
+
+
+def _entries(read: Callable[[str], bytes | None], nodes: Iterable[Node], keys: list[str]) -> dict[str, list] | None:
+    """The products the nodes' files hold, by barcode, each once; None when a file cannot be read."""
+    held = {}
+    for node in nodes:
+        for part in range(node.parts) if node.parts else [None]:
+            items = _load(read, node_key(node.prefix, part), keys)
+            if not isinstance(items, list) or not all(_is_entry(item) for item in items):
+                return None
+            for item in items:
+                held.setdefault(item[0], item)
+    return held

@@ -11,10 +11,11 @@ the site run:
 
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data score <options>
 
-    --rows A,B[,C] --half tuning|held_out --checkout <path> [--extras <run folder>]
+    --rows A,B[,C] --half tuning|held_out --checkout <path> [--extras <run folder> [--release <release file>]]
                                                             the half scored (`names.score`), the table and the misses
                                                             printed, the scoring written under names/scorings/; row C
-                                                            on the model's names in the run's readings.jsonl
+                                                            on the model's names in the run's readings.jsonl, the
+                                                            English ones shown as the site shows them under the release
     --put <scoring file>                                    the scoring put in the archive, once (the owner's go)
 
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data inputs <command>
@@ -94,6 +95,11 @@ scoring's file mirrors its archive key: names/scorings/<the Israel day it was ma
 and C (A and B when not given); row C needs `--extras`, a run's folder whose readings.jsonl gives the model's names
 (`names.score.run_readings` and `run_extras`), and `--extras` needs row C, each refused after the held-out refusal and
 before anything is read. A scoring with row C names its run: the folder's name and its readings.jsonl's SHA-256.
+`--release`, a release file (`shopper.release.read_release`), says which of those English names the site shows, since
+only a shown one may say a product is without a thing (`shopper.looser.fits_without`); with none given, none is shown.
+It needs `--extras`, refused in the same place, and the scoring names it too: its id and its file's SHA-256. It is
+refused, both files named, when its first readings file, the shown run's, is not the run's readings.jsonl by SHA-256,
+and when its names are off or not shown: row C would not be the site's search.
 
 `inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
 when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
@@ -361,6 +367,9 @@ def _score(args, environ, archive, now, head, status) -> None:
         raise Stop("score: row C is scored on a run's readings: give --extras <run folder>; nothing was read")
     if args.extras is not None and "C" not in args.rows:
         raise Stop("score: --extras gives row C's names: add C to --rows; nothing was read")
+    if args.release is not None and args.extras is None:
+        raise Stop("score: --release says which of row C's English names are shown: give it with --extras <run "
+                   "folder>; nothing was read")
     body = (args.data / "names" / "searches" / "freeze.json").read_bytes()
     frozen = read_freeze(body)
     registry = covered_path(args.data / "tables", frozen.registry_day)
@@ -382,12 +391,28 @@ def _score(args, environ, archive, now, head, status) -> None:
     if args.extras is not None:
         filed = (args.extras / READINGS).read_bytes()
         readings, failing = run_readings(filed)
-        extras = run_extras(readings, covered)
         named = {"row_c_run": args.extras.resolve().name, "row_c_readings_sha256": _sha256(filed)}
+        release, by = None, ""
+        if args.release is not None:
+            released = args.release.read_bytes()
+            try:
+                release = read_release(released)
+            except BadRelease as error:
+                raise Stop(f"{args.release}: {error}; nothing was scored") from None
+            readings_file, unlike = args.extras / READINGS, "row C would not be the site's search; nothing was scored"
+            if release.files["readings"][0].sha256 != _sha256(filed):
+                raise Stop(f"{args.release}: its first readings file is not {readings_file}, by SHA-256: {unlike}")
+            if not release.names_on or not release.shown:
+                hidden = "not shown" if release.names_on else "off"
+                raise Stop(f"{args.release}: its names, of {readings_file}, are {hidden}: {unlike}")
+            named |= {"row_c_release": release.id, "row_c_release_sha256": _sha256(released)}
+            by = f" by release {release.id}"
+        extras = run_extras(readings, covered, release)
+        shown = sum(1 for extra in extras.values() if extra.shown)
         lacking = len(readings) - len(extras)
-        print(f"row C: the model's names of {_counted(len(extras), 'product')} from {args.extras}; "
-              f"{_counted(failing, 'line')} failing a check and {_counted(lacking, 'reading')} of a product the "
-              "registry lacks left out")
+        print(f"row C: the model's names of {_counted(len(extras), 'product')} from {args.extras}, "
+              f"{_counted(shown, 'English name')} shown{by}; {_counted(failing, 'line')} failing a check and "
+              f"{_counted(lacking, 'reading')} of a product the registry lacks left out")
     scored = score(frozen, covered, args.half, args.rows, args.checkout, extras)
     made = now()
     scoring_id = new_run_id(made, "score")
@@ -889,6 +914,9 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     scoring.add_argument("--checkout", type=Path, help="row A's checkout, a detached worktree of 7ff9faf")
     scoring.add_argument("--extras", type=Path, metavar="RUN_FOLDER",
                          help="row C's names: a run's folder, its readings.jsonl read")
+    scoring.add_argument("--release", type=Path, metavar="FILE",
+                         help="with --extras: a release file, which says which of row C's English names the site "
+                              "shows; none is shown without it")
     scoring.add_argument("--put", type=Path, metavar="FILE", help="put this scoring in the archive (the owner's go)")
     inputs = groups.add_parser("inputs", help="the model's inputs: the snapshot of names and manufacturer strings")
     steps = inputs.add_subparsers(dest="command", required=True)

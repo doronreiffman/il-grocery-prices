@@ -64,9 +64,10 @@ Shapes (the Phase 1 review). The word index's JSON is read as the script's `JSON
 number, so a whole number written with a point (2.0) is a whole number, and with no NaN, Infinity or -Infinity, which
 Python's json reads and `JSON.parse` refuses: a file holding one cannot be read. A manifest is read only when it is an
 object whose "v" is the whole number 1 (`true` is not, though `True == 1` in Python) and whose "nodes" is an object; a
-node only when its value is three whole numbers; a word file only when it is a list of word entries, each a list of
-strings but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file that
-cannot be had: `today` ranked, never an error, in Python and in the script alike.
+node only when its value is three whole numbers, its parts not below zero and no more than its products (a damaged
+count of parts would have a reader ask for that many files); a word file only when it is a list of word entries, each a
+list of strings but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file
+that cannot be had: `today` ranked, never an error, in Python and in the script alike.
 """
 import json
 import unicodedata
@@ -285,8 +286,10 @@ def _node(prefix: str, pairs: set[tuple[str, int]], entries: list[list], encoded
 
 
 def _is_node(value) -> bool:
-    """A manifest's node: [count, parts, whole], three whole numbers (`true` is none, as in the script)."""
-    return isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)
+    """A manifest's node: [count, parts, whole], three whole numbers (`true` is none, as in the script), the parts not
+    below zero and no more than the products."""
+    return (isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)
+            and 0 <= value[1] <= value[0])
 
 
 def _is_entry(value) -> bool:

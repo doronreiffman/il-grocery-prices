@@ -14,6 +14,7 @@ from decimal import Decimal
 from functools import cache
 
 from shopper.history import Covered
+from shopper.looser import NEAR, NEAR_PARTS, Part, fits_without, parse, takes_near
 from shopper.search import normalize
 from shopper.wordindex import SHOWN, Extra, order_key, tokens
 
@@ -102,3 +103,128 @@ def brute(entries: list[list], query: str, today: list[list]) -> list[str]:
     known = {entry[0] for entry in today}
     found = [entry for entry in entries if entry[0] not in known and _matches(entry, words)]
     return [entry[0] for entry in sorted(found, key=lambda entry: order_key(query, entry))][:SHOWN - len(today)]
+
+
+# A second registry, for the looser search (tests/test_looser.py; docs/looser-search.md): names that say what a product
+# is without, in a chain's words, in a short form, in English or cut short, or that hold the thing after all. Its words
+# are picked so that today's search, which looks inside a word too, finds no product here that the index does not.
+
+GOODS = (("עוגיות", "cookies"), ("לחם", "bread"), ("חטיף", "snack"), ("שוקולד", "chocolate"), ("קולה", "cola"),
+         ("מיונז", "mayonnaise"), ("גרנולה", "granola"), ("יוגורט", "yogurt"))
+TASTES = ("וניל", "קוקוס", "לימון", "מלא", "בטעם תות", "פחית", "1.5 ליטר", "חצי קילו")
+CLAIMS = ("ללא סוכר", "עם סוכר", "ללא גלוטן", "חלב", 'לל"ג', "בלי חלב", "ל.גלוטן", 'ללת"ס', "ללא", "ללא תוספת סוכר",
+          "עם בוטנים", "דל לקטוז", "ללא לקטוז", "ללא סוכרזית", "ללא ג", "נטול סוכר ומלח", "גלוטן", "זירו")
+ENGLISH_CLAIMS = ("sugar free", "with sugar", "gluten-free", "milk", "no added sugar", "with peanuts", "low lactose",
+                  "without milk", "free range", "zero")
+THINGS = ("סוכר", "גלוטן", "חלב", "בוטנים", "לקטוז", "מלח", "sugar", "gluten", "milk", "peanut")
+TYPED_SIZES = ("2 קילו", "חצי קילו", "1.5 ליטר", "ליטר וחצי", "80 גרם", "2kg", "500 ml")
+
+
+def loose_registry(n: int, seed: str) -> tuple[dict[str, Covered], dict[str, Extra]]:
+    """`n` covered products, each named in one or two columns, and the model's names of about half: an English name,
+    shown or (one time in five, as for a held reading) not, and now and then a Hebrew one."""
+    rng = random.Random(seed)
+    covered, model = {}, {}
+    for number in range(n):
+        code = f"7291{number:09d}"
+        [(hebrew, english)] = rng.choices(GOODS, _zipf(GOODS))
+
+        def named() -> str:
+            more = rng.choices(TASTES, k=rng.randint(0, 1)) + rng.choices(CLAIMS, _zipf(CLAIMS), k=rng.randint(0, 1))
+            return " ".join([hebrew, *rng.sample(more, len(more))])
+
+        names = {column: named() for column in sorted(rng.sample(COLUMNS, rng.randint(1, 2)))}
+        title = min(names.values(), key=lambda name: (-len(name), name))
+        covered[code] = Covered(code=code, title=title, names=names, size=rng.choice(SIZES), first_covered=FIRST,
+                                last_wide={column: FIRST for column in names})
+        if rng.random() < 0.5:
+            claims = rng.choices(ENGLISH_CLAIMS, _zipf(ENGLISH_CLAIMS), k=rng.randint(0, 2))
+            name = " ".join([english, *claims]).capitalize()
+            model[code] = Extra(shown=name if rng.random() < 0.8 else "",
+                                names=(name, *(named() for _ in range(rng.randint(0, 1)))))
+    return covered, model
+
+
+def loose_searches(entries: list[list], seed: str) -> list[str]:
+    """Searches made of the products' own words: two a product, and two more with each word cut to three letters."""
+    rng = random.Random(seed)
+    found = set()
+    for entry in entries:
+        words = sorted({token for name in entry[4:] for token in tokens(name) if len(token) > 1})
+        first, second, size = rng.choice(words), rng.choice(words), rng.choice(TYPED_SIZES)
+        thing, other = rng.sample(THINGS, 2)
+        made = (f"{first} של {second}", f"{first} ב{second}", f"{first} {size}", f"ללא {thing}", f"{first} בלי {thing}",
+                f"no {thing} {first}", f"{first} {thing} free", f"{thing}-free {first}",
+                f"{first} ללא {thing} ו{other}", f"{first} ללא {thing} וללא {other}")
+        found.update(rng.sample(made, 2))
+        found.update(" ".join(word[:3] for word in search.split(" ")) for search in rng.sample(made, 2))
+    return sorted(found)
+
+
+def _held(entry: list, part: Part) -> tuple[str, ...] | None:
+    """The first form of a part the product holds."""
+    starts = _starts(tuple(entry[4:]))
+    return next((form for form in part.forms if all(word in starts for word in form)), None)
+
+
+def brute_looser(entries: list[list], query: str, today: list[list]) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """What the looser search shows, worked from every entry with no index: the barcodes in order, and the words each
+    product it brought matched on. The word index's own answer stands when it shows something and the search has no
+    "without", or when the search is sizes alone. Every product is judged by its word entry. `today` is under 50."""
+    parsed = parse(normalize(query).split(" "))
+    by_code = {entry[0]: entry for entry in entries}
+    listed = [entry[0] for entry in today] + brute(entries, query, today)
+    first = sorted(listed, key=lambda code: order_key(query, by_code[code]))
+    things = [part.forms[0][0] for part in parsed.parts if part.without]
+    if (first and not things) or all(part.size for part in parsed.parts):
+        return first, {}
+
+    def fits(code: str) -> bool:
+        return all(fits_without(by_code[code], thing) for thing in things)
+
+    matched = {}
+    for code, entry in by_code.items():
+        forms = [_held(entry, part) for part in parsed.parts]
+        if None not in forms and fits(code):
+            matched[code] = tuple(word for form in forms for word in form)
+    kept = [code for code in first if fits(code)]
+    others = sorted(matched.keys() - set(first), key=lambda code: order_key(" ".join(matched[code]), by_code[code]))
+    shown = (kept + others if parsed.adds else kept)[:SHOWN]
+    return shown, {code: matched[code] for code in shown if code not in kept}
+
+
+def near_searches(entries: list[list], seed: str) -> list[str]:
+    """Searches of three parts or more, two words of a product in each, which few products hold whole."""
+    rng = random.Random(seed)
+    found = set()
+    for entry, another in zip(entries, rng.sample(entries, len(entries))):
+        words, others = ([word for name in item[4:] for word in name.split(" ")] for item in (entry, another))
+        first, second, other, size = rng.choice(words), rng.choice(words), rng.choice(others), rng.choice(TYPED_SIZES)
+        made = (f"{first} {second} {other}", f"{first} {second} {other[:3]}", f"{first} {second} תלמה",
+                f"{first} עם {second} {size}", f"{first} {second} {other} {size}", f"{size} {other} ב{first}",
+                f"{first} {second} {other[:1]}")
+        found.update(rng.sample(made, 2))
+    return sorted(found)
+
+
+def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """The near matches of a search `brute_looser` finds nothing for, worked from every entry with no index: the
+    barcodes in order, and the words of the parts each holds, a word held only as a whole token."""
+    words = normalize(query).split(" ")
+    parts = parse(words).parts
+    looked_up = [part for part in parts if all(any(len(word) > 1 for word in form) for form in part.forms)]
+    if len(parts) < NEAR_PARTS or len(looked_up) < 2 or all(part.size for part in parts) or not takes_near(words):
+        return [], {}
+    groups, matched = [], {}
+    for place, lacked in enumerate(parts):
+        group = []
+        for entry in entries:
+            whole = {token for name in entry[4:] for token in tokens(name)}
+            held = [[form for form in part.forms if whole.issuperset(form)] for part in parts]
+            if [number for number, forms in enumerate(held) if not forms] == [place]:
+                matched[entry[0]] = tuple(word for forms in held if forms for word in forms[0])
+                group.append(entry)
+        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry))
+        groups.append((not lacked.size, len(group), place, [entry[0] for entry in group]))
+    shown = [code for *_, codes in sorted(groups) for code in codes][:NEAR]
+    return shown, {code: matched[code] for code in shown}

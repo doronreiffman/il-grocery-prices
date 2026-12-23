@@ -8,19 +8,23 @@ every text through the checkout's `search.js`: `normalize`, `pieceFor`, `matches
 -B, writing no bytecode into it), at ROW_A_SHA in full with nothing uncommitted, as the command checks; since the
 repository's tests cannot count on that commit being there, `shopper.search.today_lookup` is held to the current script
 by its own test, and a scoring is refused (FirstStepDiffers) when the twin's lists differ from row A's on any text
-(`first_step_differs`): the new search's first step is today's. B is today's list, then the word index of the published
-names (`shopper.wordindex.lookup`, the baseline with no model); C is B with the model's names filed (`Extra`). Row A's
-lists are in today's order, B's and C's ranked. The script searches a text only from two characters, counted after
-normalising, so a shorter one shows nothing in every row. The test searches hold no barcode (8 to 14 digits), which
-the script answers with the product's page instead of a list.
+(`first_step_differs`): the new search's first step is today's. B and C are the search the site has
+(`shopper.looser.search`): today's list, then the word index, then the looser step, near matches included. B is that
+search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Row
+A's lists are in today's order, B's and C's in that search's. The script searches a text only from two characters,
+counted after normalising, so a shorter one shows nothing in every row. The test searches hold no barcode (8 to 14
+digits), which the script answers with the product's page instead of a list.
 
 Row C's names (the plan's Task 14). They come from a run's readings file (`names.batch.READINGS`), whose lines hold each
 answer as the model wrote it but its Hebrew names, those the batch kept, read as the build reads a names file's lines
 (the plan's Task 17): `run_readings` reads each line's answer with `from_answer`, then `text_problems`, and leaves out,
 counted, a line that fails either (a run writes only answers that passed every check, so on a run as written none
-fails); `run_extras` gives each product the registry holds `Extra("", names)`, the names
-`shopper.readings.searched_names` files: en, then the Hebrew names `shopper.readings.hebrew_names` keeps against the
-product's published names. The shown name is empty: while tuning nothing is shown, and the ranking never reads it.
+fails); `run_extras` gives each product the registry holds an `Extra`. Given a release file, it is the build's own
+answer under it (`shopper.release.extras`): the names `shopper.readings.searched_names` files (en, then the Hebrew names
+`shopper.readings.hebrew_names` keeps against the product's published names), and the English name where the site shows
+it. Given none, as while tuning, the same names, and no English shown. The ranking never reads the shown name, but in a
+"without" search a model's name may say a product is without the thing only when its English is shown
+(`shopper.looser.fits_without`): so the command takes only a release made of the run, its names on and shown.
 
 The cells. A hit is the product searched for among the first FIRST (10) shown; beside it, anywhere in the 50 shown, and
 for English the first 1 and the first 3 (ENGLISH_FIRSTS). Columns: source 1 (`source1`); source 2 by style and band
@@ -32,13 +36,27 @@ within each band for a total, each product's searches moving together, from a `r
 cell's own, the products in barcode order; the 2.5th and 97.5th percentiles by nearest rank.
 
 The misses. Every search whose product is not among the first 10, with its cause: "shown at <place>"; else not among
-the 50, because today's list was full (50 products, none of them it; rows B and C then read no word file); or, in
-row A, because today's search does not find it; or, in rows B and C, because a word of the search starts no token of
-any of its names; or, with every word starting one, because 50 better matches fill the list: the list holds 50 and the
-product ranks, by the word index's own order (`shopper.wordindex.order_key`), below every product the word index added
-to it, since today's products are kept whatever their rank; else because no word file read holds it (a search of
-one-character words reads none; a part-typed start keeps only its first 50 by that start alone, so a search of several
-words can rank a product it never read above the ones it shows).
+the 50. In row A, because today's list was full (50 products, none of them it), or because today's search does not find
+it. In rows B and C (`_cause`), the first of these that is so:
+  - dropped: the search says "without" (`shopper.looser.parse`), and the product does not fit it: by its word entry it
+    is not without each thing named (`fits_without`), or it was in today's list and went. This comes first, whatever
+    else stands in its way, since such a search is not to show it;
+  - nothing added: a "without" search that names a second thing (`Parsed.adds`) shows what fits of the word index's own
+    answer and no more. The product fits and holds every part, but lacks a word as typed, so that answer never had it,
+    however full the list. The same is said last, of one that holds each word too, when the list has room;
+  - today's list was full: 50 products, none of them it and every one kept, so there was no room for another;
+  - a word starts no token of it. When the word index's own answer stands, a word as typed: that is when it shows
+    something and the search has no "without", when the search is sizes alone, and when a "without" list has room: had
+    others been added to it, a product that fits and holds every part would be there. When the looser step ran, a part
+    of the search in every form it may take, so a small word, an attached letter or a size word is then no cause; a
+    list of near matches comes here;
+  - 50 better matches fill the list: it holds 50, and the product ranks below every one the search added to today's
+    products, which are kept whatever their rank. The order is `shopper.wordindex.order_key`'s, by the words typed or,
+    when the looser step ran, by those each product holds of the parts. A full "without" list needs no comparing: what
+    fits of the word index's own answer comes first, whatever its rank, and with 50 there is no room for another;
+  - no word file read holds it: a search of one-character words reads none; a part-typed start keeps only its first 50
+    by that start alone, so a search of several words can rank a product it never read above the ones it shows. (Of a
+    "without" search over such a start, the word index may have read it, and cut it before what does not fit went.)
 
 A scoring is put once (call 31): its id is `collector.run.new_run_id(made, "score")`, its key SCORINGS, the Israel day
 it was made and the id (`scoring_key`), and `put_scoring` lists that key and refuses, putting nothing, when anything is
@@ -58,9 +76,13 @@ from zoneinfo import ZoneInfo
 from names.batch import read_readings
 from names.searches import BANDS, STYLES, Frozen, Search, band
 from shopper.history import Covered
+from shopper.looser import Part, fits_without, parse
+from shopper.looser import search as site_search
 from shopper.readings import Reading, from_answer, searched_names, text_problems
+from shopper.release import Names, Release, ReleaseFile
+from shopper.release import extras as built_extras
 from shopper.search import MAX_SHOWN, normalize, pieces, today_lookup
-from shopper.wordindex import Extra, entry, files, lookup, order_key, tokens
+from shopper.wordindex import Extra, entry, files, order_key, tokens
 
 ROW_A_COMMIT = "7ff9faf"
 ROW_A_SHA = "7ff9faf4bbfdeb6c202bcd19940e762524d301a7"
@@ -69,6 +91,7 @@ SCORINGS = "names/scorings/"
 FIRST = 10                       # a hit: the product among the first 10 shown
 ENGLISH_FIRSTS = (1, 3)          # for English, beside the first 10
 PERCENTILES = (25, 975)          # per mille: the interval's ends, by nearest rank
+NOTHING_ADDED = "nothing added: the search names a second thing"        # a cause (`_cause`)
 ROW_A_SCRIPT = Path(__file__).with_name("row_a.js")
 ISRAEL = ZoneInfo("Asia/Jerusalem")
 # Run by the checkout's own Python under -I (no PYTHONPATH): the checkout's src/ first on the path, then its Covered,
@@ -164,17 +187,17 @@ def _today(read, text: str) -> list[list]:
 def _ranked_lists(covered: Mapping[str, Covered], extras: Mapping[str, Extra] | None,
                   texts: Sequence[str]) -> dict[str, list[str]]:
     today, words = pieces(covered).get, dict(files(covered, extras)).get
-    return {text: [item[0] for item in lookup(words, text, _today(today, text)).shown] if _searched(text) else []
+    return {text: [item[0] for item in site_search(words, text, _today(today, text)).shown] if _searched(text) else []
             for text in _texts(texts)}
 
 
 def row_b(covered: Mapping[str, Covered], texts: Sequence[str]) -> dict[str, list[str]]:
-    """Each text's list: today's, then the word index of the published names, ranked."""
+    """Each text's list as the site's search shows it with no model's names (the module's docstring, "The rows")."""
     return _ranked_lists(covered, None, texts)
 
 
 def row_c(covered: Mapping[str, Covered], extras: Mapping[str, Extra], texts: Sequence[str]) -> dict[str, list[str]]:
-    """Each text's list: today's, then the word index with the model's names filed, ranked."""
+    """Each text's list as the site's search shows it with the model's names filed."""
     return _ranked_lists(covered, extras, texts)
 
 
@@ -195,11 +218,17 @@ def run_readings(body: bytes) -> tuple[dict[str, Reading], int]:
     return readings, failing
 
 
-def run_extras(readings: Mapping[str, Reading], covered: Mapping[str, Covered]) -> dict[str, Extra]:
+def run_extras(readings: Mapping[str, Reading], covered: Mapping[str, Covered],
+               release: ReleaseFile | None = None) -> dict[str, Extra]:
     """Row C's names from a run's readings (the module's docstring, "Row C's names"), of the products the registry
-    holds."""
-    return {code: Extra("", searched_names(reading, covered[code].names.values()))
-            for code, reading in readings.items() if code in covered}
+    holds: under `release` the build's own; with none, the names it searches and no English shown."""
+    kept = {code: reading for code, reading in readings.items() if code in covered}
+    if release is None:
+        return {code: Extra("", searched_names(reading, covered[code].names.values()))
+                for code, reading in kept.items()}
+    used = Release(key="", id=release.id, names_on=release.names_on, shown=release.shown, held=frozenset(release.held),
+                   readings=kept, skipped={}, scorecard=None)
+    return built_extras(Names(None, used, None, ()), covered)
 
 
 def first_step_differs(covered: Mapping[str, Covered], row_a_lists: Mapping[str, list[str]]) -> list[str]:
@@ -278,7 +307,7 @@ def table(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: Ma
     return cells
 
 
-def _every_word_starts(words: list[str], names: list[str]) -> bool:
+def _every_word_starts(words: Sequence[str], names: list[str]) -> bool:
     found = [tokens(name) for name in names]
     return all(any(token.startswith(word) for name in found for token in name) for word in words)
 
@@ -288,12 +317,48 @@ def _word_entry(covered: Mapping[str, Covered], extras: Mapping[str, Extra], row
     return entry(covered[code], extras.get(code) if row == "C" else None)
 
 
-def _below_every_added(text: str, shown: list[str], today: list[list], code: str, word_entry) -> bool:
-    """Whether the product ranks, by the word index's own order, below every product the word index added to the list
-    (`shown` but not `today`); False when it added none."""
-    known = {item[0] for item in today}
-    added = [order_key(text, word_entry(found)) for found in shown if found not in known]
-    return bool(added) and order_key(text, word_entry(code)) > max(added)
+def _held(parts: Sequence[Part], item: list) -> str | None:
+    """The words of the first form the product holds of each part, by which the search ranks it; None when it holds
+    some part in no form."""
+    forms = [next((form for form in part.forms if _every_word_starts(form, item[4:])), None) for part in parts]
+    return None if None in forms else " ".join(word for form in forms for word in form)
+
+
+def _below_every_added(parts: Sequence[Part], shown: list[str], known: set[str], code: str, word_entry) -> bool:
+    """Whether the product ranks, by the words each holds of the parts, below every product the search added to
+    today's (`known`); False when it added none."""
+    def place(found: str) -> tuple:
+        item = word_entry(found)
+        return order_key(_held(parts, item), item)
+
+    added = [place(found) for found in shown if found not in known]
+    return bool(added) and place(code) > max(added)
+
+
+def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry) -> str:
+    """Why row B or C does not show the product among the 50 (the module's docstring, "The misses")."""
+    words, item, known = normalize(text).split(" "), word_entry(code), {found[0] for found in today}
+    parsed, typed = parse(words), [Part(((word,),)) for word in words]
+    things = [part.forms[0][0] for part in parsed.parts if part.without]
+    if things and (code in known or not all(fits_without(item, thing) for thing in things)):
+        return 'dropped: a "without" search it does not fit'
+    if not parsed.adds and _held(parsed.parts, item) is not None and _held(typed, item) is None:
+        return NOTHING_ADDED
+    if len(today) >= MAX_SHOWN and known.issubset(shown):
+        return "today's list was full"
+    if things:      # with room, the looser step would have added it, were it to add any: so the words typed are asked
+        stands = len(shown) < MAX_SHOWN
+    else:
+        stands = bool(today) or all(part.size for part in parsed.parts) or (
+            shown != [] and all(_held(typed, word_entry(found)) is not None for found in shown))
+    parts = typed if stands else parsed.parts       # what the list asks of a product
+    if _held(parts, item) is None:
+        return "a word starts no token of it"
+    if len(shown) >= MAX_SHOWN and (things or _below_every_added(parts, shown, known, code, word_entry)):
+        return "50 better matches"
+    if not parsed.adds:
+        return NOTHING_ADDED
+    return "no word file read holds it"
 
 
 def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: Mapping[str, str], half: str, row: str,
@@ -313,16 +378,12 @@ def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: M
         today = _today(read, search.text)
         if place is not None:
             cause = f"shown at {place}"
+        elif row != "A":
+            cause = f"not among the 50: {_cause(search.text, shown, today, search.barcode, word_entry)}"
         elif len(today) >= MAX_SHOWN:
             cause = "not among the 50: today's list was full"
-        elif row == "A":
-            cause = "not among the 50: today's search does not find it"
-        elif not _every_word_starts(normalize(search.text).split(" "), word_entry(search.barcode)[4:]):
-            cause = "not among the 50: a word starts no token of it"
-        elif len(shown) >= MAX_SHOWN and _below_every_added(search.text, shown, today, search.barcode, word_entry):
-            cause = "not among the 50: 50 better matches"
         else:
-            cause = "not among the 50: no word file read holds it"
+            cause = "not among the 50: today's search does not find it"
         found.append(Miss(search, row, place, cause))
     return found
 
@@ -362,8 +423,9 @@ def scoring_key(made: datetime, scoring_id: str) -> str:
 def scoring_body(scored: Mapping[str, Scored], half: str, made: datetime, scoring_id: str,
                  provenance: Mapping[str, str], shares: Mapping[str, float]) -> bytes:
     """The scoring's record: its id and time, the half, what it was scored against (`provenance`: the freeze's and the
-    registry's SHA-256 and day, row A's commit, the scorer's, and with row C the run its names came from), the bands'
-    weights, and each row's cells, misses and places."""
+    registry's SHA-256 and day, row A's commit, the scorer's, and with row C the run its names came from and the
+    release that says which are shown, when one is given), the bands' weights, and each row's cells, misses and
+    places."""
     rows = {row: {"cells": {key: asdict(cell) for key, cell in result.cells.items()},
                   "misses": [{"id": miss.search.id, "barcode": miss.search.barcode, "text": miss.search.text,
                               "place": miss.place, "cause": miss.cause} for miss in result.misses],

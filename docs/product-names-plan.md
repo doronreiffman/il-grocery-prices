@@ -891,6 +891,8 @@ def put_marks(store, run_day: date, run_id: str, body: bytes, now: datetime) -> 
 
 ### Task 22: The scoring and the scorecard
 
+**Since the looser search (2026-12-24, [looser-search-plan.md](looser-search-plan.md)):** rows B and C score the search with its looser step. The held-out half is scored with `--release`, the live release's file, and the command must refuse it without one when the refusal below is lifted. After a monthly run, a release's names file can hold products the scored run's readings lack: the command must refuse that too.
+
 **Files:** Modify `offline/names/score.py` (the scorecard), `offline/names/__main__.py`, `tests/test_names_score.py`, `scripts/mutation_check.py`; create `docs/product-names-misses.md` (generated); modify `README.md` (the scorecard's copy, by hand), `docs/operations.md` (the runbook: a month's re-read, a release, a held name, names off, the alerts), `docs/product-names.md` (its status: built; the scorecard's place).
 
 **Interfaces:**

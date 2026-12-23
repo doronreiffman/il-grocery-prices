@@ -1,0 +1,1280 @@
+"""A looser search's parts, who may say a product is without a thing, and the search itself (`shopper.looser`;
+docs/looser-search.md, "The design"; the looser-search plan's Tasks 2 to 4). `PART_CASES`, `FIT_CASES` and
+`NEAR_CASES` are the cases tests/test_looser_js.py gives the script too, and `asked` the searches. Every search and name
+is made up, and normalised before it is used."""
+import json
+from collections import Counter
+from dataclasses import asdict, dataclass, replace
+from datetime import date
+from decimal import Decimal
+from functools import cache
+
+import pytest
+
+from shopper.columns import COLUMNS
+from shopper.history import Covered
+from shopper.looser import WORDS, Answer, fits_without, parse, search, takes_near
+from shopper.search import PIECE_MAX, PIECES, normalize, pieces, today_lookup
+from shopper.wordindex import MANIFEST, SHOWN, TOP, Extra, as_word_entry, entry, files, lookup, node_key, tokens
+from test_wordindex import _encode, _item, _milk_and_chocolate, _searches, _today_entries, wrong_shapes
+from words_registry import (brute_looser, brute_near, extras, loose_registry, loose_searches, near_searches,
+                            registry)
+
+BEFORE_HEBREW = ("בלי", "ללא", "בלא", "נטול", "נטולת", "נטולי", "נטולות", "נטולה", "נטולים", "ובלי", "וללא", "ובלא",
+                 "ונטול", "ונטולת", "ונטולי", "ונטולות", "ונטולה", "ונטולים")
+BEFORE_ENGLISH = ("no", "without")
+ADDED = ("תוספת", "תוספ", "תוס", "תו", "ת", "added")
+LOW = ("דל", "דלת", "מופחת", "מופחתת", "מופחתי", "low", "reduced")
+UNITS = {"kg": ("קילו", "קילוגרם", 'ק"ג', "kilo", "kilos", "kg"),
+         "l": ("ליטר", "ליטרים", "ל", "liter", "liters", "litre", "litres", "l"),
+         "g": ("גרם", "גר", "ג", "gram", "grams", "g"), "ml": ("מיליליטר", 'מ"ל', "ml")}
+MARKS = ",/+&;"                                          # a word that holds one names more than one thing
+FREE_OTHERWISE = ("range", "from", "of")                 # after "free", which then says nothing of the word before it
+# A word that starts as a thing does and is another thing, with that thing.
+OTHERS = [("סוכרלוז", "סוכר"), ("סוכרזית", "סוכר"), ("סוכריה", "סוכר"), ("סוכריות", "סוכר"), ("סוכרייה", "סוכר"),
+          ("סוכרית", "סוכר"), ("חלבון", "חלב"), ("חלבה", "חלב"), ("eggplant", "egg"), ("nutmeg", "nut")]
+# Each thing in Hebrew, in English, and its short forms.
+THINGS = [("גלוטן", ("gluten",), ('לל"ג', 'ל"ג')),
+          ("סוכר", ("sugar",), ('לל"ס', 'ללת"ס', "ללתסכ", 'ל"ס', "לתס", "זירו", "zero", "unsweetened")),
+          ("מלח", ("salt",), ('ללת"מ', 'לל"מ', "unsalted")),
+          ("לקטוז", ("lactose",), ()), ("חלב", ("milk", "dairy"), ()), ("בוטנים", ("peanuts",), ()),
+          ("אגוזים", ("nuts",), ()), ("ביצים", ("eggs",), ()), ("סויה", ("soy",), ()), ("שומן", ("fat",), ()),
+          ("קפאין", ("caffeine",), ("decaf",)), ("אלכוהול", ("alcohol",), ())]
+CARRIED = ("סוכר", "sugar", "מלח", "salt")               # the things a name's "without" is carried on to by "and"
+# The other foods people avoid by name, which with the things get no near match and do nothing else.
+FOODS = ("שומשום", "שקדים", "לוז", "קשיו", "פיסטוקים", "פקאן", "מקדמיה", "קוקוס", "חיטה", "חיטים", "כוסמין", "שיפון",
+         "שעורה", "שיבולת", "דגים", "חרדל", "טחינה", "סלרי", "תורמוס", "שרימפס", "סרטנים", "חסילונים", "צדפות",
+         "סולפיטים", "גופרית", "sesame", "almonds", "hazelnuts", "cashews", "walnuts", "pistachios", "pecans",
+         "macadamia", "coconut", "wheat", "spelt", "rye", "barley", "oats", "fish", "mustard", "tahini", "celery",
+         "lupin", "shrimps", "prawns", "crab", "lobster", "shellfish", "sulphites", "sulfites")
+AVOIDED = (*(word for hebrew, names, _ in THINGS for word in (hebrew, *names)), *FOODS)
+DIET = ("טבעוני", "טיבעוני", "צמחוני", "צמחי", "כשר", "פסח", "חלאל", "פרווה", "פרוה", "פארווה", "צליאק", "אלרגיים",
+        "רגישים", "סוכרתיים", "גלוטן", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve",
+        "pareve", "gluten", "celiac", "coeliac", "allergy", "sensitive", "intolerant", "diabetic", 'כשל"פ', "pesach",
+        "ויגני", "ויגאני", "keto", "קטוגני", "dietetic", "דיאטטי", "nondairy", "lowfat", "מופחתות")
+# Words read whole: these with a letter attached too,
+DIET_WORDS = ("not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו", "נקי", "נקייה", "נקיות", "נקיים", "פחות",
+              "מהדרין", 'בד"ץ')
+DIET_TYPED = ("לא", "ולא", "שלא", "אין", "ואין", "שאין", "אינו", "אינה", "אינם", "אינן", "שאינו", "שאינה", "שאינם",
+              "שאינן", 'בל"ג', 'בל"ס', "אפס", "safe", "veg")                   # these as typed alone
+ZEROS = ("0", "0%", "0.0", "0.0%")
+
+
+# a search's parts
+
+def _words(search):
+    return normalize(search).split(" ")
+
+
+def _word(*forms):
+    """A part of one word, in any of its forms."""
+    return {"forms": [[normalize(form)] for form in forms], "without": False, "size": False}
+
+
+def _without(thing):
+    return {"forms": [[normalize(thing)]], "without": True, "size": False}
+
+
+def _size(typed, filed):
+    """A size: the words as typed, or the size word the index files."""
+    return {"forms": [_words(typed), [filed]], "without": False, "size": True}
+
+
+# (a search, its parts, whether the looser step may add products to it)
+PART_CASES = [
+    # the small words, the attached letters
+    ("מיונז של יוחננוף", [_word("מיונז", "יונז"), _word("יוחננוף")], True),
+    ("עוגה עם לימון", [_word("עוגה"), _word("לימון", "ימון")], True),
+    ("של עם", [], True),
+    ("ספרייט זירו בפחית", [_word("ספרייט"), _word("זירו"), _word("בפחית", "פחית")], True),
+    ("ורוד לימון מלפפון בננה", [_word("ורוד", "רוד"), _word("לימון", "ימון"), _word("מלפפון", "לפפון"),
+                                _word("בננה", "ננה")], True),
+    ("השקית שבבי כפית", [_word("השקית"), _word("שבבי"), _word("כפית")], True),     # no other letter comes off
+    ("עוף בר", [_word("עוף"), _word("בר")], True),
+    ("בשר", [_word("בשר")], True),                                                # three characters keep the letter
+    ("ב🍫א", [_word("ב🍫א")], True),                                              # three code points, four UTF-16 units
+    # sizes
+    ("חומוס אסלי קילו", [_word("חומוס"), _word("אסלי"), _size("קילו", "1kg")], True),
+    ("2 liter milk", [_size("2 liter", "2l"), _word("milk")], True),
+    ("1.5 ליטר", [_size("1.5 ליטר", "1.5l")], True),
+    ("1.50 ליטר", [_size("1.50 ליטר", "1.5l")], True),
+    ("500 גרם", [_size("500 גרם", "500g")], True),
+    ("750מל", [_size("750מל", "750ml")], True),
+    ("2kg", [_size("2kg", "2kg")], True),
+    ("10 קילו", [_size("10 קילו", "10kg")], True),                                 # never 1E+1
+    ("1000 גרם", [_size("1000 גרם", "1000g")], True),                              # grams stay grams
+    ("0.5 גרם", [_size("0.5 גרם", "0.5g")], True),
+    ("0.75 ליטר", [_size("0.75 ליטר", "750ml")], True),                            # under one, the smaller unit
+    ("0.001 קילו", [_size("0.001 קילו", "1g")], True),
+    ("חצי קילו", [_size("חצי קילו", "500g")], True),
+    ("רבע קילו", [_size("רבע קילו", "250g")], True),
+    ("half kilo", [_size("half kilo", "500g")], True),
+    ("quarter liter", [_size("quarter liter", "250ml")], True),
+    ("חצי ליטר", [_size("חצי ליטר", "500ml")], True),
+    ("חצי גרם", [_word("חצי"), _word("גרם")], True),                             # a fraction of a kilo or a litre
+    ("חצי לחם", [_word("חצי"), _word("לחם")], True),
+    ("קילו וחצי", [_size("קילו וחצי", "1.5kg")], True),
+    ("2 קילו וחצי", [_size("2 קילו וחצי", "2.5kg")], True),
+    ("2ליטר וחצי", [_size("2ליטר וחצי", "2.5l")], True),
+    ("חצי קילו וחצי", [_size("חצי קילו", "500g"), _word("וחצי", "חצי")], True),    # not after a fraction
+    ("500 גרם וחצי", [_size("500 גרם", "500g"), _word("וחצי", "חצי")], True),      # nor to grams
+    ("12345.678 קילו", [_size("12345.678 קילו", "12345.678kg")], True),
+    ("1234567 קילו", [_word("1234567"), _size("קילו", "1kg")], True),
+    ("123456 קילו", [_word("123456"), _size("קילו", "1kg")], True),                # five digits at most
+    ("1.2345 ליטר", [_word("1.2345"), _size("ליטר", "1l")], True),                 # three decimals at most
+    ("5 בננה", [_word("5"), _word("בננה", "ננה")], True),
+    ("חלב 3", [_word("חלב"), _word("3")], True),
+    *[(f"3 {word}", [_size(f"3 {word}", f"3{unit}")], True) for unit, words in UNITS.items() for word in words],
+    *[(word, [_size(word, f"1{unit}")], True) for word, unit in (
+        ("קילו", "kg"), ("קילוגרם", "kg"), ("kilo", "kg"), ("ליטר", "l"), ("liter", "l"), ("litre", "l"))],
+    *[(word, [_word(word)], True) for word in (                                    # these need an amount
+        "ל", "ג", "גרם", 'ק"ג', "kg", "kilos", "l", "liters", "g", "grams", "ml")],
+    ("מיליליטר", [_word("מיליליטר", "יליליטר")], True),
+    # "without" and its thing
+    *[(f"עוגיות {before} סוכר", [_word("עוגיות"), _without("סוכר")], True)
+      for before in BEFORE_HEBREW + BEFORE_ENGLISH],
+    *[(f"ללא {added} סוכר", [_without("סוכר")], True) for added in ADDED],
+    ("no added sugar", [_without("sugar")], True),
+    ("ללא תוספת", [_without("תוספת")], True),
+    ("ללא תוספת סוכר חלב", [_without("סוכר"), _word("חלב")], True),
+    ("חלב בלי", [_word("חלב"), _word("בלי")], True),                               # nothing follows it
+    ("bread without gluten", [_word("bread"), _without("gluten")], True),
+    ("ללא בננה", [_without("בננה")], True),                                        # the thing keeps its first letter
+    # "free" and its thing
+    ("gluten free bread", [_without("gluten"), _word("bread")], True),
+    ("gluten-free bread", [_without("gluten"), _word("bread")], True),
+    ("bread gluten free", [_word("bread"), _without("gluten")], True),
+    ("b12 free bar", [_without("b12"), _word("bar")], True),
+    ("coca-cola free bar", [_without("coca-cola"), _word("bar")], True),
+    ("eggs free ranges", [_without("eggs"), _word("ranges")], True),               # no start of "range"
+    ("free range eggs", [_word("free"), _word("range"), _word("eggs")], True),
+    ("eggs free range", [_word("eggs"), _word("free"), _word("range")], True),
+    ("eggs free ra", [_word("eggs"), _word("free"), _word("ra")], True),
+    ("חטיף free בוטנים", [_word("חטיף"), _word("free"), _word("בוטנים", "וטנים")], True),
+    ("-free", [_word("-free")], True),
+    ("500 ml free", [_size("500 ml", "500ml"), _word("free")], True),              # a size is no thing
+    ("milk 500 ml free", [_word("milk"), _size("500 ml", "500ml"), _word("free")], True),
+    ("gluten של free", [_word("gluten"), _word("free")], True),                    # not just after it
+    ("gluten free free", [_without("gluten"), _word("free")], True),
+    # a second thing with no "without" of its own
+    ("ללא גלוטן ובוטנים", [_without("גלוטן"), _word("ובוטנים", "בוטנים")], False),
+    ("ללא גלוטן או סויה", [_without("גלוטן"), _word("או"), _word("סויה")], False),
+    ("no gluten or soy", [_without("gluten"), _word("or"), _word("soy")], False),
+    ("no gluten and soy", [_without("gluten"), _word("and"), _word("soy")], False),
+    ("no gluten nor soy", [_without("gluten"), _word("nor"), _word("soy")], False),
+    ("no gluten & soy", [_without("gluten"), _word("&"), _word("soy")], False),
+    ("ללא סוכר חלב ואגוזים", [_without("סוכר"), _word("חלב"), _word("ואגוזים", "אגוזים")], False),
+    ("ללא גלוטן וללא בוטנים", [_without("גלוטן"), _without("בוטנים")], True),
+    ("ללא גלוטן ללא וניל", [_without("גלוטן"), _without("וניל")], True),           # its own "without"
+    ("עוגה ללא וניל", [_word("עוגה"), _without("וניל")], True),                    # the thing itself is no second one
+    ("ללא סוכר קילו וחצי", [_without("סוכר"), _size("קילו וחצי", "1.5kg")], True),
+    ("שקדים ואגוזים ללא סוכר", [_word("שקדים"), _word("ואגוזים", "אגוזים"), _without("סוכר")], True),   # none later
+    ("ללא סוכר ואגוזים ללא מלח", [_without("סוכר"), _word("ואגוזים", "אגוזים"), _without("מלח")], False),
+    ("peanut and gluten free", [_word("peanut"), _word("and"), _without("gluten")], False),   # before "free" too
+    ("gluten free bread and butter", [_without("gluten"), _word("bread"), _word("and"), _word("butter")], False),
+    ("peanut-free and gluten-free bar", [_without("peanut"), _word("and"), _without("gluten"), _word("bar")], False),
+    ("milk and gluten-free", [_word("milk"), _word("and"), _without("gluten")], False),
+    # a word that names more than one thing
+    ("ללא גלוטן, בוטנים", [_without("גלוטן,"), _word("בוטנים", "וטנים")], False),
+    ("ללא גלוטן/בוטנים", [_without("גלוטן/בוטנים")], False),
+    *[(f"no gluten nuts{mark}soy", [_without("gluten"), _word(f"nuts{mark}soy")], False) for mark in MARKS],
+    ("bread, gluten free", [_word("bread,"), _without("gluten")], False),
+    ("peanut/soy-free bar", [_without("peanut/soy"), _word("bar")], False),
+    ("ללא גלוטן ללא חלב/סויה", [_without("גלוטן"), _without("חלב/סויה")], False),
+    ("לחם, עוגה ללא גלוטן", [_word("לחם,", "חם,"), _word("עוגה"), _without("גלוטן")], True),    # none later
+    ("bread/butter", [_word("bread/butter")], True),
+    ("bread and butter", [_word("bread"), _word("and"), _word("butter")], True),   # nothing ruled out
+]
+
+
+def parsed(search):
+    """`parse`'s answer as the script's JSON has it."""
+    return json.loads(json.dumps(asdict(parse(_words(search)))))
+
+
+@pytest.mark.parametrize("search, parts, adds", PART_CASES, ids=[search for search, _, _ in PART_CASES])
+def test_a_searchs_parts(search, parts, adds):
+    assert parsed(search) == {"parts": parts, "adds": adds}
+
+
+# who may say "without"
+
+def _made(published, shown="", model=()):
+    """A product's word entry as `shopper.wordindex.entry` files it: its published names, the English name the site
+    shows ("" for none) and the model's other names, which are searched and not shown."""
+    names = dict(zip((column.key for column in COLUMNS), published))
+    item = Covered(code="7290000000017", title=max(published, key=len), names=names, size=None,
+                   first_covered=date(2026, 10, 1), last_wide={})
+    return entry(item, Extra(shown, (shown, *model)))
+
+
+# (a product, the thing, whether a name of it says it is without the thing)
+FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for published, shown, model, thing, fits in [
+    # a chain's name says it (a name that ends in the thing is cut there too, so most here go on after it)
+    (["עוגיות ללא סוכר"], "", (), "סוכר", True),
+    (["עוגיות ללא סוכר"], "", (), "sugar", True),
+    (["עוגיות ללא סוכר"], "", (), "מלח", False),
+    (["ממרח ללא תוספת סוכר"], "", (), "סוכר", True),
+    (["ממרח ללא תוספת סוכר"], "", (), "תוספת", True),
+    (["מרק ללא ביצה"], "", (), "ביצים", True),                           # the thing's row, not the thing alone
+    (["ברנפלקס לת סוכר"], "", (), "סוכר", True),
+    (["ברנפלקס לת סוכר 500"], "", (), "סוכר", True),
+    (["חזה עוף ללא עור"], "", (), "עור", True),                          # a thing with no row
+    (["חזה עוף ללא עצם"], "", (), "עור", False),
+    (["חטיף ללא תמרים סוכר"], "", (), "סוכר", False),                    # only "added" stands between
+    (["חטיף ללא_סוכר"], "", (), "סוכר", True),                           # cut as the index cuts
+    (["חטיף קוקוס עם בוטנים ללא גלוטן"], "", (), "בוטנים", False),
+    (["עוגיות ללא", "סוכר חום"], "", (), "סוכר", False),                 # two names never say it between them
+    (["חטיף ללא גלוטן", "חטיף בוטנים"], "", (), "gluten", True),         # one of a product's names is enough
+    (["חטיף קוקוס ארוך מאוד", "חטיף ללא גלוטן 40"], "", (), "gluten", True),
+    *[([f"מוצר {said} סוכר 40"], "", (), "סוכר", True)
+      for said in (*BEFORE_HEBREW, *BEFORE_ENGLISH, "non", "ללת", "לת")],
+    *[([f"מוצר ללא {added} סוכר 40"], "", (), "סוכר", True) for added in ADDED],
+    # a lone lamed, and a litre
+    (["חטיף ל סוכר"], "", (), "סוכר", True),
+    (["ל סוכר 250"], "", (), "סוכר", True),
+    (["משקה 1ל סויה"], "", (), "סויה", False),
+    (["משקה 1 ל סויה"], "", (), "סויה", False),
+    (["משקה ½ל סויה"], "", (), "סויה", False),                           # a digit by the index's own test
+    (["חצי ל' חלב 3%"], "", (), "חלב", False),                           # half a litre
+    *[([f"משקה {part} ל סויה"], "", (), "סויה", False) for part in ("חצי", "רבע", "half", "quarter", "ליטר וחצי")],
+    # the second thing one "without" rules out
+    *[([f"מוצר ללא שמרים ו{hebrew} 40"], "", (), hebrew, hebrew in CARRIED) for hebrew, _, _ in THINGS],
+    *[([f"Product no yeast and {english} 40"], "", (), english, english in CARRIED)
+      for _, names, _ in THINGS for english in names],
+    (["גרנולה ללא סוכר ואגוזים"], "", (), "אגוזים", False),
+    (["Biscuits no added sugar and milk chocolate"], "", (), "milk", False),
+    (["חלב נטול לקטוז וויטמינים"], "", (), "ויטמינים", False),           # a thing with no row
+    (["Ketchup no added sugar and salt"], "", (), "salt", True),
+    (["ממרח ללא תוספת סוכר ומלח"], "", (), "מלח", True),
+    (["ממרח ללא סוכר ומלח"], "", (), "מלח", True),
+    (["ממרח ללא סוכר מלח"], "", (), "מלח", False),
+    (["זיתים ללא סוכר במלח"], "", (), "מלח", False),                     # in salt, not without it
+    (["ממרח סוכר ומלח"], "", (), "מלח", False),
+    (["ממרח ללא סוכר דבש ומלח"], "", (), "מלח", False),
+    (["Spread no sugar and salt"], "", (), "salt", True),
+    (["Spread no added sugar and salt"], "", (), "salt", True),
+    (["Spread no sugar and honey salt"], "", (), "salt", False),
+    (["Spread no sugar with salt"], "", (), "salt", False),
+    # the short forms
+    (['קטשופ ללת"ס ומלח'], "", (), "מלח", True),
+    (['קטשופ ללת"ס מלח'], "", (), "מלח", False),
+    (['קטשופ ללת"ס וחלב'], "", (), "חלב", False),
+    (["קטשופ zero ומלח"], "", (), "מלח", False),                         # a Hebrew short form only
+    (['עוגיות ללת"ס250'], "", (), "סוכר", True),
+    (["לחמניות ל.ג 3*120גר"], "", (), "גלוטן", True),
+    (["לחמניות ל.ב 3*120גר"], "", (), "גלוטן", False),
+    (["קינואה100ל.ג"], "", (), "גלוטן", True),                           # right after digits too: no litre of ג
+    (["קולה זירו ומלח"], "", (), "מלח", False),                          # only a short form of "ללא" rules out two
+    (["קולה זירו"], "", (), "סוכר", True),
+    (["קולה זירו"], "", (), "גלוטן", False),                             # another thing's short form
+    *[([f"מוצר {short} 40"], "", (), hebrew, True) for hebrew, _, shorts in THINGS for short in shorts],
+    # one of two letters is no last run: the name may be cut inside a word ("לגבר")
+    (["שמפו קול לג"], "", (), "גלוטן", False),
+    (['קמח ל"ג 500'], "", (), "גלוטן", True),
+    *[([f"מוצר {short}"], "", (), hebrew, short not in ('ל"ג', 'ל"ס'))
+      for hebrew, _, shorts in THINGS for short in shorts],
+    (["לחמניות ל.ג"], "", (), "גלוטן", True),                            # with its point, it is itself
+    (["פסטה ל. גלוטן 500"], "", (), "גלוטן", True),
+    # a lamed after "מ" is a millilitre
+    (["משקה 250 מ.ל סויה"], "", (), "סויה", False),
+    (["משקה מ.ל סויה"], "", (), "סויה", False),
+    (["משקה 250 מ.ל ג 6"], "", (), "גלוטן", False),                      # nor the first letter of a short form
+    # "free"
+    (["Milk chocolate sugar free"], "", (), "sugar", True),
+    (["Milk chocolate sugar free"], "", (), "milk", False),
+    (["Free sugar"], "", (), "sugar", False),
+    (["ביצים"], "Large eggs free range 12", (), "egg", False),
+    (["משקה חלב"], "Milk drink, milk free from lactose", (), "milk", False),
+    *[(["מוצר"], f"Sugar free {word} product", (), "sugar", False) for word in FREE_OTHERWISE],
+    # a word that starts as the thing does and is another
+    (["משקה חלבון ללא סוכרלוז"], "", (), "סוכר", False),
+    (["עוגה ללא חלבון"], "", (), "חלב", False),
+    (["אבקה ללא חלבון"], "", (), "חלבון", True),
+    (["פסטה"], "Pasta without eggplant", (), "egg", False),
+    (["פסטה"], "Egg free pasta", (), "eggplant", False),                 # it has no row
+    (["פסטה"], "Eggplant free pasta", (), "egg", False),
+    (["ממרח ללא מלח וסוכריות 40"], "", (), "סוכר", False),
+    (["ממרח ללא סוכר וחלבון 40"], "", (), "חלבון", False),               # no row, so "and" carries nothing to it
+    (["מוצר ללא סוכריות"], "", (), "סוכר", False),
+    (["עוגיות ללא תוספת סוכרים"], "", (), "סוכר", True),                  # the plural is the thing
+    (["עוגיות ללא סוכר"], "", (), "סוכרים", True),
+    (["עוגיות ללא סוכר 40"], "", (), "סוכרים", True),
+    *[([f"מוצר ללא {other} 40"], "", (), thing, False) for other, thing in OTHERS],
+    *[([f"מוצר ללא {other} 40"], "", (), other, True) for other, _ in OTHERS],
+    # a name that ends in more than the thing's start may be cut inside such a word
+    (["עוגה ללא חלבו"], "", (), "חלב", False),
+    (["משקה ללא סוכרל"], "", (), "סוכר", False),
+    (["פסטה"], "Pasta without eggp", (), "egg", False),
+    (["עוגה ללא מלח וסוכרל"], "", (), "סוכר", False),
+    (["משקה דל סוכרל"], "Sugar free drink", (), "סוכר", False),          # in doubt, low in the thing
+    (["עוגה ללא חלב"], "", (), "חלב", True),                             # the start itself is the thing
+    (["משקה ללא סוכר"], "", (), "סוכר", True),
+    (["עוגה ללא מלח וסוכר"], "", (), "סוכר", True),
+    (["עוגה ללא חלבו 250"], "", (), "חלב", True),                        # not the last: not cut there
+    (["עוגה ללא חלבו"], "", (), "חלבון", False),                         # a thing with no row, cut
+    # each thing in both languages
+    *[([f"מוצר ללא {hebrew} 40"], "", (), english, True) for hebrew, names, _ in THINGS for english in names],
+    *[(["מוצר"], f"No {english} product", (), hebrew, True) for hebrew, names, _ in THINGS for english in names],
+    # a thing half typed
+    (["לחם ללא גלוטן"], "", (), "glut", True),                           # four characters find the row
+    (["לחם ללא גלוטן"], "", (), "glu", False),
+    (["Soup no glutamate"], "", (), "glut", True),                       # the thing itself, beside its row's starts
+    # a chain's name cut at "without", with letters of the thing left
+    (["לחם ללא גלו"], "", (), "גלוטן", True),
+    (["לחם ללא גל"], "", (), "גלוטן", False),                            # two letters
+    (["ממרח ללא תוספת סוכ"], "", (), "סוכר", True),
+    (["מקלות שומשום ללא שומ"], "", (), "שומשום", False),                 # not alone for a thing with no row
+    (["מקלות שומשום ללא שומ"], "Sesame sticks", ("מקלות ללא שומשום",), "שומשום", True),
+    (["עוגיות ללא גלוטן ללא סוכ"], "", (), "סוכר", True),                # the last "without" is the cut one
+    (["לחם גלו"], "", (), "גלוטן", False),
+    (["לחם ללא גלו 250"], "", (), "גלוטן", False),                       # the name goes on
+    (["לחם ללא סוכ"], "", (), "גלוטן", False),                           # letters of another thing
+    (["זיתים ללא ג"], "", (), "גלוטן", False),
+    # the English name the site shows
+    (["לחמניות"], "Gluten free buns", (), "גלוטן", True),
+    (["לחמניות"], "Buns", ("Gluten free buns",), "גלוטן", False),        # only a shown name says it alone
+    (["חטיף שוקולד"], "Sugar free milk chocolate", (), "milk", False),
+    (["חטיף שוקולד"], "Sugar free milk chocolate", (), "sugar", True),
+    (["בירה"], "Non-alcoholic beer", (), "אלכוהול", True),
+    (["קפה"], "Decaf coffee", (), "קפאין", True),
+    # a name held back vouches for nothing
+    (["חלב מועשר"], "", ("חלב ללא לקטוז",), "לקטוז", False),
+    (["חלב מועשר ללא לק"], "", ("חלב ללא לקטוז",), "לקטוז", False),
+    # a chain's name cut at "without" with a letter of the thing left, and what a name of the model's says
+    (["טורטיה תירס ללא ג"], "Corn tortillas", ("טורטיה ללא גלוטן",), "גלוטן", True),
+    (["עוגיות מזרחיות ללא ג"], "Oriental cookies", ("עוגיות מזרחיות ללא גלוטן",), "גלוטן", True),
+    (["ממרח ללא תוספת ס"], "Spread", ("ממרח ללא סוכר",), "סוכר", True),
+    (["טורטיה תירס ללא ג"], "Corn tortillas", ("טורטיה",), "גלוטן", False),
+    # with none left, a hidden name of the model's is a guess: only the shown English says it
+    (["טורטיה תירס ללא"], "Corn tortillas", ("טורטיה ללא גלוטן",), "גלוטן", False),
+    *[(["עוגיות שוקוציפס ללא"], "Chocolate chip cookies", ("עוגיות ללא גלוטן", "עוגיות ללא סוכר"), thing, False)
+      for thing in ("גלוטן", "סוכר")],
+    (["קיקומן רוטב סויה ללא"], "Kikkoman soy sauce", ("רוטב סויה ללא גלוטן",), "גלוטן", False),
+    (["רסק תפוחי עץ ללא תוס"], "Apple puree", ("רסק תפוחי עץ ללא תוספת סוכר",), "סוכר", False),
+    (["לחמניות ללא"], "Gluten free buns", (), "גלוטן", True),
+    (["פירורי לחם 250"], "Brilly breadcrumbs", ("פירורי לחם ללא גלוטן",), "גלוטן", False),   # not cut
+    (["עוגיות ללא ג"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", False),  # cut at another thing
+    (["עוגיות ללא ס 250"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", False),
+    (["עוגיות שוקולד", "עוגיות ללא ס"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", True),
+    (["עוגיות ללא ס", "עוגיות שוקולד"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", True),
+    *[([f"עוגיות {cut}{left}"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", left != "")
+      for cut in (*BEFORE_HEBREW, "ללת", "לת", *(f"ללא {added}" for added in ADDED)) for left in ("", " ס")],
+    *[([f"עוגיות {word} סו"], "Cookies", ("עוגיות ללא סוכר",), "סוכר", False)
+      for word in (*BEFORE_ENGLISH, "non", "ל")],
+    # low in the thing is not without it, whatever the model wrote
+    (["חלב דל לקטוז 2%"], "Milk 2% lactose free", (), "לקטוז", False),
+    (["חלב דל לקטוז 2%"], "Milk 2% lactose free", (), "lactose", False),
+    (["חלב דל שומן"], "Lactose free low fat milk", (), "לקטוז", True),   # low in another thing
+    (["חלב דל ומועשר לקטוז"], "Lactose free milk", (), "לקטוז", True),   # not right before it
+    (["חלב", "חלב דל לקטוז"], "Lactose free milk", (), "לקטוז", False),  # any of the chains' names
+    (["חלב דל לקטוז ללא לק"], "Milk", ("חלב ללא לקטוז",), "לקטוז", False),
+    (["חלב דל לקטוז", "חלב ללא לקטוז 2%"], "Milk", (), "לקטוז", True),   # a chain's own "without" comes first
+    (["חלב דל לקטוז", "חלב ללא לקט"], "", (), "לקטוז", True),            # and so do three letters left of the thing
+    (["גבינה דלת חלבון"], "Milk free cheese", (), "חלב", True),          # low in a word that only starts as it does
+    (["חלב"], "Lactose free milk", ("חלב דל לקטוז",), "לקטוז", True),    # the model's "low" counts for nothing
+    *[([f"מוצר {low} סוכר"], "Sugar free product", (), "סוכר", False) for low in LOW],
+    *[([f"מוצר {word} סוכר"], "Sugar free product", (), "סוכר", True) for word in ("דלי", "דלות")],   # `takes_near`'s
+]]
+
+
+@pytest.mark.parametrize("product, thing, fits", FIT_CASES,
+                         ids=[f"{thing} | {' | '.join(item[4:])}" for item, thing, _ in FIT_CASES])
+def test_who_may_say_without(product, thing, fits):
+    assert fits_without(product, thing) is fits
+
+
+def test_a_product_with_no_word_entry_is_judged_by_its_published_names():
+    """Today's entry in the word layout (`shopper.wordindex.as_word_entry`): every name published, no English."""
+    assert fits_without(["7290000000017", "לחם ללא גלוטן", "", 1, "לחמ ללא גלוטנ"], "gluten")
+    assert not fits_without(["7290000000017", "לחם", "", 1, "לחמ"], "gluten")
+
+
+# the searches that get no near match
+
+# (a search, whether it may have near matches). A thing to avoid is named by its own cases alone, since it stops near
+# matches whatever else is typed.
+NEAR_CASES = [
+    ("שקיות זיפ לוק", True), ("מים מינרליים בבקבוק גדול", True), ("chocolate chip cookies", True),
+    ("נוזל רצפות כחול גדול", True), ("flax chia wraps", True),
+    *[(f"עוגיות שוקולד {word}", False) for word in (*BEFORE_HEBREW, *BEFORE_ENGLISH, "non", *LOW, *DIET)],
+    *[(f"עוגיות {word} שוקולד", False) for word in ('לל"ג', 'ללת"ס')],                       # a start of "without"
+    *[(f"עוגיות שוקולד {letter}כשר", False) for letter in "והלבשמכ"],                         # one attached letter
+    ("עוגיות שוקולד תכשר", True), ("עוגיות שוקולד שהכשר", True),                             # another letter; two
+    # a thing to avoid, whatever the search says of it
+    *[(f"מוצר {word} גדול", False) for word in AVOIDED],
+    *[(f"חטיף {letter}בוטנים קראנצי", False) for letter in "והלבשמכ"], ("חטיף תבוטנים קראנצי", True),
+    ("choco-peanut energy bar", False), ("doughnut energy bar", True),                       # a run in a word
+    *[(f"מוצר {other} גדול", True) for other, _ in OTHERS], ("משקה בחלבון גדול", True),
+    ("חטיף נקי מבוטנים", False), ("עוגיות נגד אגוזים", False), ("peanut safe chocolate bar", False),
+    ("avoid milk chocolate", False), ("אבקת סוכר סוגת", False), ("עוגה בסוכר חום", False),
+    ("שוקולד נגד לוז", False), ("שוקולד מלבד שקדים", False), ("chocolate withot almonds", False),
+    ("חטיף שמבוטנים אפוי", False), ("חטיף ושמבוטנים אפוי", True),                            # two letters, not three
+    ("עוגיות נגד שקדי", False), ("chocolate avoid hazel", False), ("chocolate avoid haz", True),      # half typed
+    ("חטיף שמפיסט אפוי", False), ("דגני בוקר שוקו ילדים", True), ("שישיית מים 1.5 ליטר", True),
+    # a diet
+    ("חטיף לאלרגיים", False), ("גלידה לטבעונים", False), ("מטרנה רגישים שלב 1", False), ("עוגיות לפסח", False),
+    ("לחם ובלי שמרים", False), ("יוגורט הדל פרי", False), ('לחם בלל"ג', False),
+    ("additivefree cookies", False), ("freefrom cookies", False), ("yeast-free drink", False),   # "free" anywhere
+    ("מטרנה היפואלרגנית שלב 1", False), ("hypoallergenic baby wipes", False),                 # and these
+    ("seed-less bar", False), ("seedless bar", False), ("lesson book", True),                  # "less" at the end
+    ("low-carb cookies", False), ("cookies (low) carb", False), ("non-wheat drink", False),    # a run in a word
+    ("עוגיות (ללא) שמרים", False), ("עוגיות-לפסח", False), ("bio-vegan bar", False),
+    *[(f"עוגיות {short} שוקולד", False) for _, _, shorts in THINGS for short in shorts],   # any row's short form,
+    ('לחם ל"ג פרוס', False), ("לחם ל.ג פרוס", False), ("לחם ל.ל.ג פרוס", False),           # dotted too
+    ('שוקולד מריר ל"ס', False),
+    ("קולה zeros גדול", True), ("שקיות ל.ב גדולות", True),
+    ("zero-cal cola can", False), ("ברנפלקס לת שמרים", False), ("ברנפלקס ל.ת שמרים", False),  # in a word; "לת" too
+    ("קולה פחית וזירו", True), ("שקית שלת כחולה", True),                                    # as typed alone
+    *[(f"עוגיות {word} שוקולד", False) for word in (*DIET_TYPED, *DIET_WORDS)],
+    ("לחם מלא פרוס דק", True), ("שמן הלא נכון", True), ("עוגיות מאין שוקולד", True),         # as typed alone
+    ("שוקולד וחסר שמרים", False), ("עוגיות הנקיות שוקולד", False),                           # a letter attached
+    ("cookies w/o yeast", False), ("cookies w/cream box", True),
+    *[(f"heineken {zero} beer", False) for zero in ZEROS],                                   # none of it at all,
+    *[(f"heineken {some} beer", True) for some in ("500", "1.05", "1.0", "0.5", "10%", "100%")],     # and some
+    ("מגב דליים כחול", True), ("blue paper notebook", True), ("קרטון קטון כחול", True),
+    ("gf bread loaf", False), ("nondairy whipped cream", False),
+    ("lowfat cheese slices", False), ('עוגיות שוקולד כשל"פ', False), ("cookies for pesach", False),
+    ("keto bread loaf", False), ("חטיף דיאט שוקולד", False),
+    ("chocolate bar vega", False), ("חטיף שוקולד טבעו", False), ("חטיף שוקולד לטבעו", False),  # on the way to one,
+    ("chocolate bar kos", True), ("קרם פנים טבע", True), ("קרם פנים לטבע", True),               # from four characters
+    ("baby wipes alle", False), ("chocolate bar glut", False), ("עוגיות שוקולד גלוט", False),
+]
+
+
+@pytest.mark.parametrize("search, near", NEAR_CASES, ids=[search for search, _ in NEAR_CASES])
+def test_a_search_about_a_diet_gets_no_near_match(search, near):
+    assert takes_near(_words(search)) is near
+
+
+# the table
+
+def _strings(value):
+    if isinstance(value, str):
+        return [value]
+    if value is True:                                    # a thing's mark
+        return []
+    return [text for held in (value.values() if isinstance(value, dict) else value) for text in _strings(held)]
+
+
+def test_the_table_is_normalised_json():
+    assert [text for text in _strings(WORDS) if text != normalize(text)] == []
+    assert json.loads(json.dumps(WORDS)) == WORDS
+
+
+# the search
+
+def _product(*published, shown="", model=(), size=None):
+    """A product: its chains' names, the English name the site shows ("" for none), the model's other names, and its
+    size."""
+    return dict(zip((column.key for column in COLUMNS), published)), Extra(shown, (shown, *model)), size
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """Products as the site serves them."""
+    codes: dict[str, str]        # a product's short name here -> its barcode
+    entries: dict[str, list]     # the short name -> its word entry
+    built: dict[str, bytes]      # the word index's files
+    todays: dict[str, bytes]     # today's search pieces
+
+    def today(self, typed):
+        return today_lookup(self.todays.get, typed)
+
+    def ask(self, typed):
+        return search(self.built.get, typed, self.today(typed))
+
+    def shown(self, answer):
+        """The answer's products by their short names."""
+        names = {code: name for name, code in self.codes.items()}
+        return [names[item[0]] for item in answer.shown]
+
+
+def _shelf(products, limit=PIECE_MAX):
+    codes = {name: f"7292{number:09d}" for number, name in enumerate(products)}
+    covered = {codes[name]: _item(codes[name], names, size) for name, (names, _, size) in products.items()}
+    extra = {codes[name]: model for name, (_, model, _) in products.items()}
+    return Shelf(codes, {name: entry(covered[code], extra[code]) for name, code in codes.items()},
+                 dict(files(covered, extra, limit)), pieces(covered))
+
+
+def _todays(built, typed, today):
+    """The answer that is today's search and the word index's own, untouched."""
+    found = lookup(built.get, typed, today)
+    return Answer(found.shown, found.flagged, False, {}, found.read)
+
+
+PANTRY = _shelf({
+    "mayonnaise": _product("מיונז יוחננוף"),
+    "sprite": _product("ספרייט פחית"),
+    "sugar": _product("סוכר לבן", size=(Decimal("2000"), "gml")),
+    "elite dark": _product("שוקולד עלית מריר"),
+    "elite": _product("עלית שוקולד"),
+    "banana juice": _product("מיץ בננה"),
+    "nana juice": _product("מיץ ננה"),
+    "mixed juice": _product("מיץ בננה ננה"),
+})
+# A search today's list has nothing for, what it finds, and the words it was found by.
+PANTRY_SEARCHES = {
+    "מיונז של יוחננוף": {"mayonnaise": "מיונז יוחננוף"},
+    "ספרייט עם פחית": {"sprite": "ספרייט פחית"},
+    "ספרייט בפחית": {"sprite": "ספרייט פחית"},
+    "סוכר 2 קילו": {"sugar": "סוכר 2kg"},
+    "2 kilo סוכר": {"sugar": "2kg סוכר"},
+    "שוקולד של עלית": {"elite dark": "שוקולד עלית", "elite": "שוקולד עלית"},     # ranked by these words
+    "מיץ של בננה": {"banana juice": "מיץ בננה", "nana juice": "מיץ ננה",        # each by the first form it holds
+                    "mixed juice": "מיץ בננה"},
+    "מיץ של נ": {"nana juice": "מיץ נ", "mixed juice": "מיץ נ"},                 # one character only filters
+    "שוקולד של יוחננוף": {},                                                     # each word held, never together
+    "מיונז של תלמה": {},                                                         # a word no product has
+}
+PANTRY_TODAYS = ("2 קילו", "קילו", "חצי ליטר", "2 קילו ליטר", "של", "של עם", "נ", "", "מ נ")
+
+
+def test_a_small_word_an_attached_letter_and_a_size_word_find_the_product():
+    for typed, found in PANTRY_SEARCHES.items():
+        assert _todays(PANTRY.built, typed, PANTRY.today(typed)).shown == [], typed
+        answer = PANTRY.ask(typed)
+        assert PANTRY.shown(answer) == list(found), typed
+        assert answer.shown == [PANTRY.entries[name] for name in found], typed
+        assert answer.matched == {PANTRY.codes[name]: tuple(_words(by)) for name, by in found.items()}, typed
+        assert (answer.flagged, answer.near) == (False, False), typed
+
+
+def test_a_size_alone_is_todays():
+    """And a search of small words alone, or of nothing the index files."""
+    for typed in PANTRY_TODAYS:
+        assert PANTRY.ask(typed) == _todays(PANTRY.built, typed, PANTRY.today(typed)), typed
+    assert PANTRY.ask("2 קילו").shown == [] and PANTRY.ask("2kg").shown == [PANTRY.entries["sugar"]]
+
+
+# Which files are read. Every file is an empty list, so only what is read is seen.
+
+NODES = {"le": [5, 0, 0], "la": [3, 0, 0], "lb": [3, 0, 0], "lz": [35, 0, 0],    # leaves
+         "wa": [40, 2, 1], "wb": [60, 3, 1],                                     # whole words, in parts
+         "sa": [20, 2, 0], "sb": [70, 2, 0],                                     # starts, in parts
+         "בט": [2, 0, 0], "טע": [2, 0, 0],                                       # with an attached letter, without it
+         "במ": [1, 0, 0], "מי": [30, 2, 0], "מיצ": [30, 2, 1], "לד": [1, 0, 0],
+         "12": [6, 2, 1], "קי": [2, 0, 0], "לי": [9, 0, 1], "2k": [4, 0, 0], "1.": [4, 0, 0], "2g": [1, 0, 1],
+         "kg": [20, 2, 0]}
+EMPTY_FILES = {MANIFEST: _encode({"v": 1, "nodes": NODES}),
+               **{node_key(prefix, part): b"[]" for prefix, (_, parts, _) in NODES.items()
+                  for part in (range(parts) if parts else [None])}}
+# A search and the word files read after the manifest. No product has "של", so the word index's own lookup reads none.
+READ_CASES = {f"{typed} של": read for typed, read in {
+    "wa le sa": ["le"],                          # a leaf first,
+    "sa wb": ["wb.0", "wb.1", "wb.2"],           # then a whole word,
+    "le la": ["la"],                             # then the fewest products,
+    "lb la": ["lb"],                             # then the first in the search
+    "sb sa": ["sa.0", "sa.1"],
+    "12 קילו le": ["קי"],                        # a form's best word
+    "בטעם le": ["בט", "טע"],                     # both forms' files,
+    "בטעם la": ["la"],                           # their counts together,
+    "במיץ lz": ["lz"],                           # and the worse of their kinds
+    "במיץ wa": ["במ", "מיצ.0", "מיצ.1"],
+    "ולדה": ["לד"],                              # a form with a word no product has is out
+    "la zz": [],                                 # a part no product holds: nothing more to read
+    "ללא zz la": [],
+    "x la": ["la"],                              # one character picks no file,
+    "2 ג la": ["la"],                            # nor does a form of such words alone
+    "2 ג x": [],
+    "le 2kg": ["2k"],                            # a form given twice is read and counted once,
+    "1.50 ליטר le": ["1."],                      # and so is a file two forms share
+    "ללא la wa": ["la"],                         # a thing's own files too
+}.items()}
+
+
+def _file_key(name):
+    prefix, dot, part = name.rpartition(".")
+    return node_key(prefix, int(part)) if dot and part else node_key(name)
+
+
+def test_the_files_of_the_cheapest_part_are_read():
+    for typed, read in READ_CASES.items():
+        answer = search(EMPTY_FILES.get, typed, [])
+        assert answer == Answer([], False, False, {}, [MANIFEST, *map(_file_key, read)]), typed
+
+
+@cache
+def _first_world():
+    """The first registry's index at both limits, and one in seven of its searches with today's list."""
+    covered = registry(400, "q50-a")
+    extra = extras(covered, "q50-a")
+    entries = [entry(item, extra.get(code)) for code, item in covered.items()]
+    todays = pieces(covered)
+    return [dict(files(covered, extra, limit)) for limit in (600, 2000)], [
+        [typed, today_lookup(todays.get, typed)] for typed in _searches(covered, extra, entries)[::7]]
+
+
+def test_a_search_that_shows_something_is_todays():
+    """Over the first registry's searches, none of them a "without" one."""
+    built, searches = _first_world()
+    shown = 0
+    for files_ in built:
+        for typed, today in searches:
+            todays = _todays(files_, typed, today)
+            if todays.shown:
+                assert search(files_.get, typed, today) == todays, typed
+                shown += 1
+    assert shown > len(searches)
+
+
+# "without"
+
+SNACKS = _shelf({
+    "coconut bar": _product("חטיף קוקוס עם בוטנים", "חטיף קוקוס ל.גלוטן", shown="Gluten-free coconut peanut snack bar"),
+    "rice": _product("אורז בסמטי", shown="Basmati rice"),
+})
+SNACK_SEARCHES = {
+    **dict.fromkeys(("ללא בוטנים", "חטיף בלי בוטנים", "peanut free", "ללא גלוטן ובוטנים", "ללא גלוטן וללא בוטנים",
+                     "no gluten or peanuts"), []),
+    "ללא גלוטן": ["coconut bar"],
+    "gluten free": ["coconut bar"],
+}
+CHOCOLATE = _shelf({
+    "soy": _product("שוקולד חלב סויה ללא חלב"),            # first by the words "שוקולד חלב", second by the search
+    "berry": _product("שוקולד ללא חלב תות"),
+    "milk": _product("שוקולד ללא סוכר חלב"),
+    "protein": _product("שוקולד ללא חלבון"),
+})
+CHOCOLATE_SEARCHES = {"שוקולד ללא חלב": ["berry", "soy"], "שוקולד ללא סוכר": ["milk"], "שוקולד ללא סוכר וללא חלב": []}
+JAMS = _shelf({
+    "strawberry": _product("ריבת תות", shown="No added sugar strawberry jam"),
+    "fig": _product("ריבת תאנים", shown="Sugar free fig jam, no added colour"),
+    "plum": _product("ריבת שזיפים ללא תוספת סוכר", shown="No added sugar plum jam"),
+    "date": _product("ריבת תמרים", shown="Date jam with sugar, no added salt"),
+})
+JAM_SEARCHES = {"no added sugar": ["plum", "strawberry", "fig"], "ריבת שזיפים ללא תוספת סוכר": ["plum"],
+                "ללא תוספת סוכר": ["plum"]}
+BREAD = _shelf({
+    "fresh": _product("לחם בלי גלוטן טרי"),
+    "plain": _product("לחם אחיד ללא גלוטן"),               # these two come before today's one by name
+    "dark": _product("אלף לחם כהה ל.גלוטן"),
+    "rich": _product("לחם עם גלוטן"),
+    "flour": _product("קמח ללא גלוטן"),
+})
+BREAD_SEARCHES = {"לחם בלי גלוטן": ["fresh", "dark", "plain"], "לחם בלי גלוטן וסויה": [], "לחם בלי גלוטן או טרי": []}
+MILK = _shelf({
+    "low": _product("חלב דל לקטוז", shown="Lactose free milk"),
+    "free": _product("חלב נטול לקטוז", shown="Lactose free milk 2%"),
+    "vanilla drink": _product("משקה ללא לקטוז וניל"),
+    "drink with vanilla": _product("משקה וניל נטול לקטוז"),
+    "low vanilla drink": _product("משקה ללא סוכר וניל דל לקטוז"),
+})
+MILK_SEARCHES = {"חלב ללא לקטוז": ["free"], "lactose free milk": ["free"], "חלב דל לקטוז": ["low"],
+                 "משקה ללא לקטוז": ["vanilla drink", "drink with vanilla"],
+                 "משקה ללא לקטוז וניל": ["vanilla drink"]}             # maybe a second thing: judged, nothing added
+HELD = _shelf({                                             # names held back from the pages: no English shown
+    "milk": _product("חלב מועשר", model=("Lactose free milk", "חלב ללא לקטוז")),
+    "cookies": _product("עוגיות ללא סוכר", model=("Sugar cookies",)),
+})
+HELD_SEARCHES = {"lactose free milk": [], "חלב ללא לקטוז": [], "cookies without sugar": ["cookies"]}
+INSIDE = _shelf({                                           # today's search finds "חלב" inside a word, the index none
+    "sugar free": _product("חחלב ללא סוכר"),
+    "sugar": _product("חחלב ללא סוכרזית", shown="Sugar free drink"),
+})
+INSIDE_SEARCHES = {"חלב ללא סוכר": ["sugar free"]}          # the other is judged by today's entry, with no English
+
+
+def _is_shown(shelf, searches):
+    for typed, names in searches.items():
+        answer = shelf.ask(typed)
+        assert shelf.shown(answer) == names, typed
+        assert (answer.flagged, answer.near) == (False, False), typed
+
+
+def _found_today(shelf, typed):
+    return shelf.shown(_todays(shelf.built, typed, shelf.today(typed)))
+
+
+def test_without_peanuts_never_shows_peanuts():
+    assert _found_today(SNACKS, "peanut free") == ["coconut bar"] and _found_today(SNACKS, "ללא בוטנים") == []
+    _is_shown(SNACKS, SNACK_SEARCHES)
+
+
+def test_without_milk_drops_the_milk_chocolate_and_keeps_order():
+    assert _found_today(CHOCOLATE, "שוקולד ללא חלב") == ["berry", "protein", "soy", "milk"]
+    _is_shown(CHOCOLATE, CHOCOLATE_SEARCHES)
+
+
+def test_no_added_sugar_drops_nothing_true():
+    assert _found_today(JAMS, "no added sugar") == ["plum", "strawberry", "fig", "date"]
+    _is_shown(JAMS, JAM_SEARCHES)
+
+
+def test_bread_without_gluten_gains_the_others_after_todays():
+    _is_shown(BREAD, BREAD_SEARCHES)
+    assert _found_today(BREAD, "לחם בלי גלוטן") == ["fresh"]
+    by = tuple(_words("לחם גלוטן"))
+    assert BREAD.ask("לחם בלי גלוטן").matched == {BREAD.codes[name]: by for name in ("plain", "dark")}   # not today's
+
+
+def test_a_second_thing_adds_nothing_to_todays_list():
+    assert _found_today(MILK, "משקה ללא לקטוז וניל") == ["vanilla drink", "low vanilla drink"]
+    assert MILK.shown(MILK.ask("משקה ללא לקטוז וניל")) == ["vanilla drink"]              # judged, all the same
+
+
+def test_a_search_that_could_show_nothing_reads_nothing_more():
+    """Nothing in today's list to judge, and a second thing, so nothing to add."""
+    for shelf, typed in ((SNACKS, "ללא גלוטן ובוטנים"), (SNACKS, "no gluten or peanuts"),
+                         (BREAD, "לחם בלי גלוטן וסויה")):
+        assert shelf.ask(typed) == Answer([], False, False, {}, [MANIFEST]), typed
+        assert lookup(shelf.built.get, typed, shelf.today(typed)).read == [MANIFEST], typed
+
+
+def test_low_lactose_is_not_without():
+    assert _found_today(MILK, "lactose free milk") == ["low", "free"]
+    _is_shown(MILK, MILK_SEARCHES)
+
+
+def test_a_held_name_finds_and_never_vouches():
+    assert _found_today(HELD, "lactose free milk") == ["milk"]
+    _is_shown(HELD, HELD_SEARCHES)
+
+
+def test_a_part_no_product_holds_still_has_todays_judged():
+    assert _found_today(INSIDE, "חלב ללא סוכר") == ["sugar free", "sugar"]
+    _is_shown(INSIDE, INSIDE_SEARCHES)
+    assert INSIDE.ask("חלב ללא סוכר").read == [MANIFEST]
+
+
+FULL = _shelf({
+    **{f"cola {number}": _product(f"Cola sugar free {number}", shown=f"Sugar free cola {number}")
+       for number in range(10, 59)},
+    "dye": _product("Cola sugar free from dye", shown="Cola with sugar, free from dye"),
+    "big": _product("Big cola sugar free", shown="Big sugar free cola"),
+    "new": _product("New cola sugar free", shown="New sugar free cola"),
+})
+FULL_SEARCH = "cola sugar free"
+
+
+def test_a_full_today_is_judged_too():
+    """50 in today's list, for which the word index is not read: the one that does not fit goes, one other takes its
+    place, and the rest show their word entries, English and all."""
+    today = FULL.today(FULL_SEARCH)
+    assert len(today) == SHOWN and lookup(FULL.built.get, FULL_SEARCH, today).read == []
+    answer = FULL.ask(FULL_SEARCH)
+    assert FULL.shown(answer) == [*(f"cola {number}" for number in range(10, 59)), "big"]
+    assert answer.shown == [FULL.entries[name] for name in FULL.shown(answer)]
+    assert list(answer.matched) == [FULL.codes["big"]]
+
+
+@cache
+def _cookies(count):
+    """`count` products whose words "עוגיות" and "סוכר" are whole, and "עוגי" and "סוכ" starts of common words only: the
+    index keeps the first 50 of a start. One has sweetener in place of the sugar."""
+    cookies = {f"cookies {number}": _product(f"עוגיות בלי סוכר {number}") for number in range(10, 9 + count)}
+    return _shelf({"sweetener": _product("עוגיות בלי סוכרזית"), **cookies}, 2000)
+
+
+@cache
+def _boxes(attached, bare):
+    """Products in a box, "בקופסה" in some names and "קופסה" in others: the search "בקופ" is read from the starts of
+    both, and the index keeps the first 50 of each. One has sweetener in place of the sugar."""
+    boxes = {f"in {number}": _product(f"אורז בקופסה ללא סוכר {number}") for number in range(10, 9 + attached)}
+    boxes |= {f"box {number}": _product(f"אורז קופסה ללא סוכר {number}") for number in range(10, 10 + bare)}
+    return _shelf({"sweetener": _product("אורז בקופסה ללא סוכרזית"), **boxes}, 2000)
+
+
+BOX_SEARCHES = ("בקופ ללא סוכ", "בקופ של סוכ")
+BOXES_TODAY = ("sweetener", "in 12")                       # the first is not without sugar, the second is
+COOKIE_SEARCHES = ("עוגי ללא סוכר", "עוגי ללא סוכ", "עוגי של סוכ", "של סוכ", "עוגיות של סוכ")
+COOKIES_TODAY = ("sweetener", "cookies 12")
+
+
+def _some_today(shelf, names=COOKIES_TODAY):
+    """Today's list as a search may have it: one product that does not fit, and one that does."""
+    by_code = {item[0]: item for key, body in shelf.todays.items() if key != PIECES for item in json.loads(body)}
+    return [by_code[shelf.codes[name]] for name in names]
+
+
+def _judged(shelf, typed, today, goes):
+    """A "without" search's answer when nothing can be added: the lookup's products as it shows them, but for those
+    whose short names start with `goes`, not flagged; and the manifest read, no word file after the lookup's."""
+    found = lookup(shelf.built.get, typed, today)
+    stay = [item for item, name in zip(found.shown, shelf.shown(found)) if not name.startswith(goes)]
+    return Answer(stay, False, False, {}, list(dict.fromkeys([*found.read, MANIFEST])))
+
+
+def test_a_without_search_over_a_start_of_more_than_50_judges_todays_list():
+    """The index keeps a start's first 50, so nothing is added; today's products are judged all the same, by the names
+    the lookup shows, and the list is not flagged."""
+    typed, over, just = "עוגי ללא סוכ", _cookies(51), _cookies(50)
+    some = _some_today(over)
+    answer = search(over.built.get, typed, some)
+    assert answer == _judged(over, typed, some, "sweetener") and over.shown(answer) == ["cookies 12"]
+    assert lookup(TINS.built.get, TINS_WITHOUT, []).flagged
+    answer = search(TINS.built.get, TINS_WITHOUT, [])
+    assert answer == _judged(TINS, TINS_WITHOUT, [], "noodles") and len(answer.shown) == 5
+    answer = search(just.built.get, typed, _some_today(just))                # all 50 are stored: judged, and more found
+    assert just.shown(answer) == ["cookies 12", *(f"cookies {number}" for number in range(10, 59) if number != 12)]
+
+
+def test_a_start_of_more_than_50_flags_a_looser_list():
+    """As the word index flags its own: the list is full, or may miss some."""
+    over, just = _cookies(51), _cookies(50)
+    for shelf, typed, flagged in ((over, "עוגי של סוכ", True), (just, "עוגי של סוכ", False),
+                                  (over, "של סוכ", False), (over, "עוגיות של סוכ", False)):
+        answer = shelf.ask(typed)
+        assert (len(answer.shown), answer.flagged) == (50, flagged), typed
+        assert list(answer.matched) == [item[0] for item in answer.shown], typed
+
+
+def test_each_start_is_held_to_50_on_its_own():
+    """A part read from two starts: 26 and 26 are both stored whole, so others are added, and the list is not flagged;
+    51 beside 5 are not. The index's own counts are the premise."""
+    typed, plain = BOX_SEARCHES
+    for attached, bare, cut in ((26, 26, False), (5, 51, True), (51, 5, True)):
+        shelf = _boxes(attached, bare)
+        nodes = json.loads(shelf.built[MANIFEST])["nodes"]
+        assert all(nodes[start][0] == count and nodes[start][1] > 1 and nodes[start][2] == 0      # a start, in parts
+                   for start, count in (("בקופ", attached), ("קופ", bare)) if count > 5)          # 5 are one file
+        today = _some_today(shelf, BOXES_TODAY)
+        answer = search(shelf.built.get, typed, today)
+        assert "in 12" in shelf.shown(answer) and "sweetener" not in shelf.shown(answer), (attached, bare)
+        assert (answer == _judged(shelf, typed, today, "sweetener")) == cut, (attached, bare)
+        answer = shelf.ask(plain)
+        assert (len(answer.shown), answer.flagged) == (50, cut), (attached, bare)
+
+
+@cache
+def _failures():
+    """An index; a list of today's for it, of two products that have both milk and chocolate; and each way a file of it
+    fails: (what, the index with it, a search, a "without" search, the keys each reads up to it). The word index's odd
+    shapes (`test_wordindex.wrong_shapes`), another version, and a file that is not there: the manifest, a leaf, and a
+    later part of a big node."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    by_code = _today_entries(covered)
+    leaf, parts = node_key("17"), [node_key("חלב", 0), node_key("חלב", 1)]
+    odd = [*wrong_shapes(built), ("version 2", "חלב", MANIFEST, {**json.loads(built[MANIFEST]), "v": 2})]
+    cases = [(what, {**built, key: _encode(value)}, f"{typed} של", f"ללא {typed}", list(dict.fromkeys([MANIFEST, key])))
+             for what, typed, key, value in odd]
+    for typed, without, read in (("חלב של", "ללא חלב", [MANIFEST]), ("חלב 17 של", "חלב בלי 17", [MANIFEST, leaf]),
+                                 ("חלב של שוקולד", "חלב ללא שוקולד", [MANIFEST, *parts])):
+        broken = {key: body for key, body in built.items() if key != read[-1]}
+        cases.append((f"{read[-1]} missing", broken, typed, without, read))
+    return built, [by_code["7290000000000"], by_code["7290000000001"]], cases
+
+
+def _every_failure():
+    """The index, today's two products, and every failure of `_failures`, with a file that is no JSON besides."""
+    built, some, cases = _failures()
+    *_, (_, _, *last) = cases
+    return built, some, [*cases, *((what, {**built, last[-1][-1]: what}, *last) for what in (b"[1", b"\xff"))]
+
+
+def test_a_failed_file_leaves_todays_list():
+    """A search that is not a "without" one: what the whole index finds is not shown, and the lookup's answer stands,
+    flagged as it was."""
+    built, _, cases = _every_failure()
+    for what, broken, typed, _, read in cases:
+        assert search(built.get, typed, []).shown, what
+        assert search(broken.get, typed, []) == Answer([], False, False, {}, read), what
+    broken = {key: body for key, body in TINS.built.items() if key != node_key("ric", 0)}
+    todays = _todays(broken, TINS_FLAGGED, [])
+    assert todays.shown == [] and todays.flagged
+    answer = search(broken.get, TINS_FLAGGED, [])
+    assert answer == replace(todays, read=[*todays.read, node_key("ric", 0)])
+
+
+# A "without" search and a file of it that fails. What a failure leaves is judged by the names the lookup showed.
+BARS = _shelf({
+    **{f"free {number}": _product(f"Sugar free peanut bar {number}") for number in range(4)},
+    **{f"none {number}": _product(f"No sugar peanut bar {number}") for number in range(4)},
+    **{f"with {number}": _product(f"Peanut bar with sugar {number}") for number in range(4)},
+}, 700)                                                     # "sugar" and "peanut" are in two parts each
+BARS_FREE = [f"free {number}" for number in range(4)]
+TINS = _shelf({                                             # starts of more than 50, but "קופ" and "קו"
+    **{f"zero {number}": _product(f"Noodles sugar zero בקופסה {number}") for number in range(5)},
+    **{f"noodles {number}": _product(f"Noodles sugar בקופסה {number}") for number in range(10, 65)},
+    **{f"tuna {number}": _product(f"Tuna קופסה {number}") for number in range(20)},
+    **{f"rice {number}": _product(f"Rice לבן {number}") for number in range(70)},
+}, 2000)
+TINS_FLAGGED, TINS_WITHOUT = "בקופ ric", "no suga בקופ"       # the lookup flags both; it finds none of the first
+# (the products, the search, the file that fails, the lookup's list, what stays of it)
+WITHOUT_FAILS = [
+    (SNACKS, "peanut free", node_key("pe"), ["coconut bar"], []),
+    (SNACKS, "ללא בוטנים", node_key("בו"), [], []),
+    (SNACKS, "gluten free", node_key("gl"), ["coconut bar"], ["coconut bar"]),
+    *((SNACKS, typed, MANIFEST, [], []) for typed in ("peanut free", "ללא בוטנים", "gluten free")),
+    (CHOCOLATE, "שוקולד ללא חלב", MANIFEST, ["berry", "protein"], ["berry"]),
+    (CHOCOLATE, "שוקולד ללא חלב", node_key("שו"), ["berry", "protein", "soy", "milk"], ["berry", "soy"]),
+    (JAMS, "no added sugar", node_key("su"), ["plum", "strawberry", "fig", "date"], ["plum", "strawberry", "fig"]),
+    (BARS, "sugar free", node_key("sugar", 1), BARS_FREE, BARS_FREE),
+    (BARS, "peanut free", node_key("peanut", 1), BARS_FREE, []),
+    (FULL, FULL_SEARCH, MANIFEST, [*(f"cola {number}" for number in range(10, 59)), "dye"],
+     [f"cola {number}" for number in range(10, 59)]),
+]
+
+
+def _broken(shelf, key):
+    """The index with a file gone, and of another shape; for the manifest, of another version too, and with every node
+    damaged."""
+    odd = [[[1]]]
+    if key == MANIFEST:
+        whole = json.loads(shelf.built[key])
+        odd = [[], {**whole, "v": 2}, {**whole, "nodes": {start: [1, 2, 0] for start in whole["nodes"]}}]
+    return [{name: body for name, body in shelf.built.items() if name != key},
+            *({**shelf.built, key: _encode(value)} for value in odd)]
+
+
+def _damaged(shelf, start):
+    """The shelf with one node of its index damaged."""
+    whole = json.loads(shelf.built[MANIFEST])
+    assert start in whole["nodes"]
+    broken = {**whole, "nodes": {**whole["nodes"], start: [1, 2, 0]}}
+    return replace(shelf, built={**shelf.built, MANIFEST: _encode(broken)})
+
+
+BOXES_DAMAGED = "בקופ של ללא סוכ"          # "קו" is on the way to the second form of its first word alone
+
+
+def test_a_failed_file_still_judges_a_without_search():
+    """What the lookup showed stays, in its order, where its names say it is without the thing; the rest goes, nothing
+    is added, and the list is not flagged."""
+    for shelf, typed, key, listed, stay in WITHOUT_FAILS:
+        for broken in [*_broken(shelf, key), {**shelf.built, key: b"[1"}]:
+            found = lookup(broken.get, typed, shelf.today(typed))
+            answer = search(broken.get, typed, shelf.today(typed))
+            assert shelf.shown(found) == listed and shelf.shown(answer) == stay, (typed, key)
+            entries = [item for item in found.shown if item in answer.shown]
+            assert answer == Answer(entries, False, False, {}, answer.read), (typed, key)
+            assert answer.read[:len(found.read)] == found.read and answer.read[-1] == key, (typed, key)
+    assert BARS.shown(BARS.ask("sugar free")) == [*BARS_FREE, *(f"none {number}" for number in range(4))]   # added
+    built, some, cases = _every_failure()
+    for what, broken, _, without, read in cases:
+        assert len(lookup(broken.get, without, some).shown) == 2, what
+        assert search(broken.get, without, some) == Answer([], False, False, {}, read), what
+    shelf = _damaged(_boxes(26, 26), "קו")                                      # what the first form finds is not added
+    some = _some_today(shelf, BOXES_TODAY)
+    answer = search(shelf.built.get, BOXES_DAMAGED, some)
+    assert answer == _judged(shelf, BOXES_DAMAGED, some, "sweetener") and shelf.shown(answer) == ["in 12"]
+
+
+TWO_BUILDS = {MANIFEST: _encode({"v": 1, "nodes": {"wa": [2, 2, 1]}}),                      # one product, in both parts
+              node_key("wa", 0): _encode([["7290000000017", "Wa one", "", 1, "wa one"]]),
+              node_key("wa", 1): _encode([["7290000000017", "Wa two", "", 1, "wa two"]])}
+TWO_BUILDS_SEARCHES = {"wa של": ["Wa one"], "wa o של": ["Wa one"], "wa t של": []}
+
+
+def test_a_product_in_the_files_of_two_builds_is_read_once():
+    for typed, titles in TWO_BUILDS_SEARCHES.items():
+        assert [item[1] for item in search(TWO_BUILDS.get, typed, []).shown] == titles, typed
+
+
+# the search against an answer worked with no index
+
+@cache
+def _loose_world():
+    covered, extra = loose_registry(240, "q88-a")
+    entries = [entry(item, extra.get(code)) for code, item in covered.items()]
+    todays = pieces(covered)
+    return entries, [dict(files(covered, extra, limit)) for limit in (600, 2000)], [
+        [typed, today_lookup(todays.get, typed)] for typed in loose_searches(entries, "q88-a")]
+
+
+def test_the_rules_are_brute_force():
+    """Equal to the brute-force answer but where a start's first 50 are all there is: then the list is flagged and all
+    it shows match, or, for a "without" search, it is what fits of today's. A search that could show nothing reads
+    nothing more."""
+    entries, built, searches = _loose_world()
+    starts = {token[:end] for item in entries for name in item[4:] for token in tokens(name)
+              for end in range(1, len(token) + 1)}
+    seen = Counter()
+    for files_ in built:
+        nodes = json.loads(files_[MANIFEST])["nodes"]
+        halves = {prefix: count for prefix, (count, parts, whole) in nodes.items() if parts and not whole}
+        kinds = {node_key(prefix, part): "whole" if whole else "start" if parts else "leaf"
+                 for prefix, (_, parts, whole) in nodes.items() for part in (range(parts) if parts else [None])}
+        for typed, today in searches:
+            asked_ = []
+
+            def read(key):
+                asked_.append(key)
+                return files_.get(key)
+
+            answer = search(read, typed, today)
+            todays = lookup(files_.get, typed, today)
+            opened = {kinds[key] for key in asked_[len(todays.read):] if key != MANIFEST}      # by the looser step
+            codes = [item[0] for item in answer.shown]
+            parsed = parse(_words(typed))
+            without = any(part.without for part in parsed.parts)
+            nowhere = any(all(any(word not in starts for word in form) for form in part.forms) for part in parsed.parts)
+            seen.update(opened)
+            futile = not todays.shown and not parsed.adds       # nothing to judge, and nothing to add
+            stopped = without and not futile and not opened and not nowhere
+            if (answer.flagged or stopped) and not futile:      # every part has a start to read, and one is over 50
+                starting = [[halves[word] for form in part.forms for word in form if word in halves]
+                            for part in parsed.parts]
+                assert all(starting) and max(map(max, starting)) > TOP, typed
+            if futile:
+                assert answer == Answer([], todays.flagged, False, {}, todays.read), typed
+                assert brute_looser(entries, typed, today) == ([], {}), typed
+                seen["futile"] += 1
+            elif answer.flagged:
+                assert brute_looser(answer.shown, typed, [])[0] == codes, typed
+                seen["flagged"] += 1
+            elif stopped:
+                things = [part.forms[0][0] for part in parsed.parts if part.without]
+                fit = [item for item in todays.shown if all(fits_without(item, thing) for thing in things)]
+                assert answer == Answer(fit, False, False, {}, answer.read), typed
+                seen["stopped"] += 1
+                seen["unfit"] += len(fit) < len(todays.shown)
+            else:
+                assert (codes, answer.matched) == brute_looser(entries, typed, today), typed
+                before = {item[0] for item in todays.shown}
+                seen["added"] += bool(answer.matched)
+                seen["dropped"] += bool(before - set(codes))
+                seen["empty"] += not codes
+    assert {"leaf", "whole", "start", "flagged", "stopped", "unfit", "futile", "added", "dropped",
+            "empty"} <= set(+seen), seen
+
+
+# near matches
+
+BAGS = _shelf({
+    "zip bags": _product("שקיות זיפ"),
+    "large zip bags": _product("שקיות זיפ גדולות"),
+    "c zip bags": _product("שקיות זיפ ג"),
+    "roll bags": _product("שקיות גליל"),
+    "two roll bags": _product("שקיות בגליל גליל"),
+    "lavender floor cleaner": _product("נוזל רצפות לבנדר"),
+    "blue dish soap": _product("נוזל כלים כחול"),
+    "blue floor mop": _product("מגב רצפות כחול"),
+    "ice bar": _product("Chocolate ice bar"),
+    "ice beer": _product("Tuborg ice beer"),
+    "sliced bread": _product("לחם אחיד פרוס"),
+})
+# A search nothing holds all of, the near matches, and the words of the parts each holds.
+BAG_SEARCHES = {
+    # a word nobody has
+    "שקיות זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    "שקיות עם זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    "לחם תלמה פרוס": {"sliced bread": "לחם פרוס"},
+    # and one every object of the script knows, which is no damaged node
+    "שקיות זיפ constructor": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    # each word held, never together: by the place of the part they lack
+    "נוזל רצפות כחול": {"blue floor mop": "רצפות כחול", "blue dish soap": "נוזל כחול",
+                        "lavender floor cleaner": "נוזל רצפות"},
+    "שקיות לוק בגליל": {"roll bags": "שקיות גליל", "two roll bags": "שקיות בגליל"},   # each by the first form it holds
+    "שקיות זיפ ג לוק": {"c zip bags": "שקיות זיפ ג"},                                # one character, held whole
+}
+BAGS_NONE = ("chocolate ice tub לוק", "זיפ לוק", "שקיות עם לוק", "שקיות 2 קילו", "זיפ ב ג", "שקיות לוק תלמה")
+BAGS_DIET = ("שקיות זיפ כשר", "שקיות זיפ לאלרגיים", "שקיות זיפ glutenfree", "שקיות זיפ low", "שקיות ללא זיפ לוק",
+             "zip-free שקיות לוק", 'לחם ל"ג פרוס', "לחם ל.ג פרוס", 'לחם בל"ג פרוס')
+
+
+def test_all_but_one_word_is_a_near_match():
+    """A word nobody has, and three words each held but never together. The words matched on are those of the parts
+    held, in the search's order."""
+    for typed, found in BAG_SEARCHES.items():
+        answer = BAGS.ask(typed)
+        assert BAGS.shown(answer) == list(found), typed
+        assert answer.shown == [BAGS.entries[name] for name in found], typed
+        assert answer.matched == {BAGS.codes[name]: tuple(_words(by)) for name, by in found.items()}, typed
+        assert (answer.flagged, answer.near) == (False, True), typed
+
+
+def _has_none(shelf, typed):
+    answer = shelf.ask(typed)
+    assert (answer.shown, answer.flagged, answer.near, answer.matched) == ([], False, False, {}), typed
+
+
+def test_a_near_word_is_a_whole_word():
+    """"tub" is the start of "Tuborg", so the beer lacks two words of the search, and the bar one."""
+    assert BAGS.shown(BAGS.ask("ice tub")) == ["ice beer"]                  # the rules take a start
+    assert BAGS.shown(BAGS.ask("chocolate ice tub")) == ["ice bar"]
+
+
+def test_two_words_get_none():
+    """Nor two parts of three words, a search with one part that can be looked up, or one that every product lacks two
+    parts of."""
+    for typed in BAGS_NONE:
+        _has_none(BAGS, typed)
+
+
+def test_a_search_for_a_diet_gets_none():
+    """And reads nothing for it; a "without" search is one."""
+    for typed in BAGS_DIET:
+        _has_none(BAGS, typed)
+        assert BAGS.ask(typed).read == [MANIFEST], typed
+
+
+# A snack for each name of a thing to avoid, and ways to say "without" it, few of which any table knows. Each search
+# but for its "without" is all the snack has: a near match, were there any.
+TREATS = _shelf({word: _product(f"{word} snack bar" if word.isascii() else f"חטיף {word} קראנץ") for word in AVOIDED})
+AVOIDING_HEBREW = ("חטיף נגד {}", "חטיף נקי מ{}", "חטיף שאין {}", "חטיף הימנעות מ{}", "חטיף אסור {}", "חטיף חופשי מ{}",
+                   "חטיף אלטרנטיבה ל{}")
+AVOIDING_ENGLISH = ("{} safe snack", "avoid {} snack", "snack minus {}", "never {} snack", "snack {} avoidance")
+TREAT_SEARCHES = {how.format(word): word for word in AVOIDED
+                  for how in (AVOIDING_ENGLISH if word.isascii() else AVOIDING_HEBREW)}
+
+
+def test_no_way_of_saying_without_gets_a_near_match(monkeypatch):
+    """Every name, each way its language has: a near list would show the very thing, as it does with the rule taken
+    away."""
+    for typed in TREAT_SEARCHES:
+        _has_none(TREATS, typed)
+    monkeypatch.setattr("shopper.looser.takes_near", lambda words: True)
+    for typed, word in TREAT_SEARCHES.items():
+        answer = TREATS.ask(typed)
+        assert answer.near and word in TREATS.shown(answer), typed
+
+
+WATER_SIZE = (Decimal("1500"), "gml")
+WATER = _shelf({
+    "lemon": _product("מים מוגזים שישייה לימון"),
+    "strawberry": _product("מים מוגזים שישייה תות"),
+    "pack": _product("אריזת שישייה מים מוגזים"),          # first by name, last by the words it holds
+    "bottle": _product("מים מוגזים בקבוק", size=WATER_SIZE),
+    "still a": _product("מים שישייה א", size=WATER_SIZE),
+    "still b": _product("מים שישייה ב", size=WATER_SIZE),
+    "soda c": _product("סודה מוגזים שישייה ג", size=WATER_SIZE),
+    "soda d": _product("סודה מוגזים שישייה ד", size=WATER_SIZE),
+})
+WATER_SEARCHES = {"מים מוגזים שישייה 1.5 ליטר": ["lemon", "strawberry", "pack", "bottle", "soda c", "soda d", "still a",
+                                                 "still b"]}
+
+
+def test_the_group_lacking_the_size_comes_first_then_the_smallest():
+    """Three lack the size, one the pack, two the water and two the bubbles: a tie goes to the part first in the search.
+    Inside a group, the order is that of a search for the words held."""
+    for typed, names in WATER_SEARCHES.items():
+        assert WATER.shown(WATER.ask(typed)) == names
+
+
+CANDLES = _shelf({f"candle {number}": _product(f"נר ריחני {number}") for number in range(10, 22)})
+CANDLE_SEARCH = "נר ריחני תלמה"
+
+
+def test_at_most_ten():
+    answer = CANDLES.ask(CANDLE_SEARCH)
+    assert CANDLES.shown(answer) == [f"candle {number}" for number in range(10, 20)]
+    assert list(answer.matched) == [item[0] for item in answer.shown]
+
+
+# The word files read once the rules find nothing, those of the rules first. Every file is an empty list.
+NEAR_READS = {f"{typed} של": read for typed, read in {
+    "wa lz lb": ["lb", "lz"],                    # the best two,
+    "wa wb lz": ["lz", "wa.0", "wa.1"],
+    "le la lb": ["la", "lb"],                    # a tie: the first in the search
+    "לדה la lb": ["לד", "la"],
+    "wa zz lz": ["lz"],                          # one word nobody has: the best one
+    "wa sa lb": ["lb"],                          # "sa" is the start of words alone, so nobody has it
+    "zz zy lb": [],                              # two nobody has
+    "zz x y": [],                                # none left to look up
+    "zz lb 12 kg": [],                           # a size with a word nobody has whole
+    "zz 2kg x": ["2k"],                          # the size word is looked up,
+    "zz במיץ x": ["במ", "מיצ.0", "מיצ.1"],        # and every form
+    "la lb low": [],                             # about a diet
+}.items()}
+
+
+def test_the_files_of_the_best_two_parts_are_read():
+    for typed, read in NEAR_READS.items():
+        answer = search(EMPTY_FILES.get, typed, [])
+        assert answer == Answer([], False, False, {}, [MANIFEST, *map(_file_key, read)]), typed
+
+
+NOODLES = _shelf({
+    **{f"plain {number}": _product(f"Noodles plain {number}") for number in range(60)},
+    **{f"candy {number}": _product(f"Candy sugar {number}") for number in range(60)},
+}, 2000)
+NOODLES_SEARCH = "noo pla sug"
+
+
+def test_a_flagged_search_with_nothing_to_show_stays_flagged():
+    """Starts of more than 50 alone: there may be a product with all the words, so nothing is said of all but one."""
+    assert NOODLES.ask(NOODLES_SEARCH) == _todays(NOODLES.built, NOODLES_SEARCH, [])
+    assert NOODLES.ask(NOODLES_SEARCH).flagged
+
+
+def test_no_near_match_when_todays_files_failed():
+    """Today's list is not known then, so nothing is said of it. What the rules find is shown all the same."""
+    for typed in BAG_SEARCHES:
+        answer = search(BAGS.built.get, typed, [], today_read=False)
+        assert (answer.shown, answer.near, answer.matched) == ([], False, {}), typed
+        assert set(answer.read) <= set(BAGS.ask(typed).read), typed
+    typed = "מיונז של יוחננוף"
+    assert search(PANTRY.built.get, typed, [], today_read=False) == PANTRY.ask(typed)
+
+
+NEAR_FAILS = "נוזל רצפות כחול"
+
+
+@cache
+def _near_failures():
+    """The index with the second of the two parts' files gone, and of another shape. The first one's file alone holds
+    near matches."""
+    last = BAGS.ask(NEAR_FAILS).read[-1]
+    return [{key: body for key, body in BAGS.built.items() if key != last}, {**BAGS.built, last: _encode([[1]])}]
+
+
+def test_a_near_file_that_fails_leaves_nothing():
+    read = BAGS.ask(NEAR_FAILS).read
+    assert read[-2:] == [node_key("נו"), node_key("רצ")]
+    for broken in _near_failures():
+        assert search(broken.get, NEAR_FAILS, []) == Answer([], False, False, {}, read)
+    # a damaged node is no word nobody has
+    assert _damaged(BAGS, "כח").ask(NEAR_FAILS) == Answer([], False, False, {}, [MANIFEST])
+
+
+@cache
+def _near_world():
+    entries, built, _ = _loose_world()
+    todays = pieces(loose_registry(240, "q88-a")[0])
+    return entries, built, [[typed, today_lookup(todays.get, typed)] for typed in near_searches(entries, "q88-b")]
+
+
+def test_near_matches_are_brute_force():
+    """Where the rules find nothing and a start's first 50 hide nothing; anywhere else there is none."""
+    entries, built, searches = _near_world()
+    seen = Counter()
+    for typed, today in searches:
+        rules, near = brute_looser(entries, typed, today), brute_near(entries, typed)
+        for files_ in built:
+            answer = search(files_.get, typed, today)
+            codes = [item[0] for item in answer.shown]
+            if answer.flagged or rules[0]:
+                assert not answer.near, typed
+                seen["rules"] += 1
+                continue
+            assert (codes, answer.matched, answer.near) == (*near, bool(codes)), typed
+            seen["near" if codes else "none"] += 1
+            seen["full"] += len(codes) == 10
+            seen["groups"] += len(set(answer.matched.values())) > 1
+    assert {"rules", "near", "none", "full", "groups"} <= set(+seen), seen
+
+
+def asked():
+    """Every search above with the files it is asked of, for the script's twin: [(files, [[search, today's list, whether
+    today's files were read (true when left out)], ...]), ...]."""
+    cookies = (_cookies(50), _cookies(51))
+    shelves = ((PANTRY, (*PANTRY_SEARCHES, *PANTRY_TODAYS)), (SNACKS, SNACK_SEARCHES), (CHOCOLATE, CHOCOLATE_SEARCHES),
+               (JAMS, JAM_SEARCHES), (BREAD, BREAD_SEARCHES), (MILK, MILK_SEARCHES), (HELD, HELD_SEARCHES),
+               (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
+               (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),
+               (NOODLES, (NOODLES_SEARCH,)), (TINS, (TINS_WITHOUT, TINS_FLAGGED)), (TREATS, TREAT_SEARCHES),
+               *((shelf, COOKIE_SEARCHES) for shelf in cookies))
+    found = [(shelf.built, [[typed, shelf.today(typed)] for typed in searches]) for shelf, searches in shelves]
+    found += [(shelf.built, [[typed, _some_today(shelf)] for typed in COOKIE_SEARCHES]) for shelf in cookies]
+    found += [(shelf.built, [[typed, today] for typed in BOX_SEARCHES
+                             for today in ([], _some_today(shelf, BOXES_TODAY))])
+              for shelf in (_boxes(26, 26), _boxes(5, 51), _boxes(51, 5))]
+    found.append((EMPTY_FILES, [[typed, []] for typed in (*READ_CASES, *NEAR_READS)]))
+    found += [(shelf.built, [[typed, [], False] for typed in searches])
+              for shelf, searches in ((BAGS, BAG_SEARCHES), (PANTRY, PANTRY_SEARCHES))]
+    found += [(broken, [[NEAR_FAILS, []]]) for broken in _near_failures()]
+    found += [(broken, [[typed, shelf.today(typed)]]) for shelf, typed, key, *_ in WITHOUT_FAILS
+              for broken in (shelf.built, *_broken(shelf, key))]
+    boxes = _damaged(_boxes(26, 26), "קו")
+    found += [(boxes.built, [[BOXES_DAMAGED, _some_today(boxes, BOXES_TODAY)]]),
+              (_damaged(BAGS, "כח").built, [[NEAR_FAILS, []]]),
+              ({key: body for key, body in TINS.built.items() if key != node_key("ric", 0)}, [[TINS_FLAGGED, []]])]
+    found.append((TWO_BUILDS, [[typed, []] for typed in TWO_BUILDS_SEARCHES]))
+    _, some, failures = _failures()
+    found += [(broken, [[typed, []], [without, some]]) for _, broken, typed, without, _ in failures]
+    for built, searches in (_first_world(), _loose_world()[1:], _near_world()[1:]):
+        found += [(files_, searches) for files_ in built]
+    return found
