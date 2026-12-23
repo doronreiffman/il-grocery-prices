@@ -6,13 +6,14 @@ import re
 
 from basket.check import PRONOUNS, flatten
 from shopper.looser import WORDS, search
-from shopper.search import SCRIPT
+from shopper.search import SCRIPT, pieces
 from shopper.words import NEVER
-from shopper.wordindex import MANIFEST, node_key
+from shopper.wordindex import MANIFEST, Extra, files, node_key
 from test_looser import (BAG_SEARCHES, BAGS, BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS, PANTRY,
                          PART_CASES, SNACKS, _product, _shelf, _words, asked)
 from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
                             _rows, _run, _search, _served)
+from test_wordindex import _item
 
 
 def _differ(cases, found, expected):
@@ -152,14 +153,15 @@ NOODLES_WITH_SUGAR = _shelf({f"both {number}": _product(f"Noodles sugar {number}
 
 
 def test_a_without_list_ends_with_the_caution():
-    """Whichever step the list came from: today's products that fit, others too, or, when the index keeps only a start's
-    first 50, today's list as it was. After any other line; never under an empty list, or a search that names nothing to
-    be without."""
+    """Whichever step the list came from: today's products that fit, others too, or, when no part of the search has a
+    file to read, today's list as it was. After any other line; never under an empty list, or a search that names
+    nothing to be without."""
     for shelf, typed, lines in ((SNACKS, "ללא גלוטן", []), (BREAD, "לחם בלי גלוטן", []), (FULL, FULL_SEARCH, [CAPPED]),
-                                (NOODLES_AND_SUGAR, "no sug", [FLAGGED]), (NOODLES_WITH_SUGAR, "no sug", [FLAGGED_50])):
+                                (NOODLES_AND_SUGAR, "no s", [FLAGGED]), (NOODLES_WITH_SUGAR, "no s", [FLAGGED_50])):
         html = _page(shelf, typed)["html"]
         assert html.endswith("</ul>" + "".join([*lines, CAUTION])) and _lines(html) == [*lines, CAUTION], typed
-    for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים")):
+    for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים"), (NOODLES_AND_SUGAR, "no sug"),
+                         (NOODLES_WITH_SUGAR, "no sug")):                   # judged, though of more than 50
         assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
     for shelf, typed in ((SNACKS, "חטיף קוקוס"), (SNACKS, "gluten"), (BREAD, "לחם")):
         html = _page(shelf, typed)["html"]
@@ -198,6 +200,18 @@ def test_an_english_near_match_keeps_its_english_name():
                                  ("cookies", "cookies ללא סוכר", None)):
         code, title, *_ = CRACKERS.entries[name]
         assert _rows(_page(CRACKERS, typed)["html"]) == {code: _row(code, title, english)}, typed
+
+
+def test_a_barcode_named_as_every_object_s_own_is_listed():
+    """The words a product matched on are looked up by its barcode, which no name an object of the script has of its own
+    stands for: a list of the word index's, with no such words, and one the looser step brought, with them."""
+    covered = {code: _item(code, {"ramilevy": title})
+               for code, title in (("constructor", "שוקולד"), ("__proto__", "ופל"))}
+    extra = {code: Extra("Chocolate wafer", ("Chocolate wafer",)) for code in covered}
+    served = _served(pieces(covered), dict(files(covered, extra)))
+    for typed in ("chocolate", "chocolate של wafer"):
+        assert _rows(_search([typed], served)["html"]) == {
+            code: _row(code, item.title, "Chocolate wafer") for code, item in covered.items()}, typed
 
 
 def test_a_near_match_needs_every_file():
