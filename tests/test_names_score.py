@@ -1,9 +1,10 @@
 """The scorer (docs/product-names.md section 8; docs/product-names-plan.md Task 8 and its calls 21, 23 and 31): row A
 run from a checkout's own code, on both sides of its subprocess; the scoring refused when the new search's first step
-differs from row A; rows B and C by the Python twin, today's list then the word index's matches; row C's names from a
-run's readings, as the build will file them; a hit among the first 10, and the first 1 and 3 for English; intervals
-that resample products, never searches; each style's total weighted by the bands' share of the registry; every miss
-with its cause; a scoring put once under its own key; and the command, row C named by the run it was scored on.
+differs from row A; rows B and C by the Python twin of the site's search, the looser step included; row C's names from a
+run's readings, as the build files them, the English ones shown as a release shows them; a hit among the first 10, and
+the first 1 and 3 for English; intervals that resample products, never searches; each style's total weighted by the
+bands' share of the registry; every miss with its cause; a scoring put once under its own key; and the command, row C
+named by the run it was scored on and the release that says which names are shown.
 
 Row A's checkout here is a temporary copy of the current `src/`, since the repository's tests cannot count on commit
 7ff9faf being there. Every product is synthetic: barcodes 2 and twelve digits, or the word index's seeded registry."""
@@ -14,13 +15,16 @@ import random
 import re
 import shutil
 import subprocess
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
+from names import __main__ as names_main
 from names import score as names_score
 from names import searches as names_searches
 from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, Stop, _counted, _git_head, _git_status, _rows, main
@@ -32,10 +36,13 @@ from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_CO
 from names.searches import STYLES, Frozen, Search, band, freeze_body
 from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
+from shopper.looser import fits_without
 from shopper.readings import names_file, read_names_file, searched_names
+from shopper.release import release_body
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, TOP, Extra, entry, files, lookup, node_key
 from test_names_cli import write_registry
+from test_names_release import a_release
 from words_registry import brute, registry
 
 ROOT = Path(__file__).parent.parent
@@ -239,6 +246,23 @@ def test_row_c_adds_the_model_s_names():
                                             "פסט": [pasta.code]}
 
 
+def test_rows_b_and_c_score_the_looser_search(checkout):
+    """Rows B and C are the search the site has (`shopper.looser.search`): a small word no name holds ("של") keeps no
+    product out of them, where row A shows nothing; and a "without" search drops the product that holds the thing, with
+    that cause, and shows the one a name says is without it."""
+    mayonnaise, nuts = _item(_code(1), "מיונז יוחננוף"), _item(_code(2), "חטיף בוטנים")
+    plain = _item(_code(3), "חטיף ללא בוטנים")
+    covered = _catalogue(mayonnaise, nuts, plain)
+    searches = (_search(mayonnaise.code, "מיונז של יוחננוף"), _search(nuts.code, "חטיף בלי בוטנים"),
+                _search(plain.code, "חטיף בלי בוטנים"))
+    frozen = Frozen(DAY, (), {"1": tuple(covered)}, searches, dict.fromkeys(covered, "tuning"), {}, {})
+    scored = score(frozen, covered, "tuning", ["A", "B", "C"], checkout, {})
+    assert {row: list(result.places.values()) for row, result in scored.items()} == {
+        "A": [None, None, None], "B": [1, None, 1], "C": [1, None, 1]}
+    assert [(miss.row, miss.search, miss.cause) for row in "BC" for miss in scored[row].misses] == [
+        (row, searches[1], 'not among the 50: dropped: a "without" search it does not fit') for row in "BC"]
+
+
 def _readings_line(barcode: str, answer) -> str:
     """A line of a run's readings.jsonl (`names.batch`): the answer as the batch wrote it, and four fingerprints."""
     marks = {"input": "a" * 64, "prompt": "b" * 64, "schema": "c" * 64, "model": "claude-opus-5-5"}
@@ -274,6 +298,27 @@ def test_extras_from_a_run_are_the_build_s_names():
             for code, reading in built.items()} == extras
     with pytest.raises(BadReadings, match="line 2"):
         run_readings(body[:body.index(b"\n") + 1] + b'{"barcode": "1"}\n')
+
+
+def test_a_release_says_which_english_names_row_c_shows():
+    """With a release, a reading's English name is shown in row C where the site shows it: with names on, the release
+    shown, and the product not held; with none, nowhere. The names searched are the run's whatever the release says.
+    Only a shown name may say a product is without a thing, so a "without" search finds the product by it, and not one
+    held back."""
+    snack, bar = _item(_code(1), "חטיף בוטנים במבה"), _item(_code(2), "חטיף בוטנים אפוי")
+    covered = _catalogue(snack, bar)
+    answers = {snack.code: "Peanut-free snack", bar.code: "Peanut-free baked snack", _code(3): "Rice"}   # not covered
+    body = "".join(_readings_line(code, {**BREAD_ANSWER, "en": en, "he": []}) for code, en in answers.items())
+    readings, failing = run_readings(body.encode())
+    assert (len(readings), failing) == (3, 0)
+    for release, shown in ((None, []), (a_release(shown=True, held=()), [snack.code, bar.code]),
+                           (a_release(shown=True, held=(bar.code, _code(9))), [snack.code]),
+                           (a_release(shown=False, held=()), []),
+                           (a_release(shown=True, held=(), names_on=False), [])):
+        found = run_extras(readings, covered, release)
+        assert found == {code: Extra(answers[code] if code in shown else "", (answers[code],)) for code in covered}
+        assert sorted(row_c(covered, found, ["חטיף ללא בוטנים"])["חטיף ללא בוטנים"]) == shown
+    assert run_extras(readings, covered) == run_extras(readings, covered, None)
 
 
 def test_a_reading_with_an_ampersand_reaches_row_c():
@@ -509,7 +554,86 @@ def test_each_miss_has_its_cause():
     assert misses(lists_b, CAUSES, dict.fromkeys(covered, "held_out"), "tuning", "B", covered, {}) == []
 
 
-LIMIT = 2000      # the word index's file cap in the next test, as its own tests build it: 61 products make a big node
+def _causes(products: dict[str, Covered], typed: str, names=None) -> dict[str, str]:
+    """Row C's cause for each of the products not shown for a search, by its name here: the list is the row's own."""
+    covered = _catalogue(*products.values())
+    extras = {products[name].code: extra for name, extra in (names or {}).items()}
+    lists = row_c(covered, extras, [typed])
+    searches = [_search(item.code, typed, n=n) for n, item in enumerate(products.values())]
+    found = misses(lists, searches, dict.fromkeys(covered, "tuning"), "tuning", "C", covered, extras)
+    by_code = {item.code: name for name, item in products.items()}
+    return {by_code[miss.search.barcode]: miss.cause.removeprefix("not among the 50: ") for miss in found
+            if miss.place is None}
+
+
+def _made(**names: str) -> dict[str, Covered]:
+    return {name: _item(_code(n), title) for n, (name, title) in enumerate(names.items())}
+
+
+def _many(title: str, count: int, first: int = 1000) -> dict[str, Covered]:
+    """`count` products titled "<title> <n>", in name order."""
+    return {f"{title} {n:02d}": _item(_code(first + n), f"{title} {n:02d}") for n in range(count)}
+
+
+NO_TOKEN, BETTER, UNREAD = "a word starts no token of it", "50 better matches", "no word file read holds it"
+FULL_TODAY, DROPPED = "today's list was full", 'dropped: a "without" search it does not fit'
+SECOND = "nothing added: the search names a second thing"
+
+
+def test_a_miss_of_the_looser_step_is_worked_from_the_parts():
+    """When the word index shows nothing and the looser step runs, a small word is no cause: a product that holds every
+    part is missing only for its rank, by the words it holds of the parts ("cup", first by title and by every word
+    typed, is last), and one that lacks a part has no token for it, near matches shown or not."""
+    juice = {**_many("מיץ ענבים", 50), **_made(cup="כוס מיץ עם ענבים", last="מיץ ענבים 99", apple="מיץ תפוחים")}
+    assert _causes(juice, "מיץ של ענבים") == {"cup": BETTER, "last": BETTER, "apple": NO_TOKEN}
+    rye = {**_many("לחם שיפון", 10), **_made(last="לחם שיפון 99")}
+    assert _causes(rye, "לחם שיפון תלמה") == {"last": NO_TOKEN}                  # ten near matches come before it
+
+
+def test_a_miss_of_the_index_s_own_answer_is_worked_from_the_words_typed():
+    """When the word index's own answer stands, each word typed is asked of a product, a small word too: when it adds
+    products, when it has today's alone ("inside" holds the search inside its words), and when the search is a size
+    alone, which the looser step leaves as it is."""
+    assert _causes(_made(shown="מיונז של תלמה", bare="מיונז תלמה"), "מיונז של תלמה") == {"bare": NO_TOKEN}
+    assert _causes(_made(shown="ביתי מיונז של תלמה", bare="מיונז תלמה"), "מיונז של תלמה") == {"bare": NO_TOKEN}
+    assert _causes(_made(inside="שושוק של מלח", bare="שוק מלח"), "שוק של מלח") == {"bare": NO_TOKEN}
+    flour = {"flour": replace(_item(_code(1), "קמח"), size=(Decimal(12000), "gml")),
+             "dough": _item(_code(2), "בצק קילו"), "eggs": _item(_code(3), "12 ביצים")}
+    assert _causes(flour, "12 קילו") == dict.fromkeys(flour, NO_TOKEN)            # "flour" holds "12kg"
+
+
+def test_a_without_search_s_misses_have_their_causes():
+    """A product that is not without each thing named was dropped, whatever else it lacks, and so was one of today's
+    list that went; one that fits is missing for a part it lacks, for today's full list while every one of it stays, or
+    for the 50 before it, whatever its own rank; and when the search names a second thing, because nothing is added."""
+    breads = _made(plain="לחם נטול סוכר", sugar="לחם סוכר", sweetener="לחם ללא סוכרזית", salt="לחם ללא סוכר ומלח",
+                   cookies="עוגיות ללא סוכר", rice="אורז")
+    assert _causes(breads, "לחם ללא סוכר") == {"sugar": DROPPED, "sweetener": DROPPED, "cookies": NO_TOKEN,
+                                               "rice": DROPPED}
+    assert _causes(breads, "לחם ללא סוכר וללא מלח") == {
+        "plain": DROPPED, "sugar": DROPPED, "sweetener": DROPPED, "cookies": DROPPED, "rice": DROPPED,
+        "salt": NO_TOKEN}                                                         # its word is "ומלח"
+    second = {**breads, "other": _item(_code(9), "לחם נטול סוכר ומלח")}
+    assert _causes(second, "לחם ללא סוכר ומלח") == {
+        "plain": NO_TOKEN, "sugar": DROPPED, "sweetener": DROPPED, "cookies": NO_TOKEN, "rice": DROPPED,
+        "other": SECOND}
+    # today's list finds "קולה" inside a word of it, so no file read holds it, and it goes by its published name
+    colas = _made(cola="קולה ללא סוכר", inside="קר דיאטקולה ללא סוכרזית")
+    names = {"inside": Extra("Sugar-free cola", ("Sugar-free cola",))}
+    assert len(today_lookup(pieces(_catalogue(*colas.values())).get, "קולה ללא סוכר")) == 2
+    assert fits_without(entry(colas["inside"], names["inside"]), "סוכר")          # its English name says it
+    assert _causes(colas, "קולה ללא סוכר", names) == {"inside": DROPPED}
+    # today's 50 all stay; then one of them goes, and one other product takes its place
+    full, new = _many("לחם ללא סוכר", 50), _made(first="לחם נטול סוכר", then="לחם נטול סוכר לבן")
+    assert _causes({**full, **new}, "לחם ללא סוכר") == dict.fromkeys(new, FULL_TODAY)
+    full = {**_many("לחם ללא סוכר", 49), **_made(sweetener="לחם ללא סוכרזית"), **_many("לחם נטול סוכר", 2, 2000)}
+    assert _causes(full, "לחם ללא סוכר") == {"sweetener": DROPPED, "לחם נטול סוכר 01": BETTER}
+    # the word index's 50 come first, though "early" is first by the words it holds of the parts
+    early = {**_many("מזון לחם ללא סוכר", 50), **_made(early="אוכל לחם נטול סוכר")}
+    assert _causes(early, "לחם ללא סוכר") == {"early": BETTER}
+
+
+LIMIT = 2000      # the word index's file cap in the tests below, as its own tests build it: 61 products make a big node
 DARK, MILK_SALT = "מריר שוקולד", "שושוק מלח"
 CHOCOLATE = [_code(300 + n) for n in range(60)]
 DARK_CODE = _code(400)
@@ -558,6 +682,27 @@ def test_50_better_matches_only_below_every_match_the_word_index_added(monkeypat
         "not among the 50: 50 better matches",
         "not among the 50: no word file read holds it",
     ]
+
+
+def test_a_start_of_more_than_50_in_the_looser_step(monkeypatch):
+    """The looser step reads the same first 50 of a start: a product it never read is said to be in no file, and not to
+    lack the small word. A "without" search half typed so is not judged, and the word index's own answer stands: a
+    product that lacks a word typed has no token for it, though it holds every part and fits."""
+    monkeypatch.setattr(names_score, "files", lambda covered, extras=None: files(covered, extras, LIMIT))
+    chocolate = {item.title: item for item in _flagged_catalogue().values()}
+    assert _causes(chocolate, "שוק של ל")["שוקולד 51 לבן"] == UNREAD
+    assert _causes(chocolate, "שוק של ל")["שוקולד 50 מריר"] == NO_TOKEN
+    # nothing shown at all: neither start's first 50 holds the one product with both words
+    apart = {**_many("שוקולד", 55), **_many("לבנה", 55, 2000), **_made(both="תות שוקולד לבנה")}
+    assert row_b(_catalogue(*apart.values()), ["שוק של לבנ"]) == {"שוק של לבנ": []}
+    assert _causes(apart, "שוק של לבנ")["both"] == UNREAD
+    cookies = {**_many("עוגיות עם ללא סוכר", 5), **_many("עוגיות ללא סוכר", 50, 2000),
+               **_made(other="עוגיות עם נטול סוכר לבן")}
+    typed = "עם ללא סוכ"
+    assert fits_without(entry(cookies["other"], None), "סוכ")                     # so a judged list would show it
+    assert len(row_b(_catalogue(*cookies.values()), [typed])[typed]) == 5
+    causes = _causes(cookies, typed)
+    assert len(causes) == 51 and set(causes.values()) == {NO_TOKEN}
 
 
 # a scoring's key, and its put
@@ -739,6 +884,10 @@ def test_score_takes_rows_a_b_and_c_and_needs_a_half_and_a_checkout(tmp_path, mo
     for rows in ([], ["--rows", "A,B"], ["--rows", "B"]):
         assert main([*command, *rows, "--extras", str(tmp_path / "run")], head=note, status=note) == 1
         assert capsys.readouterr().err == "score: --extras gives row C's names: add C to --rows; nothing was read\n"
+    for rows in ([], ["--rows", "A,B"], ["--rows", "B"]):                 # a release file that is not there
+        assert main([*command, *rows, "--release", str(tmp_path / "release.json")], head=note, status=note) == 1
+        assert capsys.readouterr().err == ("score: --release says which of row C's English names are shown: give it "
+                                           "with --extras <run folder>; nothing was read\n")
     assert asked == [] and _scorings(data) == []
     assert main(["--data", str(data), "score", "--rows", "A,B", "--checkout", str(checkout)]) == 1
     assert "--half and --checkout" in capsys.readouterr().err and _scorings(data) == []
@@ -764,9 +913,62 @@ def test_a_scoring_with_row_c_names_its_run(tmp_path, monkeypatch, capsys, check
                                                                       hashlib.sha256(body).hexdigest())
     english = next(search for search in CAUSES if search.text == "bread")
     assert (record["rows"]["B"]["places"][english.id], record["rows"]["C"]["places"][english.id]) == (None, 1)
+    assert not [key for key in record if "release" in key]              # none given, none named
     out = capsys.readouterr().out
-    assert (f"row C: the model's names of 1 product from {run}; 1 line failing a check and 1 reading of a product the "
-            "registry lacks left out\n") in out
+    assert (f"row C: the model's names of 1 product from {run}, 0 English names shown; 1 line failing a check and 1 "
+            "reading of a product the registry lacks left out\n") in out
+
+
+def test_a_scoring_with_a_release_names_it_and_shows_its_english(tmp_path, monkeypatch, capsys, checkout):
+    """--release says which of row C's English names the site shows: the scoring names the release by its id and its
+    file's SHA-256, the command prints how many names are shown, and a "without" search finds a product by a shown name
+    and not by one the release holds."""
+    data, _, covered = _scoring_data(tmp_path, monkeypatch)
+    run = data / "names" / "runs" / "2026-11-27" / "223005Z-batch-ab12"
+    run.mkdir(parents=True)
+    frozen_code = _code(200)
+    (run / "readings.jsonl").write_text(
+        _readings_line(BREAD, BREAD_ANSWER) + _readings_line(frozen_code, {**BREAD_ANSWER, "en": "Frozen food"}),
+        encoding="utf-8")
+    asked = []
+    monkeypatch.setattr(names_main, "score", lambda *args: asked.append(args[-1]) or score(*args))
+    command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
+               "--extras", str(run), "--release"]
+    for held, printed in (((), "2 English names"), ((frozen_code,), "1 English name")):
+        release = a_release(id="2026-12-22.1", shown=True, held=held)
+        file = tmp_path / f"release-{len(held)}.json"
+        file.write_bytes(release_body(release))
+        assert main([*command, str(file)], head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+        out = capsys.readouterr().out
+        assert f"row C: the model's names of 2 products from {run}, {printed} shown by release 2026-12-22.1; " in out
+        [path] = _scorings(data)
+        record = json.loads(path.read_bytes())
+        path.unlink()
+        assert (record["row_c_run"], record["row_c_release"], record["row_c_release_sha256"]) == (
+            "223005Z-batch-ab12", "2026-12-22.1", hashlib.sha256(file.read_bytes()).hexdigest())
+    assert [{code: extra.shown for code, extra in extras.items()} for extras in asked] == [
+        {BREAD: "Sliced bread", frozen_code: "Frozen food"}, {BREAD: "Sliced bread", frozen_code: ""}]
+
+
+def test_a_bad_release_is_refused_by_name(tmp_path, monkeypatch, capsys, checkout):
+    """A file that is no release file, or is not there, stops the command with a line that names it; nothing is
+    scored."""
+    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "readings.jsonl").write_text(_readings_line(BREAD, BREAD_ANSWER), encoding="utf-8")
+    command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
+               "--extras", str(run), "--release"]
+    file = tmp_path / "release.json"
+    for body in (b"not JSON", b"{}", release_body(a_release()) + b"\n"):
+        file.write_bytes(body)
+        assert main([*command, str(file)], head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
+        err = capsys.readouterr().err
+        assert err.startswith(f"{file}: not a release file") and err.endswith("; nothing was scored\n"), body
+        assert _scorings(data) == []
+    assert main([*command, str(tmp_path / "none.json")], head=_heads(checkout), status=_statuses(checkout),
+                now=lambda: NOW) == 1
+    assert str(tmp_path / "none.json") in capsys.readouterr().err and _scorings(data) == []
 
 
 def test_row_c_counts_are_plural_unless_one():
@@ -787,8 +989,8 @@ def test_score_refuses_the_held_out_half_until_everything_is_frozen(tmp_path, mo
     23, and the owner, 2026-12-22). Until then every held-out scoring is refused, whatever the rows (Task 14's row C
     must not open it), with that reason, before anything is read: no commit or status asked, no scoring written, and
     the same refusal with no freeze or registry there at all. Every spelling of --rows that the command takes is tried,
-    and none, each with and without --extras (a run folder that is not there): the refusal comes before row C's and
-    --extras' own."""
+    and none, each with and without --extras (a run folder that is not there) and with --release alone (a file that is
+    not there): the refusal comes before row C's, --extras' and --release's own."""
     data, _, _ = _scoring_data(tmp_path, monkeypatch)
     asked = []
 
@@ -799,7 +1001,7 @@ def test_score_refuses_the_held_out_half_until_everything_is_frozen(tmp_path, mo
     spellings = [",".join(rows) for size in (1, 2, 3) for rows in itertools.product(ROWS, repeat=size)]
     assert len(spellings) == 39 and all(_rows(rows) for rows in spellings)        # each one the command takes
     for rows in [None, *spellings]:
-        for extras in ([], ["--extras", str(tmp_path / "no run")]):
+        for extras in ([], ["--extras", str(tmp_path / "no run")], ["--release", str(tmp_path / "no release")]):
             command = ["--data", str(data), "score", *(["--rows", rows] if rows else []), "--half", "held_out",
                        "--checkout", str(checkout), *extras]
             assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
