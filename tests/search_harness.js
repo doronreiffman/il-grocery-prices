@@ -1,5 +1,6 @@
 "use strict";
-/* Loads src/shopper/static/search.js under Node and prints its answers as JSON, for tests/test_search_js.py.
+/* Loads src/shopper/static/search.js under Node and prints its answers as JSON, for tests/test_search_js.py and
+   tests/test_looser_js.py.
 
    node tests/search_harness.js <op>     the op's JSON on stdin, its answer as JSON on stdout
 
@@ -22,6 +23,11 @@
                with a get that resolves to the file's JSON and rejects for a key that is not there
    firstWordKey [[manifest, query], ...]                    -> [key or null, ...]: the word file a search asks for at
                once, beside today's lookup (q70); an answer neither a string nor null as {neither: its text}
+
+   A looser search (docs/looser-search.md; shopper/looser.py's twins):
+   parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds}, ...]
+   fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
+   near        [[word, ...], ...]                           -> [bool, ...]: takesNear
 
    The picker, one op per function, each over a list of calls. A storage is described as null (none: reading
    localStorage threw), {value} (getItem gives the value; null is a missing key) or {throws: true} (getItem and setItem
@@ -376,6 +382,13 @@ async function wordIndex(op, payload, script) {
       return key === null || typeof key === "string" ? key : { neither: String(key) };   // undefined is no null
     });
   }
+  return looser(op, payload, script);
+}
+
+function looser(op, payload, script) {
+  if (op === "parts") return payload.map((terms) => script.partsOf(terms));
+  if (op === "fits") return payload.map(([entry, thing]) => script.fitsWithout(entry, thing));
+  if (op === "near") return payload.map((terms) => script.takesNear(terms));
   return picker(op, payload, script);
 }
 

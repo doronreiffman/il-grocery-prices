@@ -107,11 +107,11 @@ marker `.shopper-site` are there.
 The word index, `search/w/` (`shopper.wordindex`; the product-names plan's call 9). Each file there but the manifest
 holds at most `PIECE_MAX`. When the folder holds any file, its manifest, `search/w/manifest.json`, is there, holds at
 most its own cap (`MANIFEST_MAX`), and is JSON of version 1 whose nodes are each [count, parts, whole], three whole
-numbers (`true` is neither 1 nor a whole number here, as in both twins of the lookup); every file it names (a leaf's
-file, or each part of a big node) is in the build, the files missing given in one line, their count and the first. A
-file the manifest does not name is allowed: a hand build's leftover, harmless since nothing names it, and every node
-file when the empty manifest stands in for one over its cap (call 28). A folder with no file at all is no word index,
-and no fault.
+numbers, the parts from 0 to the count (`true` is neither 1 nor a whole number here, as in both twins of the lookup);
+every file it names (a leaf's file, or each part of a big node) is in the build, the files missing given in one line,
+their count and the first. A file the manifest does not name is allowed: a hand build's leftover, harmless since nothing
+names it, and every node file when the empty manifest stands in for one over its cap (call 28). A folder with no file at
+all is no word index, and no fault.
 
 A malformed page is a problem line too, never a crash: a page that is not UTF-8, or a link `urlsplit` refuses (a host in
 brackets that is no IPv6 address). Exit 0 clean; 1 with problems, one a line on stderr naming the file and the rule; 2
