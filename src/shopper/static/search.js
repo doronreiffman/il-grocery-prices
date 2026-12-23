@@ -212,7 +212,13 @@ const LOOSER = /*LOOSER*/{
     "\u05e4\u05d0\u05e8\u05d5\u05d5", "\u05e6\u05dc\u05d9\u05d0\u05e7", "\u05d0\u05dc\u05e8\u05d2",
     "\u05e8\u05d2\u05d9\u05e9", "\u05e1\u05d5\u05db\u05e8\u05ea", "\u05d2\u05dc\u05d5\u05d8\u05e0", "vegan",
     "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve", "pareve", "gluten", "celiac", "coeliac",
-    "allerg", "sensitiv", "intoleran", "diabet"
+    "allerg", "sensitiv", "intoleran", "diabet", "\u05db\u05e9\u05dc\u05e4", "pesach", "\u05d5\u05d9\u05d2\u05e0",
+    "keto", "\u05e7\u05d8\u05d5\u05d2", "diet", "\u05d3\u05d9\u05d0\u05d8", "non", "low",
+    "\u05de\u05d5\u05e4\u05d7\u05ea"
+  ],
+  "diet_words": [
+    "\u05dc\u05d0", "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf",
+    "\u05d3\u05dc\u05d9", "\u05d3\u05dc\u05d5\u05ea", "\u05e7\u05d8\u05d5"
   ],
   "diet_attached": ["\u05d5", "\u05d4", "\u05dc", "\u05d1", "\u05e9", "\u05de", "\u05db"]
 }/*LOOSER*/;   // the words of a looser search: shopper/looser.py's WORDS
@@ -445,12 +451,13 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
 const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);
 const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // what a name cut at "without" ends in
 const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);
-const SHORT_LAMED = LOOSER.things.flatMap((row) => row.short).filter((word) => word.startsWith(LOOSER.lamed));
+const SHORT = LOOSER.things.flatMap((row) => row.short);
+const SHORT_LAMED = SHORT.filter((word) => word.startsWith(LOOSER.lamed));
 const HALVES = Object.values(LOOSER.fractions).flat().concat(LOOSER.half_more);   // before a lamed: a litre
-const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.said.en);
+const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.diet_words);
 const SMALLER = { kg: "g", l: "ml" };   // what less than one kilo or litre is written in
 const ATTACHED_FROM = 4;   // the characters a word needs for its first letter to come off
-const START_FROM = 4;      // the characters a half-typed thing needs to find its row
+const START_FROM = 4;      // the characters a half-typed thing, or word of a diet, needs to be known
 const LEFT_ENOUGH = 3;     // the letters of the thing a cut name needs to say it alone
 const NEAR = 10;           // the near matches shown, at most
 const NEAR_PARTS = 3;      // the parts a search needs to have any
@@ -625,10 +632,13 @@ function fitsWithout(entry, word) {   // whether a name that may vouch for it sa
 }
 
 function takesNear(words) {   // whether a search may show near matches: not one about a diet
-  return !words.some((word) => word.includes("free") || word.endsWith("less") || runsOf(word).some((run) => {
-    const forms = LOOSER.diet_attached.includes(run[0]) ? [run, run.slice(1)] : [run];
-    return forms.some((form) => NOT_NEAR.includes(form) || startsWithOne(form, LOOSER.diet));
-  }));
+  const isShort = (word) => SHORT.includes(word.replace(/\P{L}/gu, ""));   // a short form, dotted or not
+  const halfTyped = (form) => lengthOf(form) >= START_FROM && LOOSER.diet.some((start) => start.startsWith(form));
+  return !words.some((word) => word.includes("free") || word.endsWith("less") || isShort(word) ||
+    runsOf(word).some((run) => {
+      const forms = LOOSER.diet_attached.includes(run[0]) ? [run, run.slice(1)] : [run];
+      return forms.some((form) => NOT_NEAR.includes(form) || startsWithOne(form, LOOSER.diet) || halfTyped(form));
+    }));
 }
 
 function canWalk(manifest, words) {   // whether it is a manifest, and each node on the way to one of the words a node

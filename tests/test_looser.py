@@ -41,7 +41,9 @@ THINGS = [("גלוטן", ("gluten",), ('לל"ג', 'ל"ג')),
           ("קפאין", ("caffeine",), ("decaf",)), ("אלכוהול", ("alcohol",), ())]
 DIET = ("טבעוני", "טיבעוני", "צמחוני", "צמחי", "כשר", "פסח", "חלאל", "פרווה", "פרוה", "פארווה", "צליאק", "אלרגיים",
         "רגישים", "סוכרתיים", "גלוטן", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve",
-        "pareve", "gluten", "celiac", "coeliac", "allergy", "sensitive", "intolerant", "diabetic")
+        "pareve", "gluten", "celiac", "coeliac", "allergy", "sensitive", "intolerant", "diabetic", 'כשל"פ', "pesach",
+        "ויגני", "keto", "קטוגני", "dietetic", "דיאטטי", "nondairy", "lowfat", "מופחתות")
+DIET_WORDS = ("לא", "not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו")      # read whole
 
 
 # a search's parts
@@ -331,6 +333,7 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["גבינה דלת חלבון"], "Milk free cheese", (), "חלב", True),          # low in a word that only starts as it does
     (["חלב"], "Lactose free milk", ("חלב דל לקטוז",), "לקטוז", True),    # the model's "low" counts for nothing
     *[([f"מוצר {low} סוכר"], "Sugar free product", (), "סוכר", False) for low in LOW],
+    *[([f"מוצר {word} סוכר"], "Sugar free product", (), "סוכר", True) for word in ("דלי", "דלות")],   # `takes_near`'s
 ]]
 
 
@@ -351,6 +354,7 @@ def test_a_product_with_no_word_entry_is_judged_by_its_published_names():
 # (a search, whether it may have near matches)
 NEAR_CASES = [
     ("שקיות זיפ לוק", True), ("מים מינרליים בבקבוק גדול", True), ("chocolate chip cookies", True),
+    ("נוזל רצפות כחול גדול", True), ("flax chia wraps", True),
     *[(f"עוגיות שוקולד {word}", False) for word in (*BEFORE_HEBREW, *BEFORE_ENGLISH, "non", *LOW, *DIET)],
     *[(f"עוגיות {word} שוקולד", False) for word in ('לל"ג', 'ללת"ס')],                       # a start of "without"
     *[(f"עוגיות שוקולד {letter}כשר", False) for letter in "והלבשמכ"],                         # one attached letter
@@ -361,6 +365,17 @@ NEAR_CASES = [
     ("peanut-less bar", False), ("peanutless bar", False), ("lesson book", True),              # "less" at the end
     ("low-sugar cookies", False), ("cookies (low) sugar", False), ("non-dairy drink", False),  # a run in a word
     ("עוגיות (ללא) סוכר", False), ("עוגיות-לפסח", False), ("bio-vegan bar", False),
+    *[(f"עוגיות {short} שוקולד", False) for _, _, shorts in THINGS for short in shorts],   # any row's short form,
+    ('לחם ל"ג פרוס', False), ("לחם ל.ג פרוס", False), ("לחם ל.ל.ג פרוס", False),           # dotted too
+    ('שוקולד מריר ל"ס', False),
+    ("קולה zeros גדול", True), ("שקיות ל.ב גדולות", True),
+    *[(f"עוגיות {word} שוקולד", False) for word in DIET_WORDS], ("שוקולד וחסר חלב", False),
+    ("מגב דליים כחול", True), ("blue paper notebook", True), ("קרטון קטון כחול", True),
+    ("גבינה לא מכיל חלב", False), ("gf bread loaf", False), ("nondairy whipped cream", False),
+    ("lowfat cheese slices", False), ('עוגיות שוקולד כשל"פ', False), ("cookies for pesach", False),
+    ("keto bread loaf", False), ("חטיף דיאט שוקולד", False),
+    ("chocolate bar vega", False), ("חטיף שוקולד טבעו", False), ("חטיף שוקולד לטבעו", False),  # on the way to one,
+    ("chocolate bar veg", True), ("קרם פנים טבע", True), ("קרם פנים לטבע", True),               # from four characters
 ]
 
 
@@ -875,12 +890,14 @@ BAGS = _shelf({
     "blue floor mop": _product("מגב רצפות כחול"),
     "ice bar": _product("Chocolate ice bar"),
     "ice beer": _product("Tuborg ice beer"),
+    "sliced bread": _product("לחם אחיד פרוס"),
 })
 # A search nothing holds all of, the near matches, and the words of the parts each holds.
 BAG_SEARCHES = {
     # a word nobody has
     "שקיות זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
     "שקיות עם זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    "לחם תלמה פרוס": {"sliced bread": "לחם פרוס"},
     # each word held, never together: by the place of the part they lack
     "נוזל רצפות כחול": {"blue floor mop": "רצפות כחול", "blue dish soap": "נוזל כחול",
                         "lavender floor cleaner": "נוזל רצפות"},
@@ -889,7 +906,7 @@ BAG_SEARCHES = {
 }
 BAGS_NONE = ("chocolate ice tub לוק", "זיפ לוק", "שקיות עם לוק", "שקיות 2 קילו", "זיפ ב ג", "שקיות לוק תלמה")
 BAGS_DIET = ("שקיות זיפ כשר", "שקיות זיפ לאלרגיים", "שקיות זיפ glutenfree", "שקיות זיפ low", "שקיות ללא זיפ לוק",
-             "zip-free שקיות לוק")
+             "zip-free שקיות לוק", 'לחם ל"ג פרוס', "לחם ל.ג פרוס")
 
 
 def test_all_but_one_word_is_a_near_match():

@@ -133,6 +133,12 @@ def test_the_near_line_stands_above_the_list():
         assert _listed_codes(html) == [BAGS.codes[name] for name in found], typed
 
 
+def test_a_search_for_a_diet_says_nothing_found():
+    """The bread that "לחם תלמה פרוס" gets, above, holds all but one word of each of these."""
+    for typed in ('לחם ל"ג פרוס', "לחם ל.ג פרוס"):
+        assert _page(BAGS, typed)["html"] == NOTHING_LINE, typed
+
+
 def test_a_rules_match_has_no_line():
     for shelf, typed in ((PANTRY, "מיונז של יוחננוף"), (BAGS, "שקיות של זיפ"), (BAGS, "ice tub")):
         html = _page(shelf, typed)["html"]
