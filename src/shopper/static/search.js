@@ -218,9 +218,10 @@ const LOOSER = /*LOOSER*/{
     "\u05de\u05d5\u05e4\u05d7\u05ea"
   ],
   "diet_words": [
-    "\u05dc\u05d0", "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf",
-    "\u05d3\u05dc\u05d9", "\u05d3\u05dc\u05d5\u05ea", "\u05e7\u05d8\u05d5"
+    "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf", "\u05d3\u05dc\u05d9",
+    "\u05d3\u05dc\u05d5\u05ea", "\u05e7\u05d8\u05d5"
   ],
+  "diet_typed": ["\u05dc\u05d0", "\u05d5\u05dc\u05d0", "\u05e9\u05dc\u05d0"],
   "diet_attached": ["\u05d5", "\u05d4", "\u05dc", "\u05d1", "\u05e9", "\u05de", "\u05db"]
 }/*LOOSER*/;   // the words of a looser search: shopper/looser.py's WORDS
 
@@ -454,6 +455,8 @@ const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // what a name cut at "wi
 const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);
 const SHORT = LOOSER.things.flatMap((row) => row.short);
 const SHORT_LAMED = SHORT.filter((word) => word.startsWith(LOOSER.lamed));
+const AS_TYPED = SHORT.concat(LOOSER.said.he, LOOSER.diet_typed);   // stop near matches as typed
+const THING_STARTS = LOOSER.things.flatMap((row) => row.starts);
 const HALVES = Object.values(LOOSER.fractions).flat().concat(LOOSER.half_more);   // before a lamed: a litre
 const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.diet_words);
 const SMALLER = { kg: "g", l: "ml" };   // what less than one kilo or litre is written in
@@ -633,9 +636,10 @@ function fitsWithout(entry, word) {   // whether a name that may vouch for it sa
 }
 
 function takesNear(words) {   // whether a search may show near matches: not one about a diet
-  const isShort = (word) => SHORT.includes(word.replace(/\P{L}/gu, ""));   // a short form, dotted or not
-  const halfTyped = (form) => lengthOf(form) >= START_FROM && LOOSER.diet.some((start) => start.startsWith(form));
-  return !words.some((word) => word.includes("free") || word.endsWith("less") || isShort(word) ||
+  const asTyped = (word) => runsOf(word).concat(word.replace(/\P{L}/gu, "")).some((run) => AS_TYPED.includes(run));
+  const halfTyped = (form) => lengthOf(form) >= START_FROM && !THING_STARTS.includes(form) &&
+    LOOSER.diet.some((start) => start.startsWith(form));
+  return !words.some((word) => word.includes("free") || word.endsWith("less") || asTyped(word) ||
     runsOf(word).some((run) => {
       const forms = LOOSER.diet_attached.includes(run[0]) ? [run, run.slice(1)] : [run];
       return forms.some((form) => NOT_NEAR.includes(form) || startsWithOne(form, LOOSER.diet) || halfTyped(form));

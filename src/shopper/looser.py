@@ -49,10 +49,12 @@ So a name held back from the pages, whose entry shows no English, finds a produc
 No near match (`takes_near`). A search about a diet gets none: a wrong one could harm someone, and "Nothing found"
 cannot, so the rule is wide. It is a search with one of these:
   - a word that holds "free" or ends in "less";
-  - a word that is a short form of any row, its letters read as one ("ל.ג" as "לג");
+  - a run of letters, or all of a word's letters read as one ("ל.ג" as "לג"), that is a short form of any row, a "said"
+    word in Hebrew, or one of `diet_typed`. As typed alone: "מלא", whole wheat, less its first letter is "לא";
   - a run of letters, as it stands or without one letter that attaches, that is a "before" or a "low" word or one of
     `diet_words`, starts with a start of `diet` ("לל" opens the short forms), or, from four characters, is itself the
-    beginning of one ("vega"): so near matches do not come and go while such a word is typed.
+    beginning of one ("vega"): so near matches do not come and go while such a word is typed. A start of a thing in the
+    table is no such beginning: "סוכר", sugar, is more often itself than half of "סוכרת".
 
 The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
 nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
@@ -137,7 +139,8 @@ WORDS: dict = {
              "רגיש", "סוכרת", "גלוטנ", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve",
              "pareve", "gluten", "celiac", "coeliac", "allerg", "sensitiv", "intoleran", "diabet", "כשלפ", "pesach",
              "ויגנ", "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת"],
-    "diet_words": ["לא", "not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו"],     # these whole, not as starts
+    "diet_words": ["not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו"],     # these whole, not as starts
+    "diet_typed": ["לא", "ולא", "שלא"],                  # these whole, and no letter taken off to find them
     "diet_attached": ["ו", "ה", "ל", "ב", "ש", "מ", "כ"],     # the letters `takes_near` takes off
 }
 BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])
@@ -149,6 +152,8 @@ HALVES = frozenset(FRACTION) | {WORDS["half_more"]}                 # before a "
 SMALLER = {"kg": "g", "l": "ml"}                                    # what less than one kilo or litre is written in
 SHORT_LAMED = frozenset(word for row in WORDS["things"] for word in row["short"] if word.startswith(WORDS["lamed"]))
 SHORT = frozenset(word for row in WORDS["things"] for word in row["short"])
+AS_TYPED = SHORT | frozenset(WORDS["said"]["he"]) | frozenset(WORDS["diet_typed"])        # stop near matches as typed
+THING_STARTS = frozenset(start for row in WORDS["things"] for start in row["starts"])
 OTHERS = tuple(WORDS["others"])
 NOT_NEAR = BEFORE | frozenset(WORDS["low"]) | frozenset(WORDS["diet_words"])
 DIET = tuple(WORDS["diet"])
@@ -367,12 +372,13 @@ def takes_near(words: Sequence[str]) -> bool:
     """Whether a search may show near matches: not one about a diet (the module's docstring, "No near match")."""
     for word in words:
         runs = _runs(word)
-        if "free" in word or word.endswith("less") or "".join(run for run in runs if run.isalpha()) in SHORT:
+        letters = "".join(run for run in runs if run.isalpha())
+        if "free" in word or word.endswith("less") or not AS_TYPED.isdisjoint([*runs, letters]):
             return False
         for run in runs:
             for form in (run, run[1:]) if run[0] in WORDS["diet_attached"] else (run,):
                 half_typed = len(form) >= START_FROM and any(start.startswith(form) for start in DIET)
-                if form in NOT_NEAR or form.startswith(DIET) or half_typed:
+                if form in NOT_NEAR or form.startswith(DIET) or (half_typed and form not in THING_STARTS):
                     return False
     return True
 

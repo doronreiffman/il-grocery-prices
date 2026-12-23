@@ -369,6 +369,10 @@ NEAR_CASES = [
     ('לחם ל"ג פרוס', False), ("לחם ל.ג פרוס", False), ("לחם ל.ל.ג פרוס", False),           # dotted too
     ('שוקולד מריר ל"ס', False),
     ("קולה zeros גדול", True), ("שקיות ל.ב גדולות", True),
+    ("zero-sugar cola can", False), ("ברנפלקס לת מלח", False), ("ברנפלקס ל.ת מלח", False),  # in a word; "לת" too
+    ("קולה פחית וזירו", True), ("שקית שלת כחולה", True),                                    # as typed alone
+    ("גבינה שלא מכילה חלב", False), ("גבינה ולא חלב", False),
+    ("לחם מלא פרוס דק", True), ("שמן הלא נכון", True),                                      # "לא" as typed alone
     *[(f"עוגיות {word} שוקולד", False) for word in DIET_WORDS], ("שוקולד וחסר חלב", False),
     ("מגב דליים כחול", True), ("blue paper notebook", True), ("קרטון קטון כחול", True),
     ("גבינה לא מכיל חלב", False), ("gf bread loaf", False), ("nondairy whipped cream", False),
@@ -376,6 +380,8 @@ NEAR_CASES = [
     ("keto bread loaf", False), ("חטיף דיאט שוקולד", False),
     ("chocolate bar vega", False), ("חטיף שוקולד טבעו", False), ("חטיף שוקולד לטבעו", False),  # on the way to one,
     ("chocolate bar veg", True), ("קרם פנים טבע", True), ("קרם פנים לטבע", True),               # from four characters
+    ("אבקת סוכר סוגת", True), ("עוגה בסוכר חום", True), ("sugar gluten bread", False),         # but a thing's own start
+    ("עוגיות סוכרת שוקולד", False), ("עוגיות סוכרתי שוקולד", False), ("עוגיות לסוכרת שוקולד", False),
 ]
 
 
