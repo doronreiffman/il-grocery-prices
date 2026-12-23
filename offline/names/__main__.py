@@ -97,7 +97,9 @@ and C (A and B when not given); row C needs `--extras`, a run's folder whose rea
 before anything is read. A scoring with row C names its run: the folder's name and its readings.jsonl's SHA-256.
 `--release`, a release file (`shopper.release.read_release`), says which of those English names the site shows, since
 only a shown one may say a product is without a thing (`shopper.looser.fits_without`); with none given, none is shown.
-It needs `--extras`, refused in the same place, and the scoring names it too: its id and its file's SHA-256.
+It needs `--extras`, refused in the same place, and the scoring names it too: its id and its file's SHA-256. It is
+refused, both files named, when its first readings file, the shown run's, is not the run's readings.jsonl by SHA-256,
+and when its names are off or not shown: row C would not be the site's search.
 
 `inputs` keeps the model's inputs in names/snapshot.jsonl.gz (`names.inputs`): `grow` reads the day's registry, refused
 when the day has none, and the day's price files under raw/, and adds what the snapshot lacks; `remove` records the
@@ -397,6 +399,12 @@ def _score(args, environ, archive, now, head, status) -> None:
                 release = read_release(released)
             except BadRelease as error:
                 raise Stop(f"{args.release}: {error}; nothing was scored") from None
+            readings_file, unlike = args.extras / READINGS, "row C would not be the site's search; nothing was scored"
+            if release.files["readings"][0].sha256 != _sha256(filed):
+                raise Stop(f"{args.release}: its first readings file is not {readings_file}, by SHA-256: {unlike}")
+            if not release.names_on or not release.shown:
+                hidden = "not shown" if release.names_on else "off"
+                raise Stop(f"{args.release}: its names, of {readings_file}, are {hidden}: {unlike}")
             named |= {"row_c_release": release.id, "row_c_release_sha256": _sha256(released)}
             by = f" by release {release.id}"
         extras = run_extras(readings, covered, release)

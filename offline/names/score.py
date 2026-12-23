@@ -19,12 +19,12 @@ Row C's names (the plan's Task 14). They come from a run's readings file (`names
 answer as the model wrote it but its Hebrew names, those the batch kept, read as the build reads a names file's lines
 (the plan's Task 17): `run_readings` reads each line's answer with `from_answer`, then `text_problems`, and leaves out,
 counted, a line that fails either (a run writes only answers that passed every check, so on a run as written none
-fails); `run_extras` gives each product the registry holds an `Extra`: the names `shopper.readings.searched_names`
-files (en, then the Hebrew names `shopper.readings.hebrew_names` keeps against the product's published names), and the
-English name as shown. The ranking never reads the shown name, but in a "without" search a model's name may say a
-product is without the thing only when its English is shown (`shopper.looser.fits_without`). Given a release file, it is
-shown where the site shows it, by the build's own rule (`shopper.release.extras` and `english`): names on, the release
-shown, the product not held. Given none, as while tuning, none is shown. The names searched are the run's either way.
+fails); `run_extras` gives each product the registry holds an `Extra`. Given a release file, it is the build's own
+answer under it (`shopper.release.extras`): the names `shopper.readings.searched_names` files (en, then the Hebrew names
+`shopper.readings.hebrew_names` keeps against the product's published names), and the English name where the site shows
+it. Given none, as while tuning, the same names, and no English shown. The ranking never reads the shown name, but in a
+"without" search a model's name may say a product is without the thing only when its English is shown
+(`shopper.looser.fits_without`): so the command takes only a release made of the run, its names on and shown.
 
 The cells. A hit is the product searched for among the first FIRST (10) shown; beside it, anywhere in the 50 shown, and
 for English the first 1 and the first 3 (ENGLISH_FIRSTS). Columns: source 1 (`source1`); source 2 by style and band
@@ -41,19 +41,22 @@ it. In rows B and C (`_cause`), the first of these that is so:
   - dropped: the search says "without" (`shopper.looser.parse`), and the product does not fit it: by its word entry it
     is not without each thing named (`fits_without`), or it was in today's list and went. This comes first, whatever
     else stands in its way, since such a search is not to show it;
+  - nothing added: a "without" search that names a second thing (`Parsed.adds`) shows what fits of the word index's own
+    answer and no more. The product fits and holds every part, but lacks a word as typed, so that answer never had it,
+    however full the list. The same is said last, of one that holds each word too, when the list has room;
   - today's list was full: 50 products, none of them it and every one kept, so there was no room for another;
   - a word starts no token of it. When the word index's own answer stands, a word as typed: that is when it shows
-    something and the search has no "without", when the search is sizes alone, and when a "without" search could not be
-    judged (a start of more than 50 products). When the looser step ran, a part of the search in every form it may
-    take, so a small word, an attached letter or a size word is then no cause; a list of near matches comes here;
+    something and the search has no "without", when the search is sizes alone, and when a "without" list has room: had
+    others been added to it, a product that fits and holds every part would be there. When the looser step ran, a part
+    of the search in every form it may take, so a small word, an attached letter or a size word is then no cause; a
+    list of near matches comes here;
   - 50 better matches fill the list: it holds 50, and the product ranks below every one the search added to today's
     products, which are kept whatever their rank. The order is `shopper.wordindex.order_key`'s, by the words typed or,
-    when the looser step ran, by those each product holds of the parts. A judged "without" list needs no comparing: its
-    files are read whole, so a product that fits and holds every part is left out only for want of room;
-  - nothing added: a "without" search that names a second thing (`Parsed.adds`) shows what fits of the word index's own
-    answer and no more, though the product fits, holds every part, and the list has room;
+    when the looser step ran, by those each product holds of the parts. A full "without" list needs no comparing: what
+    fits of the word index's own answer comes first, whatever its rank, and with 50 there is no room for another;
   - no word file read holds it: a search of one-character words reads none; a part-typed start keeps only its first 50
-    by that start alone, so a search of several words can rank a product it never read above the ones it shows.
+    by that start alone, so a search of several words can rank a product it never read above the ones it shows. (Of a
+    "without" search over such a start, the word index may have read it, and cut it before what does not fit went.)
 
 A scoring is put once (call 31): its id is `collector.run.new_run_id(made, "score")`, its key SCORINGS, the Israel day
 it was made and the id (`scoring_key`), and `put_scoring` lists that key and refuses, putting nothing, when anything is
@@ -76,7 +79,7 @@ from shopper.history import Covered
 from shopper.looser import Part, fits_without, parse
 from shopper.looser import search as site_search
 from shopper.readings import Reading, from_answer, searched_names, text_problems
-from shopper.release import Names, Release, ReleaseFile, english
+from shopper.release import Names, Release, ReleaseFile
 from shopper.release import extras as built_extras
 from shopper.search import MAX_SHOWN, normalize, pieces, today_lookup
 from shopper.wordindex import Extra, entry, files, order_key, tokens
@@ -88,6 +91,7 @@ SCORINGS = "names/scorings/"
 FIRST = 10                       # a hit: the product among the first 10 shown
 ENGLISH_FIRSTS = (1, 3)          # for English, beside the first 10
 PERCENTILES = (25, 975)          # per mille: the interval's ends, by nearest rank
+NOTHING_ADDED = "nothing added: the search names a second thing"        # a cause (`_cause`)
 ROW_A_SCRIPT = Path(__file__).with_name("row_a.js")
 ISRAEL = ZoneInfo("Asia/Jerusalem")
 # Run by the checkout's own Python under -I (no PYTHONPATH): the checkout's src/ first on the path, then its Covered,
@@ -217,15 +221,14 @@ def run_readings(body: bytes) -> tuple[dict[str, Reading], int]:
 def run_extras(readings: Mapping[str, Reading], covered: Mapping[str, Covered],
                release: ReleaseFile | None = None) -> dict[str, Extra]:
     """Row C's names from a run's readings (the module's docstring, "Row C's names"), of the products the registry
-    holds; the English ones shown as the site shows them under `release`, none of them with no release."""
+    holds: under `release` the build's own; with none, the names it searches and no English shown."""
     kept = {code: reading for code, reading in readings.items() if code in covered}
-    built = {}
-    if release is not None:
-        used = Release(key="", id=release.id, names_on=release.names_on, shown=release.shown,
-                       held=frozenset(release.held), readings=kept, skipped={}, scorecard=None)
-        built = built_extras(Names(None, used, None, ()), covered)
-    return {code: Extra(english(built, code) or "", searched_names(reading, covered[code].names.values()))
-            for code, reading in kept.items()}
+    if release is None:
+        return {code: Extra("", searched_names(reading, covered[code].names.values()))
+                for code, reading in kept.items()}
+    used = Release(key="", id=release.id, names_on=release.names_on, shown=release.shown, held=frozenset(release.held),
+                   readings=kept, skipped={}, scorecard=None)
+    return built_extras(Names(None, used, None, ()), covered)
 
 
 def first_step_differs(covered: Mapping[str, Covered], row_a_lists: Mapping[str, list[str]]) -> list[str]:
@@ -339,10 +342,12 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
     things = [part.forms[0][0] for part in parsed.parts if part.without]
     if things and (code in known or not all(fits_without(item, thing) for thing in things)):
         return 'dropped: a "without" search it does not fit'
+    if not parsed.adds and _held(parsed.parts, item) is not None and _held(typed, item) is None:
+        return NOTHING_ADDED
     if len(today) >= MAX_SHOWN and known.issubset(shown):
         return "today's list was full"
-    if things:      # judged, a list that is added to and has room would show it: so the word index's own stands
-        stands = parsed.adds and len(shown) < MAX_SHOWN
+    if things:      # with room, the looser step would have added it, were it to add any: so the words typed are asked
+        stands = len(shown) < MAX_SHOWN
     else:
         stands = bool(today) or all(part.size for part in parsed.parts) or (
             shown != [] and all(_held(typed, word_entry(found)) is not None for found in shown))
@@ -352,7 +357,7 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
     if len(shown) >= MAX_SHOWN and (things or _below_every_added(parts, shown, known, code, word_entry)):
         return "50 better matches"
     if not parsed.adds:
-        return "nothing added: the search names a second thing"
+        return NOTHING_ADDED
     return "no word file read holds it"
 
 

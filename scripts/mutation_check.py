@@ -6275,7 +6275,7 @@ MUTATIONS = {
     'a readings line that is no reading read (q50 score)': (NAMES_SCORE, '    read_readings(body)\n', ''),
     'a reading of a product the registry lacks filed (q50 score)': (NAMES_SCORE, '    kept = {code: reading for code, reading in readings.items() if code in covered}\n', '    kept = dict(readings)\n'),
     'row C given Hebrew names equal to a published one (q50 score)': (NAMES_SCORE, 'searched_names(reading, covered[code].names.values()))\n', '(reading.en, *reading.he))\n'),
-    "row C's shown name the English one (q50 score)": (NAMES_SCORE, 'Extra(english(built, code) or "", ', 'Extra(reading.en, '),
+    "row C's shown name the English one (q50 score)": (NAMES_SCORE, 'Extra("", searched_names(', 'Extra(reading.en, searched_names('),
     'row C scored with no names given (q50 score)': (NAMES_SCORE, '    if "C" in rows and extras is None:\n', '    if False:\n'),
     "row C scored without the model's names (q50 score)": (NAMES_SCORE, '        lists["C"] = row_c(covered, extras, texts)\n', '        lists["C"] = row_b(covered, texts)\n'),
     "row C's misses worked without the model's names (q50 score)": (NAMES_SCORE, 'half, row, covered, extras or {}),\n', 'half, row, covered, {}),\n'),
@@ -7859,9 +7859,8 @@ MUTATIONS = {
     "a miss beside today's products alone worked from the parts (q88 score)": (NAMES_SCORE, '        stands = bool(today) or ', '        stands = '),
     "an empty list taken for the word index's own answer (q88 score)": (NAMES_SCORE, '            shown != [] and all(_held(typed,', '            all(_held(typed,'),
     "a list the word index filled taken for the looser step's (q88 score)": (NAMES_SCORE, '            shown != [] and all(_held(typed, word_entry(found)) is not None for found in shown))\n', '            False)\n'),
-    'a "without" search not judged taken for one that was (q88 score)': (NAMES_SCORE, '        stands = parsed.adds and len(shown) < MAX_SHOWN\n', '        stands = False\n'),
-    'a full "without" list taken for the word index\'s own answer (q88 score)': (NAMES_SCORE, '        stands = parsed.adds and len(shown) < MAX_SHOWN\n', '        stands = parsed.adds\n'),
-    'a "without" search that adds nothing taken for the word index\'s own answer (q88 score)': (NAMES_SCORE, '        stands = parsed.adds and len(shown) < MAX_SHOWN\n', '        stands = len(shown) < MAX_SHOWN\n'),
+    'a "without" search not judged taken for one that was (q88 score)': (NAMES_SCORE, '        stands = len(shown) < MAX_SHOWN\n', '        stands = False\n'),
+    'a full "without" list taken for the word index\'s own answer (q88 score)': (NAMES_SCORE, '        stands = len(shown) < MAX_SHOWN\n', '        stands = True\n'),
     'a full "without" list\'s products compared by rank (q88 score)': (NAMES_SCORE, '(things or _below_every_added(', '(_below_every_added('),
     'a miss of the looser step ranked by its title alone (q88 score)': (NAMES_SCORE, '        return order_key(_held(parts, item), item)\n', '        return item[4], item[0]\n'),
     'a second thing not named as the cause (q88 score)': (NAMES_SCORE, '    if not parsed.adds:\n', '    if False:\n'),
@@ -7933,6 +7932,16 @@ MUTATIONS = {
     "one letter of the thing too few beside a model's name in the script (q88 wave)": (SEARCH_JS_FOR_LOOSER, 'return left > 0 &&', 'return left > 1 &&'),
     "a chain's first cut name read alone (q88 wave)": (SHOP_LOOSER, '(_left(name, known) for name in published)', '(_left(name, known) for name in published[:1])'),
     "a chain's first cut name read alone in the script (q88 wave)": (SEARCH_JS_FOR_LOOSER, 'published.map((name) => leftOf(', 'published.slice(0, 1).map((name) => leftOf('),
+    # the same wave in the scorer: a release that is not the run's or shows no names, and a second thing's misses
+    'a product a second thing kept out said to be out for a full list (q88 wave)': (NAMES_SCORE, '    if not parsed.adds and _held(parsed.parts, item) is not None and _held(typed, item) is None:\n        return NOTHING_ADDED\n', ''),
+    'a product that holds each word typed said to be kept out by a second thing (q88 wave)': (NAMES_SCORE, ' is not None and _held(typed, item) is None:', ' is not None:'),
+    'a product that lacks a part said to be kept out by a second thing (q88 wave)': (NAMES_SCORE, 'if not parsed.adds and _held(parsed.parts, item) is not None and', 'if not parsed.adds and'),
+    'a release of another run scored (q88 wave)': (NAMES_MAIN_FOR_SCORE, '            if release.files["readings"][0].sha256 != _sha256(filed):\n', '            if False:\n'),
+    'a release whose brands run is the run given scored (q88 wave)': (NAMES_MAIN_FOR_SCORE, 'release.files["readings"][0].sha256', 'release.files["readings"][1].sha256'),
+    'a release with its names off scored (q88 wave)': (NAMES_MAIN_FOR_SCORE, 'if not release.names_on or not release.shown:', 'if not release.shown:'),
+    'a release with its names not shown scored (q88 wave)': (NAMES_MAIN_FOR_SCORE, 'if not release.names_on or not release.shown:', 'if not release.names_on:'),
+    "a release of another run refused without the run's file named (q88 wave)": (NAMES_MAIN_FOR_SCORE, 'its first readings file is not {readings_file}, by', "its first readings file is not the run's, by"),
+    "a release with no names shown refused without the run's file named (q88 wave)": (NAMES_MAIN_FOR_SCORE, 'its names, of {readings_file}, are', 'its names are'),
 }
 
 

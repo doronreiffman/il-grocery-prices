@@ -38,7 +38,7 @@ from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
 from shopper.looser import fits_without
 from shopper.readings import names_file, read_names_file, searched_names
-from shopper.release import release_body
+from shopper.release import FileRef, release_body
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, TOP, Extra, entry, files, lookup, node_key
 from test_names_cli import write_registry
@@ -301,10 +301,10 @@ def test_extras_from_a_run_are_the_build_s_names():
 
 
 def test_a_release_says_which_english_names_row_c_shows():
-    """With a release, a reading's English name is shown in row C where the site shows it: with names on, the release
-    shown, and the product not held; with none, nowhere. The names searched are the run's whatever the release says.
-    Only a shown name may say a product is without a thing, so a "without" search finds the product by it, and not one
-    held back."""
+    """With a release, row C's names are the build's own under it: a reading's English name shown where the site shows
+    it, the release shown and the product not held, and no names at all with names off. With none, the names searched
+    are the same and no English is shown. Only a shown name may say a product is without a thing, so a "without"
+    search finds the product by it, and not one held back."""
     snack, bar = _item(_code(1), "חטיף בוטנים במבה"), _item(_code(2), "חטיף בוטנים אפוי")
     covered = _catalogue(snack, bar)
     answers = {snack.code: "Peanut-free snack", bar.code: "Peanut-free baked snack", _code(3): "Rice"}   # not covered
@@ -313,12 +313,12 @@ def test_a_release_says_which_english_names_row_c_shows():
     assert (len(readings), failing) == (3, 0)
     for release, shown in ((None, []), (a_release(shown=True, held=()), [snack.code, bar.code]),
                            (a_release(shown=True, held=(bar.code, _code(9))), [snack.code]),
-                           (a_release(shown=False, held=()), []),
-                           (a_release(shown=True, held=(), names_on=False), [])):
+                           (a_release(shown=False, held=()), [])):
         found = run_extras(readings, covered, release)
         assert found == {code: Extra(answers[code] if code in shown else "", (answers[code],)) for code in covered}
         assert sorted(row_c(covered, found, ["חטיף ללא בוטנים"])["חטיף ללא בוטנים"]) == shown
     assert run_extras(readings, covered) == run_extras(readings, covered, None)
+    assert run_extras(readings, covered, a_release(shown=True, held=(), names_on=False)) == {}
 
 
 def test_a_reading_with_an_ampersand_reaches_row_c():
@@ -633,6 +633,21 @@ def test_a_without_search_s_misses_have_their_causes():
     assert _causes(early, "לחם ללא סוכר") == {"early": BETTER}
 
 
+def test_a_second_thing_is_the_cause_before_a_full_list():
+    """A search that names a second thing adds nothing to the word index's own answer, so a product that lacks a word as
+    typed ("נטול" for "ללא") could not be shown however short the list: that is its cause before today's full list and
+    before 50 better matches, which stay those of the products that hold each word typed. Nor is one of these added
+    when the list is short, some of the index's 50 having gone."""
+    typed = "עוגיות ללא סוכר ומלח"
+    for before, full in (("", FULL_TODAY), ("חטיף ", BETTER)):              # today's search finds none of the second
+        like, other = _many(f"{before}{typed}", 70), _many(f"{before}עוגיות נטול סוכר ומלח", 3, 2000)
+        assert _causes({**like, **other}, typed) == {**dict.fromkeys(list(like)[50:], full),
+                                                     **dict.fromkeys(other, SECOND)}
+    gone, like = _many("אבקת עוגיות ללא חלב סוכר ומלח", 3), _many("חטיף עוגיות ללא סוכר לבן ומלח", 52, 2000)
+    assert _causes({**gone, **like}, typed) == {**dict.fromkeys(gone, DROPPED),
+                                                **dict.fromkeys(list(like)[47:], SECOND)}
+
+
 LIMIT = 2000      # the word index's file cap in the tests below, as its own tests build it: 61 products make a big node
 DARK, MILK_SALT = "מריר שוקולד", "שושוק מלח"
 CHOCOLATE = [_code(300 + n) for n in range(60)]
@@ -686,8 +701,8 @@ def test_50_better_matches_only_below_every_match_the_word_index_added(monkeypat
 
 def test_a_start_of_more_than_50_in_the_looser_step(monkeypatch):
     """The looser step reads the same first 50 of a start: a product it never read is said to be in no file, and not to
-    lack the small word. A "without" search half typed so is not judged, and the word index's own answer stands: a
-    product that lacks a word typed has no token for it, though it holds every part and fits."""
+    lack the small word. Nothing is added to a "without" search half typed so: a product that lacks a word typed has no
+    token for it, though it holds every part and fits."""
     monkeypatch.setattr(names_score, "files", lambda covered, extras=None: files(covered, extras, LIMIT))
     chocolate = {item.title: item for item in _flagged_catalogue().values()}
     assert _causes(chocolate, "שוק של ל")["שוקולד 51 לבן"] == UNREAD
@@ -699,7 +714,7 @@ def test_a_start_of_more_than_50_in_the_looser_step(monkeypatch):
     cookies = {**_many("עוגיות עם ללא סוכר", 5), **_many("עוגיות ללא סוכר", 50, 2000),
                **_made(other="עוגיות עם נטול סוכר לבן")}
     typed = "עם ללא סוכ"
-    assert fits_without(entry(cookies["other"], None), "סוכ")                     # so a judged list would show it
+    assert fits_without(entry(cookies["other"], None), "סוכ")                     # so a list added to would show it
     assert len(row_b(_catalogue(*cookies.values()), [typed])[typed]) == 5
     causes = _causes(cookies, typed)
     assert len(causes) == 51 and set(causes.values()) == {NO_TOKEN}
@@ -919,6 +934,14 @@ def test_a_scoring_with_row_c_names_its_run(tmp_path, monkeypatch, capsys, check
             "reading of a product the registry lacks left out\n") in out
 
 
+def _release_of(run: Path, **changes):
+    """A release made of the run: its readings.jsonl the first of the release's readings files, names on and shown."""
+    files, filed = a_release().files, (run / "readings.jsonl").read_bytes()
+    own = FileRef(f"names/runs/2026-11-27/{run.name}/readings.jsonl", hashlib.sha256(filed).hexdigest())
+    return a_release(**{"id": "2026-12-22.1", "shown": True, "held": (),
+                        "files": {**files, "readings": [own, files["readings"][1]]}, **changes})
+
+
 def test_a_scoring_with_a_release_names_it_and_shows_its_english(tmp_path, monkeypatch, capsys, checkout):
     """--release says which of row C's English names the site shows: the scoring names the release by its id and its
     file's SHA-256, the command prints how many names are shown, and a "without" search finds a product by a shown name
@@ -935,9 +958,8 @@ def test_a_scoring_with_a_release_names_it_and_shows_its_english(tmp_path, monke
     command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
                "--extras", str(run), "--release"]
     for held, printed in (((), "2 English names"), ((frozen_code,), "1 English name")):
-        release = a_release(id="2026-12-22.1", shown=True, held=held)
         file = tmp_path / f"release-{len(held)}.json"
-        file.write_bytes(release_body(release))
+        file.write_bytes(release_body(_release_of(run, held=held)))
         assert main([*command, str(file)], head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
         out = capsys.readouterr().out
         assert f"row C: the model's names of 2 products from {run}, {printed} shown by release 2026-12-22.1; " in out
@@ -969,6 +991,32 @@ def test_a_bad_release_is_refused_by_name(tmp_path, monkeypatch, capsys, checkou
     assert main([*command, str(tmp_path / "none.json")], head=_heads(checkout), status=_statuses(checkout),
                 now=lambda: NOW) == 1
     assert str(tmp_path / "none.json") in capsys.readouterr().err and _scorings(data) == []
+
+
+def test_a_release_that_is_not_the_run_s_or_shows_no_names_is_refused(tmp_path, monkeypatch, capsys, checkout):
+    """Row C is the site's search only with the names the site has: a release whose first readings file, the shown
+    run's, is not the run's by SHA-256, or whose names are off or not shown, stops the command with both files named;
+    nothing is scored. The run's own release, names on and shown, scores."""
+    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "readings.jsonl").write_text(_readings_line(BREAD, BREAD_ANSWER), encoding="utf-8")
+    file = tmp_path / "release.json"
+    command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
+               "--extras", str(run), "--release", str(file)]
+    own = _release_of(run)
+    second = {**own.files, "readings": own.files["readings"][::-1]}             # the run is the brands run's
+    readings, reason = run / "readings.jsonl", "row C would not be the site's search; nothing was scored"
+    another = f"its first readings file is not {readings}, by SHA-256: {reason}"
+    for release, says in ((a_release(shown=True), another), (_release_of(run, files=second), another),
+                          (_release_of(run, names_on=False), f"its names, of {readings}, are off: {reason}"),
+                          (_release_of(run, shown=False), f"its names, of {readings}, are not shown: {reason}")):
+        file.write_bytes(release_body(release))
+        assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
+        assert capsys.readouterr().err == f"{file}: {says}\n" and _scorings(data) == []
+    file.write_bytes(release_body(own))
+    assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    assert len(_scorings(data)) == 1
 
 
 def test_row_c_counts_are_plural_unless_one():
