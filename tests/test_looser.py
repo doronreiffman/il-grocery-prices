@@ -23,8 +23,8 @@ UNITS = {"kg": ("קילו", "קילוגרם", 'ק"ג', "kilo", "kilos", "kg"),
 MARKS = ",/+&;"                                          # a word that holds one names more than one thing
 FREE_OTHERWISE = ("range", "from", "of")                 # after "free", which then says nothing of the word before it
 # A word that starts as a thing does and is another thing, with that thing.
-OTHERS = [("סוכרלוז", "סוכר"), ("סוכרזית", "סוכר"), ("סוכריות", "סוכר"), ("חלבון", "חלב"), ("חלבה", "חלב"),
-          ("eggplant", "egg"), ("nutmeg", "nut")]
+OTHERS = [("סוכרלוז", "סוכר"), ("סוכרזית", "סוכר"), ("סוכריה", "סוכר"), ("סוכריות", "סוכר"), ("סוכרייה", "סוכר"),
+          ("סוכרית", "סוכר"), ("חלבון", "חלב"), ("חלבה", "חלב"), ("eggplant", "egg"), ("nutmeg", "nut")]
 # Each thing in Hebrew, in English, and its short forms.
 THINGS = [("גלוטן", ("gluten",), ('לל"ג', 'ל"ג')),
           ("סוכר", ("sugar",), ('לל"ס', 'ללת"ס', "ללתסכ", 'ל"ס', "לתס", "זירו", "zero", "unsweetened")),
@@ -254,8 +254,23 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["פסטה"], "Eggplant free pasta", (), "egg", False),
     (["ממרח ללא סוכר וחלבון 40"], "", (), "חלב", False),
     (["ממרח ללא סוכר וחלבון 40"], "", (), "חלבון", True),
+    (["מוצר ללא סוכריות"], "", (), "סוכר", False),
+    (["עוגיות ללא תוספת סוכרים"], "", (), "סוכר", True),                  # the plural is the thing
+    (["עוגיות ללא סוכר"], "", (), "סוכרים", True),
+    (["עוגיות ללא סוכר 40"], "", (), "סוכרים", True),
     *[([f"מוצר ללא {other} 40"], "", (), thing, False) for other, thing in OTHERS],
     *[([f"מוצר ללא {other} 40"], "", (), other, True) for other, _ in OTHERS],
+    # a name that ends in more than the thing's start may be cut inside such a word
+    (["עוגה ללא חלבו"], "", (), "חלב", False),
+    (["משקה ללא סוכרל"], "", (), "סוכר", False),
+    (["פסטה"], "Pasta without eggp", (), "egg", False),
+    (["עוגה ללא סוכר וחלבו"], "", (), "חלב", False),
+    (["משקה דל סוכרל"], "Sugar free drink", (), "סוכר", False),          # in doubt, low in the thing
+    (["עוגה ללא חלב"], "", (), "חלב", True),                             # the start itself is the thing
+    (["משקה ללא סוכר"], "", (), "סוכר", True),
+    (["עוגה ללא סוכר וחלב"], "", (), "חלב", True),
+    (["עוגה ללא חלבו 250"], "", (), "חלב", True),                        # not the last: not cut there
+    (["עוגה ללא חלבו"], "", (), "חלבון", False),                         # a thing with no row, cut
     # each thing in both languages
     *[([f"מוצר ללא {hebrew} 40"], "", (), english, True) for hebrew, names, _ in THINGS for english in names],
     *[(["מוצר"], f"No {english} product", (), hebrew, True) for hebrew, names, _ in THINGS for english in names],

@@ -27,9 +27,10 @@ thing; beside "free", anywhere. The word a "without" names is no second thing, u
 Who may say "without" (`fits_without`). A thing is known by the starts of its row in the table, in both languages: the
 row with a start the thing starts with or, from four characters, that starts with the thing. A thing with no row is
 known by itself. Some words start as a thing does and are another (`others`: "חלבון", protein, is no milk): one of them
-is never read as the thing, and as the thing searched for it has no row. A name is cut into runs of letters and runs of
-digits, by the index's own test (`shopper.wordindex`, "Tokens"). It says it is without the thing (`_says`) in one of
-these ways:
+is never read as the thing, and as the thing searched for it has no row. Nor is a name's last run, when it is longer
+than the start and one of them starts with it: the name may be cut inside that word ("ללא חלבו"). A name is cut into
+runs of letters and runs of digits, by the index's own test (`shopper.wordindex`, "Tokens"). It says it is without the
+thing (`_says`) in one of these ways:
   - a short form of the row ("ללג", "ל.ג");
   - a "said" word, or a lone "ל", before the thing, with an "added" word between them or not. A "ל" right after digits,
     a fraction or "וחצי" is a litre, and says nothing;
@@ -91,7 +92,8 @@ WORDS: dict = {
                {"starts": ["שומנ", "fat"], "short": []},
                {"starts": ["קפאינ", "caffeine"], "short": ["decaf"]},
                {"starts": ["אלכוהול", "alcohol"], "short": []}],
-    "others": ["סוכרלוז", "סוכרזית", "סוכרי", "חלבונ", "חלבה", "eggplant", "nutmeg"],     # never a thing above
+    "others": ["סוכרלוז", "סוכרזית", "סוכריה", "סוכריו", "סוכריי", "סוכרית", "חלבונ", "חלבה", "eggplant",
+               "nutmeg"],                                # never a thing above
     "diet": ["לל", "טבעונ", "טיבעונ", "צמחונ", "צמחי", "כשר", "פסח", "חלאל", "פרוו", "פרוה", "פארוו", "צליאק", "אלרג",
              "רגיש", "סוכרת", "גלוטנ", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve",
              "pareve", "gluten", "celiac", "coeliac", "allerg", "sensitiv", "intoleran", "diabet"],
@@ -236,8 +238,10 @@ class _Thing:
     others: tuple[str, ...]              # the starts of the words that are never it
     row: bool                            # False: known by itself alone
 
-    def named(self, run: str) -> bool:
-        return run.startswith(self.starts) and not run.startswith(self.others)
+    def named(self, run: str, last: bool) -> bool:
+        """Whether a run of a name is the thing. The last run may be another word cut short, and is then not."""
+        cut = last and run not in self.starts and any(other.startswith(run) for other in self.others)
+        return run.startswith(self.starts) and not run.startswith(self.others) and not cut
 
 
 def _thing(word: str) -> _Thing:
@@ -254,13 +258,14 @@ def _thing(word: str) -> _Thing:
 def _says(name: str, thing: _Thing) -> bool:
     """Whether one name says it is without the thing."""
     runs = _runs(name)
+    last = len(runs) - 1
 
     def held(place: int) -> bool:                      # the thing
-        return thing.named(_at(runs, place))
+        return thing.named(_at(runs, place), place == last)
 
     def joined(place: int) -> bool:                    # the thing, "and" attached to it
         run = _at(runs, place)
-        return run.startswith(WORDS["vav"]) and thing.named(run[1:])
+        return run.startswith(WORDS["vav"]) and thing.named(run[1:], place == last)
 
     for at, run in enumerate(runs):
         lamed, before, after = run == WORDS["lamed"], runs[at - 1] if at else "", _at(runs, at + 1)
@@ -268,7 +273,7 @@ def _says(name: str, thing: _Thing) -> bool:
             return True
         if run in SHORT_LAMED and joined(at + 1):
             return True
-        if run == "free" and thing.named(before) and after not in WORDS["free_otherwise"]:
+        if run == "free" and thing.named(before, False) and after not in WORDS["free_otherwise"]:
             return True
         litre = lamed and before != "" and (before in HALVES or not before.isalpha())       # "1ל", "חצי ל"
         if run in SAID or (lamed and not litre):
@@ -293,9 +298,10 @@ def _left(name: str, thing: _Thing) -> int | None:
 
 
 def _low(name: str, thing: _Thing) -> bool:
-    """Whether a name calls the product low in the thing, or reduced."""
+    """Whether a name calls the product low in the thing, or reduced. A last run that may be another word cut short
+    counts as the thing here: in doubt, a product is not said to be without it."""
     runs = _runs(name)
-    return any(run in WORDS["low"] and thing.named(after) for run, after in zip(runs, runs[1:]))
+    return any(run in WORDS["low"] and thing.named(after, False) for run, after in zip(runs, runs[1:]))
 
 
 def fits_without(entry: list, thing: str) -> bool:

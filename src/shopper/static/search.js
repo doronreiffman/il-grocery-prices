@@ -194,8 +194,9 @@ const LOOSER = /*LOOSER*/{
   ],
   "others": [
     "\u05e1\u05d5\u05db\u05e8\u05dc\u05d5\u05d6", "\u05e1\u05d5\u05db\u05e8\u05d6\u05d9\u05ea",
-    "\u05e1\u05d5\u05db\u05e8\u05d9", "\u05d7\u05dc\u05d1\u05d5\u05e0", "\u05d7\u05dc\u05d1\u05d4", "eggplant",
-    "nutmeg"
+    "\u05e1\u05d5\u05db\u05e8\u05d9\u05d4", "\u05e1\u05d5\u05db\u05e8\u05d9\u05d5",
+    "\u05e1\u05d5\u05db\u05e8\u05d9\u05d9", "\u05e1\u05d5\u05db\u05e8\u05d9\u05ea", "\u05d7\u05dc\u05d1\u05d5\u05e0",
+    "\u05d7\u05dc\u05d1\u05d4", "eggplant", "nutmeg"
   ],
   "diet": [
     "\u05dc\u05dc", "\u05d8\u05d1\u05e2\u05d5\u05e0", "\u05d8\u05d9\u05d1\u05e2\u05d5\u05e0",
@@ -557,23 +558,25 @@ function thingOf(word) {   // a thing as names may write it: its starts, its sho
     : { starts: row.starts.concat(word), short: row.short, others: LOOSER.others, row: true };
 }
 
-function named(run, { starts, others }) {   // whether a run is the thing
-  return startsWithOne(run, starts) && !startsWithOne(run, others);
+function named(run, { starts, others }, last) {   // whether a run of a name is the thing
+  const cut = last && !starts.includes(run) && others.some((other) => other.startsWith(run));   // another, cut short
+  return startsWithOne(run, starts) && !startsWithOne(run, others) && !cut;
 }
 
 function says(name, thing) {   // whether one name says it is without the thing
   const runs = runsOf(name);
   const runAt = (place) => runs[place] ?? "";
-  const held = (place) => named(runAt(place), thing);
+  const isLast = (place) => place === runs.length - 1;
+  const held = (place) => named(runAt(place), thing, isLast(place));
   const joined = (place) =>   // the thing, "and" attached to it
-    runAt(place).startsWith(LOOSER.vav) && named(runAt(place).slice(1), thing);
+    runAt(place).startsWith(LOOSER.vav) && named(runAt(place).slice(1), thing, isLast(place));
   return runs.some((run, at) => {
     const lamed = run === LOOSER.lamed;
     const before = runAt(at - 1);
     const after = runAt(at + 1);
     if (thing.short.includes(run) || (lamed && thing.short.includes(run + after))) return true;
     if (SHORT_LAMED.includes(run) && joined(at + 1)) return true;
-    if (run === "free" && named(before, thing) && !LOOSER.free_otherwise.includes(after)) return true;
+    if (run === "free" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;
     const litre = lamed && (HALVES.includes(before) || /^\p{N}/u.test(before));
     if (!SAID.includes(run) && (!lamed || litre)) return false;
     const place = LOOSER.added.includes(after) ? at + 2 : at + 1;
@@ -591,9 +594,9 @@ function leftOf(name, { starts }) {   // how many letters of the thing a name cu
   return rest.length === 1 && starts.some((start) => start.startsWith(rest[0])) ? lengthOf(rest[0]) : null;
 }
 
-function callsLow(name, thing) {   // whether a name calls the product low in the thing, or reduced
+function callsLow(name, thing) {   // whether a name calls the product low in the thing; in doubt at its end, it does
   const runs = runsOf(name);
-  return runs.some((run, at) => LOOSER.low.includes(run) && named(runs[at + 1] ?? "", thing));
+  return runs.some((run, at) => LOOSER.low.includes(run) && named(runs[at + 1] ?? "", thing, false));
 }
 
 function fitsWithout(entry, word) {   // whether a name that may vouch for it says a word entry is without the thing
