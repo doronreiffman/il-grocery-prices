@@ -375,6 +375,9 @@ def wrong_shapes(built):
         ("a node's count true", "חלב", MANIFEST, node([True, 0, 1])),
         ("a node's parts a string", "חלב", MANIFEST, node([120, "2", 0])),
         ("a node a string", "חלב", MANIFEST, node("abc")),
+        ("a node of more parts than products", "חלב", MANIFEST, node([1, 2, 0])),
+        ("a node of parts below zero", "חלב", MANIFEST, node([1, -1, 0])),
+        ("a node of parts past an array's length", "חלב", MANIFEST, node([1, 4294967296, 0])),
         ("a null in a part", "חלב 17", leaf, [item, None]),
         ("an entry of four", "חלב 17", leaf, [item, ["7290000000000", "x", "", 1]]),   # a product today's list holds
         ("an entry's p a string", "חלב 17", leaf, [[*item[:3], "1", *item[4:]]]),
@@ -395,11 +398,25 @@ def test_a_manifest_or_word_file_of_another_shape_reads_as_missing():
     for query in ("חלב", "חלב 17", "10"):                    # read whole, each search adds products
         assert len(lookup(built.get, query, today).shown) > len(today), query
     cases = wrong_shapes(built)
-    assert len(cases) == 20
+    assert len(cases) == 23
     for what, query, key, value in cases:
         found = lookup({**built, key: _encode(value)}.get, query, today)
         read = [MANIFEST] if key == MANIFEST else [MANIFEST, key]
         assert found == Found(_ranked(query, today), False, read), what
+
+
+@pytest.mark.parametrize("value", [[1, 2, 0], [1, -1, 0], [1, 4294967296, 0]])
+def test_a_node_with_more_parts_than_products_reads_as_missing(value):
+    """The search that ends on the bad node, where its parts would be read: today's list ranked, not flagged, the
+    manifest the one key read. As many parts as products is still a node."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today_entries = _today_entries(covered)
+    today = [today_entries["7290000000000"], today_entries["7290000000001"]]
+    manifest = json.loads(built[MANIFEST])
+    broken = {**built, MANIFEST: _encode({**manifest, "nodes": {**manifest["nodes"], "חל": value}})}
+    assert lookup(broken.get, "חל", today) == Found(_ranked("חל", today), False, [MANIFEST])
+    assert pick({"nodes": {"חל": [2, 2, 1]}}, ["חל"]) == Node("whole", "חל", 2, 2)
 
 
 def pointed(built):

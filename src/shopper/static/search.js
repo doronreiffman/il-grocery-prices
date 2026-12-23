@@ -245,8 +245,9 @@ function holdsWords(words, entry) {   // every word starts a token of some name
   return words.every((word) => tokens.some((held) => startsOne(word, held)));
 }
 
-function isNode(value) {   // a manifest's node: [count, parts, whole], three whole numbers
-  return Array.isArray(value) && value.length === 3 && value.every(Number.isInteger);
+function isNode(value) {   // a manifest's node: [count, parts, whole], whole numbers, parts from 0 to count
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isInteger) &&
+    value[1] >= 0 && value[1] <= value[0];
 }
 
 function isWordEntry(value) {   // a list of strings but for a whole number p in its fourth place, with one name or more
@@ -298,7 +299,7 @@ function nodeKeys(node) {   // the files a node's search reads, in order: a leaf
 
 function firstWordKey(manifest, query) {   // the word file wordsFor reads first, known before today's list, or null
   const node = nodeFor(manifest, normalize(query).split(" "));   // a word of one character walks nothing (pickNode)
-  return node === null ? null : (nodeKeys(node)[0] ?? null);   // null for a node of no parts
+  return node === null ? null : (nodeKeys(node)[0] ?? null);
 }
 
 async function wordsFor(get, query, today) {   // today's list and the word index's best matches, ranked

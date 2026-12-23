@@ -1065,6 +1065,23 @@ def test_a_manifest_or_word_file_of_another_shape_shows_todays_list():
     assert len(ranked) == 2 and _listed_codes(html) == ranked and FAILED not in html
 
 
+@pytest.mark.parametrize("value", [[1, 2, 0], [1, -1, 0], [1, 4294967296, 0]])
+def test_a_node_with_more_parts_than_products_reads_as_missing(value):
+    """The search that ends on the bad node, where its parts would be read: today's list ranked, not flagged, the
+    manifest the one key read, in the script as in Python. As many parts as products is still a node."""
+    covered = _milk_and_chocolate(120)
+    built = dict(files(covered, None, 2000))
+    today_entries = _today_entries(covered)
+    today = [today_entries["7290000000000"], today_entries["7290000000001"]]
+    manifest = json.loads(built[MANIFEST])
+    nodes = {**manifest["nodes"], "חל": value}
+    broken = {**built, MANIFEST: json.dumps({**manifest, "nodes": nodes}, ensure_ascii=False).encode()}
+    ranked = [item[0] for item in sorted(map(as_word_entry, today), key=lambda item: order_key("חל", item))]
+    assert _words(broken, [["חל", today]]) == [{"shown": ranked, "flagged": False, "read": [MANIFEST]}]
+    assert _run("pickNode", [[{"nodes": {"חל": [2, 2, 1]}}, ["חל"]]]) == [
+        {"kind": "whole", "prefix": "חל", "count": 2, "parts": 2}]
+
+
 def test_whole_numbers_written_with_a_point_read_alike():
     """A manifest and a leaf whose whole numbers are written with a point (1.0): the script's JSON.parse reads them
     whole, and Python reads them so too, so both search as with the build's own."""
@@ -1233,7 +1250,7 @@ def test_the_early_word_file_is_the_one_the_search_reads_first():
 def test_no_early_word_file_where_the_search_reads_none():
     """Null wherever `wordsFor` reads no word file for a reason known before today's list: a manifest of another
     version or shape (each of `wrong_shapes`' manifests, and JSON that is no object), no word of two characters, no
-    node, a node of no parts. A list of 50 today is not known then: the file is named, and asked for unread
+    node, a node of parts below zero. A list of 50 today is not known then: the file is named, and asked for unread
     (`test_a_search_with_50_today_reads_no_word_file`)."""
     covered = _milk_and_chocolate(120)
     built = dict(files(covered, None, 2000))
@@ -1242,8 +1259,8 @@ def test_no_early_word_file_where_the_search_reads_none():
     cases += [(other, "חלב") for other in (None, [], [manifest], 1, "חלב", True, {**manifest, "v": 2},
                                            {**manifest, "v": "1"}, {"nodes": manifest["nodes"]})]
     cases += [(manifest, query) for query in ("ח", "ח ל", "2 מ", "", "  ", "xq", "חלב xq")]
-    cases += [({"v": 1, "nodes": {"חל": [5, -1, 1]}}, "חל")]   # a node of no parts: no file to read
-    assert len(cases) == 29
+    cases += [({"v": 1, "nodes": {"חל": [5, -1, 1]}}, "חל")]   # parts below zero: no node, so no file
+    assert len(cases) == 32
     for value, query in cases:
         broken = {**built, MANIFEST: json.dumps(value, ensure_ascii=False).encode()}
         assert _python(broken, query, [])["read"] in ([], [MANIFEST]), (value, query)

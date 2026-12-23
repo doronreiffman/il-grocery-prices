@@ -539,8 +539,9 @@ def _scanner_problems(site_dir: Path, files: set[str]) -> list[str]:
 
 def _named(body: bytes) -> list[str] | None:
     """The keys of the files a word manifest names, in its order; None when it is not JSON of version 1 whose nodes
-    are each [count, parts, whole], three whole numbers. `true` is no version 1 and no whole number, though Python's
-    `True == 1`: both twins read such a manifest as no index (`shopper.wordindex`, "Shapes")."""
+    are each [count, parts, whole], three whole numbers, the parts from 0 to the count. `true` is no version 1 and no
+    whole number, though Python's `True == 1`: both twins read such a manifest as no index (`shopper.wordindex`,
+    "Shapes")."""
     try:
         manifest = json.loads(body)
     except ValueError:                       # not JSON, or not UTF-8
@@ -553,7 +554,9 @@ def _named(body: bytes) -> list[str] | None:
     for prefix, node in nodes.items():
         if not (isinstance(node, list) and len(node) == 3 and all(type(value) is int for value in node)):
             return None
-        parts = node[1]
+        count, parts, _ = node
+        if not 0 <= parts <= count:          # more files than products, or fewer than none: a damaged count
+            return None
         named += [node_key(prefix)] if parts == 0 else [node_key(prefix, part) for part in range(parts)]
     return named
 

@@ -3918,7 +3918,7 @@ MUTATIONS = {
     "a whole number written with a point not whole (q50 words)": (SHOP_WORDINDEX, "        return json.loads(body, parse_float=_number, parse_constant=_no_constant)\n", "        return json.loads(body, parse_constant=_no_constant)\n"),
     "NaN and Infinity read in Python (q50 words)": (SHOP_WORDINDEX, "parse_float=_number, parse_constant=_no_constant)", "parse_float=_number)"),
     "a manifest's nodes of another shape walked (q50 words)": (SHOP_WORDINDEX, "    if not isinstance(nodes, dict):\n        return None\n    found = []\n", "    found = []\n"),
-    "a node of another shape taken (q50 words)": (SHOP_WORDINDEX, "    return isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)\n", "    return value is not None\n"),
+    "a node of another shape taken (q50 words)": (SHOP_WORDINDEX, "    return (isinstance(value, list) and len(value) == 3 and all(type(number) is int for number in value)\n            and 0 <= value[1] <= value[0])\n", "    return value is not None\n"),
     "a node of four numbers taken (q50 words)": (SHOP_WORDINDEX, "isinstance(value, list) and len(value) == 3 and", "isinstance(value, list) and len(value) >= 3 and"),
     "a node's numbers not held whole (q50 words)": (SHOP_WORDINDEX, " and all(type(number) is int for number in value)\n", "\n"),
     "true taken as a node's whole number (q50 words)": (SHOP_WORDINDEX, "all(type(number) is int for number in value)", "all(isinstance(number, int) for number in value)"),
@@ -3976,7 +3976,7 @@ MUTATIONS = {
     "nodes of a list walked in the script (q50 script)": (SHOP_SEARCH_JS, ' || nodes === null || Array.isArray(nodes)) return null;', " || nodes === null) return null;"),
     "a node of another shape taken in the script (q50 script)": (SHOP_SEARCH_JS, "      if (!isNode(node)) return null;\n", "      if (node === undefined) return null;\n"),
     "a node of four numbers taken in the script (q50 script)": (SHOP_SEARCH_JS, "Array.isArray(value) && value.length === 3 && value.every(Number.isInteger)", "Array.isArray(value) && value.length >= 3 && value.every(Number.isInteger)"),
-    "a node's numbers not held whole in the script (q50 script)": (SHOP_SEARCH_JS, " && value.every(Number.isInteger);\n", ";\n"),
+    "a node's numbers not held whole in the script (q50 script)": (SHOP_SEARCH_JS, " && value.every(Number.isInteger) &&\n", " &&\n"),
     "a word file holding an entry of another shape read in the script (q50 script)": (SHOP_SEARCH_JS, "    if (!part.every(isWordEntry)) return todays();   // an entry of another shape: the file reads as missing\n", ""),
     "an entry of four read in the script (q50 script)": (SHOP_SEARCH_JS, "Array.isArray(value) && value.length > 4 &&", "Array.isArray(value) && value.length > 3 &&"),
     "an entry's p not held whole in the script (q50 script)": (SHOP_SEARCH_JS, " && Number.isInteger(value[3]) &&\n", " &&\n"),
@@ -5865,7 +5865,6 @@ MUTATIONS = {
     "the early manifest asked for outside the keep (q70)": (SHOP_SEARCH_JS, "      fetched(root + WORD_MANIFEST).then((manifest) => {", "      fetch(root + WORD_MANIFEST).then((answer) => answer.json()).then((manifest) => {"),
     "an early failure left unhandled (q70)": (SHOP_SEARCH_JS, "      }).catch(() => {});   // a failure here shows nothing: the word step asks again and judges\n", "      });\n"),
     "the early word file the node's last part (q70)": (SHOP_SEARCH_JS, "(nodeKeys(node)[0] ?? null)", "(nodeKeys(node).at(-1) ?? null)"),
-    "a node of no parts given an early word file (q70)": (SHOP_SEARCH_JS, "(nodeKeys(node)[0] ?? null)", "(nodeKeys(node)[0] ?? nodeKey(node.prefix, 0))"),
     "the early word file found from the query as typed (q70)": (SHOP_SEARCH_JS, 'nodeFor(manifest, normalize(query).split(" "))', 'nodeFor(manifest, query.split(" "))'),
     "the early word file read from a manifest of another version (q70)": (SHOP_SEARCH_JS, '  const node = nodeFor(manifest, normalize(query).split(" "));', '  const node = pickNode(manifest, normalize(query).split(" "));'),
     "nothing asked for on the box's focus (q70)": (SHOP_SEARCH_JS, "  box.addEventListener(\"focus\", () => {   // the list of pieces and the word index's manifest, before the first key\n    fetched(root + \"search/pieces.json\");\n    fetched(root + WORD_MANIFEST);\n  }, { once: true });\n", ""),
@@ -7341,6 +7340,10 @@ MUTATIONS = {
     'a second draw with a name the check never sent (q50 check)': (NAMES_CHECK_FOR_READ, 'for code in check.sent | check.in_doubt if', 'for code in check.sent if'),
     "the draw's line without the never sent (q50 check)": (NAMES_MAIN_FOR_READ, 'held back ({len(never_sent(check))} "\n', 'held back (0 "\n'),
     "the first draw's file unread by the second (q50 check)": (NAMES_MAIN_FOR_READ, "        _draw_of(args.data, shown, 1)          # the first, whose products a second leaves out: the run's own\n", '        if not (_read_folder(args.data, shown) / DRAW).is_file():\n            raise Stop(f"{_read_folder(args.data, shown) / DRAW}: no draw of this run")\n'),
+    # q88's repair: a node naming more parts than products, or parts below zero, is no node
+    "a node naming more parts than products read (q88 repair)": (SHOP_WORDINDEX, "\n            and 0 <= value[1] <= value[0])\n", ")\n"),
+    "a node naming more parts than products read in the script (q88 repair)": (SHOP_SEARCH_JS, " &&\n    value[1] >= 0 && value[1] <= value[0];\n", ";\n"),
+    "a node naming more parts than products passed by the check (q88 repair)": (SHOP_CHECK, "        if not 0 <= parts <= count:          # more files than products, or fewer than none: a damaged count\n            return None\n", ""),
 }
 
 
