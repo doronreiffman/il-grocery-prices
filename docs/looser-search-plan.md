@@ -279,7 +279,7 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
   4. Step 3's stop judges a "without" search as a failed file does.
   5. **The owner, 23 December:** a label cut off at "without" itself no longer counts with a hidden name of the model's; at least one letter of the thing must be left. 13 products leave the gluten lists and 13 the sugar lists; four of the design's 30 hand rows change.
   6. The scorer refuses a release that is not the run's, or whose names are off or not shown.
-  7. The one re-review found the list of point 1 too short: "nuts" stopped near matches, each nut by name did not ("שוקולד נגד לוז": ten hazelnut chocolates). The common food allergens by name joined it, a second attached letter comes off for them, and so does the half-typed rule cover them (018c074). Checked on the finished code over real names: 2,088 phrasings, 49 foods, no near list; the design's 30 hand rows as its table.
+  7. The one re-review found the list of point 1 too short: "nuts" stopped near matches, each nut by name did not ("שוקולד נגד לוז": ten hazelnut chocolates). The common food allergens by name joined it, a second attached letter comes off for them, and the half-typed rule covers them (018c074). Checked on the finished code over real names: 2,088 phrasings, 24 foods in each language, no near list; the design's 30 hand rows as its table.
 - **2026-12-24, the practice half scored for the last time** (225232Z-score-17dd, at 018c074, release 2026-12-22.1): row C, first 10: everyday 45.3%, brand or variant 75.0%, English 60.2%, another chain's name 99.2%: 38 gained, none lost. The three given up name milk, wheat and mustard.
 
 ## Questions for the owner
