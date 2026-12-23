@@ -586,8 +586,8 @@ def test_a_miss_of_the_looser_step_is_worked_from_the_parts():
     typed, is last), and one that lacks a part has no token for it, near matches shown or not."""
     juice = {**_many("מיץ ענבים", 50), **_made(cup="כוס מיץ עם ענבים", last="מיץ ענבים 99", apple="מיץ תפוחים")}
     assert _causes(juice, "מיץ של ענבים") == {"cup": BETTER, "last": BETTER, "apple": NO_TOKEN}
-    rye = {**_many("לחם שיפון", 10), **_made(last="לחם שיפון 99")}
-    assert _causes(rye, "לחם שיפון תלמה") == {"last": NO_TOKEN}                  # ten near matches come before it
+    sliced = {**_many("לחם אחיד", 10), **_made(last="לחם אחיד 99")}
+    assert _causes(sliced, "לחם אחיד תלמה") == {"last": NO_TOKEN}                # ten near matches come before it
 
 
 def test_a_miss_of_the_index_s_own_answer_is_worked_from_the_words_typed():
