@@ -29,10 +29,12 @@ Today's search runs first, unchanged. What follows runs in the browser, on the f
      - the English name the site shows, which the model wrote ("sugar free", "non-alcoholic", "decaf", "unsalted"), unless a chain's name calls the product low in the thing, or reduced;
      - the two together: a chain's name cut off at the "without" itself ("קמח פיצה ללא", "ללא ג"), and any of the model's names saying what, for a product whose English name is shown.
 
+     Some words start with a thing's letters and are not it: "סוכרלוז" (sucralose) and "סוכריות" (sweets) are not sugar, "חלבון" (protein) and "חלבה" (halva) are not milk, "eggplant" is not egg, "nutmeg" is not a nut. "Free range", "free from" and "free of" say nothing about the word before them. A ל after a number, "חצי", "רבע" or "וחצי" is a litre, not a short "ללא".
+
      A name held back from the pages finds a product and vouches for nothing, and nor does a hidden Hebrew name of the model's on its own.
    - **Twelve things are known in both languages** (gluten, sugar, salt, lactose, milk, peanut, nut, egg, soy, fat, caffeine, alcohol), so a Hebrew name answers an English search and the other way round.
    - **The list** is today's products that fit, in today's order, then the others that match, up to 50. Every other product goes, and when none is left the page says "Nothing found".
-   - **Two things.** Each with its own "without" word, a product must be without both. When another thing follows ו, "או", "and", "or" or "nor" with none of its own ("ללא גלוטן ובוטנים"), nothing is added to today's list: a second thing cannot be told from a flavour ("נטול לקטוז וניל").
+   - **Two things.** Each with its own "without" word, a product must be without both. When another thing follows ו, "או", "and", "or" or "nor" with none of its own ("ללא גלוטן ובוטנים"), or stands behind a comma, a slash or a plus, nothing is added to today's list: a second thing cannot be told from a flavour ("נטול לקטוז וניל").
 7. **Near matches.** When the rules find nothing either, and the search has three parts or more, the products holding all the parts but one are shown, ten at most. Here a word must match a whole word, not only its start: otherwise "tub" finds Tuborg. The products that lack the same part stand together: those lacking the size first, then the smallest group, and inside a group in today's order.
 8. **No near matches for a diet.** A search gets none when a word in it, with one attached letter taken off or not, is about one: any of rule 6's words, anything holding "free" or ending in "less", "non", low or reduced, a word starting with "לל", and the starts of the words for vegan, vegetarian, plant, kosher, passover, halal, parve, gluten, coeliac, allergic, sensitive, intolerant and diabetic, in both languages where both have one. It shows "Nothing found", as today.
 
@@ -90,7 +92,7 @@ A product that goes is one that no label, no shown English name and no cut label
 
 - Two kilograms and two litres are one size in the index, so "2 קילו סוכר" shows a two-litre cola whose name says "ללא סוכר".
 - An attached letter can be part of the word: "מסטיק עם שוקולד" finds a chocolate "סטיק".
-- "שום" (garlic) is also the start of "שומן" (fat), so a label that says fat free would count as garlic free. No product in the registry is listed for it.
+- "שום" (garlic) is also the start of "שומן" (fat), so a label that says fat free in full would count as garlic free. No product in the registry is listed for it.
 - The site reads names, not ingredients. A "without" search shows the products said to be without the thing, by a label or by an English name written by AI that passed its check; it is no statement about allergens. A product that has none of the thing but does not say so is not shown.
 - A word file whose name is too long for the disk: it needs over 150,000 bytes of products sharing one word's first 51 letters.
 

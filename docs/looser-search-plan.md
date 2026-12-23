@@ -256,6 +256,16 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 
 ## Deviations
 
+- **2026-12-23, Task 1:** an older planted bug, "a node of no parts given an early word file (q70)", is retired: only parts below zero gave a node no file, and that is no node now.
+- **2026-12-23, Task 2, who may say "without", stricter.** The task's review found the build faithful to this plan and the plan's rules too loose in places where no product of the registry stands today and a new one could. Seven changes, each in the direction that lists less, each first tried over the registry (25,229 products and 36 things: seven answers changed, all for "חלבון"), the practice half (41 gained, none lost, as before) and the design's hand table (unchanged):
+  1. In a name, "free" says nothing when the next run is range, from or of.
+  2. Words that start with a thing's letters and are not it: סוכרלוז סוכרזית סוכריה סוכריו סוכריי סוכרית חלבונ חלבה eggplant nutmeg. A thing that starts with one has no row; a run that starts with one is not the thing, unless the thing itself is one.
+  3. A name cut with three letters or more left says it alone only for a thing with a row.
+  4. A ל right after a fraction word or וחצי is a litre, as after digits.
+  5. A word holding a comma, slash, plus, ampersand or semicolon is a second thing.
+  6. A short form followed by ו says the next thing too only when it starts with ל ("ללת"ס ומלח", not "זירו ומלח").
+  7. A name's last run is not the thing when it is longer than the start it matched and one of the words of point 2 starts with it ("ללא חלבו" may be cut from "חלבון"); after a "low" word it still counts, which keeps the product out.
+
 ## Questions for the owner
 
 **Answered, 23 December 2026: yes to both as recommended.** Built by the subagent-driven-development skill, a review after each task.
