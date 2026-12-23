@@ -50,20 +50,23 @@ No near match (`takes_near`). A search about a diet gets none: a wrong one could
 that holds "free" or ends in "less", or a run of letters that is a "before" or a "low" word or "non", or starts with a
 start of `diet` ("לל" opens the short forms), as it stands or without one letter that attaches.
 
-The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands when it
-shows something and the search has no "without", when the search is sizes alone, and when no word of a part has the two
-characters the index files. Else the looser step reads more of the same files.
+The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
+nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
+False, so that nothing could be shown; when the search is sizes alone; and when no word of a part has the two characters
+the index files. Else the looser step reads more of the same files, the manifest first.
   - Which files. A form is looked up by its best word (`shopper.wordindex.pick`), and is out when no product has one of
     its words; a part with every form out is held by nobody. A part is read from the files of all its forms, each file
     once; its kind is the worst of theirs and its count the sum. The one part read is the best by kind, then count, then
-    place in the search. A part with a form of one-character words alone picks no file, but products must hold it too.
+    place in the search. A part with a form of one-character words alone picks no file, but products must hold it too;
+    when every part is such a one ("2 ג x"), the lookup's answer stands.
   - Matches. The products in those files that hold every part and, by `fits_without`, are without each thing named. They
     are ranked as the word index ranks, by the words of the first form each holds of each part.
   - The list. Without a "without", the matches. With one, the lookup's products that fit, in their order, each judged by
     its entry in the files read, else by the one the lookup showed; then, when `adds`, the other matches. With a part
     held by nobody there are no matches, and no file is read.
-  - A start's first 50. The index keeps no more of a part-typed start. When the part read is a start of more, a
-    "without" search keeps the lookup's answer, and any other of two parts or more is flagged.
+  - A start's first 50. The index keeps no more of a part-typed start. When a start of more is among those the part is
+    read from, each asked on its own count, a "without" search keeps the lookup's answer, and any other of two parts or
+    more is flagged.
 A file that is missing, unreadable or of another shape ("Shapes" in `shopper.wordindex`), a node the search walks
 included, ends the step: the lookup's answer stands, whatever it holds.
 """
@@ -375,6 +378,8 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     filed = {word for part in parts for form in part.forms for word in form if len(word) >= 2}
     if (found.shown and not things) or all(part.size for part in parts) or not filed:
         return answer()
+    if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add
+        return answer()
     manifest = _manifest(read, filed, keys)
     if manifest is None:
         return answer()
@@ -382,7 +387,7 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     picked = [] if None in nodes else min(filter(None, nodes), key=_cost, default=None)
     if picked is None:
         return answer()
-    first_only = _cost(picked) > (KINDS.index("start"), TOP)
+    first_only = any(node.kind == "start" and node.count > TOP for node in picked)
     if first_only and things:
         return answer()
     held = _entries(read, picked, keys)

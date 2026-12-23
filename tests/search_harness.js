@@ -29,7 +29,7 @@
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
    looser      {files: {key: json}, queries: [[query, today], ...]}
-                                                            -> [{shown: [barcode, ...], flagged, near, matched:
+                                                            -> [{shown: [word entry, ...], flagged, near, matched:
                {barcode: [word, ...]}, read}, ...]: looserFor, both its gets as the op words' one. A list of such
                payloads gives the list of their answers, so that many indexes need one start of Node
 
@@ -396,10 +396,7 @@ async function wordIndex(op, payload, script) {
 async function looserSearches({ files, queries }, script) {
   const get = getOf(files);
   const found = [];
-  for (const [query, todays] of queries) {
-    const answer = await script.looserFor(get, get, query, todays, true);
-    found.push({ ...answer, shown: answer.shown.map((entry) => entry[0]) });
-  }
+  for (const [query, todays] of queries) found.push(await script.looserFor(get, get, query, todays, true));
   return found;
 }
 

@@ -14,8 +14,8 @@ import pytest
 from shopper.columns import COLUMNS
 from shopper.history import Covered
 from shopper.looser import WORDS, Answer, fits_without, parse, search, takes_near
-from shopper.search import PIECE_MAX, normalize, pieces, today_lookup
-from shopper.wordindex import MANIFEST, SHOWN, Extra, as_word_entry, entry, files, lookup, node_key, tokens
+from shopper.search import PIECE_MAX, PIECES, normalize, pieces, today_lookup
+from shopper.wordindex import MANIFEST, SHOWN, TOP, Extra, as_word_entry, entry, files, lookup, node_key, tokens
 from test_wordindex import _encode, _item, _milk_and_chocolate, _searches, _today_entries, wrong_shapes
 from words_registry import brute_looser, extras, loose_registry, loose_searches, registry
 
@@ -575,8 +575,13 @@ BREAD_SEARCHES = {"לחם בלי גלוטן": ["fresh", "dark", "plain"], "לח�
 MILK = _shelf({
     "low": _product("חלב דל לקטוז", shown="Lactose free milk"),
     "free": _product("חלב נטול לקטוז", shown="Lactose free milk 2%"),
+    "vanilla drink": _product("משקה ללא לקטוז וניל"),
+    "drink with vanilla": _product("משקה וניל נטול לקטוז"),
+    "low vanilla drink": _product("משקה ללא סוכר וניל דל לקטוז"),
 })
-MILK_SEARCHES = {"חלב ללא לקטוז": ["free"], "lactose free milk": ["free"], "חלב דל לקטוז": ["low"]}
+MILK_SEARCHES = {"חלב ללא לקטוז": ["free"], "lactose free milk": ["free"], "חלב דל לקטוז": ["low"],
+                 "משקה ללא לקטוז": ["vanilla drink", "drink with vanilla"],
+                 "משקה ללא לקטוז וניל": ["vanilla drink"]}             # maybe a second thing: judged, nothing added
 HELD = _shelf({                                             # names held back from the pages: no English shown
     "milk": _product("חלב מועשר", model=("Lactose free milk", "חלב ללא לקטוז")),
     "cookies": _product("עוגיות ללא סוכר", model=("Sugar cookies",)),
@@ -620,6 +625,19 @@ def test_bread_without_gluten_gains_the_others_after_todays():
     assert _found_today(BREAD, "לחם בלי גלוטן") == ["fresh"]
     by = tuple(_words("לחם גלוטן"))
     assert BREAD.ask("לחם בלי גלוטן").matched == {BREAD.codes[name]: by for name in ("plain", "dark")}   # not today's
+
+
+def test_a_second_thing_adds_nothing_to_todays_list():
+    assert _found_today(MILK, "משקה ללא לקטוז וניל") == ["vanilla drink", "low vanilla drink"]
+    assert MILK.shown(MILK.ask("משקה ללא לקטוז וניל")) == ["vanilla drink"]              # judged, all the same
+
+
+def test_a_search_that_could_show_nothing_reads_nothing_more():
+    """Nothing in today's list to judge, and a second thing, so nothing to add."""
+    for shelf, typed in ((SNACKS, "ללא גלוטן ובוטנים"), (SNACKS, "no gluten or peanuts"),
+                         (BREAD, "לחם בלי גלוטן וסויה")):
+        assert shelf.ask(typed) == Answer([], False, False, {}, [MANIFEST]), typed
+        assert lookup(shelf.built.get, typed, shelf.today(typed)).read == [MANIFEST], typed
 
 
 def test_low_lactose_is_not_without():
@@ -667,14 +685,25 @@ def _cookies(count):
     return _shelf({"sweetener": _product("עוגיות בלי סוכרזית"), **cookies}, 2000)
 
 
+@cache
+def _boxes(attached, bare):
+    """Products in a box, "בקופסה" in some names and "קופסה" in others: the search "בקופ" is read from the starts of
+    both, and the index keeps the first 50 of each. One has sweetener in place of the sugar."""
+    boxes = {f"in {number}": _product(f"אורז בקופסה ללא סוכר {number}") for number in range(10, 9 + attached)}
+    boxes |= {f"box {number}": _product(f"אורז קופסה ללא סוכר {number}") for number in range(10, 10 + bare)}
+    return _shelf({"sweetener": _product("אורז בקופסה ללא סוכרזית"), **boxes}, 2000)
+
+
+BOX_SEARCHES = ("בקופ ללא סוכ", "בקופ של סוכ")
+BOXES_TODAY = ("sweetener", "in 12")
 COOKIE_SEARCHES = ("עוגי ללא סוכר", "עוגי ללא סוכ", "עוגי של סוכ", "של סוכ", "עוגיות של סוכ", "עוגיות ללא constructor")
-SOME_TODAY = ("sweetener", "cookies 12")
+COOKIES_TODAY = ("sweetener", "cookies 12")
 
 
-def _some_today(shelf):
+def _some_today(shelf, names=COOKIES_TODAY):
     """Today's list as a search may have it: one product that does not fit, and one that does."""
-    by_code = {item[0]: item for item in json.loads(shelf.todays["search/05e2.json"])}
-    return [by_code[shelf.codes[name]] for name in SOME_TODAY]
+    by_code = {item[0]: item for key, body in shelf.todays.items() if key != PIECES for item in json.loads(body)}
+    return [by_code[shelf.codes[name]] for name in names]
 
 
 def test_a_start_of_more_than_50_leaves_todays_list():
@@ -700,6 +729,23 @@ def test_a_start_of_more_than_50_flags_a_looser_list():
         answer = shelf.ask(typed)
         assert (len(answer.shown), answer.flagged) == (50, flagged), typed
         assert list(answer.matched) == [item[0] for item in answer.shown], typed
+
+
+def test_each_start_is_held_to_50_on_its_own():
+    """A part read from two starts: 26 and 26 are both stored whole, so the search is judged, and not flagged; 51 beside
+    5 are not. The index's own counts are the premise."""
+    typed, plain = BOX_SEARCHES
+    for attached, bare, cut in ((26, 26, False), (5, 51, True), (51, 5, True)):
+        shelf = _boxes(attached, bare)
+        nodes = json.loads(shelf.built[MANIFEST])["nodes"]
+        assert all(nodes[start][0] == count and nodes[start][1] > 1 and nodes[start][2] == 0      # a start, in parts
+                   for start, count in (("בקופ", attached), ("קופ", bare)) if count > 5)          # 5 are one file
+        today = _some_today(shelf, BOXES_TODAY)
+        answer = search(shelf.built.get, typed, today)
+        assert ("sweetener" in shelf.shown(answer)) == cut, (attached, bare)
+        assert (answer == _todays(shelf.built, typed, today)) == cut, (attached, bare)
+        answer = shelf.ask(plain)
+        assert (len(answer.shown), answer.flagged) == (50, cut), (attached, bare)
 
 
 @cache
@@ -764,14 +810,14 @@ def _loose_world():
 
 def test_the_rules_are_brute_force():
     """Equal to the brute-force answer but where a start's first 50 are all there is: then the list is flagged and all
-    it shows match, or, for a "without" search, it is today's."""
+    it shows match, or, for a "without" search, it is today's. A search that could show nothing reads nothing more."""
     entries, built, searches = _loose_world()
     starts = {token[:end] for item in entries for name in item[4:] for token in tokens(name)
               for end in range(1, len(token) + 1)}
     seen = Counter()
     for files_ in built:
         nodes = json.loads(files_[MANIFEST])["nodes"]
-        halves = {prefix for prefix, (_, parts, whole) in nodes.items() if parts and not whole}
+        halves = {prefix: count for prefix, (count, parts, whole) in nodes.items() if parts and not whole}
         kinds = {node_key(prefix, part): "whole" if whole else "start" if parts else "leaf"
                  for prefix, (_, parts, whole) in nodes.items() for part in (range(parts) if parts else [None])}
         for typed, today in searches:
@@ -789,10 +835,16 @@ def test_the_rules_are_brute_force():
             without = any(part.without for part in parsed.parts)
             nowhere = any(all(any(word not in starts for word in form) for form in part.forms) for part in parsed.parts)
             seen.update(opened)
-            stopped = without and not opened and not nowhere
-            if answer.flagged or stopped:                       # no part of the search has only whole files to read
-                assert all(any(word in halves for form in part.forms for word in form) for part in parsed.parts), typed
-            if answer.flagged:
+            futile = not todays.shown and not parsed.adds       # nothing to judge, and nothing to add
+            stopped = without and not futile and not opened and not nowhere
+            if (answer.flagged or stopped) and not futile:      # every part has a start to read, and one is over 50
+                starting = [[halves[word] for form in part.forms for word in form if word in halves]
+                            for part in parsed.parts]
+                assert all(starting) and max(map(max, starting)) > TOP, typed
+            if futile:
+                assert answer == Answer([], todays.flagged, False, {}, todays.read), typed
+                seen["futile"] += 1
+            elif answer.flagged:
                 assert brute_looser(answer.shown, typed, [])[0] == codes, typed
                 seen["flagged"] += 1
             elif stopped:
@@ -804,7 +856,7 @@ def test_the_rules_are_brute_force():
                 seen["added"] += bool(answer.matched)
                 seen["dropped"] += bool(before - set(codes))
                 seen["empty"] += not codes
-    assert {"leaf", "whole", "start", "flagged", "stopped", "added", "dropped", "empty"} <= set(seen), seen
+    assert {"leaf", "whole", "start", "flagged", "stopped", "futile", "added", "dropped", "empty"} <= set(seen), seen
 
 
 def asked():
@@ -816,6 +868,9 @@ def asked():
                (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), *((shelf, COOKIE_SEARCHES) for shelf in cookies))
     found = [(shelf.built, [[typed, shelf.today(typed)] for typed in searches]) for shelf, searches in shelves]
     found += [(shelf.built, [[typed, _some_today(shelf)] for typed in COOKIE_SEARCHES]) for shelf in cookies]
+    found += [(shelf.built, [[typed, today] for typed in BOX_SEARCHES
+                             for today in ([], _some_today(shelf, BOXES_TODAY))])
+              for shelf in (_boxes(26, 26), _boxes(5, 51), _boxes(51, 5))]
     found.append((EMPTY_FILES, [[typed, []] for typed in READ_CASES]))
     found.append((TWO_BUILDS, [[typed, []] for typed in TWO_BUILDS_SEARCHES]))
     _, some, failures = _failures()

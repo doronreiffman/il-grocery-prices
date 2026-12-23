@@ -40,13 +40,13 @@ def test_a_search_about_a_diet_gets_no_near_match():
 def _python(built, typed, today):
     """`search`'s answer as the script's JSON has it."""
     answer = search(built.get, typed, today)
-    return {"shown": [item[0] for item in answer.shown], "flagged": answer.flagged, "near": answer.near,
+    return {"shown": answer.shown, "flagged": answer.flagged, "near": answer.near,
             "matched": {code: list(words) for code, words in answer.matched.items()}, "read": answer.read}
 
 
 def test_the_script_answers_as_python():
-    """Every search of tests/test_looser.py: the same products in the same order, `flagged`, `near`, `matched` and the
-    keys read."""
+    """Every search of tests/test_looser.py: the same entries in the same order, whichever of a product's two is shown,
+    `flagged`, `near`, `matched` and the keys read."""
     everything = asked()
     found = _run("looser", [{"files": _parsed(files), "queries": calls} for files, calls in everything])
     assert len(found) == len(everything)
@@ -78,6 +78,13 @@ def test_a_search_with_a_list_and_no_without_reads_nothing_more():
     page = _page(SNACKS, typed)
     assert _listed_codes(page["html"]) == found["shown"] == [SNACKS.codes["coconut bar"]]
     assert [url for url in _asked_for(page) if url.startswith("search/w/")] == found["read"]
+
+
+def test_a_search_that_could_show_nothing_asks_for_no_word_file():
+    typed = "ללא גלוטן ובוטנים"
+    page = _page(SNACKS, typed)
+    assert page["html"] == NOTHING_LINE
+    assert [url for url in _asked_for(page) if url.startswith("search/w/")] == [MANIFEST]
 
 
 def test_a_without_search_that_empties_the_list_says_nothing_found():

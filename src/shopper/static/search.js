@@ -668,7 +668,8 @@ async function entriesOf(load, nodes) {   // the products the nodes' files hold,
 }
 
 // wordsFor's answer, or what the looser step makes of it. wordsFor reads through get, the looser step through quietGet;
-// todayRead is false when today's own files could not be read, and nothing here asks it yet.
+// todayRead is false when today's own files could not be read, and nothing here asks it yet. A manifest wordsFor could
+// not read is asked for once more by the looser step, which makes up for a single failure.
 async function looserFor(get, quietGet, query, today, todayRead) {
   const found = await wordsFor(get, query, today);
   const { parts, adds } = partsOf(normalize(query).split(" "));
@@ -682,13 +683,13 @@ async function looserFor(get, quietGet, query, today, todayRead) {
   };
   const filed = parts.flatMap(({ forms }) => forms.flat());
   if (found.shown.length > 0 && things.length === 0) return answer();
+  if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add
   if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();
   const manifest = await load(WORD_MANIFEST);
   if (!canWalk(manifest, filed)) return answer();
   const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
   if (picked === null) return answer();
-  const [kind, count] = costOf(picked);
-  const firstOnly = KINDS[kind] === "start" && count > WORD_TOP;
+  const firstOnly = picked.some(({ kind, count }) => kind === "start" && count > WORD_TOP);
   if (firstOnly && things.length > 0) return answer();
   const held = await entriesOf(load, picked);
   if (held === null) return answer();
