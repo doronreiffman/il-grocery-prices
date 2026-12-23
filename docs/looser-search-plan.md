@@ -217,23 +217,23 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 
 **Files:** as Task 3, and `search.js`'s `listing`.
 
-**Interfaces:** Consumes: Task 3's `search` and steps. Produces: `NEAR = 10`, `NEAR_PARTS = 3`; `Answer.near`; in the script `listing(root, found, words, flagged, matched)`.
+**Interfaces:** Consumes: Task 3's `search` and steps. Produces: `NEAR = 10`, `NEAR_PARTS = 3`; `Answer.near`; in the script `listing(root, found, words, flagged, matched)` and `CAUTION`, shown when the search has a without part.
 
 **The steps,** when there is no without part, the list is empty, the rules found nothing and were not flagged, `today_read` is True, there are `NEAR_PARTS` parts or more and `takes_near(words)`:
 1. Here a word is held only as a whole token. In the manifest, a word with no node, or ending on a big node that is no whole token, is held by nobody.
 2. Two parts or more held by nobody: nothing. One: read the files of the best remaining part. None: those of the best two; with fewer than two that can be looked up, nothing.
 3. A product holding all the parts but one is a near match. They are grouped by the part they lack: the size parts' groups first, then the smallest group, then the part's place in the search; inside a group, Task 3's order on the words held. The first `NEAR` are shown, `near` true, `flagged` false.
 
-**The page.** Above a near list: `<p>Nothing has all of those words. These have all but one.</p>`. A product in `matched` shows its English name when that name holds every word it matched on; any other, by the words typed, as today.
+**The page.** Above a near list: `<p>Nothing has all of those words. These have all but one.</p>`. Under a "without" list with a product in it, last: `<p>Going by product names, some written by AI. Check the label.</p>`, step 1's answers to a "without" search included (a first 50, a failed file); none when the list is empty. A product in `matched` shows its English name when that name holds every word it matched on; any other, by the words typed, as today.
 
 - [ ] **Step 1: Failing tests:**
   - `test_all_but_one_word_is_a_near_match`, for a word nobody has and for three words each held but never together; `test_a_near_word_is_a_whole_word` ("tub" does not find "Tuborg"); `test_two_words_get_none`; `test_a_search_for_a_diet_gets_none`; `test_the_group_lacking_the_size_comes_first_then_the_smallest`; `test_at_most_ten`; `test_no_near_match_when_todays_files_failed`.
   - `test_near_matches_are_brute_force`, with `brute_near` in `words_registry.py`, at both limits; the script equals Python on every case.
-  - On the page: `test_the_near_line_stands_above_the_list`; `test_a_rules_match_has_no_line`; `test_an_english_near_match_keeps_its_english_name`; `test_a_slow_looser_answer_never_replaces_a_newer_one`, with the harness's `delay` on a word file; `test_the_near_line_passes_the_page_words` (`shopper.words.NEVER`, and no "we", "our" or "us").
+  - On the page: `test_the_near_line_stands_above_the_list`; `test_a_rules_match_has_no_line`; `test_a_without_list_ends_with_the_caution`, with an empty one and an ordinary search that have none; `test_an_english_near_match_keeps_its_english_name`; `test_a_slow_looser_answer_never_replaces_a_newer_one`, with the harness's `delay` on a word file; `test_the_near_line_passes_the_page_words` (`shopper.words.NEVER`, and no "we", "our" or "us"), the caution with it.
 - [ ] **Step 2: Run them:** they fail.
 - [ ] **Step 3: Implement** both twins and the page.
 - [ ] **Step 4: Run** the looser, search and golden tests; the ASCII check; the repin.
-- [ ] **Step 5: Planted bugs** `(q88 near)` and `(q88 page)`: whole words, three parts, ten, each side of step 2, the groups' order, `takes_near`'s use, `today_read`, the line, the English name. All caught. Commit.
+- [ ] **Step 5: Planted bugs** `(q88 near)` and `(q88 page)`: whole words, three parts, ten, each side of step 2, the groups' order, `takes_near`'s use, `today_read`, the line, the caution and when it shows, the English name. All caught. Commit.
 
 ### Task 5: The scorer, and the practice half again (Opus for the code; main session for the run)
 
@@ -252,11 +252,13 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 - [ ] **Step 3 (owner's go): merge into main and push.**
 - [ ] **Step 4 (owner's go): deploy,** after that day's site run and clear of the collector's schedules. Expected change set: both functions' code and the DuckDB layer's churn; nothing else. Search changes with the next day's site run, which uploads the new script.
 - [ ] **Step 5: The first morning,** read-only: no alert, the run's seconds and memory against the day before, the live script's bytes equal to the build's.
-- [ ] **Step 6 (owner): the phone.** On a store page: "חומוס אסלי קילו", "לחם בלי גלוטן" (over 30 products), "ללא בוטנים" ("Nothing found"), "שקיות זיפ לוק" (the line, then zipper bags), and one search that worked before.
+- [ ] **Step 6 (owner): the phone.** On a store page: "חומוס אסלי קילו", "לחם בלי גלוטן" (over 30 products, the caution under them), "ללא בוטנים" ("Nothing found"), "שקיות זיפ לוק" (the line, then zipper bags), and one search that worked before.
 
 ## Deviations
 
 ## Questions for the owner
+
+**Answered, 23 December 2026: yes to both as recommended.** Built by the subagent-driven-development skill, a review after each task.
 
 1. **A line under "without" results?** The site knows products' names, not their ingredients, and some names are written by AI. "Going by product names, some written by AI. Check the label." would stand under every "without" list. Recommended: yes. It is one line in Task 4, and someone with an allergy may rely on the list.
 2. **Who may say "without"** (the design's rule 6, tightened by the reviews): a chain's label; the English name the site shows, unless a label says low; or a label cut off at "without" with the model's name for the thing. Recommended: as written.
