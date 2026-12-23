@@ -41,7 +41,13 @@ THINGS = [("גלוטן", ("gluten",), ('לל"ג', 'ל"ג')),
           ("אגוזים", ("nuts",), ()), ("ביצים", ("eggs",), ()), ("סויה", ("soy",), ()), ("שומן", ("fat",), ()),
           ("קפאין", ("caffeine",), ("decaf",)), ("אלכוהול", ("alcohol",), ())]
 CARRIED = ("סוכר", "sugar", "מלח", "salt")               # the things a name's "without" is carried on to by "and"
-AVOIDED = [*((hebrew, names) for hebrew, names, _ in THINGS), ("שומשום", ("sesame",))]      # no near match for one
+# The other foods people avoid by name, which with the things get no near match and do nothing else.
+FOODS = ("שומשום", "שקדים", "לוז", "קשיו", "פיסטוקים", "פקאן", "מקדמיה", "קוקוס", "חיטה", "חיטים", "כוסמין", "שיפון",
+         "שעורה", "שיבולת", "דגים", "חרדל", "טחינה", "סלרי", "תורמוס", "שרימפס", "סרטנים", "חסילונים", "צדפות",
+         "סולפיטים", "גופרית", "sesame", "almonds", "hazelnuts", "cashews", "walnuts", "pistachios", "pecans",
+         "macadamia", "coconut", "wheat", "spelt", "rye", "barley", "oats", "fish", "mustard", "tahini", "celery",
+         "lupin", "shrimps", "prawns", "crab", "lobster", "shellfish", "sulphites", "sulfites")
+AVOIDED = (*(word for hebrew, names, _ in THINGS for word in (hebrew, *names)), *FOODS)
 DIET = ("טבעוני", "טיבעוני", "צמחוני", "צמחי", "כשר", "פסח", "חלאל", "פרווה", "פרוה", "פארווה", "צליאק", "אלרגיים",
         "רגישים", "סוכרתיים", "גלוטן", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve",
         "pareve", "gluten", "celiac", "coeliac", "allergy", "sensitive", "intolerant", "diabetic", 'כשל"פ', "pesach",
@@ -396,12 +402,16 @@ NEAR_CASES = [
     *[(f"עוגיות שוקולד {letter}כשר", False) for letter in "והלבשמכ"],                         # one attached letter
     ("עוגיות שוקולד תכשר", True), ("עוגיות שוקולד שהכשר", True),                             # another letter; two
     # a thing to avoid, whatever the search says of it
-    *[(f"מוצר {word} גדול", False) for hebrew, names in AVOIDED for word in (hebrew, *names)],
+    *[(f"מוצר {word} גדול", False) for word in AVOIDED],
     *[(f"חטיף {letter}בוטנים קראנצי", False) for letter in "והלבשמכ"], ("חטיף תבוטנים קראנצי", True),
     ("choco-peanut energy bar", False), ("doughnut energy bar", True),                       # a run in a word
     *[(f"מוצר {other} גדול", True) for other, _ in OTHERS], ("משקה בחלבון גדול", True),
     ("חטיף נקי מבוטנים", False), ("עוגיות נגד אגוזים", False), ("peanut safe chocolate bar", False),
     ("avoid milk chocolate", False), ("אבקת סוכר סוגת", False), ("עוגה בסוכר חום", False),
+    ("שוקולד נגד לוז", False), ("שוקולד מלבד שקדים", False), ("chocolate withot almonds", False),
+    ("חטיף שמבוטנים אפוי", False), ("חטיף ושמבוטנים אפוי", True),                            # two letters, not three
+    ("עוגיות נגד שקדי", False), ("chocolate avoid hazel", False), ("chocolate avoid haz", True),      # half typed
+    ("חטיף שמפיסט אפוי", False), ("דגני בוקר שוקו ילדים", True), ("שישיית מים 1.5 ליטר", True),
     # a diet
     ("חטיף לאלרגיים", False), ("גלידה לטבעונים", False), ("מטרנה רגישים שלב 1", False), ("עוגיות לפסח", False),
     ("לחם ובלי שמרים", False), ("יוגורט הדל פרי", False), ('לחם בלל"ג', False),
@@ -419,7 +429,7 @@ NEAR_CASES = [
     *[(f"עוגיות {word} שוקולד", False) for word in (*DIET_TYPED, *DIET_WORDS)],
     ("לחם מלא פרוס דק", True), ("שמן הלא נכון", True), ("עוגיות מאין שוקולד", True),         # as typed alone
     ("שוקולד וחסר שמרים", False), ("עוגיות הנקיות שוקולד", False),                           # a letter attached
-    ("cookies w/o yeast", False), ("cookies w/oats box", True),
+    ("cookies w/o yeast", False), ("cookies w/cream box", True),
     *[(f"heineken {zero} beer", False) for zero in ZEROS],                                   # none of it at all,
     *[(f"heineken {some} beer", True) for some in ("500", "1.05", "1.0", "0.5", "10%", "100%")],     # and some
     ("מגב דליים כחול", True), ("blue paper notebook", True), ("קרטון קטון כחול", True),
@@ -1091,26 +1101,25 @@ def test_a_search_for_a_diet_gets_none():
         assert BAGS.ask(typed).read == [MANIFEST], typed
 
 
-# A snack for each thing to avoid that is just that thing, in both languages, and ways to say "without" it, few of
-# which any table knows. Each search but for its "without" is all the snack has: a near match, were there any.
-TREATS = _shelf({names[0]: _product(f"חטיף {hebrew} קראנץ", shown=f"{names[0]} snack bar".capitalize())
-                 for hebrew, names in AVOIDED})
-AVOIDING = ("חטיף נגד {0}", "חטיף נקי מ{0}", "חטיף שאין {0}", "חטיף הימנעות מ{0}", "חטיף אסור {0}", "חטיף חופשי מ{0}",
-            "חטיף אלטרנטיבה ל{0}", "{1} safe snack", "avoid {1} snack", "snack minus {1}", "never {1} snack",
-            "snack {1} avoidance")
-TREAT_SEARCHES = [how.format(hebrew, names[0]) for hebrew, names in AVOIDED for how in AVOIDING]
+# A snack for each name of a thing to avoid, and ways to say "without" it, few of which any table knows. Each search
+# but for its "without" is all the snack has: a near match, were there any.
+TREATS = _shelf({word: _product(f"{word} snack bar" if word.isascii() else f"חטיף {word} קראנץ") for word in AVOIDED})
+AVOIDING_HEBREW = ("חטיף נגד {}", "חטיף נקי מ{}", "חטיף שאין {}", "חטיף הימנעות מ{}", "חטיף אסור {}", "חטיף חופשי מ{}",
+                   "חטיף אלטרנטיבה ל{}")
+AVOIDING_ENGLISH = ("{} safe snack", "avoid {} snack", "snack minus {}", "never {} snack", "snack {} avoidance")
+TREAT_SEARCHES = {how.format(word): word for word in AVOIDED
+                  for how in (AVOIDING_ENGLISH if word.isascii() else AVOIDING_HEBREW)}
 
 
 def test_no_way_of_saying_without_gets_a_near_match(monkeypatch):
-    """Thirteen things, twelve ways: a near list would show the very thing, as it does with the rule taken away."""
-    assert len(TREAT_SEARCHES) == 13 * 12
+    """Every name, each way its language has: a near list would show the very thing, as it does with the rule taken
+    away."""
     for typed in TREAT_SEARCHES:
         _has_none(TREATS, typed)
     monkeypatch.setattr("shopper.looser.takes_near", lambda words: True)
-    for (_, names), at in zip(AVOIDED, range(0, len(TREAT_SEARCHES), len(AVOIDING))):
-        for typed in TREAT_SEARCHES[at:at + len(AVOIDING)]:
-            answer = TREATS.ask(typed)
-            assert answer.near and names[0] in TREATS.shown(answer), typed
+    for typed, word in TREAT_SEARCHES.items():
+        answer = TREATS.ask(typed)
+        assert answer.near and word in TREATS.shown(answer), typed
 
 
 WATER_SIZE = (Decimal("1500"), "gml")

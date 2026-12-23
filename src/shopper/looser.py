@@ -53,12 +53,13 @@ someone, and "Nothing found" cannot, so the rule is wide. It is a search with on
   - a word that holds one of `diet_inside` ("free") or ends in "less", or that is one of `diet_whole` ("w/o", "0%");
   - a run of letters, or all of a word's letters read as one ("ל.ג" as "לג"), that is a short form of any row, a "said"
     word in Hebrew, or one of `diet_typed`. As typed alone: "מלא", whole wheat, less its first letter is "לא";
-  - a run of letters, as it stands or without one letter that attaches, that starts with a start of a thing in the
-    table or of `diet_things`, and is none of `others`. So no way of saying "without" has to be known: "נקי מבוטנים",
-    "peanut safe";
-  - such a run that is a "before" or a "low" word or one of `diet_words`, starts with a start of `diet` ("לל" opens the
-    short forms), or, from four characters, is itself the beginning of one ("vega") or of one of `diet_inside`: so near
-    matches do not come and go while such a word is typed.
+  - a run of letters, as it stands or without one letter that attaches, or two ("שמבוטנים"), that begins as a thing in
+    the table does or one of `diet_things`, the other foods people avoid by name, and is none of `others`. So no way of
+    saying "without" has to be known: "נקי מבוטנים", "peanut safe";
+  - a run of letters, as it stands or without one letter that attaches, that is a "before" or a "low" word or one of
+    `diet_words`, or begins as one of `diet` or `diet_inside` does ("לל" opens the short forms).
+A run begins so (`_begins`) when it starts with the start or, from four characters, is itself the beginning of it
+("vega", "hazel"): so near matches do not come and go while such a word is typed.
 
 The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
 nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
@@ -146,7 +147,12 @@ WORDS: dict = {
              "גלוטנ", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve", "pareve",
              "gluten", "celiac", "coeliac", "sensitiv", "intoleran", "diabet", "כשלפ", "pesach", "ויגנ", "ויגאנ",
              "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת"],
-    "diet_things": ["שומשומ", "sesame"],                 # beside the things above, for `takes_near` alone
+    "diet_things": ["שומשומ", "שקד", "לוז", "קשיו", "פיסטוק", "פקאנ", "מקדמי", "קוקוס", "חיטה", "חיטימ", "כוסמ",
+                    "שיפונ", "שעורה", "שיבולת", "דגימ", "חרדל", "טחינ", "סלרי", "תורמוס", "שרימפס", "סרטנ", "חסילונ",
+                    "צדפ", "סולפיט", "גופרית", "sesame", "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan",
+                    "macadamia", "coconut", "wheat", "spelt", "rye", "barley", "oat", "fish", "mustard", "tahini",
+                    "celery", "lupin", "shrimp", "prawn", "crab", "lobster", "shellfish", "sulphite",
+                    "sulfite"],                          # beside the things above, for `takes_near` alone
     "diet_inside": ["free", "allerg", "אלרג"],           # these anywhere in a word
     "diet_words": ["not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו", "נקי", "נקייה", "נקיות", "נקיימ", "פחות",
                    "מהדרינ", "בדצ"],                     # these whole, not as starts
@@ -382,6 +388,11 @@ def fits_without(entry: list, thing: str) -> bool:
     return left > 0 and any(_says(name, known) for name in model)
 
 
+def _begins(run: str, starts: tuple[str, ...]) -> bool:
+    """Whether a run starts with one of the starts or, from four characters, is itself the beginning of one."""
+    return run.startswith(starts) or (len(run) >= START_FROM and any(start.startswith(run) for start in starts))
+
+
 def takes_near(words: Sequence[str]) -> bool:
     """Whether a search may show near matches: not one about a diet, or that names a thing to avoid (the module's
     docstring, "No near match")."""
@@ -393,12 +404,13 @@ def takes_near(words: Sequence[str]) -> bool:
         if not AS_TYPED.isdisjoint([*runs, letters]):
             return False
         for run in runs:
-            for form in (run, run[1:]) if run[0] in WORDS["diet_attached"] else (run,):
-                if form.startswith(AVOIDED) and not form.startswith(OTHERS):
-                    return False
-                half_typed = len(form) >= START_FROM and any(start.startswith(form) for start in DIET)
-                if form in NOT_NEAR or form.startswith(DIET) or half_typed:
-                    return False
+            forms = [run]                    # and without one letter that attaches, then two
+            while len(forms) < 3 and forms[-1][:1] in WORDS["diet_attached"]:
+                forms.append(forms[-1][1:])
+            if any(_begins(form, AVOIDED) and not form.startswith(OTHERS) for form in forms):
+                return False
+            if any(form in NOT_NEAR or _begins(form, DIET) for form in forms[:2]):
+                return False
     return True
 
 

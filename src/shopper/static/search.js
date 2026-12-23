@@ -224,7 +224,19 @@ const LOOSER = /*LOOSER*/{
     "pesach", "\u05d5\u05d9\u05d2\u05e0", "\u05d5\u05d9\u05d2\u05d0\u05e0", "keto", "\u05e7\u05d8\u05d5\u05d2",
     "diet", "\u05d3\u05d9\u05d0\u05d8", "non", "low", "\u05de\u05d5\u05e4\u05d7\u05ea"
   ],
-  "diet_things": ["\u05e9\u05d5\u05de\u05e9\u05d5\u05de", "sesame"],
+  "diet_things": [
+    "\u05e9\u05d5\u05de\u05e9\u05d5\u05de", "\u05e9\u05e7\u05d3", "\u05dc\u05d5\u05d6", "\u05e7\u05e9\u05d9\u05d5",
+    "\u05e4\u05d9\u05e1\u05d8\u05d5\u05e7", "\u05e4\u05e7\u05d0\u05e0", "\u05de\u05e7\u05d3\u05de\u05d9",
+    "\u05e7\u05d5\u05e7\u05d5\u05e1", "\u05d7\u05d9\u05d8\u05d4", "\u05d7\u05d9\u05d8\u05d9\u05de",
+    "\u05db\u05d5\u05e1\u05de", "\u05e9\u05d9\u05e4\u05d5\u05e0", "\u05e9\u05e2\u05d5\u05e8\u05d4",
+    "\u05e9\u05d9\u05d1\u05d5\u05dc\u05ea", "\u05d3\u05d2\u05d9\u05de", "\u05d7\u05e8\u05d3\u05dc",
+    "\u05d8\u05d7\u05d9\u05e0", "\u05e1\u05dc\u05e8\u05d9", "\u05ea\u05d5\u05e8\u05de\u05d5\u05e1",
+    "\u05e9\u05e8\u05d9\u05de\u05e4\u05e1", "\u05e1\u05e8\u05d8\u05e0", "\u05d7\u05e1\u05d9\u05dc\u05d5\u05e0",
+    "\u05e6\u05d3\u05e4", "\u05e1\u05d5\u05dc\u05e4\u05d9\u05d8", "\u05d2\u05d5\u05e4\u05e8\u05d9\u05ea", "sesame",
+    "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan", "macadamia", "coconut", "wheat", "spelt", "rye",
+    "barley", "oat", "fish", "mustard", "tahini", "celery", "lupin", "shrimp", "prawn", "crab", "lobster",
+    "shellfish", "sulphite", "sulfite"
+  ],
   "diet_inside": ["free", "allerg", "\u05d0\u05dc\u05e8\u05d2"],
   "diet_words": [
     "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf", "\u05d3\u05dc\u05d9",
@@ -657,16 +669,23 @@ function fitsWithout(entry, word) {   // whether a name that may vouch for it sa
   return left > 0 && entry.slice(4 + entry[3]).some((name) => says(name, thing));
 }
 
+function begins(run, starts) {   // starts with one of the starts or, from four characters, is the beginning of one
+  return startsWithOne(run, starts) || (lengthOf(run) >= START_FROM && starts.some((start) => start.startsWith(run)));
+}
+
+function lessLetters(run) {   // a run, then without one letter that attaches, then without two
+  const forms = [run];
+  while (forms.length < 3 && LOOSER.diet_attached.includes(run[forms.length - 1])) forms.push(run.slice(forms.length));
+  return forms;
+}
+
 function takesNear(words) {   // whether a search may show near matches: not one about a diet, or a thing to avoid
   const asTyped = (word) => runsOf(word).concat(word.replace(/\P{L}/gu, "")).some((run) => AS_TYPED.includes(run));
-  const isAvoided = (form) => startsWithOne(form, AVOIDED) && !startsWithOne(form, LOOSER.others);
-  const halfTyped = (form) => lengthOf(form) >= START_FROM && DIET.some((start) => start.startsWith(form));
+  const isAvoided = (form) => begins(form, AVOIDED) && !startsWithOne(form, LOOSER.others);
+  const isDiet = (form) => NOT_NEAR.includes(form) || begins(form, DIET);
   return !words.some((word) => LOOSER.diet_whole.includes(word) || word.endsWith("less") ||
-    LOOSER.diet_inside.some((part) => word.includes(part)) || asTyped(word) || runsOf(word).some((run) => {
-      const forms = LOOSER.diet_attached.includes(run[0]) ? [run, run.slice(1)] : [run];
-      return forms.some((form) => isAvoided(form) || NOT_NEAR.includes(form) || startsWithOne(form, DIET) ||
-        halfTyped(form));
-    }));
+    LOOSER.diet_inside.some((part) => word.includes(part)) || asTyped(word) ||
+    runsOf(word).map(lessLetters).some((forms) => forms.some(isAvoided) || forms.slice(0, 2).some(isDiet)));
 }
 
 function canWalk(manifest, words) {   // whether it is a manifest, and each node on the way to one of the words a node
