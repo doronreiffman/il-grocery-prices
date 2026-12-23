@@ -143,7 +143,9 @@ const LOOSER = /*LOOSER*/{
     "\u05ea\u05d5\u05e1\u05e4\u05ea", "\u05ea\u05d5\u05e1\u05e4", "\u05ea\u05d5\u05e1", "\u05ea\u05d5", "\u05ea",
     "added"
   ],
-  "also": ["\u05d0\u05d5", "and", "or", "nor", "&"],
+  "also": ["\u05d0\u05d5", "and", "or", "nor"],
+  "marks": [",", "/", "+", "&", ";"],
+  "free_otherwise": ["range", "from", "of"],
   "low": [
     "\u05d3\u05dc", "\u05d3\u05dc\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea\u05ea",
     "\u05de\u05d5\u05e4\u05d7\u05ea\u05d9", "low", "reduced"
@@ -168,33 +170,32 @@ const LOOSER = /*LOOSER*/{
   "vav": "\u05d5",
   "lamed": "\u05dc",
   "things": [
-    {
-      "starts": ["\u05d2\u05dc\u05d5\u05d8\u05e0", "gluten"],
-      "short": {"he": ["\u05dc\u05dc\u05d2", "\u05dc\u05d2"], "en": []}
-    },
+    {"starts": ["\u05d2\u05dc\u05d5\u05d8\u05e0", "gluten"], "short": ["\u05dc\u05dc\u05d2", "\u05dc\u05d2"]},
     {
       "starts": ["\u05e1\u05d5\u05db\u05e8", "sugar"],
-      "short": {
-        "he": [
-          "\u05dc\u05dc\u05e1", "\u05dc\u05dc\u05ea\u05e1", "\u05dc\u05dc\u05ea\u05e1\u05db", "\u05dc\u05e1",
-          "\u05dc\u05ea\u05e1", "\u05d6\u05d9\u05e8\u05d5"
-        ],
-        "en": ["zero", "unsweetened"]
-      }
+      "short": [
+        "\u05dc\u05dc\u05e1", "\u05dc\u05dc\u05ea\u05e1", "\u05dc\u05dc\u05ea\u05e1\u05db", "\u05dc\u05e1",
+        "\u05dc\u05ea\u05e1", "\u05d6\u05d9\u05e8\u05d5", "zero", "unsweetened"
+      ]
     },
     {
       "starts": ["\u05de\u05dc\u05d7", "salt"],
-      "short": {"he": ["\u05dc\u05dc\u05ea\u05de", "\u05dc\u05dc\u05de"], "en": ["unsalted"]}
+      "short": ["\u05dc\u05dc\u05ea\u05de", "\u05dc\u05dc\u05de", "unsalted"]
     },
-    {"starts": ["\u05dc\u05e7\u05d8\u05d5\u05d6", "lactose"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05d7\u05dc\u05d1", "milk", "dairy"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05d1\u05d5\u05d8\u05e0", "peanut"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05d0\u05d2\u05d5\u05d6", "nut"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05d1\u05d9\u05e6", "egg"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05e1\u05d5\u05d9\u05d4", "soy"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05e9\u05d5\u05de\u05e0", "fat"], "short": {"he": [], "en": []}},
-    {"starts": ["\u05e7\u05e4\u05d0\u05d9\u05e0", "caffeine"], "short": {"he": [], "en": ["decaf"]}},
-    {"starts": ["\u05d0\u05dc\u05db\u05d5\u05d4\u05d5\u05dc", "alcohol"], "short": {"he": [], "en": []}}
+    {"starts": ["\u05dc\u05e7\u05d8\u05d5\u05d6", "lactose"], "short": []},
+    {"starts": ["\u05d7\u05dc\u05d1", "milk", "dairy"], "short": []},
+    {"starts": ["\u05d1\u05d5\u05d8\u05e0", "peanut"], "short": []},
+    {"starts": ["\u05d0\u05d2\u05d5\u05d6", "nut"], "short": []},
+    {"starts": ["\u05d1\u05d9\u05e6", "egg"], "short": []},
+    {"starts": ["\u05e1\u05d5\u05d9\u05d4", "soy"], "short": []},
+    {"starts": ["\u05e9\u05d5\u05de\u05e0", "fat"], "short": []},
+    {"starts": ["\u05e7\u05e4\u05d0\u05d9\u05e0", "caffeine"], "short": ["decaf"]},
+    {"starts": ["\u05d0\u05dc\u05db\u05d5\u05d4\u05d5\u05dc", "alcohol"], "short": []}
+  ],
+  "others": [
+    "\u05e1\u05d5\u05db\u05e8\u05dc\u05d5\u05d6", "\u05e1\u05d5\u05db\u05e8\u05d6\u05d9\u05ea",
+    "\u05e1\u05d5\u05db\u05e8\u05d9", "\u05d7\u05dc\u05d1\u05d5\u05e0", "\u05d7\u05dc\u05d1\u05d4", "eggplant",
+    "nutmeg"
   ],
   "diet": [
     "\u05dc\u05dc", "\u05d8\u05d1\u05e2\u05d5\u05e0", "\u05d8\u05d9\u05d1\u05e2\u05d5\u05e0",
@@ -431,7 +432,8 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
 const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);
 const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // what a name cut at "without" ends in
 const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);
-const SHORT_HEBREW = LOOSER.things.flatMap((row) => row.short.he);
+const SHORT_LAMED = LOOSER.things.flatMap((row) => row.short).filter((word) => word.startsWith(LOOSER.lamed));
+const HALVES = Object.values(LOOSER.fractions).flat().concat(LOOSER.half_more);   // before a lamed: a litre
 const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.said.en);
 const SMALLER = { kg: "g", l: "ml" };   // what less than one kilo or litre is written in
 const ATTACHED_FROM = 4;   // the characters a word needs for its first letter to come off
@@ -486,9 +488,13 @@ function formsOf(word) {   // the word and, from four characters, the word witho
   return lengthOf(word) >= ATTACHED_FROM && LOOSER.attached.includes(word[0]) ? [[word], [word.slice(1)]] : [[word]];
 }
 
-function isSecond(word) {   // a second thing: "or" and "and", or a word they are attached to
+function isSeveral(word) {   // a word that names more than one thing by itself, a mark between them
+  return LOOSER.marks.some((mark) => word.includes(mark));
+}
+
+function isSecond(word) {   // a second thing: "or" and "and", a word they are attached to, or a word with a mark
   const attached = word.startsWith(LOOSER.vav) && !BEFORE.includes(word) && word !== LOOSER.half_more;
-  return attached || LOOSER.also.includes(word);
+  return attached || LOOSER.also.includes(word) || isSeveral(word);
 }
 
 function partsOf(words) {   // a normalised search's parts, and whether the looser step may add products
@@ -530,39 +536,48 @@ function partsOf(words) {   // a normalised search's parts, and whether the loos
       at += 1;
     }
   }
-  return { parts, adds: !words.some((word, place) => place >= since && !things.has(place) && isSecond(word)) };
+  const second = words.some((word, place) =>
+    (things.has(place) ? isSeveral(word) : place >= since && isSecond(word)));
+  return { parts, adds: !second };
 }
 
 function runsOf(name) {   // a normalised name's runs of letters and runs of digits, in order
   return name.match(/\p{L}+|\p{N}+/gu) || [];
 }
 
-function rowOf(thing) {   // the starts a thing is known by, and its short forms
-  const row = LOOSER.things.find(({ starts }) => starts.some((start) =>
-    thing.startsWith(start) || (lengthOf(thing) >= START_FROM && start.startsWith(thing))));
-  return row === undefined ? { starts: [thing], short: [] }
-    : { starts: row.starts.concat(thing), short: row.short.he.concat(row.short.en) };
-}
-
 function startsWithOne(text, starts) {
   return starts.some((start) => text.startsWith(start));
 }
 
-function says(name, { starts, short }) {   // whether one name says it is without the thing
+function thingOf(word) {   // a thing as names may write it: its starts, its short forms, the starts of what is never it
+  const other = startsWithOne(word, LOOSER.others);
+  const row = other ? undefined : LOOSER.things.find(({ starts }) => starts.some((start) =>
+    word.startsWith(start) || (lengthOf(word) >= START_FROM && start.startsWith(word))));
+  return row === undefined ? { starts: [word], short: [], others: other ? [] : LOOSER.others, row: false }
+    : { starts: row.starts.concat(word), short: row.short, others: LOOSER.others, row: true };
+}
+
+function named(run, { starts, others }) {   // whether a run is the thing
+  return startsWithOne(run, starts) && !startsWithOne(run, others);
+}
+
+function says(name, thing) {   // whether one name says it is without the thing
   const runs = runsOf(name);
   const runAt = (place) => runs[place] ?? "";
-  const held = (place) => startsWithOne(runAt(place), starts);   // the thing
+  const held = (place) => named(runAt(place), thing);
   const joined = (place) =>   // the thing, "and" attached to it
-    runAt(place).startsWith(LOOSER.vav) && startsWithOne(runAt(place).slice(1), starts);
+    runAt(place).startsWith(LOOSER.vav) && named(runAt(place).slice(1), thing);
   return runs.some((run, at) => {
     const lamed = run === LOOSER.lamed;
-    if (short.includes(run) || (lamed && short.includes(run + runAt(at + 1)))) return true;
-    if (SHORT_HEBREW.includes(run) && joined(at + 1)) return true;
-    if (run === "free" && held(at - 1)) return true;
-    const litre = lamed && /^\p{N}/u.test(runAt(at - 1));   // a run of digits stands right before
+    const before = runAt(at - 1);
+    const after = runAt(at + 1);
+    if (thing.short.includes(run) || (lamed && thing.short.includes(run + after))) return true;
+    if (SHORT_LAMED.includes(run) && joined(at + 1)) return true;
+    if (run === "free" && named(before, thing) && !LOOSER.free_otherwise.includes(after)) return true;
+    const litre = lamed && (HALVES.includes(before) || /^\p{N}/u.test(before));
     if (!SAID.includes(run) && (!lamed || litre)) return false;
-    const thing = LOOSER.added.includes(runAt(at + 1)) ? at + 2 : at + 1;
-    return held(at + 1) || held(thing) || joined(thing + 1) || (runAt(thing + 1) === "and" && held(thing + 2));
+    const place = LOOSER.added.includes(after) ? at + 2 : at + 1;
+    return held(at + 1) || held(place) || joined(place + 1) || (runAt(place + 1) === "and" && held(place + 2));
   });
 }
 
@@ -576,19 +591,20 @@ function leftOf(name, { starts }) {   // how many letters of the thing a name cu
   return rest.length === 1 && starts.some((start) => start.startsWith(rest[0])) ? lengthOf(rest[0]) : null;
 }
 
-function callsLow(name, { starts }) {   // whether a name calls the product low in the thing, or reduced
+function callsLow(name, thing) {   // whether a name calls the product low in the thing, or reduced
   const runs = runsOf(name);
-  return runs.some((run, at) => LOOSER.low.includes(run) && startsWithOne(runs[at + 1] ?? "", starts));
+  return runs.some((run, at) => LOOSER.low.includes(run) && named(runs[at + 1] ?? "", thing));
 }
 
-function fitsWithout(entry, thing) {   // whether a name that may vouch for it says a word entry is without the thing
-  const row = rowOf(thing);
+function fitsWithout(entry, word) {   // whether a name that may vouch for it says a word entry is without the thing
+  const thing = thingOf(word);
   const published = entry.slice(4, 4 + entry[3]);
-  const left = published.map((name) => leftOf(name, row)).filter((letters) => letters !== null);
-  if (published.some((name) => says(name, row)) || left.some((letters) => letters >= LEFT_ENOUGH)) return true;
-  if (entry[2] === "" || published.some((name) => callsLow(name, row))) return false;
-  if (says(normalize(entry[2]), row)) return true;
-  return left.length > 0 && entry.slice(4 + entry[3]).some((name) => says(name, row));
+  const left = published.map((name) => leftOf(name, thing)).filter((letters) => letters !== null);
+  if (published.some((name) => says(name, thing))) return true;
+  if (thing.row && left.some((letters) => letters >= LEFT_ENOUGH)) return true;
+  if (entry[2] === "" || published.some((name) => callsLow(name, thing))) return false;
+  if (says(normalize(entry[2]), thing)) return true;
+  return left.length > 0 && entry.slice(4 + entry[3]).some((name) => says(name, thing));
 }
 
 function takesNear(words) {   // whether a search may show near matches: not one about a diet

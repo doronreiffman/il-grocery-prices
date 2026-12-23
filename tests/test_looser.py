@@ -20,6 +20,11 @@ LOW = ("דל", "דלת", "מופחת", "מופחתת", "מופחתי", "low", "r
 UNITS = {"kg": ("קילו", "קילוגרם", 'ק"ג', "kilo", "kilos", "kg"),
          "l": ("ליטר", "ליטרים", "ל", "liter", "liters", "litre", "litres", "l"),
          "g": ("גרם", "גר", "ג", "gram", "grams", "g"), "ml": ("מיליליטר", 'מ"ל', "ml")}
+MARKS = ",/+&;"                                          # a word that holds one names more than one thing
+FREE_OTHERWISE = ("range", "from", "of")                 # after "free", which then says nothing of the word before it
+# A word that starts as a thing does and is another thing, with that thing.
+OTHERS = [("סוכרלוז", "סוכר"), ("סוכרזית", "סוכר"), ("סוכריות", "סוכר"), ("חלבון", "חלב"), ("חלבה", "חלב"),
+          ("eggplant", "egg"), ("nutmeg", "nut")]
 # Each thing in Hebrew, in English, and its short forms.
 THINGS = [("גלוטן", ("gluten",), ('לל"ג', 'ל"ג')),
           ("סוכר", ("sugar",), ('לל"ס', 'ללת"ס', "ללתסכ", 'ל"ס', "לתס", "זירו", "zero", "unsweetened")),
@@ -146,6 +151,15 @@ PART_CASES = [
     ("gluten free bread and butter", [_without("gluten"), _word("bread"), _word("and"), _word("butter")], False),
     ("peanut-free and gluten-free bar", [_without("peanut"), _word("and"), _without("gluten"), _word("bar")], False),
     ("milk and gluten-free", [_word("milk"), _word("and"), _without("gluten")], False),
+    # a word that names more than one thing
+    ("ללא גלוטן, בוטנים", [_without("גלוטן,"), _word("בוטנים", "וטנים")], False),
+    ("ללא גלוטן/בוטנים", [_without("גלוטן/בוטנים")], False),
+    *[(f"no gluten nuts{mark}soy", [_without("gluten"), _word(f"nuts{mark}soy")], False) for mark in MARKS],
+    ("bread, gluten free", [_word("bread,"), _without("gluten")], False),
+    ("peanut/soy-free bar", [_without("peanut/soy"), _word("bar")], False),
+    ("ללא גלוטן ללא חלב/סויה", [_without("גלוטן"), _without("חלב/סויה")], False),
+    ("לחם, עוגה ללא גלוטן", [_word("לחם,", "חם,"), _word("עוגה"), _without("גלוטן")], True),    # none later
+    ("bread/butter", [_word("bread/butter")], True),
     ("bread and butter", [_word("bread"), _word("and"), _word("butter")], True),   # nothing ruled out
 ]
 
@@ -179,7 +193,7 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["עוגיות ללא סוכר"], "", (), "מלח", False),
     (["ממרח ללא תוספת סוכר"], "", (), "סוכר", True),
     (["ממרח ללא תוספת סוכר"], "", (), "תוספת", True),
-    (["ממרח ללא סוכר"], "", (), "סוכרים", True),                         # the thing's row, not the thing alone
+    (["מרק ללא ביצה"], "", (), "ביצים", True),                           # the thing's row, not the thing alone
     (["ברנפלקס לת סוכר"], "", (), "סוכר", True),
     (["ברנפלקס לת סוכר 500"], "", (), "סוכר", True),
     (["חזה עוף ללא עור"], "", (), "עור", True),                          # a thing with no row
@@ -199,6 +213,8 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["משקה 1ל סויה"], "", (), "סויה", False),
     (["משקה 1 ל סויה"], "", (), "סויה", False),
     (["משקה ½ל סויה"], "", (), "סויה", False),                           # a digit by the index's own test
+    (["חצי ל' חלב 3%"], "", (), "חלב", False),                           # half a litre
+    *[([f"משקה {part} ל סויה"], "", (), "סויה", False) for part in ("חצי", "רבע", "half", "quarter", "ליטר וחצי")],
     # the second thing one "without" rules out
     (["ממרח ללא תוספת סוכר ומלח"], "", (), "מלח", True),
     (["ממרח ללא סוכר ומלח"], "", (), "מלח", True),
@@ -217,6 +233,8 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (['עוגיות ללת"ס250'], "", (), "סוכר", True),
     (["לחמניות ל.ג 3*120גר"], "", (), "גלוטן", True),
     (["לחמניות ל.ב 3*120גר"], "", (), "גלוטן", False),
+    (["קינואה100ל.ג"], "", (), "גלוטן", True),                           # right after digits too: no litre of ג
+    (["קולה זירו ומלח"], "", (), "מלח", False),                          # only a short form of "ללא" rules out two
     (["קולה זירו"], "", (), "סוכר", True),
     (["קולה זירו"], "", (), "גלוטן", False),                             # another thing's short form
     *[([f"מוצר {short}"], "", (), hebrew, True) for hebrew, _, shorts in THINGS for short in shorts],
@@ -224,6 +242,20 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["Milk chocolate sugar free"], "", (), "sugar", True),
     (["Milk chocolate sugar free"], "", (), "milk", False),
     (["Free sugar"], "", (), "sugar", False),
+    (["ביצים"], "Large eggs free range 12", (), "egg", False),
+    (["משקה חלב"], "Milk drink, milk free from lactose", (), "milk", False),
+    *[(["מוצר"], f"Sugar free {word} product", (), "sugar", False) for word in FREE_OTHERWISE],
+    # a word that starts as the thing does and is another
+    (["משקה חלבון ללא סוכרלוז"], "", (), "סוכר", False),
+    (["עוגה ללא חלבון"], "", (), "חלב", False),
+    (["אבקה ללא חלבון"], "", (), "חלבון", True),
+    (["פסטה"], "Pasta without eggplant", (), "egg", False),
+    (["פסטה"], "Egg free pasta", (), "eggplant", False),                 # it has no row
+    (["פסטה"], "Eggplant free pasta", (), "egg", False),
+    (["ממרח ללא סוכר וחלבון 40"], "", (), "חלב", False),
+    (["ממרח ללא סוכר וחלבון 40"], "", (), "חלבון", True),
+    *[([f"מוצר ללא {other} 40"], "", (), thing, False) for other, thing in OTHERS],
+    *[([f"מוצר ללא {other} 40"], "", (), other, True) for other, _ in OTHERS],
     # each thing in both languages
     *[([f"מוצר ללא {hebrew} 40"], "", (), english, True) for hebrew, names, _ in THINGS for english in names],
     *[(["מוצר"], f"No {english} product", (), hebrew, True) for hebrew, names, _ in THINGS for english in names],
@@ -235,6 +267,8 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["לחם ללא גלו"], "", (), "גלוטן", True),
     (["לחם ללא גל"], "", (), "גלוטן", False),                            # two letters
     (["ממרח ללא תוספת סוכ"], "", (), "סוכר", True),
+    (["מקלות שומשום ללא שומ"], "", (), "שומשום", False),                 # not alone for a thing with no row
+    (["מקלות שומשום ללא שומ"], "Sesame sticks", ("מקלות ללא שומשום",), "שומשום", True),
     (["עוגיות ללא גלוטן ללא סוכ"], "", (), "סוכר", True),                # the last "without" is the cut one
     (["לחם גלו"], "", (), "גלוטן", False),
     (["לחם ללא גלו 250"], "", (), "גלוטן", False),                       # the name goes on
@@ -271,6 +305,8 @@ FIT_CASES = [(_made(published, shown, model), normalize(thing), fits) for publis
     (["חלב", "חלב דל לקטוז"], "Lactose free milk", (), "לקטוז", False),  # any of the chains' names
     (["חלב דל לקטוז ללא"], "Milk", ("חלב ללא לקטוז",), "לקטוז", False),
     (["חלב דל לקטוז", "חלב ללא לקטוז 2%"], "Milk", (), "לקטוז", True),   # a chain's own "without" comes first
+    (["חלב דל לקטוז", "חלב ללא לקט"], "", (), "לקטוז", True),            # and so do three letters left of the thing
+    (["גבינה דלת חלבון"], "Milk free cheese", (), "חלב", True),          # low in a word that only starts as it does
     (["חלב"], "Lactose free milk", ("חלב דל לקטוז",), "לקטוז", True),    # the model's "low" counts for nothing
     *[([f"מוצר {low} סוכר"], "Sugar free product", (), "סוכר", False) for low in LOW],
 ]]
