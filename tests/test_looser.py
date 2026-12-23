@@ -4,7 +4,7 @@ docs/looser-search.md, "The design"; the looser-search plan's Tasks 2 to 4). `PA
 is made up, and normalised before it is used."""
 import json
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from decimal import Decimal
 from functools import cache
@@ -713,7 +713,7 @@ def _boxes(attached, bare):
 
 BOX_SEARCHES = ("בקופ ללא סוכ", "בקופ של סוכ")
 BOXES_TODAY = ("sweetener", "in 12")
-COOKIE_SEARCHES = ("עוגי ללא סוכר", "עוגי ללא סוכ", "עוגי של סוכ", "של סוכ", "עוגיות של סוכ", "עוגיות ללא constructor")
+COOKIE_SEARCHES = ("עוגי ללא סוכר", "עוגי ללא סוכ", "עוגי של סוכ", "של סוכ", "עוגיות של סוכ")
 COOKIES_TODAY = ("sweetener", "cookies 12")
 
 
@@ -731,11 +731,6 @@ def test_a_start_of_more_than_50_leaves_todays_list():
     assert over.shown(answer) == ["cookies 12", "sweetener"]
     answer = search(just.built.get, typed, _some_today(just))                # all 50 are stored: judged, and more found
     assert just.shown(answer) == ["cookies 12", *(f"cookies {number}" for number in range(10, 59) if number != 12)]
-
-
-def test_a_word_every_script_object_knows_is_no_node():
-    """The script's twin: "constructor" is a word no product has, not a damaged node, so today's list is judged."""
-    assert search(_cookies(50).built.get, "עוגיות ללא constructor", _some_today(_cookies(50))).shown == []
 
 
 def test_a_start_of_more_than_50_flags_a_looser_list():
@@ -785,22 +780,95 @@ def _failures():
     return built, [by_code["7290000000000"], by_code["7290000000001"]], cases
 
 
-def _is_left(built, broken, typed, without, read, what, some):
-    """Each search, answered from the whole index and left as the word index's own once a file fails."""
-    assert search(built.get, typed, []).shown and search(built.get, without, some).shown == [], what
-    assert search(broken.get, typed, []) == Answer([], False, False, {}, read), what
-    answer = search(broken.get, without, some)
-    assert answer == Answer(lookup(broken.get, without, some).shown, False, False, {}, read), what
-    assert len(answer.shown) == 2, what
+def _every_failure():
+    """The index, today's two products, and every failure of `_failures`, with a file that is no JSON besides."""
+    built, some, cases = _failures()
+    *_, (_, _, *last) = cases
+    return built, some, [*cases, *((what, {**built, last[-1][-1]: what}, *last) for what in (b"[1", b"\xff"))]
 
 
 def test_a_failed_file_leaves_todays_list():
-    built, some, cases = _failures()
-    for what, broken, typed, without, read in cases:
-        _is_left(built, broken, typed, without, read, what, some)
-    *_, (_, _, typed, without, read) = cases
-    for unreadable in (b"[1", b"\xff"):
-        _is_left(built, {**built, read[-1]: unreadable}, typed, without, read, unreadable, some)
+    """A search that is not a "without" one: what the whole index finds is not shown, and the lookup's answer stands,
+    flagged as it was."""
+    built, _, cases = _every_failure()
+    for what, broken, typed, _, read in cases:
+        assert search(built.get, typed, []).shown, what
+        assert search(broken.get, typed, []) == Answer([], False, False, {}, read), what
+    broken = {key: body for key, body in TINS.built.items() if key != node_key("ric", 0)}
+    todays = _todays(broken, TINS_FLAGGED, [])
+    assert todays.shown == [] and todays.flagged
+    answer = search(broken.get, TINS_FLAGGED, [])
+    assert answer == replace(todays, read=[*todays.read, node_key("ric", 0)])
+
+
+# A "without" search and a file of it that fails. What a failure leaves is judged by the names the lookup showed.
+BARS = _shelf({
+    **{f"free {number}": _product(f"Sugar free peanut bar {number}") for number in range(4)},
+    **{f"none {number}": _product(f"No sugar peanut bar {number}") for number in range(4)},
+    **{f"with {number}": _product(f"Peanut bar with sugar {number}") for number in range(4)},
+}, 700)                                                     # "sugar" and "peanut" are in two parts each
+BARS_FREE = [f"free {number}" for number in range(4)]
+TINS = _shelf({                                             # starts of more than 50, but "קופ" and "קו"
+    **{f"zero {number}": _product(f"Noodles sugar zero בקופסה {number}") for number in range(5)},
+    **{f"noodles {number}": _product(f"Noodles sugar בקופסה {number}") for number in range(10, 65)},
+    **{f"tuna {number}": _product(f"Tuna קופסה {number}") for number in range(20)},
+    **{f"rice {number}": _product(f"Rice לבן {number}") for number in range(70)},
+}, 2000)
+TINS_FLAGGED, TINS_WITHOUT = "בקופ ric", "no suga בקופ"       # the lookup flags both; it finds none of the first
+# (the products, the search, the file that fails, the lookup's list, what stays of it)
+WITHOUT_FAILS = [
+    (SNACKS, "peanut free", node_key("pe"), ["coconut bar"], []),
+    (SNACKS, "ללא בוטנים", node_key("בו"), [], []),
+    (SNACKS, "gluten free", node_key("gl"), ["coconut bar"], ["coconut bar"]),
+    *((SNACKS, typed, MANIFEST, [], []) for typed in ("peanut free", "ללא בוטנים", "gluten free")),
+    (CHOCOLATE, "שוקולד ללא חלב", MANIFEST, ["berry", "protein"], ["berry"]),
+    (CHOCOLATE, "שוקולד ללא חלב", node_key("שו"), ["berry", "protein", "soy", "milk"], ["berry", "soy"]),
+    (JAMS, "no added sugar", node_key("su"), ["plum", "strawberry", "fig", "date"], ["plum", "strawberry", "fig"]),
+    (BARS, "sugar free", node_key("sugar", 1), BARS_FREE, BARS_FREE),
+    (BARS, "peanut free", node_key("peanut", 1), BARS_FREE, []),
+    (FULL, FULL_SEARCH, MANIFEST, [*(f"cola {number}" for number in range(10, 59)), "dye"],
+     [f"cola {number}" for number in range(10, 59)]),
+]
+
+
+def _broken(shelf, key):
+    """The index with a file gone, and of another shape; for the manifest, of another version too, and with every node
+    damaged."""
+    odd = [[[1]]]
+    if key == MANIFEST:
+        whole = json.loads(shelf.built[key])
+        odd = [[], {**whole, "v": 2}, {**whole, "nodes": {start: [1, 2, 0] for start in whole["nodes"]}}]
+    return [{name: body for name, body in shelf.built.items() if name != key},
+            *({**shelf.built, key: _encode(value)} for value in odd)]
+
+
+def _tins_damaged():
+    """`TINS` with a node damaged that only the looser step walks, on the way to "קופ"."""
+    whole = json.loads(TINS.built[MANIFEST])
+    return {**TINS.built, MANIFEST: _encode({**whole, "nodes": {**whole["nodes"], "קו": [1, 2, 0]}})}
+
+
+def test_a_failed_file_still_judges_a_without_search():
+    """What the lookup showed stays, in its order, where its names say it is without the thing; the rest goes, nothing
+    is added, and the list is not flagged."""
+    for shelf, typed, key, listed, stay in WITHOUT_FAILS:
+        for broken in [*_broken(shelf, key), {**shelf.built, key: b"[1"}]:
+            found = lookup(broken.get, typed, shelf.today(typed))
+            answer = search(broken.get, typed, shelf.today(typed))
+            assert shelf.shown(found) == listed and shelf.shown(answer) == stay, (typed, key)
+            entries = [item for item in found.shown if item in answer.shown]
+            assert answer == Answer(entries, False, False, {}, answer.read), (typed, key)
+            assert answer.read[:len(found.read)] == found.read and answer.read[-1] == key, (typed, key)
+    assert BARS.shown(BARS.ask("sugar free")) == [*BARS_FREE, *(f"none {number}" for number in range(4))]   # added
+    built, some, cases = _every_failure()
+    for what, broken, _, without, read in cases:
+        assert len(lookup(broken.get, without, some).shown) == 2, what
+        assert search(broken.get, without, some) == Answer([], False, False, {}, read), what
+    broken = _tins_damaged()
+    found = lookup(broken.get, TINS_WITHOUT, [])
+    assert len(found.shown) == SHOWN and found.flagged
+    assert search(broken.get, TINS_WITHOUT, []) == Answer(found.shown[:5], False, False, {}, found.read)
+    assert TINS.shown(found)[:6] == [*(f"zero {number}" for number in range(5)), "noodles 10"]
 
 
 TWO_BUILDS = {MANIFEST: _encode({"v": 1, "nodes": {"wa": [2, 2, 1]}}),                      # one product, in both parts
@@ -898,6 +966,8 @@ BAG_SEARCHES = {
     "שקיות זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
     "שקיות עם זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
     "לחם תלמה פרוס": {"sliced bread": "לחם פרוס"},
+    # and one every object of the script knows, which is no damaged node
+    "שקיות זיפ constructor": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
     # each word held, never together: by the place of the part they lack
     "נוזל רצפות כחול": {"blue floor mop": "רצפות כחול", "blue dish soap": "נוזל כחול",
                         "lavender floor cleaner": "נוזל רצפות"},
@@ -1086,6 +1156,10 @@ def asked():
     found += [(shelf.built, [[typed, [], False] for typed in searches])
               for shelf, searches in ((BAGS, BAG_SEARCHES), (PANTRY, PANTRY_SEARCHES))]
     found += [(broken, [[NEAR_FAILS, []]]) for broken in _near_failures()]
+    found += [(broken, [[typed, shelf.today(typed)]]) for shelf, typed, key, *_ in WITHOUT_FAILS
+              for broken in (shelf.built, *_broken(shelf, key))]
+    found += [(_tins_damaged(), [[TINS_WITHOUT, []]]),
+              ({key: body for key, body in TINS.built.items() if key != node_key("ric", 0)}, [[TINS_FLAGGED, []]])]
     found.append((TWO_BUILDS, [[typed, []] for typed in TWO_BUILDS_SEARCHES]))
     _, some, failures = _failures()
     found += [(broken, [[typed, []], [without, some]]) for _, broken, typed, without, _ in failures]

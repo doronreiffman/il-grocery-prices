@@ -95,7 +95,8 @@
    markers below; a test reads it back. looserFor is what every search of a name shows: the word index's answer when it
    holds something and the search has no "without", else what the looser step makes of the word files of the search's
    cheapest part, and when that is nothing, the near matches (nearOf), the products that hold every part but one. That
-   step's files are read quietly: one that fails leaves the word index's answer, and never brings the failure message.
+   step's files are read quietly: one that fails never brings the failure message, and leaves the word index's answer,
+   of which a "without" search keeps the products whose names, as shown, say they are without the thing.
    The page says NEAR_LINE above near matches, and CAUTION last under any list of a "without" search. A product the
    looser step brought shows its English name when that holds every word the product matched on (looserFor's matched),
    any other when it holds every word typed.
@@ -738,17 +739,19 @@ async function looserFor(get, quietGet, query, today, todayRead) {
   if (found.shown.length > 0 && things.length === 0) return answer();
   if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add
   if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();
+  const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
+  const judged = (held) => found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
+  const failed = () => (things.length > 0 ? answer(judged(new Map()), false) : answer());   // a file cannot be had
   const manifest = await load(WORD_MANIFEST);
-  if (!canWalk(manifest, filed)) return answer();
+  if (!canWalk(manifest, filed)) return failed();
   const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
   if (picked === null) return answer();
   const firstOnly = picked.some(({ kind, count }) => kind === "start" && count > WORD_TOP);
   if (firstOnly && things.length > 0) return answer();
   const held = await entriesOf(load, picked);
-  if (held === null) return answer();
+  if (held === null) return failed();
 
-  const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
-  const kept = found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
+  const kept = judged(held);
   const listed = new Set(found.shown.map((entry) => entry[0]));
   const matched = new Map();
   const others = [];

@@ -8,7 +8,7 @@ from basket.check import PRONOUNS, flatten
 from shopper.looser import WORDS, search
 from shopper.search import SCRIPT
 from shopper.words import NEVER
-from shopper.wordindex import MANIFEST
+from shopper.wordindex import MANIFEST, node_key
 from test_looser import (BAG_SEARCHES, BAGS, BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS, PANTRY,
                          PART_CASES, SNACKS, _product, _shelf, _words, asked)
 from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
@@ -106,14 +106,12 @@ def test_a_kept_product_shows_the_english_its_word_entry_holds():
 
 
 def test_a_looser_file_that_fails_says_what_today_says():
-    """A file only the looser step reads: an empty list says "Nothing found", not the line about the network, and a list
-    stays, whatever it holds. A manifest that fails the word index's own lookup still says so."""
+    """A file only the looser step reads: an empty list says "Nothing found", not the line about the network. A manifest
+    that fails the word index's own lookup still says so."""
     [mayonnaise] = [key for key in PANTRY.ask("מיונז של יוחננוף").read if key != MANIFEST]
     for how in ("failing", "rejecting"):
         assert _page(PANTRY, "מיונז של יוחננוף", **{how: [mayonnaise]})["html"] == NOTHING_LINE, how
         assert FAILED in _page(PANTRY, "מיונז של יוחננוף", **{how: [MANIFEST]})["html"], how
-        page = _page(FULL, FULL_SEARCH, **{how: [MANIFEST]})                   # with 50 today, the looser step's alone
-        assert _listed_codes(page["html"]) == [item[0] for item in FULL.today(FULL_SEARCH)], how
 
 
 # the page's lines (the looser-search plan's Task 4)
@@ -155,19 +153,33 @@ NOODLES_WITH_SUGAR = _shelf({f"both {number}": _product(f"Noodles sugar {number}
 
 def test_a_without_list_ends_with_the_caution():
     """Whichever step the list came from: today's products that fit, others too, or, when the index keeps only a start's
-    first 50 or a file fails, today's list as it was. After any other line; never under an empty list, or a search that
-    names nothing to be without."""
+    first 50, today's list as it was. After any other line; never under an empty list, or a search that names nothing to
+    be without."""
     for shelf, typed, lines in ((SNACKS, "ללא גלוטן", []), (BREAD, "לחם בלי גלוטן", []), (FULL, FULL_SEARCH, [CAPPED]),
                                 (NOODLES_AND_SUGAR, "no sug", [FLAGGED]), (NOODLES_WITH_SUGAR, "no sug", [FLAGGED_50])):
         html = _page(shelf, typed)["html"]
         assert html.endswith("</ul>" + "".join([*lines, CAUTION])) and _lines(html) == [*lines, CAUTION], typed
-    html = _page(FULL, FULL_SEARCH, failing=[MANIFEST])["html"]
-    assert len(_listed_codes(html)) == 50 and _lines(html) == [CAPPED, CAUTION]
     for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים")):
         assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
     for shelf, typed in ((SNACKS, "חטיף קוקוס"), (SNACKS, "gluten"), (BREAD, "לחם")):
         html = _page(shelf, typed)["html"]
         assert _listed_codes(html) and _lines(html) == [], typed
+
+
+def test_a_without_list_is_judged_though_a_file_fails():
+    """What stays has the caution under it, and an empty list says "Nothing found", with none; but the line about the
+    network where today's own files failed too."""
+    peanut, gluten = node_key("pe"), node_key("gl")
+    for how in ("failing", "rejecting"):
+        page = _page(SNACKS, "peanut free", **{how: [peanut]})
+        assert page["html"] == NOTHING_LINE and peanut in _asked_for(page), how
+        page = _page(SNACKS, "gluten free", **{how: [gluten]})
+        assert _listed_codes(page["html"]) == [SNACKS.codes["coconut bar"]] and gluten in _asked_for(page), how
+        assert page["html"].endswith("</ul>" + CAUTION) and _lines(page["html"]) == [CAUTION], how
+        html = _page(FULL, FULL_SEARCH, **{how: [MANIFEST]})["html"]           # with 50 today, the looser step's alone
+        assert _listed_codes(html) == [FULL.codes[f"cola {number}"] for number in range(10, 59)], how
+        assert _lines(html) == [CAUTION], how
+        assert FAILED in _page(SNACKS, "peanut free", **{how: ["search/pieces.json", peanut]})["html"], how
 
 
 CRACKERS = _shelf({

@@ -72,7 +72,9 @@ the index files. Else the looser step reads more of the same files, the manifest
     read from, each asked on its own count, a "without" search keeps the lookup's answer, and any other of two parts or
     more is flagged.
 A file that is missing, unreadable or of another shape ("Shapes" in `shopper.wordindex`), a node the search walks
-included, ends the step: the lookup's answer stands, whatever it holds.
+included, ends the step, and nothing is added. The lookup's answer stands; but for a "without" search its products are
+still judged, each by the entry the lookup showed, and those that fit are the list, not flagged. A failure may cost such
+a list a product that fits; it never leaves one that does not.
 
 Near matches (`_near`). When the step above has nothing to show and is not flagged, today's own files were read, and the
 search has `NEAR_PARTS` parts or more and `takes_near` (a "without" search never does), the products that hold every
@@ -404,9 +406,18 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         return answer()
     if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add
         return answer()
+
+    def judged(held: Mapping[str, list]) -> list[list]:
+        """The lookup's products that fit, each by its entry in the files read, else by the one the lookup showed."""
+        return [item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]
+
+    def failed() -> Answer:
+        """What a file that cannot be had leaves."""
+        return answer(judged({}), False) if things else answer()
+
     manifest = _manifest(read, filed, keys)
     if manifest is None:
-        return answer()
+        return failed()
     nodes = [_nodes(manifest, part) for part in parts]
     picked = [] if None in nodes else min(filter(None, nodes), key=_cost, default=None)
     if picked is None:
@@ -416,7 +427,7 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         return answer()
     held = _entries(read, picked, keys)
     if held is None:
-        return answer()
+        return failed()
 
     toks = {code: _name_tokens(item) for code, item in held.items()}
     matched = {}
@@ -427,7 +438,7 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     if not matched and not first_only and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
         near = _near(read, manifest, parts, keys)
         return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
-    kept = [item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]
+    kept = judged(held)
 
     def place(code: str) -> tuple:
         return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code])
