@@ -24,12 +24,17 @@ Today's search runs first, unchanged. What follows runs in the browser, on the f
 4. **Attached letters.** A word of four characters or more starting with ב, ו, ל or מ may also match without that letter: "בפחית", "פחית".
 5. **Size words.** An amount and a unit may also match the size word the index files: "2 קילו" and "2 kilo" as "2kg", "חצי ליטר" as "500ml", "רבע קילו" as "250g", "קילו וחצי" as "1.5kg". A lone "קילו" or "ליטר" is one of them. The units: kilograms, litres, grams and millilitres, in Hebrew and English, in full and in short; the one-letter forms only beside a number.
 6. **"Without".** A search is a "without" search when it names a thing after "בלי", "ללא", "נטול", "נטולת" or "נטולי" (with ו in front or not), "no" or "without", or before "free" (a word in Latin letters, joined by a hyphen or not; "free range" is not one). "תוספת" and "added" may stand between: "ללא תוספת סוכר" is about the sugar.
-   - **Who may say it.** A product must hold the thing as a word, as today, and be said to be without it. A chain's own name may say so: the phrase in one name; the phrase cut off at the name's end with three letters or more of the thing left; or the labels' short forms (לל"ג and ל"ג for gluten; לל"ס, ללת"ס, ל"ס and "zero" for sugar; ללת"מ for salt). So may the model's names, but only for a product whose English name the site shows, and never against a chain's name that calls the product low in the thing, or reduced. A name held back from the pages finds a product and vouches for nothing.
+   - **Who may say it.** A product must hold the thing as a word, as today, and be said to be without it, by one of:
+     - a chain's own name: the phrase in one name ("ללת מלח" and "לת סוכר" count); the phrase cut off at the name's end with three letters or more of the thing left; or a short form (לל"ג and ל"ג for gluten; לל"ס, ללת"ס, ל"ס and "zero" for sugar; ללת"מ for salt);
+     - the English name the site shows, which the model wrote ("sugar free", "non-alcoholic", "decaf", "unsalted"), unless a chain's name calls the product low in the thing, or reduced;
+     - the two together: a chain's name cut off at the "without" itself ("קמח פיצה ללא", "ללא ג"), and any of the model's names saying what, for a product whose English name is shown.
+
+     A name held back from the pages finds a product and vouches for nothing, and nor does a hidden Hebrew name of the model's on its own.
    - **Twelve things are known in both languages** (gluten, sugar, salt, lactose, milk, peanut, nut, egg, soy, fat, caffeine, alcohol), so a Hebrew name answers an English search and the other way round.
    - **The list** is today's products that fit, in today's order, then the others that match, up to 50. Every other product goes, and when none is left the page says "Nothing found".
-   - **Two things.** Each with its own "without" word, a product must be without both. When the second only follows ו, "and", "or" or "nor" ("ללא גלוטן ובוטנים"), nothing is added to today's list: a second thing cannot be told from a flavour ("נטול לקטוז וניל").
+   - **Two things.** Each with its own "without" word, a product must be without both. When another thing follows ו, "או", "and", "or" or "nor" with none of its own ("ללא גלוטן ובוטנים"), nothing is added to today's list: a second thing cannot be told from a flavour ("נטול לקטוז וניל").
 7. **Near matches.** When the rules find nothing either, and the search has three parts or more, the products holding all the parts but one are shown, ten at most. Here a word must match a whole word, not only its start: otherwise "tub" finds Tuborg. The products that lack the same part stand together: those lacking the size first, then the smallest group, and inside a group in today's order.
-8. **No near matches for a diet.** A search gets none when a word in it, with one attached letter taken off or not, is about one: any of rule 6's words, anything holding "free" or ending in "less", "non", low or reduced, a word starting with "לל", and the starts of vegan, vegetarian, kosher, parve, gluten, coeliac, allergic and diabetic, in both languages. It shows "Nothing found", as today.
+8. **No near matches for a diet.** A search gets none when a word in it, with one attached letter taken off or not, is about one: any of rule 6's words, anything holding "free" or ending in "less", "non", low or reduced, a word starting with "לל", and the starts of the words for vegan, vegetarian, plant, kosher, passover, halal, parve, gluten, coeliac, allergic, sensitive, intolerant and diabetic, in both languages where both have one. It shows "Nothing found", as today.
 
 **What the page says.** Above near matches: "Nothing has all of those words. These have all but one." The rules say nothing. A product's English name shows under the chain's when it holds the words the product matched on, not every word typed: otherwise a near match for an English search would lose it.
 
@@ -64,11 +69,11 @@ On the practice half of the test, 23 December 2026, with a prototype in Python o
 | Search | Today | Go | After | Search | Today | Go | After |
 |---|---|---|---|---|---|---|---|
 | ללא גלוטן | 50 | 0 | 50 | gluten free bread | 21 | 1 | 20 |
-| לחם בלי גלוטן | 3 | 0 | 36 | gluten-free pasta | 4 | 0 | 15 |
-| לחם ללא גלוטן | 37 | 1 | 36 | sugar free chocolate | 29 | 4 | 33 |
+| לחם בלי גלוטן | 3 | 0 | 34 | gluten-free pasta | 4 | 0 | 15 |
+| לחם ללא גלוטן | 37 | 3 | 34 | sugar free chocolate | 29 | 4 | 33 |
 | ללא סוכר | 50 | 0 | 50 | lactose free milk | 11 | 3 | 8 |
-| שוקולד ללא סוכר | 49 | 6 | 43 | no added sugar | 50 | 4 | 50 |
-| עוגיות ללא סוכר | 46 | 5 | 41 | cookies without sugar | 0 | 0 | 23 |
+| שוקולד ללא סוכר | 49 | 9 | 40 | no added sugar | 50 | 2 | 50 |
+| עוגיות ללא סוכר | 46 | 6 | 40 | cookies without sugar | 0 | 0 | 24 |
 | קטשופ ללא תוספת סוכר | 2 | 0 | 2 | ketchup no salt | 1 | 0 | 1 |
 | קולה ללא סוכר | 10 | 0 | 12 | ללא בוטנים | 3 | 3 | 0 |
 | ללא לקטוז | 21 | 10 | 14 | חטיף גרנולה בלי בוטנים | 0 | 0 | 0 |
@@ -79,12 +84,13 @@ On the practice half of the test, 23 December 2026, with a prototype in Python o
 | milk free chocolate | 10 | 10 | 0 | ללא גלוטן ובוטנים | 0 | 0 | 0 |
 | ללא גלוטן וללא בוטנים | 0 | 0 | 0 | שוקולד ללא סוכר וללא חלב | 0 | 0 | 0 |
 
-A product that goes is one no chain's name vouches for and whose own English name is held back, or whose label says low. Some of them do fit, their labels cut short ("האופה - קמח לחם ללא").
+A product that goes is one that no label, no shown English name and no cut label with a model's name says is without the thing. Some of them do fit: "האופה - קמח לחם ללא" is a gluten-free flour whose label is cut and whose English name is held back.
 
 ## Left as it is
 
 - Two kilograms and two litres are one size in the index, so "2 קילו סוכר" shows a two-litre cola whose name says "ללא סוכר".
 - An attached letter can be part of the word: "מסטיק עם שוקולד" finds a chocolate "סטיק".
+- "שום" (garlic) is also the start of "שומן" (fat), so a label that says fat free would count as garlic free. No product in the registry is listed for it.
 - The site reads names, not ingredients. A "without" search shows the products said to be without the thing, by a label or by an English name written by AI that passed its check; it is no statement about allergens. A product that has none of the thing but does not say so is not shown.
 - A word file whose name is too long for the disk: it needs over 150,000 bytes of products sharing one word's first 51 letters.
 
@@ -112,4 +118,4 @@ The held-out half is scored once, with rows B and C on this search and row A on 
 4. Near matches stop at ten, and those lacking only the size come first: otherwise "שישיית מים 1.5 ליטר" leads with beer.
 5. The words of rule 8, wider than the practice searches need: a wrong near match there can harm someone, and "Nothing found" cannot.
 6. The line above near matches, as worded.
-7. Who may say "without": the labels alone would lose about a fifth of the products said to be without gluten, since chains cut names short; every model name would let a held one call cookies gluten free whose label says only "no added sugar".
+7. Who may say "without". The labels alone would lose about a fifth of the products said to be without gluten, since chains cut names short. Every model name would let hidden guesses count: cookies whose label says only "no added sugar" as gluten free, plain breadcrumbs as gluten free.

@@ -22,7 +22,7 @@
 | The rules below give the design's figures | 41 practice searches gained, none lost; no list moved outside "without" searches; seven products gone in the 11 that are, none searched for | a prototype following these rules to the letter, over the site's own files |
 | The "without" rule keeps what fits and drops what does not | the design's table of 30 searches by hand | the same prototype |
 | A held name can be told in the index | a word entry's English is "" for one | `shopper.wordindex.entry`; the design's file layout |
-| The plan was reviewed | independently, 23 December: 3 Critical, 10 Important, the rest Minor; each reproduced or read at its source, then folded in here and in the design | the review, kept in the project's records |
+| The plan was reviewed | twice, independently, 23 December: 3 Critical and 10 Important, then 1 and 5 on the changes; each reproduced or read at its source, then folded in here and in the design | the reviews, kept in the project's records |
 | `lookup` has one caller outside tests | `offline/names/score.py:167`; the site's build uses only `files` | grep |
 | No file the index publishes changes | the rules read names and sizes already filed | `shopper.wordindex.entry` |
 | Lambda's memory and time do not change | the site run neither imports `looser` nor writes another file | the same; read again on the first morning |
@@ -112,26 +112,29 @@ def takes_near(words: Sequence[str]) -> bool
 
 **The table's words** (each kept normalised):
 - small: של עם. Letters that attach: ב ו ל מ (for rule 8: ו ה ל ב ש מ כ).
-- before: בלי ללא נטול נטולת נטולי, each also with ו in front; no without. Added: תוספת תוס ת added. Second thing: a word starting with ו that is no "before" word, and, or, nor, &.
-- low: דל דלת דלי מופחת מופחתת מופחתי low reduced.
+- before: בלי ללא נטול נטולת נטולי, each also with ו in front; no without. Said, in names only: the "before" words, non, ללת, לת. Added: תוספת תוספ תוס תו ת added. Second thing: a word starting with ו that is no "before" word and not וחצי, and או, and, or, nor, &.
+- low: דל דלת מופחת מופחתת מופחתי low reduced.
 - units: kg: קילו קילוגרם קג kilo kilos kg; l: ליטר ליטרים ל liter liters litre litres l; g: גרם גר ג gram grams g; ml: מיליליטר מל ml. Alone: קילו קילוגרם ליטר kilo liter litre. Fractions: חצי half; רבע quarter. And a half: וחצי.
-- things, each by its start in Hebrew and English, with its short forms: גלוטן gluten (ללג לג); סוכר sugar (ללס ללתס לס לתס זירו zero); מלח salt (ללתמ ללמ); לקטוז lactose; חלב milk; בוטנ peanut; אגוז nut; ביצ egg; סויה soy; שומנ fat; קפאינ caffeine; אלכוהול alcohol.
-- diet starts: טבעונ צמחונ כשר פרוו פרוה צליאק אלרג סוכרת גלוטנ; vegan vegetarian kosher parve pareve gluten celiac coeliac allerg diabet.
+- things, each by its starts in Hebrew and English, with its short forms: גלוטנ gluten (ללג לג); סוכר sugar (ללס ללתס ללתסכ לס לתס זירו zero unsweetened); מלח salt (ללתמ ללמ unsalted); לקטוז lactose; חלב milk dairy; בוטנ peanut; אגוז nut; ביצ egg; סויה soy; שומנ fat; קפאינ caffeine (decaf); אלכוהול alcohol.
+- diet starts: טבעונ טיבעונ צמחונ צמחי כשר פסח חלאל פרוו פרוה פארוו צליאק אלרג רגיש סוכרת גלוטנ; vegan vegetarian veggie plant kosher passover halal parve pareve gluten celiac coeliac allerg sensitiv intoleran diabet.
 
 **`parse`, word by word, the first that fits:**
-1. A "before" word with a word after it: a without part about that word; when that word is an "added" word with another after it, about the other. When the next word is then a second thing, `adds` is False.
-2. "free" just after an ordinary part whose typed word is all Latin letters, digits or hyphens, and not before a start of "range": that part becomes a without part about the word as typed. A word ending "-free", with something before the hyphen, is a without part about that. When the word before the thing is and, or, nor or &, `adds` is False.
+1. A "before" word with a word after it: a without part about that word; when that word is an "added" word with another after it, about the other. When any later word is a second thing, `adds` is False.
+2. "free" just after an ordinary part whose typed word is all Latin letters, digits or hyphens, and not before a start of "range": that part becomes a without part about the word as typed. A word ending "-free", with something before the hyphen, is a without part about that. When any other word of the search is a second thing, `adds` is False.
 3. A size: an amount (`[0-9]{1,5}` with at most three decimals) and a unit, apart or joined; a fraction and a kilo or litre unit; or a unit that stands alone, for one. A following וחצי adds a half to kilos and litres, not after a fraction. Two forms: the words as typed, and the size word the index files (`2kg`, `1.5l`; under one kilo or litre, `500g`, `500ml`), written as `basket.units.plain` writes the `Decimal`.
 4. A small word: no part.
 5. Any other word: itself and, when it has four characters or more and starts with one of the four letters, itself without that letter.
 
-**`fits_without`:** the thing's row is the one whose Hebrew or English start the thing starts with, or, from three characters, that starts with it; its words are the thing and both starts. With no row, the thing alone. Names are cut into runs with the index's own letter-or-digit test. The published names (the entry's first `p`) say it when, in one of them:
-- a "before" word is followed by a run starting with a word of the row, one "added" run allowed between, or by that and then ו or "and" with such a run ("ללא תוספת סוכר ומלח" says no salt); or "free" is preceded by such a run;
-- cut into runs of letters alone (so "ללתס250" gives ללתס): a run is one of the short forms; or a run ל is followed by a run starting with a word of the row, or by one that makes a short form with it (ל.ג); or the last run has three letters or more, a word of the row starts with it, and a "before" word stands before it, "added" allowed between.
+**`fits_without`.** The thing's row is the one with a start the thing starts with, or, from four characters, a start that starts with it; its starts are then the row's and the thing itself. With no row, the thing alone. Names are cut into runs of letters and runs of digits, by the index's own test ("ללתס250" is ללתס and 250). **A name says it** when one of these holds:
+- a run is one of the row's short forms, or a run ל is followed by a run that makes one with it (ל.ג);
+- a run is a "said" word, or a ל that no run of digits stands right before (1ל is a litre), and the next run starts with a start of the row, one "added" run allowed between, or the run after that is ו and such a run, or "and" and then such a run ("ללא תוספת סוכר ומלח" says no salt); a Hebrew short form of any row, followed by ו and such a run, says it too ("ללת"ס ומלח");
+- "free" is preceded by such a run.
 
-The model's names say it by the first of the two alone, only when the entry's English is not "", and not when a published name has a "low" word right before a run starting with a word of the row.
+**A name is cut at "without"** when it ends in a Hebrew "before" word, ללת or לת, after which only an "added" run, or a run that a start of the row starts with, or both, may stand.
 
-**`takes_near`** is False when some word, or its runs, each also with one attached letter taken off, is a "before" or "low" word, "non", or starts with לל or a diet start; or when a word holds "free" or ends in "less".
+A product fits when, in this order: a published name (the entry's first `p`) says it, or is cut with three letters or more of the thing left; else, for an entry whose English is not "" and none of whose published names has a "low" word right before a run starting with a start of the row: the English says it, or a published name is cut and any of the model's names says it. Nothing else fits.
+
+**`takes_near`** is False when some word or a run in it, each also with one attached letter taken off, is a "before" or "low" word, "non", or starts with לל or a diet start; or when a word holds "free" or ends in "less".
 
 - [ ] **Step 1: Failing tests**, in Python, and the same cases through the script. Inputs are normalised first:
 
@@ -151,14 +154,15 @@ The model's names say it by the first of the two alone, only when the entry's En
 | ללא תוספת | W תוספת |
 | חלב בלי | חלב; בלי (nothing follows it) |
 | gluten free bread, gluten-free bread, bread without gluten | each holds W gluten and bread |
-| ללא גלוטן ובוטנים, no gluten or soy, peanut and gluten free | W גלוטנ, W gluten, W gluten; `adds` False in each |
+| ללא גלוטן ובוטנים, ללא גלוטן או סויה, no gluten or soy, peanut and gluten free | W on the gluten in each; `adds` False |
+| ללא סוכר חלב ואגוזים | W סוכר; חלב; ואגוזימ or אגוזימ; `adds` False |
 | ללא גלוטן וללא בוטנים | W גלוטנ; W בוטנימ; `adds` True |
 | free range eggs, eggs free range, eggs free ra, חטיף free בוטנים, a lone -free | no without part |
 | 500 ml free | the size, then free |
 | של עם | none |
 
-  `fits_without`, over entries made in the test. True: "עוגיות ללא סוכר" (סוכר, sugar); "ממרח ללא תוספת סוכר"; "קטשופ ללת"ס ומלח" (מלח); "עוגיות ללת"ס250"; "לחמניות ל.ג 3*120גר" and "לחם ללא גלו" (גלוטן); a shown English "Gluten free buns" over a label "לחמניות ללא" (גלוטן); "קולה זירו" (סוכר). False: "חטיף קוקוס עם בוטנים ללא גלוטן" (בוטנים); "Sugar free milk chocolate" (milk); a held "חלב ללא לקטוז" over "חלב מועשר"; a shown "Milk 2% lactose free" over "חלב דל לקטוז 2%" (לקטוז, lactose); "זיתים ללא ג" (גלוטן: two letters or fewer do not say which thing); two names, one with ללא and one with סוכר.
-  `takes_near`: false for one search for each word and kind of the rule, among them "חטיף לאלרגיים", "גלידה לטבעונים", "glutenfree cookies", "peanut-less bar", "dairy-free drink", "לחם ובלי סוכר"; true for "שקיות זיפ לוק".
+  `fits_without`, over entries made in the test. True: "עוגיות ללא סוכר" (סוכר, sugar); "ממרח ללא תוספת סוכר"; "ברנפלקס לת סוכר"; "קטשופ ללת"ס ומלח" (מלח); "עוגיות ללת"ס250"; "לחמניות ל.ג 3*120גר" and "לחם ללא גלו" (גלוטן); a shown "Gluten free buns" over "לחמניות"; a shown "Corn tortillas" with the hidden name "טורטיה ללא גלוטן" over the cut "טורטיה תירס ללא"; "קולה זירו" (סוכר); shown "Non-alcoholic beer" (אלכוהול) and "Decaf coffee" (קפאין). False: "חטיף קוקוס עם בוטנים ללא גלוטן" (בוטנים); a shown "Sugar free milk chocolate" (milk); a held "חלב ללא לקטוז" over "חלב מועשר"; a shown "Brilly breadcrumbs" with the hidden name "פירורי לחם ללא גלוטן" over "פירורי לחם 250"; a shown "Milk 2% lactose free" over "חלב דל לקטוז 2%" (לקטוז, lactose); "זיתים ללא ג" with no model name (גלוטן); "עוגיות ללא ג" with the hidden name "עוגיות ללא סוכר" (סוכר); "משקה 1ל סויה" (סויה); two names, one with ללא and one with סוכר.
+  `takes_near`: false for one search for each word and kind of the rule, among them "חטיף לאלרגיים", "גלידה לטבעונים", "מטרנה רגישים לחלב", "עוגיות לפסח", "glutenfree cookies", "peanut-less bar", "low-sugar cookies", "dairy-free drink", "לחם ובלי סוכר"; true for "שקיות זיפ לוק".
   The script's table equals `WORDS` (read back between its markers, as `test_normalize_agrees_with_python` reads `NORMALIZE`).
 - [ ] **Step 2: Run them:** they fail, the module missing.
 - [ ] **Step 3: Implement** both. Characters are counted by code point (`Array.from`). In the script, amounts are worked in whole thousandths.
@@ -255,4 +259,4 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 ## Questions for the owner
 
 1. **A line under "without" results?** The site knows products' names, not their ingredients, and some names are written by AI. "Going by product names, some written by AI. Check the label." would stand under every "without" list. Recommended: yes. It is one line in Task 4, and someone with an allergy may rely on the list.
-2. **Who may say "without"** (the design's rule 6, tightened by the review): a chain's label, or an English name the site shows that no label contradicts. Recommended: as written.
+2. **Who may say "without"** (the design's rule 6, tightened by the reviews): a chain's label; the English name the site shows, unless a label says low; or a label cut off at "without" with the model's name for the thing. Recommended: as written.
