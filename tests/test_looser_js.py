@@ -1,13 +1,18 @@
-"""search.js's twin of `shopper.looser` (docs/looser-search.md; the looser-search plan's Tasks 2 and 3) under Node,
+"""search.js's twin of `shopper.looser` (docs/looser-search.md; the looser-search plan's Tasks 2 to 4) under Node,
 through `tests/search_harness.js`: its table is Python's, it gives every case and every search of tests/test_looser.py
 the same answer, and the search box shows it. Node is a CI tool for this file, as for tests/test_search_js.py."""
 import json
+import re
 
+from basket.check import PRONOUNS, flatten
 from shopper.looser import WORDS, search
 from shopper.search import SCRIPT
+from shopper.words import NEVER
 from shopper.wordindex import MANIFEST
-from test_looser import BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, PANTRY, PART_CASES, SNACKS, _words, asked
-from test_search_js import FAILED, NOTHING_LINE, _listed_codes, _parsed, _row, _rows, _run, _search, _served
+from test_looser import (BAG_SEARCHES, BAGS, BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS, PANTRY,
+                         PART_CASES, SNACKS, _product, _shelf, _words, asked)
+from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
+                            _rows, _run, _search, _served)
 
 
 def _differ(cases, found, expected):
@@ -37,9 +42,9 @@ def test_a_search_about_a_diet_gets_no_near_match():
     assert _differ(NEAR_CASES, found, [near for _, near in NEAR_CASES]) == []
 
 
-def _python(built, typed, today):
+def _python(built, typed, today, today_read=True):
     """`search`'s answer as the script's JSON has it."""
-    answer = search(built.get, typed, today)
+    answer = search(built.get, typed, today, today_read)
     return {"shown": answer.shown, "flagged": answer.flagged, "near": answer.near,
             "matched": {code: list(words) for code, words in answer.matched.items()}, "read": answer.read}
 
@@ -51,7 +56,7 @@ def test_the_script_answers_as_python():
     found = _run("looser", [{"files": _parsed(files), "queries": calls} for files, calls in everything])
     assert len(found) == len(everything)
     for (files, calls), answers in zip(everything, found):
-        assert _differ(calls, answers, [_python(files, typed, today) for typed, today in calls]) == []
+        assert _differ(calls, answers, [_python(files, *call) for call in calls]) == []
 
 
 # the search box
@@ -109,3 +114,102 @@ def test_a_looser_file_that_fails_says_what_today_says():
         assert FAILED in _page(PANTRY, "מיונז של יוחננוף", **{how: [MANIFEST]})["html"], how
         page = _page(FULL, FULL_SEARCH, **{how: [MANIFEST]})                   # with 50 today, the looser step's alone
         assert _listed_codes(page["html"]) == [item[0] for item in FULL.today(FULL_SEARCH)], how
+
+
+# the page's lines (the looser-search plan's Task 4)
+
+NEAR_LINE = "<p>Nothing has all of those words. These have all but one.</p>"
+CAUTION = "<p>Going by product names, some written by AI. Check the label.</p>"
+
+
+def _lines(html):
+    return re.findall("<p>.*?</p>", html)
+
+
+def test_the_near_line_stands_above_the_list():
+    for typed, found in BAG_SEARCHES.items():
+        html = _page(BAGS, typed)["html"]
+        assert html.startswith(NEAR_LINE + "<ul>") and _lines(html) == [NEAR_LINE], typed
+        assert _listed_codes(html) == [BAGS.codes[name] for name in found], typed
+
+
+def test_a_rules_match_has_no_line():
+    for shelf, typed in ((PANTRY, "מיונז של יוחננוף"), (BAGS, "שקיות של זיפ"), (BAGS, "ice tub")):
+        html = _page(shelf, typed)["html"]
+        assert _listed_codes(html) and _lines(html) == [], typed
+
+
+NOODLES_AND_SUGAR = _shelf({
+    **{f"plain {number}": _product(f"Noodles plain {number}") for number in range(60)},
+    **{f"candy {number}": _product(f"Candy sugar {number}") for number in range(60)},
+    **{f"both {number}": _product(f"Noodles and sugar {number}") for number in range(5)},   # among the first 50
+}, 2000)
+NOODLES_WITH_SUGAR = _shelf({f"both {number}": _product(f"Noodles sugar {number}") for number in range(60)}, 2000)
+
+
+def test_a_without_list_ends_with_the_caution():
+    """Whichever step the list came from: today's products that fit, others too, or, when the index keeps only a start's
+    first 50 or a file fails, today's list as it was. After any other line; never under an empty list, or a search that
+    names nothing to be without."""
+    for shelf, typed, lines in ((SNACKS, "ללא גלוטן", []), (BREAD, "לחם בלי גלוטן", []), (FULL, FULL_SEARCH, [CAPPED]),
+                                (NOODLES_AND_SUGAR, "no sug", [FLAGGED]), (NOODLES_WITH_SUGAR, "no sug", [FLAGGED_50])):
+        html = _page(shelf, typed)["html"]
+        assert html.endswith("</ul>" + "".join([*lines, CAUTION])) and _lines(html) == [*lines, CAUTION], typed
+    html = _page(FULL, FULL_SEARCH, failing=[MANIFEST])["html"]
+    assert len(_listed_codes(html)) == 50 and _lines(html) == [CAPPED, CAUTION]
+    for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים")):
+        assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
+    for shelf, typed in ((SNACKS, "חטיף קוקוס"), (SNACKS, "gluten"), (BREAD, "לחם")):
+        html = _page(shelf, typed)["html"]
+        assert _listed_codes(html) and _lines(html) == [], typed
+
+
+CRACKERS = _shelf({
+    "crackers": _product("קרקר פשתן ציה", shown="Flax and chia crackers"),
+    "cookies": _product("עוגיות ללא סוכר", shown="Sugar free cookies"),
+})
+
+
+def test_an_english_near_match_keeps_its_english_name():
+    """Its English name shows when it holds every word the product matched on, not every word typed; so too for a
+    product the rules found. A product of today's list goes by the words typed."""
+    for name, typed, english in (("crackers", "flax chia wraps", "Flax and chia crackers"),
+                                 ("crackers", "פשתן ציה wraps", None), ("crackers", "flax wraps ציה", None),
+                                 ("cookies", "cookies without sugar", "Sugar free cookies"),
+                                 ("cookies", "sugar free cookies", "Sugar free cookies"),
+                                 ("cookies", "cookies ללא סוכר", None)):
+        code, title, *_ = CRACKERS.entries[name]
+        assert _rows(_page(CRACKERS, typed)["html"]) == {code: _row(code, title, english)}, typed
+
+
+def test_a_near_match_needs_every_file():
+    """A file only the near step reads fails: "Nothing found", as today. Today's own list or piece fails: the line about
+    the network, and nothing said of a list that was never read."""
+    last = BAGS.ask(NEAR_FAILS).read[-1]
+    for how in ("failing", "rejecting"):
+        assert _page(BAGS, NEAR_FAILS, **{how: [last]})["html"] == NOTHING_LINE, how
+        for todays in ("search/pieces.json", "search/05e0.json"):
+            assert FAILED in _page(BAGS, NEAR_FAILS, **{how: [todays]})["html"], (how, todays)
+
+
+def test_a_slow_looser_answer_never_replaces_a_newer_one():
+    """A word file only the near step reads answers late, after the next search is on the page."""
+    slow = _late(_served(BAGS.todays, BAGS.built), BAGS.ask(NEAR_FAILS).read[-1], 100)
+    late = _run("page", {"inputs": [{"value": NEAR_FAILS}], "responses": slow})
+    assert _lines(late["html"]) == [NEAR_LINE]
+    page = _run("page", {"inputs": [{"value": NEAR_FAILS, "wait": "asked"}, {"value": "שקיות גליל"}],
+                         "responses": slow})
+    assert BAGS.ask(NEAR_FAILS).read[-1] in _asked_for(page)
+    assert _listed_codes(page["html"]) == [BAGS.codes[name] for name in ("roll bags", "two roll bags")]
+    assert _lines(page["html"]) == []
+
+
+def test_the_near_line_passes_the_page_words():
+    """Both lines, as the page has them: no NEVER phrase and no "we", "our" or "us", flattened as the site check
+    flattens (basket.check)."""
+    lines = [line for shelf, typed in ((BAGS, NEAR_FAILS), (BREAD, "לחם בלי גלוטן"))
+             for line in _lines(_page(shelf, typed)["html"])]
+    assert lines == [NEAR_LINE, CAUTION]
+    for line in lines:
+        assert [phrase for phrase in NEVER if flatten(phrase) in flatten(line)] == [], line
+        assert not PRONOUNS.search(flatten(line)), line

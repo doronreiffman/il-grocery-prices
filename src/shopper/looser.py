@@ -1,6 +1,6 @@
 """A looser search: what a search that finds nothing, or says "without", is cut into, which products may be said to be
 without a thing, and what the search then shows (docs/looser-search.md, "The design"; the looser-search plan's Tasks 2
-and 3). The Python twin of `static/search.js`'s `partsOf`, `fitsWithout`, `takesNear` and `looserFor`, which
+to 4). The Python twin of `static/search.js`'s `partsOf`, `fitsWithout`, `takesNear` and `looserFor`, which
 tests/test_looser_js.py holds to it.
 
 The table. `WORDS` is every word the rules know, normalised (`shopper.search.normalize`: final letters plain, no quotes)
@@ -69,6 +69,17 @@ the index files. Else the looser step reads more of the same files, the manifest
     more is flagged.
 A file that is missing, unreadable or of another shape ("Shapes" in `shopper.wordindex`), a node the search walks
 included, ends the step: the lookup's answer stands, whatever it holds.
+
+Near matches (`_near`). When the step above has nothing to show and is not flagged, today's own files were read, and the
+search has `NEAR_PARTS` parts or more and `takes_near` (a "without" search never does), the products that hold every
+part but one are shown, the first `NEAR` of them.
+  - Here a word is held only as a whole token: as a start, "tub" would find Tuborg. So a word that ends on a part-typed
+    start is held by nobody. One that ends on a leaf may be, too, which only the leaf's file tells.
+  - Which files. A product that lacks one part holds at least one of any two, so those of the best two parts are read,
+    or of the best one when a part is held by nobody, which is then the part lacked. None are, and nothing is shown,
+    when two parts are held by nobody, or when fewer parts than that can be looked up.
+  - The order. Products that lack the same part stand together: those that lack a size first, then the smallest group,
+    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold.
 """
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -135,6 +146,8 @@ DIET = tuple(WORDS["diet"])
 ATTACHED_FROM = 4                    # the characters a word needs for its first letter to come off
 START_FROM = 4                       # the characters a half-typed thing needs to find its row
 LEFT_ENOUGH = 3                      # the letters of the thing a cut name needs to say it alone
+NEAR = 10                            # the near matches shown, at most
+NEAR_PARTS = 3                       # the parts a search needs to have any
 AMOUNT = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)")           # and what is joined to it
 LATIN = re.compile(r"[a-z0-9-]+")
 FREE = "-free"
@@ -358,22 +371,24 @@ class Answer:
     """What a search shows (the module's docstring, "The search")."""
     shown: list[list]                    # word entries, at most SHOWN, in order, each product once
     flagged: bool                        # a start's first 50 only, with more that may match
-    near: bool                           # the list is near matches
+    near: bool                           # the list is near matches: each product lacks one part of the search
     matched: dict[str, tuple[str, ...]]  # barcode -> the words it matched on, for a product the looser step brought
     read: list[str]                      # the lookup's keys, then the looser step's, each once
 
 
 def search(read: Callable[[str], bytes | None], query: str, today: list[list], today_read: bool = True) -> Answer:
     """The list a search shows, the looser step included (the module's docstring, "The search"). `read` gives a site
-    key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read;
-    nothing here asks it yet."""
+    key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read:
+    then there is no near match."""
     found = lookup(read, query, today)
-    parsed, keys = parse(normalize(query).split(" ")), list(found.read)
+    words = normalize(query).split(" ")
+    parsed, keys = parse(words), list(found.read)
     parts = parsed.parts
     things = [part.forms[0][0] for part in parts if part.without]
 
-    def answer(shown: list[list] = found.shown, flagged: bool = found.flagged, matched: dict | None = None) -> Answer:
-        return Answer(shown, flagged, False, matched or {}, list(dict.fromkeys(keys)))
+    def answer(shown: list[list] = found.shown, flagged: bool = found.flagged, matched: dict | None = None,
+               near: bool = False) -> Answer:
+        return Answer(shown, flagged, near, matched or {}, list(dict.fromkeys(keys)))
 
     filed = {word for part in parts for form in part.forms for word in form if len(word) >= 2}
     if (found.shown and not things) or all(part.size for part in parts) or not filed:
@@ -400,6 +415,9 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         forms = [next((form for form in part.forms if _matches(form, toks[code])), None) for part in parts]
         if None not in forms and _fits(item, things):
             matched[code] = tuple(word for form in forms for word in form)
+    if not matched and not first_only and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
+        near = _near(read, manifest, parts, keys)
+        return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
     kept = [item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]
 
     def place(code: str) -> tuple:
@@ -409,6 +427,31 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     brought = sorted(others, key=place)[:SHOWN - len(kept)]
     return answer(kept + [held[code] for code in brought], first_only and len(parts) > 1,
                   {code: matched[code] for code in brought})
+
+
+def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part],
+          keys: list[str]) -> list[tuple[list, tuple[str, ...]]]:
+    """The near matches in order, each with the words of the parts it holds (the module's docstring, "Near matches");
+    none when a file cannot be read."""
+    nodes = [_nodes(manifest, part, whole=True) for part in parts]
+    nowhere = nodes.count(None)
+    wanted = 1 if nowhere else 2
+    best = sorted(filter(None, nodes), key=_cost)[:wanted]
+    if nowhere > 1 or len(best) < wanted:
+        return []
+    held = _entries(read, [node for picked in best for node in picked], keys)
+    if held is None:
+        return []
+    groups = [[] for _ in parts]                             # by the place of the part they lack
+    for item in held.values():
+        toks = _name_tokens(item)
+        whole = {token for name in toks for token in name}
+        forms = [next((form for form in part.forms if whole.issuperset(form)), None) for part in parts]
+        if forms.count(None) == 1:
+            by = tuple(word for form in forms if form for word in form)
+            groups[forms.index(None)].append((_order_key(" ".join(by), by, item, toks), item, by))
+    places = sorted(range(len(parts)), key=lambda place: (not parts[place].size, len(groups[place]), place))
+    return [(item, by) for place in places for _, item, by in sorted(groups[place])][:NEAR]
 
 
 def _fits(item: list, things: Iterable[str]) -> bool:
@@ -428,17 +471,23 @@ def _manifest(read: Callable[[str], bytes | None], words: Iterable[str], keys: l
     return manifest if all(_is_node(nodes[start]) for start in starts if start in nodes) else None
 
 
-def _nodes(manifest: Mapping, part: Part) -> list[Node] | None:
+def _nodes(manifest: Mapping, part: Part, whole: bool = False) -> list[Node] | None:
     """The nodes whose files hold every product that holds the part: each form's, each once. None when nobody holds it;
-    none to read when a form's words are all of one character."""
+    none to read when a form's words are all of one character. With `whole`, a word is held only as a whole token."""
     found = {}
     for form in part.forms:
         if all(len(word) < 2 for word in form):
             return []
-        node = pick(manifest, form)
+        node = None if whole and any(_starts_only(manifest, word) for word in form) else pick(manifest, form)
         if node:
             found[node] = None
     return list(found) or None
+
+
+def _starts_only(manifest: Mapping, word: str) -> bool:
+    """Whether the manifest tells that products have words that start with this one and none that is it."""
+    node = pick(manifest, [word])
+    return node is not None and node.kind == "start"
 
 
 def _cost(nodes: Sequence[Node]) -> tuple[int, int]:

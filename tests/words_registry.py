@@ -14,7 +14,7 @@ from decimal import Decimal
 from functools import cache
 
 from shopper.history import Covered
-from shopper.looser import Part, fits_without, parse
+from shopper.looser import NEAR, NEAR_PARTS, Part, fits_without, parse, takes_near
 from shopper.search import normalize
 from shopper.wordindex import SHOWN, Extra, order_key, tokens
 
@@ -191,3 +191,40 @@ def brute_looser(entries: list[list], query: str, today: list[list]) -> tuple[li
     others = sorted(matched.keys() - set(first), key=lambda code: order_key(" ".join(matched[code]), by_code[code]))
     shown = (kept + others if parsed.adds else kept)[:SHOWN]
     return shown, {code: matched[code] for code in shown if code not in kept}
+
+
+def near_searches(entries: list[list], seed: str) -> list[str]:
+    """Searches of three parts or more, two words of a product in each, which few products hold whole."""
+    rng = random.Random(seed)
+    found = set()
+    for entry, another in zip(entries, rng.sample(entries, len(entries))):
+        words, others = ([word for name in item[4:] for word in name.split(" ")] for item in (entry, another))
+        first, second, other, size = rng.choice(words), rng.choice(words), rng.choice(others), rng.choice(TYPED_SIZES)
+        made = (f"{first} {second} {other}", f"{first} {second} {other[:3]}", f"{first} {second} תלמה",
+                f"{first} עם {second} {size}", f"{first} {second} {other} {size}", f"{size} {other} ב{first}",
+                f"{first} {second} {other[:1]}")
+        found.update(rng.sample(made, 2))
+    return sorted(found)
+
+
+def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """The near matches of a search `brute_looser` finds nothing for, worked from every entry with no index: the
+    barcodes in order, and the words of the parts each holds, a word held only as a whole token."""
+    words = normalize(query).split(" ")
+    parts = parse(words).parts
+    looked_up = [part for part in parts if all(any(len(word) > 1 for word in form) for form in part.forms)]
+    if len(parts) < NEAR_PARTS or len(looked_up) < 2 or all(part.size for part in parts) or not takes_near(words):
+        return [], {}
+    groups, matched = [], {}
+    for place, lacked in enumerate(parts):
+        group = []
+        for entry in entries:
+            whole = {token for name in entry[4:] for token in tokens(name)}
+            held = [[form for form in part.forms if whole.issuperset(form)] for part in parts]
+            if [number for number, forms in enumerate(held) if not forms] == [place]:
+                matched[entry[0]] = tuple(word for forms in held if forms for word in forms[0])
+                group.append(entry)
+        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry))
+        groups.append((not lacked.size, len(group), place, [entry[0] for entry in group]))
+    shown = [code for *_, codes in sorted(groups) for code in codes][:NEAR]
+    return shown, {code: matched[code] for code in shown}

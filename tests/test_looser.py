@@ -1,5 +1,5 @@
 """A looser search's parts, who may say a product is without a thing, and the search itself (`shopper.looser`;
-docs/looser-search.md, rules 1 to 6 and 8; the looser-search plan's Tasks 2 and 3). `PART_CASES`, `FIT_CASES` and
+docs/looser-search.md, "The design"; the looser-search plan's Tasks 2 to 4). `PART_CASES`, `FIT_CASES` and
 `NEAR_CASES` are the cases tests/test_looser_js.py gives the script too, and `asked` the searches. Every search and name
 is made up, and normalised before it is used."""
 import json
@@ -17,7 +17,8 @@ from shopper.looser import WORDS, Answer, fits_without, parse, search, takes_nea
 from shopper.search import PIECE_MAX, PIECES, normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, SHOWN, TOP, Extra, as_word_entry, entry, files, lookup, node_key, tokens
 from test_wordindex import _encode, _item, _milk_and_chocolate, _searches, _today_entries, wrong_shapes
-from words_registry import brute_looser, extras, loose_registry, loose_searches, registry
+from words_registry import (brute_looser, brute_near, extras, loose_registry, loose_searches, near_searches,
+                            registry)
 
 BEFORE_HEBREW = ("בלי", "ללא", "נטול", "נטולת", "נטולי", "ובלי", "וללא", "ונטול", "ונטולת", "ונטולי")
 BEFORE_ENGLISH = ("no", "without")
@@ -474,7 +475,8 @@ NODES = {"le": [5, 0, 0], "la": [3, 0, 0], "lb": [3, 0, 0], "lz": [35, 0, 0],   
          "sa": [20, 2, 0], "sb": [70, 2, 0],                                     # starts, in parts
          "בט": [2, 0, 0], "טע": [2, 0, 0],                                       # with an attached letter, without it
          "במ": [1, 0, 0], "מי": [30, 2, 0], "מיצ": [30, 2, 1], "לד": [1, 0, 0],
-         "12": [6, 2, 1], "קי": [2, 0, 0], "לי": [9, 0, 1], "2k": [4, 0, 0], "1.": [4, 0, 0], "2g": [1, 0, 1]}
+         "12": [6, 2, 1], "קי": [2, 0, 0], "לי": [9, 0, 1], "2k": [4, 0, 0], "1.": [4, 0, 0], "2g": [1, 0, 1],
+         "kg": [20, 2, 0]}
 EMPTY_FILES = {MANIFEST: _encode({"v": 1, "nodes": NODES}),
                **{node_key(prefix, part): b"[]" for prefix, (_, parts, _) in NODES.items()
                   for part in (range(parts) if parts else [None])}}
@@ -843,6 +845,7 @@ def test_the_rules_are_brute_force():
                 assert all(starting) and max(map(max, starting)) > TOP, typed
             if futile:
                 assert answer == Answer([], todays.flagged, False, {}, todays.read), typed
+                assert brute_looser(entries, typed, today) == ([], {}), typed
                 seen["futile"] += 1
             elif answer.flagged:
                 assert brute_looser(answer.shown, typed, [])[0] == codes, typed
@@ -859,22 +862,216 @@ def test_the_rules_are_brute_force():
     assert {"leaf", "whole", "start", "flagged", "stopped", "futile", "added", "dropped", "empty"} <= set(seen), seen
 
 
+# near matches
+
+BAGS = _shelf({
+    "zip bags": _product("שקיות זיפ"),
+    "large zip bags": _product("שקיות זיפ גדולות"),
+    "c zip bags": _product("שקיות זיפ ג"),
+    "roll bags": _product("שקיות גליל"),
+    "two roll bags": _product("שקיות בגליל גליל"),
+    "lavender floor cleaner": _product("נוזל רצפות לבנדר"),
+    "blue dish soap": _product("נוזל כלים כחול"),
+    "blue floor mop": _product("מגב רצפות כחול"),
+    "ice bar": _product("Chocolate ice bar"),
+    "ice beer": _product("Tuborg ice beer"),
+})
+# A search nothing holds all of, the near matches, and the words of the parts each holds.
+BAG_SEARCHES = {
+    # a word nobody has
+    "שקיות זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    "שקיות עם זיפ לוק": {"zip bags": "שקיות זיפ", "c zip bags": "שקיות זיפ", "large zip bags": "שקיות זיפ"},
+    # each word held, never together: by the place of the part they lack
+    "נוזל רצפות כחול": {"blue floor mop": "רצפות כחול", "blue dish soap": "נוזל כחול",
+                        "lavender floor cleaner": "נוזל רצפות"},
+    "שקיות לוק בגליל": {"roll bags": "שקיות גליל", "two roll bags": "שקיות בגליל"},   # each by the first form it holds
+    "שקיות זיפ ג לוק": {"c zip bags": "שקיות זיפ ג"},                                # one character, held whole
+}
+BAGS_NONE = ("chocolate ice tub לוק", "זיפ לוק", "שקיות עם לוק", "שקיות 2 קילו", "זיפ ב ג", "שקיות לוק תלמה")
+BAGS_DIET = ("שקיות זיפ כשר", "שקיות זיפ לאלרגיים", "שקיות זיפ glutenfree", "שקיות זיפ low", "שקיות ללא זיפ לוק",
+             "zip-free שקיות לוק")
+
+
+def test_all_but_one_word_is_a_near_match():
+    """A word nobody has, and three words each held but never together. The words matched on are those of the parts
+    held, in the search's order."""
+    for typed, found in BAG_SEARCHES.items():
+        answer = BAGS.ask(typed)
+        assert BAGS.shown(answer) == list(found), typed
+        assert answer.shown == [BAGS.entries[name] for name in found], typed
+        assert answer.matched == {BAGS.codes[name]: tuple(_words(by)) for name, by in found.items()}, typed
+        assert (answer.flagged, answer.near) == (False, True), typed
+
+
+def _has_none(shelf, typed):
+    answer = shelf.ask(typed)
+    assert (answer.shown, answer.flagged, answer.near, answer.matched) == ([], False, False, {}), typed
+
+
+def test_a_near_word_is_a_whole_word():
+    """"tub" is the start of "Tuborg", so the beer lacks two words of the search, and the bar one."""
+    assert BAGS.shown(BAGS.ask("ice tub")) == ["ice beer"]                  # the rules take a start
+    assert BAGS.shown(BAGS.ask("chocolate ice tub")) == ["ice bar"]
+
+
+def test_two_words_get_none():
+    """Nor two parts of three words, a search with one part that can be looked up, or one that every product lacks two
+    parts of."""
+    for typed in BAGS_NONE:
+        _has_none(BAGS, typed)
+
+
+def test_a_search_for_a_diet_gets_none():
+    """And reads nothing for it; a "without" search is one."""
+    for typed in BAGS_DIET:
+        _has_none(BAGS, typed)
+        assert BAGS.ask(typed).read == [MANIFEST], typed
+
+
+WATER_SIZE = (Decimal("1500"), "gml")
+WATER = _shelf({
+    "lemon": _product("מים מוגזים שישייה לימון"),
+    "strawberry": _product("מים מוגזים שישייה תות"),
+    "pack": _product("אריזת שישייה מים מוגזים"),          # first by name, last by the words it holds
+    "bottle": _product("מים מוגזים בקבוק", size=WATER_SIZE),
+    "still a": _product("מים שישייה א", size=WATER_SIZE),
+    "still b": _product("מים שישייה ב", size=WATER_SIZE),
+    "soda c": _product("סודה מוגזים שישייה ג", size=WATER_SIZE),
+    "soda d": _product("סודה מוגזים שישייה ד", size=WATER_SIZE),
+})
+WATER_SEARCHES = {"מים מוגזים שישייה 1.5 ליטר": ["lemon", "strawberry", "pack", "bottle", "soda c", "soda d", "still a",
+                                                 "still b"]}
+
+
+def test_the_group_lacking_the_size_comes_first_then_the_smallest():
+    """Three lack the size, one the pack, two the water and two the bubbles: a tie goes to the part first in the search.
+    Inside a group, the order is that of a search for the words held."""
+    for typed, names in WATER_SEARCHES.items():
+        assert WATER.shown(WATER.ask(typed)) == names
+
+
+CANDLES = _shelf({f"candle {number}": _product(f"נר ריחני {number}") for number in range(10, 22)})
+CANDLE_SEARCH = "נר ריחני תלמה"
+
+
+def test_at_most_ten():
+    answer = CANDLES.ask(CANDLE_SEARCH)
+    assert CANDLES.shown(answer) == [f"candle {number}" for number in range(10, 20)]
+    assert list(answer.matched) == [item[0] for item in answer.shown]
+
+
+# The word files read once the rules find nothing, those of the rules first. Every file is an empty list.
+NEAR_READS = {f"{typed} של": read for typed, read in {
+    "wa lz lb": ["lb", "lz"],                    # the best two,
+    "wa wb lz": ["lz", "wa.0", "wa.1"],
+    "le la lb": ["la", "lb"],                    # a tie: the first in the search
+    "לדה la lb": ["לד", "la"],
+    "wa zz lz": ["lz"],                          # one word nobody has: the best one
+    "wa sa lb": ["lb"],                          # "sa" is the start of words alone, so nobody has it
+    "zz zy lb": [],                              # two nobody has
+    "zz x y": [],                                # none left to look up
+    "zz lb 12 kg": [],                           # a size with a word nobody has whole
+    "zz 2kg x": ["2k"],                          # the size word is looked up,
+    "zz במיץ x": ["במ", "מיצ.0", "מיצ.1"],        # and every form
+    "la lb low": [],                             # about a diet
+}.items()}
+
+
+def test_the_files_of_the_best_two_parts_are_read():
+    for typed, read in NEAR_READS.items():
+        answer = search(EMPTY_FILES.get, typed, [])
+        assert answer == Answer([], False, False, {}, [MANIFEST, *map(_file_key, read)]), typed
+
+
+NOODLES = _shelf({
+    **{f"plain {number}": _product(f"Noodles plain {number}") for number in range(60)},
+    **{f"candy {number}": _product(f"Candy sugar {number}") for number in range(60)},
+}, 2000)
+NOODLES_SEARCH = "noo pla sug"
+
+
+def test_a_flagged_search_with_nothing_to_show_stays_flagged():
+    """Starts of more than 50 alone: there may be a product with all the words, so nothing is said of all but one."""
+    assert NOODLES.ask(NOODLES_SEARCH) == _todays(NOODLES.built, NOODLES_SEARCH, [])
+    assert NOODLES.ask(NOODLES_SEARCH).flagged
+
+
+def test_no_near_match_when_todays_files_failed():
+    """Today's list is not known then, so nothing is said of it. What the rules find is shown all the same."""
+    for typed in BAG_SEARCHES:
+        answer = search(BAGS.built.get, typed, [], today_read=False)
+        assert (answer.shown, answer.near, answer.matched) == ([], False, {}), typed
+        assert set(answer.read) <= set(BAGS.ask(typed).read), typed
+    typed = "מיונז של יוחננוף"
+    assert search(PANTRY.built.get, typed, [], today_read=False) == PANTRY.ask(typed)
+
+
+NEAR_FAILS = "נוזל רצפות כחול"
+
+
+@cache
+def _near_failures():
+    """The index with the second of the two parts' files gone, and of another shape. The first one's file alone holds
+    near matches."""
+    last = BAGS.ask(NEAR_FAILS).read[-1]
+    return [{key: body for key, body in BAGS.built.items() if key != last}, {**BAGS.built, last: _encode([[1]])}]
+
+
+def test_a_near_file_that_fails_leaves_nothing():
+    read = BAGS.ask(NEAR_FAILS).read
+    assert read[-2:] == [node_key("נו"), node_key("רצ")]
+    for broken in _near_failures():
+        assert search(broken.get, NEAR_FAILS, []) == Answer([], False, False, {}, read)
+
+
+@cache
+def _near_world():
+    entries, built, _ = _loose_world()
+    todays = pieces(loose_registry(240, "q88-a")[0])
+    return entries, built, [[typed, today_lookup(todays.get, typed)] for typed in near_searches(entries, "q88-b")]
+
+
+def test_near_matches_are_brute_force():
+    """Where the rules find nothing and a start's first 50 hide nothing; anywhere else there is none."""
+    entries, built, searches = _near_world()
+    seen = Counter()
+    for typed, today in searches:
+        rules, near = brute_looser(entries, typed, today), brute_near(entries, typed)
+        for files_ in built:
+            answer = search(files_.get, typed, today)
+            codes = [item[0] for item in answer.shown]
+            if answer.flagged or rules[0]:
+                assert not answer.near, typed
+                seen["rules"] += 1
+                continue
+            assert (codes, answer.matched, answer.near) == (*near, bool(codes)), typed
+            seen["near" if codes else "none"] += 1
+            seen["full"] += len(codes) == 10
+            seen["groups"] += len(set(answer.matched.values())) > 1
+    assert {"rules", "near", "none", "full", "groups"} <= set(+seen), seen
+
+
 def asked():
-    """Every search above with the files it is asked of, for the script's twin: [(files, [[search, today's list], ...]),
-    ...]."""
+    """Every search above with the files it is asked of, for the script's twin: [(files, [[search, today's list, whether
+    today's files were read (true when left out)], ...]), ...]."""
     cookies = (_cookies(50), _cookies(51))
     shelves = ((PANTRY, (*PANTRY_SEARCHES, *PANTRY_TODAYS)), (SNACKS, SNACK_SEARCHES), (CHOCOLATE, CHOCOLATE_SEARCHES),
                (JAMS, JAM_SEARCHES), (BREAD, BREAD_SEARCHES), (MILK, MILK_SEARCHES), (HELD, HELD_SEARCHES),
-               (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), *((shelf, COOKIE_SEARCHES) for shelf in cookies))
+               (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
+               (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),
+               (NOODLES, (NOODLES_SEARCH,)), *((shelf, COOKIE_SEARCHES) for shelf in cookies))
     found = [(shelf.built, [[typed, shelf.today(typed)] for typed in searches]) for shelf, searches in shelves]
     found += [(shelf.built, [[typed, _some_today(shelf)] for typed in COOKIE_SEARCHES]) for shelf in cookies]
     found += [(shelf.built, [[typed, today] for typed in BOX_SEARCHES
                              for today in ([], _some_today(shelf, BOXES_TODAY))])
               for shelf in (_boxes(26, 26), _boxes(5, 51), _boxes(51, 5))]
-    found.append((EMPTY_FILES, [[typed, []] for typed in READ_CASES]))
+    found.append((EMPTY_FILES, [[typed, []] for typed in (*READ_CASES, *NEAR_READS)]))
+    found += [(shelf.built, [[typed, [], False] for typed in searches])
+              for shelf, searches in ((BAGS, BAG_SEARCHES), (PANTRY, PANTRY_SEARCHES))]
+    found += [(broken, [[NEAR_FAILS, []]]) for broken in _near_failures()]
     found.append((TWO_BUILDS, [[typed, []] for typed in TWO_BUILDS_SEARCHES]))
     _, some, failures = _failures()
     found += [(broken, [[typed, []], [without, some]]) for _, broken, typed, without, _ in failures]
-    for built, searches in (_first_world(), _loose_world()[1:]):
+    for built, searches in (_first_world(), _loose_world()[1:], _near_world()[1:]):
         found += [(files_, searches) for files_ in built]
     return found

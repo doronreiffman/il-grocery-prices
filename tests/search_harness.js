@@ -28,10 +28,11 @@
    parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds}, ...]
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
-   looser      {files: {key: json}, queries: [[query, today], ...]}
+   looser      {files: {key: json}, queries: [[query, today, todayRead?], ...]}
                                                             -> [{shown: [word entry, ...], flagged, near, matched:
-               {barcode: [word, ...]}, read}, ...]: looserFor, both its gets as the op words' one. A list of such
-               payloads gives the list of their answers, so that many indexes need one start of Node
+               {barcode: [word, ...]}, read}, ...]: looserFor, both its gets as the op words' one, todayRead true when
+               left out. A list of such payloads gives the list of their answers, so that many indexes need one start
+               of Node
 
    The picker, one op per function, each over a list of calls. A storage is described as null (none: reading
    localStorage threw), {value} (getItem gives the value; null is a missing key) or {throws: true} (getItem and setItem
@@ -396,7 +397,9 @@ async function wordIndex(op, payload, script) {
 async function looserSearches({ files, queries }, script) {
   const get = getOf(files);
   const found = [];
-  for (const [query, todays] of queries) found.push(await script.looserFor(get, get, query, todays, true));
+  for (const [query, todays, todayRead = true] of queries) {
+    found.push(await script.looserFor(get, get, query, todays, todayRead));
+  }
   return found;
 }
 

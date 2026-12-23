@@ -83,18 +83,22 @@
    The model's English name (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
    T18-R5). A result whose word entry holds an English name, its third field (the name as the product's page shows it,
    "" for none, and "" in every entry read from today's pieces, which asWordEntry puts in the word layout), shows that
-   name under the chain's when every word of the query starts one of its words (tokensOf, startsOne): inside the
-   result's link, so the row stays one tap, in the model's span with the name escaped, and nothing after it: the page
-   says once, under the search box, that AI translated the names (shopper/pages.py). The span is in the JSON between
-   the two ENGLISH markers below; a test holds it to shopper/readings.py's MODEL_SPAN.
+   name under the chain's when every word of the query (of a looser match, every word it matched on) starts one of its
+   words (tokensOf, startsOne): inside the result's link, so the row stays one tap, in the model's span with the name
+   escaped, and nothing after it: the page says once, under the search box, that AI translated the names
+   (shopper/pages.py). The span is in the JSON between the two ENGLISH markers below; a test holds it to
+   shopper/readings.py's MODEL_SPAN.
 
    A looser search (docs/looser-search.md), whose words and rules are shopper/looser.py's: partsOf cuts a search into
    the parts a product must hold, each in one of its forms, fitsWithout says whether a product's names say it is
-   without a thing, and takesNear whether a search may show near matches (nothing uses it yet). Its table is the JSON
-   between the two LOOSER markers below; a test reads it back. looserFor is what every search of a name shows: the word
-   index's answer when it holds something and the search has no "without", else what the looser step makes of the word
-   files of the search's cheapest part. That step's files are read quietly: one that fails leaves the word index's
-   answer, and never brings the failure message.
+   without a thing, and takesNear whether a search may show near matches. Its table is the JSON between the two LOOSER
+   markers below; a test reads it back. looserFor is what every search of a name shows: the word index's answer when it
+   holds something and the search has no "without", else what the looser step makes of the word files of the search's
+   cheapest part, and when that is nothing, the near matches (nearOf), the products that hold every part but one. That
+   step's files are read quietly: one that fails leaves the word index's answer, and never brings the failure message.
+   The page says NEAR_LINE above near matches, and CAUTION last under any list of a "without" search. A product the
+   looser step brought shows its English name when that holds every word the product matched on (looserFor's matched),
+   any other when it holds every word typed.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -270,6 +274,8 @@ const KINDS = ["leaf", "whole", "start"];    // pickNode's preference, first to 
 const FLAGGED = "There may be more matches. Type more letters to find them.";   // a flagged list of 1 to 49
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
 const FLAGGED_NONE = "Nothing found yet. Type more of the name to find matches.";
+const NEAR_LINE = "Nothing has all of those words. These have all but one.";      // above near matches
+const CAUTION = "Going by product names, some written by AI. Check the label.";   // last, under a "without" list
 
 function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by code point
   let i = 0;
@@ -446,6 +452,8 @@ const SMALLER = { kg: "g", l: "ml" };   // what less than one kilo or litre is w
 const ATTACHED_FROM = 4;   // the characters a word needs for its first letter to come off
 const START_FROM = 4;      // the characters a half-typed thing needs to find its row
 const LEFT_ENOUGH = 3;     // the letters of the thing a cut name needs to say it alone
+const NEAR = 10;           // the near matches shown, at most
+const NEAR_PARTS = 3;      // the parts a search needs to have any
 const FREE = "-free";
 
 function lengthOf(text) {   // in code points, as Python counts
@@ -632,11 +640,18 @@ function canWalk(manifest, words) {   // whether it is a manifest, and each node
   }));
 }
 
-function nodesOf(manifest, { forms }) {   // the nodes whose files hold every product that holds a part; null: none does
+function startsOnly(manifest, word) {   // whether products have words that start with it, and none that is it
+  const node = pickNode(manifest, [word]);
+  return node !== null && node.kind === "start";
+}
+
+// The nodes whose files hold every product that holds a part; null: none does. With whole, a word is held only as a
+// whole token.
+function nodesOf(manifest, { forms }, whole = false) {
   const found = new Map();
   for (const form of forms) {
     if (!hasWordOfTwo(form)) return [];   // no file to read for it: the part only filters
-    const node = pickNode(manifest, form);
+    const node = whole && form.some((word) => startsOnly(manifest, word)) ? null : pickNode(manifest, form);
     if (node !== null) found.set(node.prefix, node);   // once, though two forms share it
   }
   return found.size === 0 ? null : Array.from(found.values());
@@ -647,14 +662,16 @@ function costOf(nodes) {   // what a part is picked by, the least first: its nod
     nodes.reduce((sum, { count }) => sum + count, 0)];
 }
 
+function byCost(a, b) {   // the order of two parts' nodes, the least costly first
+  const [kind, count] = costOf(a);
+  const [otherKind, otherCount] = costOf(b);
+  return kind - otherKind || count - otherCount;
+}
+
 function cheapest(nodes) {   // the nodes of the one part to read, given each part's, or null when no part has any
   if (nodes.includes(null)) return [];   // a part held by nobody: nothing matches, so nothing is read
   const some = nodes.filter((held) => held.length > 0);
-  return some.length === 0 ? null : some.reduce((best, held) => {
-    const [kind, count] = costOf(held);
-    const [bestKind, bestCount] = costOf(best);
-    return (kind - bestKind || count - bestCount) < 0 ? held : best;   // a tie: the first in the search
-  });
+  return some.length === 0 ? null : some.sort(byCost)[0];   // a tie: the first in the search, as sort keeps it
 }
 
 async function entriesOf(load, nodes) {   // the products the nodes' files hold, by barcode, or null: a file not read
@@ -667,16 +684,42 @@ async function entriesOf(load, nodes) {   // the products the nodes' files hold,
   return held;
 }
 
+// The near matches in order, each [its entry, the words of the parts it holds]: the products that hold every part but
+// one, a word held only as a whole token. None when a file cannot be read.
+async function nearOf(load, manifest, parts) {
+  const nodes = parts.map((part) => nodesOf(manifest, part, true));
+  const nowhere = nodes.filter((held) => held === null).length;
+  const wanted = nowhere > 0 ? 1 : 2;   // a product that lacks one part holds one of any two
+  const best = nodes.filter((held) => held !== null && held.length > 0).sort(byCost).slice(0, wanted);
+  if (nowhere > 1 || best.length < wanted) return [];
+  const held = await entriesOf(load, best.flat());
+  if (held === null) return [];
+  const groups = parts.map(() => []);   // by the place of the part they lack
+  const matched = new Map();
+  for (const entry of held.values()) {
+    const tokens = new Set(entry.slice(4).flatMap(tokensOf));
+    const forms = parts.map((part) => part.forms.find((form) => form.every((word) => tokens.has(word))));
+    if (forms.filter((form) => form === undefined).length !== 1) continue;
+    const words = forms.flatMap((form) => form || []);
+    matched.set(entry, words);
+    groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry), entry]);
+  }
+  const places = Array.from(parts.keys()).sort((a, b) =>   // those that lack a size, then the smallest group
+    parts[b].size - parts[a].size || groups[a].length - groups[b].length);   // a tie: the search's order
+  return places.flatMap((place) => inOrder(groups[place])).slice(0, NEAR).map((entry) => [entry, matched.get(entry)]);
+}
+
 // wordsFor's answer, or what the looser step makes of it. wordsFor reads through get, the looser step through quietGet;
-// todayRead is false when today's own files could not be read, and nothing here asks it yet. A manifest wordsFor could
+// todayRead is false when today's own files could not be read: then there is no near match. A manifest wordsFor could
 // not read is asked for once more by the looser step, which makes up for a single failure.
 async function looserFor(get, quietGet, query, today, todayRead) {
   const found = await wordsFor(get, query, today);
-  const { parts, adds } = partsOf(normalize(query).split(" "));
+  const typed = normalize(query).split(" ");
+  const { parts, adds } = partsOf(typed);
   const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);
   const read = new Set(found.read);
-  const answer = (shown = found.shown, flagged = found.flagged, matched = {}) =>
-    ({ shown, flagged, near: false, matched, read: Array.from(read) });
+  const answer = (shown = found.shown, flagged = found.flagged, matched = {}, near = false) =>
+    ({ shown, flagged, near, matched, read: Array.from(read) });
   const load = (key) => {   // the key's JSON, or null when it cannot be read
     read.add(key);
     return quietGet(key).catch(() => null);
@@ -706,6 +749,11 @@ async function looserFor(get, quietGet, query, today, todayRead) {
     matched.set(entry[0], words);
     others.push([stepIn(words.join(" "), words, entry), entry]);
   }
+  if (matched.size === 0 && !firstOnly && todayRead && parts.length >= NEAR_PARTS && takesNear(typed)) {
+    const near = await nearOf(load, manifest, parts);
+    return answer(near.map(([entry]) => entry), false,
+      Object.fromEntries(near.map(([[code], words]) => [code, words])), near.length > 0);
+  }
   const brought = inOrder(others).slice(0, MAX_SHOWN - kept.length);
   return answer(kept.concat(brought), firstOnly && parts.length > 1,
     Object.fromEntries(brought.map(([code]) => [code, matched.get(code)])));
@@ -728,10 +776,11 @@ function englishLine(english, words) {   // a word entry's English name under th
   return "<span class=\"english\">" + open + escapeHtml(english) + close + "</span>";
 }
 
-function listing(root, found, words, flagged = false) {   // words: the query's; flagged: the 50 end with FLAGGED_FULL
+// words: the query's; flagged: the 50 end with FLAGGED_FULL; matched: barcode -> the words a looser match goes by
+function listing(root, found, words, flagged, matched) {
   const rows = found.map(([code, title, english]) =>
     "<li>" + link(root, code, "<span class=\"as-listed\" lang=\"he\" dir=\"rtl\">" + escapeHtml(title) + "</span>" +
-      englishLine(english, words)) + " <small>" + escapeHtml(code) + "</small></li>");
+      englishLine(english, matched[code] || words)) + " <small>" + escapeHtml(code) + "</small></li>");
   const more = found.length !== MAX_SHOWN ? "" : flagged ? "<p>" + FLAGGED_FULL + "</p>"
     : "<p>Showing up to " + MAX_SHOWN + " names. Type more of the name to narrow them.</p>";
   return "<ul>" + rows.join("") + "</ul>" + more;
@@ -918,8 +967,11 @@ function startSearch(box, root) {
     const found = await looserFor(get, quietGet, query, today, !failed);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
-    const list = listing(root, found.shown, query.split(" "), found.flagged);   // a flagged 50 ends with its own line
-    return list + (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "");
+    const words = query.split(" ");
+    const list = listing(root, found.shown, words, found.flagged, found.matched);   // a full one ends with its line
+    return (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list +
+      (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "") +
+      (partsOf(words).parts.some((part) => part.without) ? "<p>" + CAUTION + "</p>" : "");
   }
 
   async function answer(raw) {
