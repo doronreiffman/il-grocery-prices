@@ -90,8 +90,11 @@
 
    A looser search (docs/looser-search.md), whose words and rules are shopper/looser.py's: partsOf cuts a search into
    the parts a product must hold, each in one of its forms, fitsWithout says whether a product's names say it is
-   without a thing, and takesNear whether a search may show near matches. Its table is the JSON between the two LOOSER
-   markers below; a test reads it back. No search on the page uses them yet.
+   without a thing, and takesNear whether a search may show near matches (nothing uses it yet). Its table is the JSON
+   between the two LOOSER markers below; a test reads it back. looserFor is what every search of a name shows: the word
+   index's answer when it holds something and the search has no "without", else what the looser step makes of the word
+   files of the search's cheapest part. That step's files are read quietly: one that fails leaves the word index's
+   answer, and never brings the failure message.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -99,7 +102,7 @@
    go in a box it adds after the search box, or after the scan button where the page has one. It exports normalize,
    pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and FAILED, the
    word index's tokensOf, asWordEntry, stepOf, pickNode, wordsFor and firstWordKey, the looser search's partsOf,
-   fitsWithout and takesNear, and the picker's NAMES, PICK_KEY and functions, when `module` exists, for
+   fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when `module` exists, for
    tests/search_harness.js. */
 "use strict";
 
@@ -322,11 +325,14 @@ function stepOf(query, entry) {
   return stepIn(wanted, wanted.split(" "), entry);
 }
 
-function ranked(query, words, entries) {   // by step, then the normalised title, then the barcode
-  return entries
-    .map((entry) => [stepIn(query, words, entry), entry])
+function inOrder(stepped) {   // each [its step, the entry]: by step, then the normalised title, then the barcode
+  return stepped
     .sort(([a, x], [b, y]) => a[0] - b[0] || a[1] - b[1] || textOrder(x[4], y[4]) || textOrder(x[0], y[0]))
     .map(([, entry]) => entry);
+}
+
+function ranked(query, words, entries) {
+  return inOrder(entries.map((entry) => [stepIn(query, words, entry), entry]));
 }
 
 function holdsWords(words, entry) {   // every word starts a token of some name
@@ -428,7 +434,7 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
   return { shown: ranked(wanted, words, shown.concat(added)).slice(0, MAX_SHOWN), flagged, read };
 }
 
-// a looser search: its parts, and who may say "without" (shopper/looser.py's twin, rule by rule)
+// a looser search: its parts, who may say "without", and what it shows (shopper/looser.py's twin, rule by rule)
 
 const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);
 const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // what a name cut at "without" ends in
@@ -617,6 +623,93 @@ function takesNear(words) {   // whether a search may show near matches: not one
   }));
 }
 
+function canWalk(manifest, words) {   // whether it is a manifest, and each node on the way to one of the words a node
+  const nodes = manifest?.v === WORD_VERSION ? manifest.nodes : null;
+  if (nodes === null || typeof nodes !== "object" || Array.isArray(nodes)) return false;
+  return words.every((word) => Array.from(word).every((_, at, letters) => {
+    const start = letters.slice(0, at + 1).join("");
+    return at === 0 || !Object.prototype.hasOwnProperty.call(nodes, start) || isNode(nodes[start]);
+  }));
+}
+
+function nodesOf(manifest, { forms }) {   // the nodes whose files hold every product that holds a part; null: none does
+  const found = new Map();
+  for (const form of forms) {
+    if (!hasWordOfTwo(form)) return [];   // no file to read for it: the part only filters
+    const node = pickNode(manifest, form);
+    if (node !== null) found.set(node.prefix, node);   // once, though two forms share it
+  }
+  return found.size === 0 ? null : Array.from(found.values());
+}
+
+function costOf(nodes) {   // what a part is picked by, the least first: its nodes' worst kind, then their products
+  return [Math.max(0, ...nodes.map(({ kind }) => KINDS.indexOf(kind))),
+    nodes.reduce((sum, { count }) => sum + count, 0)];
+}
+
+function cheapest(nodes) {   // the nodes of the one part to read, given each part's, or null when no part has any
+  if (nodes.includes(null)) return [];   // a part held by nobody: nothing matches, so nothing is read
+  const some = nodes.filter((held) => held.length > 0);
+  return some.length === 0 ? null : some.reduce((best, held) => {
+    const [kind, count] = costOf(held);
+    const [bestKind, bestCount] = costOf(best);
+    return (kind - bestKind || count - bestCount) < 0 ? held : best;   // a tie: the first in the search
+  });
+}
+
+async function entriesOf(load, nodes) {   // the products the nodes' files hold, by barcode, or null: a file not read
+  const held = new Map();
+  for (const key of nodes.flatMap(nodeKeys)) {
+    const part = await load(key);
+    if (!Array.isArray(part) || !part.every(isWordEntry)) return null;
+    for (const entry of part) if (!held.has(entry[0])) held.set(entry[0], entry);
+  }
+  return held;
+}
+
+// wordsFor's answer, or what the looser step makes of it. wordsFor reads through get, the looser step through quietGet;
+// todayRead is false when today's own files could not be read, and nothing here asks it yet.
+async function looserFor(get, quietGet, query, today, todayRead) {
+  const found = await wordsFor(get, query, today);
+  const { parts, adds } = partsOf(normalize(query).split(" "));
+  const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);
+  const read = new Set(found.read);
+  const answer = (shown = found.shown, flagged = found.flagged, matched = {}) =>
+    ({ shown, flagged, near: false, matched, read: Array.from(read) });
+  const load = (key) => {   // the key's JSON, or null when it cannot be read
+    read.add(key);
+    return quietGet(key).catch(() => null);
+  };
+  const filed = parts.flatMap(({ forms }) => forms.flat());
+  if (found.shown.length > 0 && things.length === 0) return answer();
+  if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();
+  const manifest = await load(WORD_MANIFEST);
+  if (!canWalk(manifest, filed)) return answer();
+  const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
+  if (picked === null) return answer();
+  const [kind, count] = costOf(picked);
+  const firstOnly = KINDS[kind] === "start" && count > WORD_TOP;
+  if (firstOnly && things.length > 0) return answer();
+  const held = await entriesOf(load, picked);
+  if (held === null) return answer();
+
+  const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
+  const kept = found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
+  const listed = new Set(found.shown.map((entry) => entry[0]));
+  const matched = new Map();
+  const others = [];
+  for (const entry of adds ? held.values() : []) {
+    const forms = parts.map((part) => part.forms.find((form) => holdsWords(form, entry)));
+    if (listed.has(entry[0]) || forms.includes(undefined) || !fits(entry)) continue;
+    const words = forms.flat();
+    matched.set(entry[0], words);
+    others.push([stepIn(words.join(" "), words, entry), entry]);
+  }
+  const brought = inOrder(others).slice(0, MAX_SHOWN - kept.length);
+  return answer(kept.concat(brought), firstOnly && parts.length > 1,
+    Object.fromEntries(brought.map(([code]) => [code, matched.get(code)])));
+}
+
 function escapeHtml(text) {
   const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
   return String(text).replace(/[&<>"']/g, (char) => escapes[char]);
@@ -801,7 +894,7 @@ function startSearch(box, root) {
     }
   }
 
-  async function withWords(query) {   // today's lookup, then the word index's
+  async function withWords(query) {   // today's lookup, then the word index's and the looser step
     if (hasWordOfTwo(query.split(" ")) && todayWaits(query)) {   // only then does an early start win time
       fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
         const first = firstWordKey(manifest, query);
@@ -816,11 +909,12 @@ function startSearch(box, root) {
     } catch (error) {
       failed = true;   // today's list not known: the word step runs without it
     }
-    const get = (key) => fetched(root + key).catch((error) => {
+    const quietGet = (key) => fetched(root + key);
+    const get = (key) => quietGet(key).catch((error) => {
       failed = true;
       throw error;
     });
-    const found = await wordsFor(get, query, today);
+    const found = await looserFor(get, quietGet, query, today, !failed);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
     const list = listing(root, found.shown, query.split(" "), found.flagged);   // a flagged 50 ends with its own line
@@ -938,7 +1032,7 @@ function start() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
-    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey, partsOf, fitsWithout, takesNear,
+    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey, partsOf, fitsWithout, takesNear, looserFor,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }

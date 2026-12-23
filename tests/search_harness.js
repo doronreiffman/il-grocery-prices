@@ -28,6 +28,10 @@
    parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds}, ...]
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
+   looser      {files: {key: json}, queries: [[query, today], ...]}
+                                                            -> [{shown: [barcode, ...], flagged, near, matched:
+               {barcode: [word, ...]}, read}, ...]: looserFor, both its gets as the op words' one. A list of such
+               payloads gives the list of their answers, so that many indexes need one start of Node
 
    The picker, one op per function, each over a list of calls. A storage is described as null (none: reading
    localStorage threw), {value} (getItem gives the value; null is a missing key) or {throws: true} (getItem and setItem
@@ -357,11 +361,15 @@ function today({ files, queries }, script) {
   });
 }
 
-async function words({ files, queries }, script) {
-  const get = async (key) => {
+function getOf(files) {   // resolves to a file's JSON, and rejects for a key that is not there
+  return async (key) => {
     if (!Object.hasOwn(files, key)) throw new Error("no file " + key);
     return files[key];
   };
+}
+
+async function words({ files, queries }, script) {
+  const get = getOf(files);
   const found = [];
   for (const [query, todays] of queries) {
     const { shown, flagged, read } = await script.wordsFor(get, query, todays);
@@ -385,7 +393,19 @@ async function wordIndex(op, payload, script) {
   return looser(op, payload, script);
 }
 
+async function looserSearches({ files, queries }, script) {
+  const get = getOf(files);
+  const found = [];
+  for (const [query, todays] of queries) {
+    const answer = await script.looserFor(get, get, query, todays, true);
+    found.push({ ...answer, shown: answer.shown.map((entry) => entry[0]) });
+  }
+  return found;
+}
+
 function looser(op, payload, script) {
+  if (op === "looser" && Array.isArray(payload)) return Promise.all(payload.map((one) => looserSearches(one, script)));
+  if (op === "looser") return looserSearches(payload, script);
   if (op === "parts") return payload.map((terms) => script.partsOf(terms));
   if (op === "fits") return payload.map(([entry, thing]) => script.fitsWithout(entry, thing));
   if (op === "near") return payload.map((terms) => script.takesNear(terms));
