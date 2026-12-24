@@ -173,8 +173,9 @@ must have a reading in the names file the release names, for `make` the shown ru
 copy at the release's key, held to its SHA-256; one with none, or one the same command's --unhold file unholds, is
 refused, and nothing is written. One held already changes nothing. `change` takes no `--shown`: a release file does not
 name its check, so a shown release comes from `make --shown` alone, and a change leaves a release shown or search-only
-as it was. `change --scorecard` adds the scorecard, a file under --data as `make`'s is, to a release that names none; a
-release that names another is refused, since a changed release replaces no file. `make` and `change` write a draft,
+as it was. `--scorecard`, on `make` and `change`, takes a scorecard alone, where `scorecard make` wrote it, since a
+release's files are locked with it; `change` adds it to a release that names none, and a release that names another is
+refused, since a changed release replaces no file. `make` and `change` write a draft,
 names/drafts/<the Israel day it was made>.json, with the id that day would give, and ask nothing of the archive. `put`
 alone puts a release file: it reads the draft's run records, each of the role the release gives it and with the prompt,
 schema and model its fingerprints give that role, then lists the archive's releases, refuses a draft made over another
@@ -200,11 +201,12 @@ archive last. A read that failed or is void is put too, and an open one is refus
 `review`'s `--release` narrows the held list to what that release still holds.
 
 `scorecard make` takes the held-out scoring alone, whole, and refuses anything it was not made with: another release or
-freeze, by SHA-256, a run whose readings have changed since, a check of other runs. It reads the two draws of the read
-as `read tally` does, both of them, and the registry of the shown run's day as the read's pages do. Every refusal comes
-before the first write: the document of misses at `--misses`, which may be written over, then
-names/scorecards/<the Israel day>/<its id>.json, which may not. `scorecard put` puts that file at the key its path
-mirrors, and refuses a file that is no scorecard, or that is not where `make` wrote it, before the archive is asked.
+freeze, by SHA-256, a run whose readings or record have changed since, a check of other runs. It reads the two draws of
+the read as `read tally` does, both of them, refuses an open one, and reads the registry of the shown run's day as the
+read's pages do. Every refusal comes before the first write: the document of misses at `--misses`, a Markdown file
+outside --data, which may be written over, then names/scorecards/<the Israel day>/<its id>.json, which may not.
+`scorecard put` puts that file at the key its path mirrors, and refuses a file that is no scorecard, or that is not
+where `make` wrote it, before the archive is asked.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes but the document of misses is
 under its `names/`, the test searches' under `names/searches/`. The registry is a `covered.parquet` in its
@@ -243,14 +245,14 @@ from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READE
                         marks_template, owner_list, put_marks, read_answers, read_data, read_marks, read_name,
                         read_page, review_csv, review_page, review_template, tally, tally_report)
 from names.release import SNAPSHOT as RUN_SNAPSHOT
-from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _marks, _newest_day,
-                           _ref, changed, check_records, draft_path, held, held_by_hand, local_ids, local_release,
-                           make_release, merge_into, named, newest, previous_names, put_release, put_run, read_release,
-                           release_body, release_id, run_of, stored_ids, unheld)
+from names.release import (BRANDS, NAMES, SHOWN, BadRelease, FileReplaced, NotLater, ReleaseRefused, _israel_day,
+                           _marks, _newest_day, changed, check_records, draft_path, held, held_by_hand, local_ids,
+                           local_release, make_release, merge_into, named, newest, previous_names, put_release, put_run,
+                           read_release, release_body, release_id, run_of, stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, HeldOutFailed, RowAFailed,
                          put_scoring, report, run_extras, run_readings, score, scoring_body, scoring_key, weights)
-from names.scorecard import (ScorecardRefused, held_out_scorings, misses_doc, put_key, put_scorecard, refuse_scoring,
-                             runs_of, scorecard, scorecard_body, scorecard_key)
+from names.scorecard import (ScorecardRefused, held_out_scorings, misses_doc, put_key, put_scorecard, refuse_misses,
+                             refuse_scoring, runs_of, scorecard, scorecard_body, scorecard_key)
 from names.scorecard import report as scorecard_report
 from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
@@ -259,7 +261,7 @@ from names.tune import NotATuningRun, refuse_run
 from names.tune import report as tune_report
 from shopper.history import covered_path, read_covered
 from shopper.readings import BadNamesFile
-from shopper.release import MARKS, SCORECARD
+from shopper.release import MARKS, SCORECARD, FileRef
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 ROWS = ("A", "B", "C")     # C is scored on a run's readings (--extras)
@@ -771,8 +773,17 @@ def _draft_line(path: Path, draft) -> str:
             f"{path}")
 
 
+def _scorecard_ref(args) -> FileRef | None:
+    """The key and SHA-256 of `--scorecard`, held to be a scorecard at its own path; None when it is not given."""
+    if args.scorecard is None:
+        return None
+    body = args.scorecard.read_bytes()
+    return FileRef(put_key(args.data, args.scorecard, body, "written"), _sha256(body))
+
+
 def _make(args, now) -> None:
     """`names release make` (the module's docstring): a draft, nothing remote."""
+    _scorecard_ref(args)                            # refused before anything is made
     shown, brands = run_of(args.shown_run, SHOWN), run_of(args.brands_run, BRANDS)
     check = check_of(args.check, shown, brands)
     unhold = None if args.unhold is None else args.unhold.read_bytes()
@@ -792,14 +803,13 @@ def _change(args, now) -> None:
     changes = {"held": (set(base.held) - cleared) | by_hand}
     if args.off:
         changes["names_on"] = False
-    if args.scorecard is not None:
-        changes["files"] = {**base.files, SCORECARD: _ref(args.data, args.scorecard)}
+    added = _scorecard_ref(args)
+    if added is not None:
+        changes["files"] = {**base.files, SCORECARD: added}
     made = now()
     try:
         draft = changed(base, made, local_ids(args.data), **changes)
-    except NotLater:
-        raise
-    except ValueError as error:          # its own rule, which only a scorecard can break here
+    except FileReplaced as error:        # its own rule, which only a scorecard can break here
         raise Stop(f"{args.release}: it names a scorecard already, and {error}; nothing was written") from None
     print(_draft_line(_write_draft(args.data, draft, made), draft))
 
@@ -1085,6 +1095,7 @@ def _scorecard(args, environ, archive, now) -> None:
         store = archive(environ, local_env=_local_env(args.data))
         print(f"put {put_scorecard(store, key, body, now())}, locked")
         return
+    refuse_misses(args.data, args.misses)
     body, released = args.scoring.read_bytes(), args.release.read_bytes()
     freeze = (args.data / "names" / "searches" / "freeze.json").read_bytes()
     scoring = _scoring(args.scoring, body, "written")
@@ -1247,7 +1258,7 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     summing.add_argument("--readers", required=True, nargs=2, choices=READERS,
                          help="the two models that read both draws")
     summing.add_argument("--misses", type=Path, required=True, metavar="FILE.md",
-                         help="where the document of misses goes, written over when it is there")
+                         help="where the document of misses goes, outside --data; written over when it is there")
     acts.add_parser("put", help="the scorecard put in the archive, once (the owner's go)").add_argument(
         "scorecard", type=Path, metavar="FILE", help="a scorecard, under names/scorecards/")
     args = parser.parse_args(argv)

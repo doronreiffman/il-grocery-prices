@@ -8,8 +8,10 @@ the batch's own code against the batch tests' stand-in client; a held-out scorin
 row A from a copy of the current src/, as the scorer's tests run it; and two draws marked by two readers. The figures of
 the runs' records are then set by hand, so that a count taken from a readings file, or typed in, shows. A test that
 changes a file works on a copy. Nothing here reaches AWS or the API, and every time is fixed."""
+import ast
 import copy
 import hashlib
+import inspect
 import json
 import re
 import shutil
@@ -23,6 +25,8 @@ import pytest
 from collector.store import MemoryStore, Stored
 from names import __main__ as names_main
 from names import batch as names_batch
+from names import check as names_check
+from names import score as names_score
 from names import searches as names_searches
 from names.__main__ import SNAPSHOT, main
 from names.batch import MODELS
@@ -30,9 +34,10 @@ from names.check import check_of, to_check
 from names.inputs import EMPTY, grow, write_snapshot
 from names.read import draw_body, owner_list, read_answers, read_marks, tally
 from names.release import FileRef, held, merge_into, release_body, run_of
-from names.scorecard import (FIELDS, LIVE, ScorecardRefused, held_out_scorings, misses_doc, put_key, put_scorecard,
-                             report, runs_of, scorecard, scorecard_body, scorecard_key)
+from names.scorecard import (FIELDS, LIVE, REASONS, RULES, ScorecardRefused, held_out_scorings, misses_doc, put_key,
+                             put_scorecard, report, runs_of, scorecard, scorecard_body, scorecard_key)
 from names.searches import Frozen, Search, read_freeze
+from shopper import readings as shopper_readings
 from shopper.history import covered_path, read_covered
 from shopper.readings import page_problems
 from test_names_check import a_check, said
@@ -152,12 +157,12 @@ def made(tmp_path_factory, checkout) -> SimpleNamespace:
         for folder, name in ((shown, "shown"), (brands, "brands"), (sample, "sample"), (check, "check")):
             edit_record(folder, lambda record: record.update(copy.deepcopy(RECORDS[name])))
         ours = _release_of(data, shown, held=HELD)
-        theirs = FileRef(f"names/runs/2026-11-27/{brands.name}/readings.jsonl",
-                         sha((brands / "readings.jsonl").read_bytes()))
+        named = {kind: [FileRef(f"names/runs/2026-11-27/{run.name}/{name}", sha((run / name).read_bytes()))
+                        for run in (shown, brands)]
+                 for kind, name in (("records", "record.json"), ("readings", "readings.jsonl"))}
         release = data / "names" / "releases" / "2026-12-22.1.json"
         release.parent.mkdir(parents=True)
-        release.write_bytes(release_body(replace(ours, files={**ours.files,
-                                                              "readings": [ours.files["readings"][0], theirs]})))
+        release.write_bytes(release_body(replace(ours, files={**ours.files, **named})))
         for draw in (1, 2):
             draw_of(data, shown, draw)
         folder = data / "names" / "scorings"
@@ -355,8 +360,8 @@ def test_the_two_reads_hold_the_marks_and_the_settled_counts(card):
 def test_the_brands_are_counted_as_the_held_list_compares_them(card, parts):
     """Rice's brand from the shown run is a lone quote, which names none; the milk's two are alike once normalised."""
     assert held(parts.runs.shown.readings, parts.runs.brands.readings) == [SNACK]
-    assert card["brands"] == {"shown": {"model": OPUS, "given": 4, "left_out": 3},
-                              "brands": {"model": SONNET, "given": 5, "left_out": 2},
+    assert card["brands"] == {"shown": {"model": OPUS, "given": 4, "none_given": 3},
+                              "brands": {"model": SONNET, "given": 5, "none_given": 2},
                               "both": 3, "agree": 2, "differ": 1}
 
 
@@ -543,6 +548,45 @@ def test_a_check_of_other_runs_is_refused(files, capsys):
     assert refused(files, capsys, check=files.sample).startswith(f"{files.sample}: a run of role compare, not check")
 
 
+def test_the_records_are_held_to_the_release_s_hashes(files, capsys):
+    """The counts and the dollars come from the runs' records, so the shown and the brands runs' must be the ones the
+    release names."""
+    for run in (files.shown, files.brands):
+        path = run / "record.json"
+        body = path.read_bytes()
+        edit_record(run, lambda record: record.update(spent_usd="1.00"))
+        assert refused(files, capsys) == f"{path}: its SHA-256 is not the release's; nothing was written\n"
+        path.write_bytes(body)
+
+
+def test_an_open_read_is_refused(files, capsys):
+    """An open read's answers can still change, and the scorecard cannot, whichever of the two draws it is."""
+    for draw, name in ((1, files.shown.name), (2, f"{files.shown.name}-2")):
+        path = files.data / "names" / "read" / name / "owner-answers.csv"
+        body = path.read_bytes()
+        flagged, spot = owner_list(CODES, *(read_marks(CODES, path.with_name(f"marks-{reader}.csv"))
+                                            for reader in ("fable", "sonnet")))
+        write_answers(path, CODES, [*flagged, *spot], {spot[0]: ("unsettled", "")})
+        assert refused(files, capsys) == (f"read {draw} is open: its answers can still change, and the scorecard "
+                                          "cannot; nothing was written\n")
+        path.write_bytes(body)
+
+
+def test_the_misses_are_written_over_no_other_file(files, capsys):
+    """--misses may be written over, so it is held to a Markdown file outside --data, where the one copy of the
+    scoring is; a link or a way round into --data is no way in."""
+    (files.root / "link.md").symlink_to(files.scoring)
+    (files.root / "folder").symlink_to(files.data / "names")
+    for path in (files.data / "misses.md", files.root / "link.md", files.root / "folder" / "misses.md",
+                 files.root / "folder" / ".." / "misses.md", files.root / "x" / ".." / "data" / "misses.md"):
+        assert refused(files, capsys, misses=path) == (
+            f"{path}: --misses is under --data, whose files are never written over: give it a file elsewhere; nothing "
+            "was written\n"), path
+    for path in (files.scoring, files.root / "misses", files.root / "misses.json", files.root / "misses.md.txt"):
+        assert refused(files, capsys, misses=path) == (
+            f"{path}: --misses is not a Markdown file, whose name ends in .md; nothing was written\n"), path
+
+
 def test_a_read_that_is_not_there_whole_is_refused(files, capsys):
     """Both draws are read, as the read's own commands read them."""
     for name in (files.shown.name, f"{files.shown.name}-2"):
@@ -598,8 +642,11 @@ def test_the_sample_s_length_limit_is_said_beside_its_row(card, parts):
     text = report(card).splitlines()
     begin = text.index("A comparison on a sample: the new search again, with one model's names at a time, for the "
                        "same 7 products alone.")
-    assert text[begin + 1:begin + 5] == [
-        "A name is usable when it passed every check and its product was on the site's list on 2026-11-23.",
+    assert text[begin + 1:begin + 6] == [
+        "Compare these rows with one another and not with row C: here only the sample's products carry a model's name.",
+        "A name counts as usable when its answer broke none of the written rules and its product was on the site's "
+        "list on 2026-11-23. Names held back from the pages count too, here and in row C, since search still finds a "
+        "product by them.",
         f"{OPUS}: a usable name for 5 of the 7; of its full run's 20,000 answers, 5 cut off at the length limit and 40 "
         "dropped for breaking a rule.",
         f"{HAIKU}: a usable name for 4 of the 7; of its 2,000 answers, 120 cut off at the length limit and 30 dropped "
@@ -636,8 +683,8 @@ def test_the_counts_as_printed(card, made):
     text = report(card).splitlines()
     for line in (
         "Scorecard 223005Z-scorecard-ab12, made 2026-12-25.",
-        f"Brands by {OPUS}: given for 4 products, left out for 3.",
-        f"Brands by {SONNET}: given for 5 products, left out for 2.",
+        f"Brands by {OPUS}: given for 4 products, no brand given for 3.",
+        f"Brands by {SONNET}: given for 5 products, no brand given for 2.",
         "Both gave a brand for 3 products: the same for 2, different for 1.",
         "English names held back in release 2026-12-22.1: 3. For two different brands, 1; by the check, 1; by hand, 1.",
         "Sizes the model read, against the site's list (the registry) of 2026-11-25, for 6 products: agree, 0; no size "
@@ -645,8 +692,8 @@ def test_the_counts_as_printed(card, made):
         "a weight, 0; a real difference, 0. Left out, no longer on that list: 1.",
         "Each run's answers, from its own record. An answer that breaks a rule is dropped, and one can break several.",
         f"The names on the site ({OPUS}, run {made.shown.name}): 20,000 sent, 19,990 answered, 3 refused, 5 cut off, 2 "
-        "failed another way; 40 answers dropped for the rules they broke (brand: not in the input, 15; en: a number "
-        "not in the input, 30).",
+        "failed another way; 40 answers dropped: a number in the English name that the chains' files do not give, 30; "
+        "a brand that is not in the chains' files, 15.",
         f"The second reader, for the brands ({SONNET}, run {made.brands.name}): 20,000 sent, 19,993 answered, 0 "
         "refused, 7 cut off; 0 answers dropped.",
         "The everyday, brand and English searches were written by Grok 4.7.",
@@ -665,6 +712,62 @@ def test_the_counts_as_printed(card, made):
                 f"only {second}, {pair['only'][second]['count']}.") in text
 
 
+def returned(function) -> list[ast.expr]:
+    """What each return of a function gives, as its source writes it."""
+    return [node.value for node in ast.walk(ast.parse(inspect.getsource(function))) if isinstance(node, ast.Return)]
+
+
+def appended(function) -> list[ast.expr]:
+    """What a function's source appends to its list."""
+    return [node.args[0] for node in ast.walk(ast.parse(inspect.getsource(function)))
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "append"]
+
+
+def worded(node: ast.expr, module) -> str:
+    """The words of a string a source writes out, or names; a value put in one reads as {}."""
+    if isinstance(node, ast.Name):
+        return getattr(module, node.id)
+    if isinstance(node, ast.JoinedStr):
+        return "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+    assert isinstance(node, ast.Constant) and isinstance(node.value, str), ast.dump(node)
+    return node.value
+
+
+def test_the_rules_in_print_are_every_rule_an_answer_can_break():
+    """Read from the source of the checks (`shopper.readings`, and the check's own): a rule added, dropped or reworded
+    there fails here until the table has its plain words."""
+    module = shopper_readings
+    rules = {worded(node, module) for node in returned(module.from_answer) if not isinstance(node, ast.Call)}
+    rules |= {worded(node, module) for function in (module.text_problems, module.input_problems)
+              for node in appended(function)}
+    rules |= {worded(node.elts[0], module) for node in returned(module.he_problems) if node.elts}
+    assert len(rules) == 25                                                                   # the premise
+    page = {worded(node, module) for node in ast.walk(ast.parse(inspect.getsource(module.page_problems)))
+            if isinstance(node, ast.JoinedStr)}
+    assert page == {"a never phrase: {}", "the word {}"}
+    assert set(RULES) == rules | {names_check.NOT_A_VERDICT, "en: markup: < or >"}
+    plain = list(RULES.values())
+    assert len(set(plain)) == len(plain) and all(page_problems(words) == [] for words in plain)
+
+
+def test_a_run_s_dropped_answers_are_told_in_plain_words(files, capsys, parts):
+    """The most frequent first; the page's own rules, which quote what they found, told as one each; the JSON keeps the
+    record's names; and a rule with no plain words is refused, with nothing written, never printed as it is."""
+    dropped = {"size: a unit not in UNITS": 2, "en: a web address": 9, "en: the word 'us'": 1, "en: the word 'our'": 3,
+               "en: a never phrase: 'best deal'": 1, "en: a never phrase: 'scam'": 1}
+    assert all(f"en: {problem}" in dropped for text in ("us, our scam", "the best deal")
+               for problem in page_problems(text))                                            # the premise
+    runs = replace(parts.runs, sample=with_record(parts.runs.sample, dropped=dropped, dropped_answers=16))
+    card = card_of(parts, runs=runs)
+    assert next(run for run in card["answers"] if run["which"] == "sample")["dropped_by_rule"] == dropped
+    [line] = lines_of(card, "The sample (")
+    assert line.endswith("16 answers dropped: a web address in the English name, 9; an English name that speaks for "
+                         "the site, 4; a phrase the site never uses, 2; a size in a unit not allowed, 2.")
+    edit_record(files.sample, lambda record: record.update(dropped={"en: another rule": 1}))
+    assert refused(files, capsys) == ("no plain words for the rule 'en: another rule': add them to names.scorecard; "
+                                      "nothing was written\n")
+
+
 def test_projected_costs_are_labelled(card, made):
     """Every dollar figure in print stands with its kind; the projected one is never without the word."""
     costs = [line for line in report(card).splitlines() if "$" in line]
@@ -679,6 +782,7 @@ def test_the_public_words_are_plain(card, parts):
     assert page_problems(report(card)) == []
     opening = misses_doc(parts.scoring, parts.frozen).split("| Search |")[0]
     assert page_problems(opening) == [] and "$" not in opening
+    assert not re.search(r"\b(?:en|he|size|brand): |UNITS", report(card))        # no rule's name as the code has it
 
 
 # the misses
@@ -691,9 +795,18 @@ def table_of(doc: str) -> list[list[str]]:
     return [line.removeprefix("| ").removesuffix(" |").split(" | ") for line in lines[begin + 2:]]
 
 
-def test_the_misses_doc_lists_every_miss_with_its_cause(parts):
-    """A line for every held-out search row A, B or C missed, in the freeze's order, with each row's cause as the
-    scoring has it and a dash where the row found it; none for a search all three found, or of the tuning half."""
+FOUND, OUT = "-", "not among the 50: "
+
+
+def missing(search=SEARCHES[4], **causes) -> dict:
+    """Rows A, B and C of a scoring of one search, `causes` why a row missed it; a row not given found it."""
+    return {row: {"misses": [{"id": search.id, "cause": causes[row]}] if row in causes else [],
+                  "places": {search.id: None if row in causes else 1}} for row in LIVE}
+
+
+def test_the_misses_doc_lists_every_miss_with_its_reason(parts):
+    """A line for every held-out search row A, B or C missed, in the freeze's order, with each row's reason and a dash
+    where the row found it; none for a search all three found, or of the tuning half."""
     causes = {row: {miss["id"]: miss["cause"] for miss in parts.scoring["rows"][row]["misses"]} for row in LIVE}
     missed = set().union(*causes.values())
     lines = table_of(misses_doc(parts.scoring, parts.frozen))
@@ -701,42 +814,76 @@ def test_the_misses_doc_lists_every_miss_with_its_cause(parts):
     held_out = [search for search in SEARCHES if search.barcode != TEA]
     assert 0 < len(lines) < len(held_out) and lines[0][0] == SEARCHES[0].id                 # the premise
     texts = {search.id: search for search in SEARCHES}
+    cells = {None: FOUND, f"{OUT}today's search does not find it": "not found",
+             f"{OUT}a word starts no token of it": "a word it lacks"}
     for search, text, barcode, *found in lines:
         assert (text, barcode) == (texts[search].text, texts[search].barcode)
-        assert found == [causes[row].get(search, "-") for row in LIVE]
-    assert any("-" in line[3:] for line in lines)
+        assert found == [cells[causes[row].get(search)] for row in LIVE]
+    assert {cell for line in lines for cell in line[3:]} == set(cells.values())
     # a line for a search one row alone missed, whichever it is
     for row in LIVE:
-        rows = {name: {"misses": [{"id": SEARCHES[4].id, "cause": "shown at 11"}] if name == row else []}
-                for name in LIVE}
-        assert table_of(misses_doc({"rows": rows}, parts.frozen)) == [
-            [SEARCHES[4].id, "לחם", LOAF, *("shown at 11" if name == row else "-" for name in LIVE)]]
+        assert table_of(misses_doc({"rows": missing(**{row: "shown at 11"})}, parts.frozen)) == [
+            [SEARCHES[4].id, "לחם", LOAF, *("place 11" if name == row else FOUND for name in LIVE)]]
 
 
 def test_the_misses_doc_opens_in_plain_words(parts):
-    title, _, opening, *_ = misses_doc(parts.scoring, parts.frozen).splitlines()
-    assert title == "# Every search that missed"
-    assert opening == (
-        "Each search in the test looks for one product, and it is a miss when that product is not among the first 10 "
-        "results. The last three columns are three versions of the site's search: A is the site's search before the "
-        "change, B is the new search over the names the chains publish, and C is the new search with the AI's English "
-        "and Hebrew names as well. Each says why that version missed, or has a dash where it found the product; "
-        "\"today's\" means version A's, and a \"token\" is one word of a product's names.")
+    """What the page covers, and what it does not; how many searches were scored and how many each version missed; what
+    a dash and each reason mean, every reason the table can hold among them."""
+    doc = misses_doc(parts.scoring, parts.frozen)
+    opening = doc[:doc.index("| Search |")]
+    assert opening.startswith("\n".join([
+        "# Every miss in the half of the test kept apart", "",
+        "Half of the test's searches were kept apart while the names and the search were tuned, and scored at the end. "
+        "This page lists every miss among those; the misses in the other half are not here. Each search looks for one "
+        "product, and it is a miss when that product is not among the first 10 results.", "",
+        "Three versions of the site's search were scored on the same 11 searches:", "",
+        "- A, the site's search before the change, missed 9.",
+        "- B, the new search over the names the chains publish, missed 4.",
+        "- C, the new search with the AI's English and Hebrew names as well, missed 1.", "",
+        "The table has a line for each search that at least one version missed. A dash means that version found the "
+        "product. The reasons for a miss:", "",
+        "- \"place 14\": the product was shown, but in 14th place, past the first 10.",
+        "- \"not found\": "]))
+    listed = [line.split('"')[1] for line in opening.splitlines() if line.startswith('- "')]
+    assert listed == ["place 14", *(cell for cell, _ in REASONS.values())]
+    assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
+    assert all(len(cell) <= 25 for cell in listed)
 
 
-def test_nothing_in_a_search_acts_as_markdown_or_html(parts):
+def test_the_reasons_are_every_cause_the_scorer_gives():
+    """Read from the scorer's own source: a cause added, dropped or reworded there fails here until the table of
+    reasons has it."""
+    given = {worded(node.value, names_score) for node in ast.walk(ast.parse(inspect.getsource(names_score.misses)))
+             if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "cause"}
+    inner = {OUT + worded(node, names_score) for node in returned(names_score._cause)}
+    made_up = {"shown at {}", f"{OUT}{{}}"}
+    assert made_up < given and len(inner) == 6                                                # the premise
+    assert set(REASONS) == (given - made_up) | inner
+    assert len({cell for cell, _ in REASONS.values()}) == len(REASONS)
+
+
+def test_a_cause_with_no_plain_words_is_refused(files, capsys, parts):
+    """Never printed as the scorer has it, and nothing is written."""
+    for cause in ("another cause", f"{OUT}another cause", "50 better matches", "shown at", "shown at 11 or so"):
+        with pytest.raises(ScorecardRefused, match=f"^no plain words for the scorer's cause '{cause}': add them"):
+            misses_doc({"rows": missing(B=cause)}, parts.frozen)
+    edited(files, lambda record: record["rows"]["C"]["misses"][0].update(cause="another cause"))
+    assert refused(files, capsys) == ("no plain words for the scorer's cause 'another cause': add them to "
+                                      "names.scorecard; nothing was written\n")
+
+
+def test_nothing_in_a_search_acts_as_markdown_or_html():
     """Each character Markdown, GitHub's included, or HTML would act on is a character reference, and a line break a
-    space, so a search's text is one cell and shows as typed; Hebrew, quotes and digits stay as they are. A cause is
-    held to the same."""
+    space, so a search's text is one cell and shows as typed; Hebrew, quotes and digits stay as they are."""
     marks = "|`*_[]<>&\\~$"
     text = f"חלב \"3%\" {marks} שלם\n| x |\r\ny\u2028z"
     search = Search("1-everyday", "1", 2, "everyday", "1", text)
     frozen = Frozen(DAY, (), {}, (search,), {"1": "held_out"}, {}, {})
-    rows = {row: {"misses": [{"id": search.id, "cause": "a|b"}]} for row in LIVE}
-    doc = misses_doc({"rows": rows}, frozen)
+    doc = misses_doc({"rows": missing(search, A="shown at 50", C="shown at 11")}, frozen)
     shown = "".join(f"&#{ord(mark)};" for mark in marks)
-    assert table_of(doc) == [["1-everyday", f"חלב \"3%\" {shown} שלם &#124; x &#124; y z", "1", *["a&#124;b"] * 3]]
-    assert doc.endswith(" |\n") and len(doc.splitlines()) == 7
+    assert table_of(doc) == [["1-everyday", f"חלב \"3%\" {shown} שלם &#124; x &#124; y z", "1", "place 50", FOUND,
+                              "place 11"]]
+    assert doc.endswith(" |\n") and doc[doc.index("| Search |"):].count("\n") == 3
 
 
 # its put

@@ -6,21 +6,24 @@ What it is made from. The held-out scoring (`names.score`), whole: rows A, B, C,
 its `runs`. The release that scoring names, by its file's SHA-256. The freeze, by its SHA-256. The runs, found by their
 ids under --data's names/runs/ and each held to the readings the scoring names (`runs_of`): the shown run (row C), the
 two later readings (C2, C3), the release's brands run and the run of the sample alone, the last two among the sample's
-rows. The check of the shown and the brands run (`names.check.check_of`). The two draws of the read, marked and tallied
-by `names.read`. Anything else is refused (ScorecardRefused, or the refusal of the module that reads it), with nothing
-written.
+rows; the shown and the brands runs' records, which the counts and the dollars come from, are held to the release's
+SHA-256s too (`names.release.check_records`). The check of the shown and the brands run (`names.check.check_of`). The
+two draws of the read, marked and tallied by `names.read`, neither of them open: an open read's answers can still
+change, and the scorecard cannot. Anything else is refused (ScorecardRefused, or the refusal of the module that reads
+it), with nothing written.
 
 What it holds (`scorecard`), a JSON object:
   - "live": rows A, B and C, each what it is in words and its cells as the scoring holds them; "later_readings": C2 and
     C3 the same way; "sample": the comparison on a sample, its size, then a row a model, the shown run's model first and
     the others by model id: the products of the sample it gave a usable name (the scoring's count: a reading that
-    passes the checks, of a product in that day's registry), and how many of its answers were cut off or dropped, of all
-    its run was sent, "of" saying whether that is a full run or the sample;
+    breaks no written rule, of a product in that day's registry, whether or not the release holds the name back, since
+    search files a held name too), and how many of its answers were cut off or dropped, of all its run was sent, "of"
+    saying whether that is a full run or the sample;
   - "only_one_found": for A and B, B and C, A and C, the searches one of the two found among the first 10 and the other
     did not, each way;
   - "reads": each draw's result, the owner's settled counts and each reader's marks, the names that add a kind apart
     from the faults;
-  - "brands": given and left out, for the shown and the brands run, a brand that normalises to nothing being none
+  - "brands": given and none given, for the shown and the brands run, a brand that normalises to nothing being none
     (`names.release.held`'s rule), and of the products both gave one, how many agree and how many differ; "held": the
     release's held list by why: the two brands differ, else the check holds the name back, else by hand;
   - "sizes": `names.tune.size_table` of the shown run against the registry of the run's own day, which holds the
@@ -36,19 +39,27 @@ What it holds (`scorecard`), a JSON object:
   - "rests_on": the scoring's id, key and SHA-256, the freeze's SHA-256, the registry's day, row A's commit, the
     scorer's commit and the release's id.
 
-The print (`report`) is worked from that object alone, a line a fact; the ids of `only_one_found` stay in the file. A
-sample row whose model had CUT_OFF_SHARE of its answers or more cut off says that it partly measures the length limit,
-with the other models' counts.
+The print (`report`) is worked from that object alone, a line a fact; the ids of `only_one_found` stay in the file. The
+rules a dropped answer broke are printed in the words of RULES and PAGE_RULES, the JSON keeping the record's. A sample
+row whose model had CUT_OFF_SHARE of its answers or more cut off says that it partly measures the length limit, with the
+other models' counts.
 
-The misses (`misses_doc`): Markdown, a line for every held-out search that row A, B or C missed, in the freeze's order.
-A search's text is another's, so every character Markdown or HTML would act on goes in as a character reference, and a
-line break as a space (`_cell_text`).
+The misses (`misses_doc`): Markdown. It says which half of the test it covers, how many searches were scored and how
+many each of rows A, B and C missed, and what each reason means; then a line for every held-out search one of them
+missed, in the freeze's order. A search's text is another's, so every character Markdown or HTML would act on goes in as
+a character reference, and a line break as a space (`_cell_text`). A cause is told in the words of REASONS, the scoring
+keeping the scorer's.
+
+Public words. REASONS holds every cause `names.score` gives, and RULES with PAGE_RULES every rule an answer can break
+(`shopper.readings`, `names.check`): the tests read both from those modules' source. A cause or a rule with no words
+here is refused, never printed as the code has it.
 
 A scorecard is put once (`put_scorecard`), at the key its path under --data mirrors: names/scorecards/<the Israel day it
 was made>/<its id>.json, the id `collector.run.new_run_id(made, "scorecard")` (`put_key`).
 """
 import json
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -57,8 +68,8 @@ from pathlib import Path
 
 from names.batch import COMPARE, READINGS
 from names.check import Checked, held_back
-from names.read import PASS_WRONG, READERS, Tally
-from names.release import BRANDS, ISRAEL, RUNS, SHOWN, Run, _ref, _sha256, held, run_of
+from names.read import OPEN, PASS_WRONG, READERS, Tally
+from names.release import BRANDS, ISRAEL, RUNS, SHOWN, Run, _ref, _sha256, check_records, held, run_of
 from names.score import FIRST, SCORINGS, scoring_key
 from names.searches import HELD_OUT, STYLES, Frozen
 from names.tune import SIZE_ROWS, size_table
@@ -101,6 +112,62 @@ FAULT_WORDS = {"wrong": "wrong", "missing": "leaving out something that matters"
                "style": "in unnatural English"}
 BRAND_SAID = {"right": "right", "common_word": "an ordinary word taken for a brand", "other_brand": "another brand",
               "left_out": "left out", "invented": "invented", "none": "none to give"}
+# Why a version of the search missed a product: the scorer's cause (`names.score.misses`), then its words in the misses'
+# table and what they mean. Beside these, "shown at <n>" is told as "place <n>".
+OUT = "not among the 50: "
+REASONS = {
+    f"{OUT}today's search does not find it": ("not found", "A does not find the product by these words."),
+    f"{OUT}today's list was full": (
+        "A's list was full", "A already showed 50 products, the most a search shows, and this was not one of them. B "
+        "and C keep all that A shows, so they had no room to add it."),
+    f"{OUT}a word starts no token of it": (
+        "a word it lacks", "one of the words searched for is not in the product's names, as a whole word or as the "
+        "start of one."),
+    f"{OUT}50 better matches": ("outranked", "a list holds 50 products, and others came ahead of this one."),
+    f"{OUT}no word file read holds it": (
+        "not reached", "when a word is typed only in part, the search looks at 50 of the products that fit it, and for "
+        "a single letter at none. This product was not among them."),
+    f'{OUT}dropped: a "without" search it does not fit': (
+        "not said to be without", "the search asks for a product without something, such as sugar, and no name "
+        "shoppers see says that this product is without it. It is left out on purpose."),
+    f"{OUT}nothing added: the search names a second thing": (
+        "two things named", "the search asks for a product without something and also names a second thing, which "
+        "could be one more to avoid. Only strict matches are shown then, and this product was not one."),
+}
+SHOWN_AT = re.compile("shown at ([0-9]+)")
+# The rules a dropped answer broke, in plain words: by the rule's name in the run's record, or, for the page's own
+# rules, whose names quote what they found, by its form.
+RULES = {
+    "answer: not an object of en, he, brand and size": "an answer not in the form asked for",
+    "en: not a string": "an English name that is not text",
+    "he: not a list of strings": "Hebrew names not in the form asked for",
+    "brand: not a string": "a brand that is not text",
+    "size: not an object of amount and unit, both strings": "a size not in the form asked for",
+    "size: amount not a plain decimal": "a size that is not a plain number",
+    "en: not 3 to 60 characters": "an English name too short or too long",
+    "en: a character outside its set": "a character not allowed in the English name",
+    "en: ends on a joining word": "an English name that stops at a joining word, such as \"with\"",
+    "en: a web address": "a web address in the English name",
+    "en: a weight or a volume after a number": "a weight or a volume in the English name",
+    "en: a number not in the input": "a number in the English name that the chains' files do not give",
+    "en: markup: < or >": "an angle bracket in the English name",
+    "he: more than three names": "more than three Hebrew names",
+    "he: a name not 2 to 30 characters": "a Hebrew name too short or too long",
+    "he: a character outside its set": "a character not allowed in a Hebrew name",
+    "he: two names alike once normalised": "two Hebrew names that are the same",
+    "he: a name equal to a published one, once normalised": "a Hebrew name the chains publish already",
+    "brand: over 30 characters": "a brand too long",
+    "brand: a character outside its set": "a character not allowed in the brand",
+    "brand: not in the input": "a brand that is not in the chains' files",
+    "size: not above zero": "a size of zero or less",
+    "size: past its bounds": "a size no product could have",
+    "size: a unit not in UNITS": "a size in a unit not allowed",
+    "a control character": "a character that does not print",
+    "markup: < or >": "an angle bracket",
+    "answer: not an object of a note and a verdict, fits or doubtful": "a verdict not in the form asked for",
+}
+PAGE_RULES = ((re.compile("en: a never phrase: .+"), "a phrase the site never uses"),
+              (re.compile("en: the word .+"), "an English name that speaks for the site"))
 ACTIVE = re.compile(r"[|`*_\[\]<>&\\~$]")       # what Markdown, GitHub's included, or HTML would act on
 FOUND = "-"                                     # a row that found the search, in the misses' table
 
@@ -141,6 +208,16 @@ def sample_rows(scoring: Mapping) -> list[str]:
     return sorted((row for row in scoring["rows"] if row.startswith(SAMPLE)), key=lambda row: (row != own, row))
 
 
+def refuse_misses(data: Path, path: Path) -> None:
+    """ScorecardRefused for a document of misses that is not a Markdown file outside --data, links followed: it is
+    written over, and --data holds files with no other copy."""
+    if path.suffix != ".md":
+        raise ScorecardRefused(f"{path}: --misses is not a Markdown file, whose name ends in .md; nothing was written")
+    if any(folder.exists() and folder.samefile(data) for folder in path.resolve().parents):
+        raise ScorecardRefused(f"{path}: --misses is under --data, whose files are never written over: give it a file "
+                               "elsewhere; nothing was written")
+
+
 def refuse_scoring(path: Path, scoring: Mapping, release_sha256: str, freeze_sha256: str) -> None:
     """ScorecardRefused unless the scoring read from `path` is a whole held-out one, of the release and the freeze with
     these SHA-256s (the module's docstring)."""
@@ -178,6 +255,7 @@ def _run(data: Path, entry: Mapping, role: str) -> Run:
 
 def runs_of(data: Path, scoring: Mapping, release: ReleaseFile) -> Runs:
     """The scoring's runs (the module's docstring), its brands run the one whose readings the release names second."""
+    check_records(data, release, "written")
     entries = scoring["runs"]
     _, *others = sample_rows(scoring)
     named = release.files["readings"][1].sha256
@@ -226,20 +304,25 @@ def _only_one_found(rows: Mapping) -> list[dict]:
 
 
 def _read(drawn: Mapping, counted: Tally) -> dict:
-    """A draw's read: its result, what the owner settled and each reader's marks, the kind added apart."""
+    """A draw's read: its result, what the owner settled and each reader's marks, the kind added apart. ScorecardRefused
+    for an open one (the module's docstring)."""
+    draw = drawn.get("draw", 1)
+    if counted.result == OPEN:
+        raise ScorecardRefused(f"read {draw} is open: its answers can still change, and the scorecard cannot; nothing "
+                               "was written")
     readers = [{"reader": name, "model": READERS[name], "faults": {mark: counts[mark] for mark in FAULT_WORDS},
                 "brand": counts["brand"], "adds_kind": counts["adds_kind"]} for name, counts in counted.readers.items()]
-    return {"draw": drawn.get("draw", 1), "names": len(drawn["codes"]), "checker": drawn.get("checker"),
+    return {"draw": draw, "names": len(drawn["codes"]), "checker": drawn.get("checker"),
             "result": counted.result, "wrong": counted.wrong, "passes_at_most": PASS_WRONG,
             "unsettled": counted.unsettled, "called_wrong": counted.flagged, "at_random": counted.spot,
             "wrong_at_random": counted.spot_wrong, "readers": readers}
 
 
 def _brands(shown: Run, brands: Run) -> dict:
-    """Brands given, left out, agreed on and different (the module's docstring)."""
+    """Brands given, none given, agreed on and different (the module's docstring)."""
     given = [{code for code, reading in run.readings.items() if normalize(reading.brand)} for run in (shown, brands)]
     both, differ = len(given[0] & given[1]), len(held(shown.readings, brands.readings))
-    return {**{name: {"model": run.marks["model"], "given": len(codes), "left_out": len(run.readings) - len(codes)}
+    return {**{name: {"model": run.marks["model"], "given": len(codes), "none_given": len(run.readings) - len(codes)}
                for name, run, codes in zip(("shown", "brands"), (shown, brands), given)},
             "both": both, "agree": both - differ, "differ": differ}
 
@@ -346,7 +429,11 @@ def _sample_lines(sample: Mapping, day: str) -> list[str]:
     size, rows = sample["products"], sample["rows"]
     lines = [f"{sample['label'].capitalize()}: the new search again, with one model's names at a time, for the same "
              f"{size:,} products alone.",
-             f"A name is usable when it passed every check and its product was on the site's list on {day}."]
+             "Compare these rows with one another and not with row C: here only the sample's products carry a model's "
+             "name.",
+             "A name counts as usable when its answer broke none of the written rules and its product was on the "
+             f"site's list on {day}. Names held back from the pages count too, here and in row C, since search still "
+             "finds a product by them."]
     for row in rows:
         said = row["answers"]
         whose = "its full run's" if said["of"] == FULL_RUN else "its"
@@ -383,13 +470,26 @@ def _read_lines(read: Mapping) -> list[str]:
     return [*lines, f"{name}, names that add what kind of product it is, counted apart since it is no fault: {kinds}."]
 
 
+def _plain_rule(rule: str) -> str:
+    """A rule an answer broke, in plain words; ScorecardRefused for one with none (the module's docstring)."""
+    if rule in RULES:
+        return RULES[rule]
+    for form, words in PAGE_RULES:
+        if form.fullmatch(rule):
+            return words
+    raise ScorecardRefused(f"no plain words for the rule {rule!r}: add them to names.scorecard; nothing was written")
+
+
 def _answer_line(run: Mapping) -> str:
-    """A run's answers on one line."""
-    rules = _listed(dict(sorted(run["dropped_by_rule"].items())))
+    """A run's answers on one line, the rules the dropped ones broke in plain words, the most frequent first."""
+    broken = Counter()
+    for rule, count in run["dropped_by_rule"].items():
+        broken[_plain_rule(rule)] += count
+    rules = _listed(dict(sorted(broken.items(), key=lambda told: (-told[1], told[0]))))
     failed = f", {run['failed']:,} failed another way" if run["failed"] else ""
     return (f"{RUN_WORDS[run['which']].capitalize()} ({run['model']}, run {run['run']}): {run['sent']:,} sent, "
             f"{run['answered']:,} answered, {run['refused']:,} refused, {run['cut_off']:,} cut off{failed}; "
-            f"{run['dropped']:,} answers dropped{f' for the rules they broke ({rules})' if rules else ''}.")
+            f"{run['dropped']:,} answers dropped{f': {rules}' if rules else ''}.")
 
 
 def _money(cost: Mapping) -> str:
@@ -417,8 +517,8 @@ def report(card: Mapping) -> str:
          f"only {second}, {pair['only'][second]['count']:,}."
          for pair in card["only_one_found"] for first, second in [pair["rows"]]],
         *(_read_lines(read) for read in card["reads"]),
-        [*(f"Brands by {brands[name]['model']}: given for {brands[name]['given']:,} products, left out for "
-           f"{brands[name]['left_out']:,}." for name in ("shown", "brands")),
+        [*(f"Brands by {brands[name]['model']}: given for {brands[name]['given']:,} products, no brand given for "
+           f"{brands[name]['none_given']:,}." for name in ("shown", "brands")),
          f"Both gave a brand for {brands['both']:,} products: the same for {brands['agree']:,}, different for "
          f"{brands['differ']:,}.",
          f"English names held back in release {rests['release']}: {kept['names']:,}. For two different brands, "
@@ -453,18 +553,35 @@ def _cell_text(text: str) -> str:
     return ACTIVE.sub(lambda found: f"&#{ord(found[0])};", " ".join(text.splitlines()))
 
 
+def _reason(cause: str) -> str:
+    """The scorer's cause of a miss as the table tells it; ScorecardRefused for one with no plain words."""
+    place = SHOWN_AT.fullmatch(cause)
+    if place:
+        return f"place {place[1]}"
+    if cause not in REASONS:
+        raise ScorecardRefused(f"no plain words for the scorer's cause {cause!r}: add them to names.scorecard; nothing "
+                               "was written")
+    return REASONS[cause][0]
+
+
 def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
     """The document of misses (the module's docstring)."""
-    causes = {row: {miss["id"]: miss["cause"] for miss in scoring["rows"][row]["misses"]} for row in LIVE}
+    rows = scoring["rows"]
+    reasons = {row: {miss["id"]: _reason(miss["cause"]) for miss in rows[row]["misses"]} for row in LIVE}
     lines = [f"| {search.id} | {_cell_text(search.text)} | {search.barcode} | "
-             + " | ".join(_cell_text(causes[row].get(search.id, FOUND)) for row in LIVE) + " |"
-             for search in frozen.searches if any(search.id in found for found in causes.values())]
+             + " | ".join(reasons[row].get(search.id, FOUND) for row in LIVE) + " |"
+             for search in frozen.searches if any(search.id in found for found in reasons.values())]
     return "\n".join([
-        "# Every search that missed", "",
-        f"Each search in the test looks for one product, and it is a miss when that product is not among the first "
-        f"{FIRST} results. The last three columns are three versions of the site's search: A is {WHAT['A']}, B is "
-        f"{WHAT['B']}, and C is {WHAT['C']}. Each says why that version missed, or has a dash where it found the "
-        "product; \"today's\" means version A's, and a \"token\" is one word of a product's names.", "",
+        "# Every miss in the half of the test kept apart", "",
+        "Half of the test's searches were kept apart while the names and the search were tuned, and scored at the end. "
+        "This page lists every miss among those; the misses in the other half are not here. Each search looks for one "
+        f"product, and it is a miss when that product is not among the first {FIRST} results.", "",
+        f"Three versions of the site's search were scored on the same {len(rows['A']['places']):,} searches:", "",
+        *(f"- {row}, {WHAT[row]}, missed {len(rows[row]['misses']):,}." for row in LIVE), "",
+        "The table has a line for each search that at least one version missed. A dash means that version found the "
+        "product. The reasons for a miss:", "",
+        f"- \"place 14\": the product was shown, but in 14th place, past the first {FIRST}.",
+        *(f"- \"{cell}\": {meaning}" for cell, meaning in REASONS.values()), "",
         "| Search | Text | Barcode | A | B | C |", "|---|---|---|---|---|---|", *lines]) + "\n"
 
 
@@ -475,9 +592,10 @@ def scorecard_key(made: datetime, card_id: str) -> str:
     return f"{SCORECARDS}{made.astimezone(ISRAEL).date().isoformat()}/{card_id}.json"
 
 
-def put_key(data: Path, path: Path, body: bytes) -> str:
-    """The key the scorecard at `path` is put at, its path under --data; ScorecardRefused when the file is not a
-    scorecard, or is not where `names scorecard make` wrote it."""
+def put_key(data: Path, path: Path, body: bytes, undone: str = "put") -> str:
+    """The key the scorecard at `path` is put at, and a release names it by: its path under --data. ScorecardRefused,
+    saying what was not done (`undone`), when the file is not a scorecard, or is not where `names scorecard make` wrote
+    it."""
     try:
         card = json.loads(body)
         if type(card) is not dict or set(card) != FIELDS or not SCORECARD_ID.fullmatch(card["id"]):
@@ -487,11 +605,11 @@ def put_key(data: Path, path: Path, body: bytes) -> str:
             raise ValueError
     except (ValueError, TypeError):      # not JSON or UTF-8, a field missing, more or of another kind
         raise ScorecardRefused(f"{path}: not a scorecard, as names scorecard make writes one; nothing was "
-                               "put") from None
+                               f"{undone}") from None
     key = _ref(data, path).key
     if key != scorecard_key(made, card["id"]):
         raise ScorecardRefused(f"{path}: not at {scorecard_key(made, card['id'])} under --data, where names scorecard "
-                               "make wrote it; nothing was put")
+                               f"make wrote it; nothing was {undone}")
     return key
 
 

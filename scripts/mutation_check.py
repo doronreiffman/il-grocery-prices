@@ -656,6 +656,9 @@ NAMES_SCORECARD = ("offline/names/scorecard.py", ["tests/test_names_scorecard.py
 NAMES_MAIN_FOR_SCORECARD = ("offline/names/__main__.py", ["tests/test_names_scorecard.py"])
 NAMES_CHECK_FOR_SCORECARD = ("offline/names/check.py", ["tests/test_names_scorecard.py"])
 NAMES_SCORECARD_FOR_SCORE = ("offline/names/scorecard.py", ["tests/test_names_score.py"])
+# The scorer's causes and an answer's rules, which the scorecard's tables of plain words must hold, each one.
+NAMES_SCORE_FOR_SCORECARD = ("offline/names/score.py", ["tests/test_names_scorecard.py"])
+SHOP_READINGS_FOR_SCORECARD = ("src/shopper/readings.py", ["tests/test_names_scorecard.py"])
 
 # The run loop's take of a row, in three parts, for the mutations that move how far a page counts as taken (q21 run).
 _RUN_TAKEN = ('        if self.result.pages:  # first: a row of another day, a repeat or one never downloaded was still listed\n'
@@ -6489,7 +6492,7 @@ MUTATIONS = {
     'a change over a shown release made search-only (q50 release)': (NAMES_RELEASE, '    return replace(base, id=release_id(now, stored),', '    return replace(base, shown=False, id=release_id(now, stored),'),
     'a record of another role put in a release (q50 release)': (NAMES_RELEASE, '        if record["role"] != role:\n', '        if False:\n'),
     "a draft's fingerprints not checked against its records (q50 release)": (NAMES_RELEASE, '        if _marks(record) != release.fingerprints[role]:\n', '        if False:\n'),
-    "a record's local copy unchecked at put (q50 release)": (NAMES_RELEASE, '            raise ReleaseRefused(f"{data / ref.key}: its SHA-256 is not the release\'s; nothing was put")\n', '            pass\n'),
+    "a record's local copy unchecked at put (q50 release)": (NAMES_RELEASE, '            raise ReleaseRefused(f"{data / ref.key}: its SHA-256 is not the release\'s; nothing was {undone}")\n', '            pass\n'),
     'a decision other than show, hold or empty taken (q50 release)': (NAMES_RELEASE, '        if decision not in DECISIONS:\n', '        if False:\n'),
     'a barcode twice taken (q50 release)': (NAMES_RELEASE, '        if code in seen:\n', '        if False:\n'),
     'a barcode not held taken (q50 release)': (NAMES_RELEASE, '        if code not in allowed:\n', '        if False:\n'),
@@ -6544,11 +6547,11 @@ MUTATIONS = {
     'a held barcode let go by change --hold (q50 release)': (NAMES_MAIN_FOR_RELEASE, '- cleared) | by_hand}', '- cleared) ^ by_hand}'),
     'a change that holds none by hand reading the names file (q50 release)': (NAMES_RELEASE, '    if not codes:\n        return set()\n', ''),
     # The scorecard added to a release by change (q50 Task 22).
-    'change --scorecard ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    if args.scorecard is not None:\n        changes["files"]', '    if False:\n        changes["files"]'),
-    "a scorecard added in place of the release's files (q50 release)": (NAMES_MAIN_FOR_RELEASE, '{**base.files, SCORECARD: _ref(args.data, args.scorecard)}', '{SCORECARD: _ref(args.data, args.scorecard)}'),
-    'a second scorecard over a release raised, not stopped (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    except ValueError as error:          # its own rule', '    except KeyError as error:          # its own rule'),
+    'change --scorecard ignored (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    if added is not None:\n', '    if False:\n'),
+    "a scorecard added in place of the release's files (q50 release)": (NAMES_MAIN_FOR_RELEASE, '{**base.files, SCORECARD: added}', '{SCORECARD: added}'),
+    'a second scorecard over a release raised, not stopped (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    except FileReplaced as error:        # its own rule', '    except KeyError as error:        # its own rule'),
     "a second scorecard over a release put in the first's place (q50 release)": (NAMES_MAIN_FOR_RELEASE, '    try:\n        draft = changed(base, made,', '    try:\n        base = replace(base, files={**base.files, **changes.get("files", {})})\n        draft = changed(base, made,'),
-    "a change's id not later than a stored one said to be a second scorecard (q50 release)": (NAMES_MAIN_FOR_RELEASE, '    except NotLater:\n        raise\n    except ValueError as error:', '    except ValueError as error:'),
+    "a change's id not later than a stored one said to be a second scorecard (q50 release)": (NAMES_MAIN_FOR_RELEASE, '    except FileReplaced as error:        # its own rule', '    except (FileReplaced, NotLater) as error:        # its own rule'),
     # What the scorecard is made from: a whole held-out scoring, its release, its freeze, its runs and their check.
     'a tuning scoring taken (q50 scorecard)': (NAMES_SCORECARD, '    if scoring.get("half") != HELD_OUT:\n', '    if False:\n'),
     'a scoring that lacks a row taken (q50 scorecard)': (NAMES_SCORECARD, '(*LIVE, *LATER) if row not in rows]', '(*LIVE, *LATER) if False]'),
@@ -6577,7 +6580,7 @@ MUTATIONS = {
     'rows A and C not compared (q50 scorecard)': (NAMES_SCORECARD, 'PAIRS = (("A", "B"), ("B", "C"), ("A", "C"))', 'PAIRS = (("A", "B"), ("B", "C"))'),
     'the searches one row found given to the other (q50 scorecard)': (NAMES_SCORECARD, 'len(found[row] - found[other]), "searches": sorted(found[row] - found[other])}', 'len(found[other] - found[row]), "searches": sorted(found[other] - found[row])}'),
     'a name that adds a kind counted for a fault (q50 scorecard)': (NAMES_SCORECARD, '"adds_kind": counts["adds_kind"]}', '"adds_kind": counts["wrong"]}'),
-    'the second draw said to be the first (q50 scorecard)': (NAMES_SCORECARD, '{"draw": drawn.get("draw", 1),', '{"draw": 1,'),
+    'the second draw said to be the first (q50 scorecard)': (NAMES_SCORECARD, '    draw = drawn.get("draw", 1)\n', '    draw = 1\n'),
     'the check before the second draw left out (q50 scorecard)': (NAMES_SCORECARD, '"checker": drawn.get("checker"),', '"checker": None,'),
     'the first draw left out (q50 scorecard)': (NAMES_MAIN_FOR_SCORECARD, '    for draw in DRAWS:\n        asked', '    for draw in DRAWS[1:]:\n        asked'),
     'the second draw left out (q50 scorecard)': (NAMES_MAIN_FOR_SCORECARD, '    for draw in DRAWS:\n        asked', '    for draw in DRAWS[:1]:\n        asked'),
@@ -6620,8 +6623,8 @@ MUTATIONS = {
     "the marks printed in the file's order (q50 scorecard)": (NAMES_SCORECARD, '_listed({words: reader["faults"][mark] for mark, words in FAULT_WORDS.items()})', '_listed({FAULT_WORDS[mark]: count for mark, count in reader["faults"].items()})'),
     'the day printed in UTC (q50 scorecard)': (NAMES_SCORECARD, 'datetime.fromisoformat(card["made"]).astimezone(ISRAEL).date()', 'datetime.fromisoformat(card["made"]).date()'),
     # The document of misses.
-    'a miss left out (q50 scorecard)': (NAMES_SCORECARD, 'if any(search.id in found for found in causes.values())]', 'if all(search.id in found for found in causes.values())]'),
-    'a search all three rows found listed (q50 scorecard)': (NAMES_SCORECARD, '             for search in frozen.searches if any(search.id in found for found in causes.values())]', '             for search in frozen.searches]'),
+    'a miss left out (q50 scorecard)': (NAMES_SCORECARD, 'if any(search.id in found for found in reasons.values())]', 'if all(search.id in found for found in reasons.values())]'),
+    'a search all three rows found listed (q50 scorecard)': (NAMES_SCORECARD, '             for search in frozen.searches if any(search.id in found for found in reasons.values())]', '             for search in frozen.searches]'),
     "the misses out of the freeze's order (q50 scorecard)": (NAMES_SCORECARD, 'for search in frozen.searches if any(', 'for search in sorted(frozen.searches, key=lambda search: search.id) if any('),
     'a row that found the search left empty (q50 scorecard)': (NAMES_SCORECARD, 'FOUND = "-"', 'FOUND = ""'),
     'a Markdown character unescaped (q50 scorecard)': (NAMES_SCORECARD, 'ACTIVE = re.compile(r"[|`*_', 'ACTIVE = re.compile(r"[`*_'),
@@ -6629,7 +6632,6 @@ MUTATIONS = {
     'an HTML character unescaped (q50 scorecard)': (NAMES_SCORECARD, '\\]<>&\\\\', '\\]>&\\\\'),
     'an ampersand unescaped (q50 scorecard)': (NAMES_SCORECARD, '<>&\\\\~$', '<>\\\\~$'),
     "a search's line break kept (q50 scorecard)": (NAMES_SCORECARD, '" ".join(text.splitlines()))', 'text)'),
-    'a cause put in as it is (q50 scorecard)': (NAMES_SCORECARD, '" | ".join(_cell_text(causes[row].get(search.id, FOUND)) for', '" | ".join(causes[row].get(search.id, FOUND) for'),
     # Where it is written, and its one put.
     'a scorecard there already written over (q50 scorecard)': (NAMES_MAIN_FOR_SCORECARD, '    if out.exists():\n        raise Stop(f"{out}: there already', '    if False:\n        raise Stop(f"{out}: there already'),
     'the scorecard written before the misses (q50 scorecard)': (NAMES_MAIN_FOR_SCORECARD, '    write_whole(args.misses, misses.encode("utf-8"))\n    out.parent.mkdir(parents=True, exist_ok=True)\n    write_whole(out, scorecard_body(card))\n', '    out.parent.mkdir(parents=True, exist_ok=True)\n    write_whole(out, scorecard_body(card))\n    write_whole(args.misses, misses.encode("utf-8"))\n'),
@@ -6643,6 +6645,37 @@ MUTATIONS = {
     'a scorecard moved from where it was made put (q50 scorecard)': (NAMES_SCORECARD, '    if key != scorecard_key(made, card["id"]):\n', '    if False:\n'),
     'the archive asked before the scorecard is read (q50 scorecard)': (NAMES_MAIN_FOR_SCORECARD, '        key = put_key(args.data, args.scorecard, body)          # before the archive is asked\n        store = archive(environ, local_env=_local_env(args.data))\n', '        store = archive(environ, local_env=_local_env(args.data))\n        key = put_key(args.data, args.scorecard, body)          # before the archive is asked\n'),
     "the scorecard's refusals not stopping the command (q50 scorecard)": (NAMES_MAIN_FOR_SCORECARD, 'BadRelease, NotLater,\n         ScorecardRefused)', 'BadRelease, NotLater)'),
+    # The review's fixes (fix round 1): what its public lines say.
+    'the names held back not said to count as usable (q50 scorecard)': (NAMES_SCORECARD, ' Names held back from the pages count too, here and in row C, since search still "\n             "finds a product by them."]', '"\n             ""]'),
+    'a brand not given told as left out (q50 scorecard)': (NAMES_SCORECARD, 'products, no brand given for "', 'products, left out for "'),
+    "the sample's rows not told apart from row C (q50 scorecard)": (NAMES_SCORECARD, 'Compare these rows with one another and not with row C: here', 'Here'),
+    'a rule with no plain words printed as the code has it (q50 scorecard)': (NAMES_SCORECARD, '    raise ScorecardRefused(f"no plain words for the rule', '    return rule\n    raise ScorecardRefused(f"no plain words for the rule'),
+    'one of two rules told in the same words dropped (q50 scorecard)': (NAMES_SCORECARD, '        broken[_plain_rule(rule)] += count\n', '        broken[_plain_rule(rule)] = count\n'),
+    'the least frequent rule told first (q50 scorecard)': (NAMES_SCORECARD, 'key=lambda told: (-told[1], told[0])', 'key=lambda told: (told[1], told[0])'),
+    'a rule of a reading reworded with no plain words (q50 scorecard)': (SHOP_READINGS_FOR_SCORECARD, 'problems.append("en: a web address")', 'problems.append("en: an address")'),
+    'a rule of the page reworded with no plain words (q50 scorecard)': (SHOP_READINGS_FOR_SCORECARD, 'f"the word {word!r}"', 'f"a word {word!r}"'),
+    "the check's rule reworded with no plain words (q50 scorecard)": (NAMES_CHECK_FOR_SCORECARD, 'NOT_A_VERDICT = "answer: not an object of', 'NOT_A_VERDICT = "answer: no object of'),
+    'a cause with no plain words printed as the scorer has it (q50 scorecard)': (NAMES_SCORECARD, '    if cause not in REASONS:\n', '    if cause not in REASONS:\n        return cause\n    if False:\n'),
+    'a cause of rows B and C reworded with no plain words (q50 scorecard)': (NAMES_SCORE_FOR_SCORECARD, 'return "50 better matches"', 'return "50 better ones"'),
+    'a cause of row A reworded with no plain words (q50 scorecard)': (NAMES_SCORE_FOR_SCORECARD, 'cause = "not among the 50: today\'s search does not find it"', 'cause = "not among the 50: not found"'),
+    'a cause that begins with a place read as one (q50 scorecard)': (NAMES_SCORECARD, 'SHOWN_AT.fullmatch(cause)', 'SHOWN_AT.match(cause)'),
+    'the place a product was shown at left out (q50 scorecard)': (NAMES_SCORECARD, '        return f"place {place[1]}"\n', '        return "place 14"\n'),
+    "the other half's misses not said to be elsewhere (q50 scorecard)": (NAMES_SCORECARD, '; the misses in the other half are not here. Each', '. Each'),
+    'the searches missed counted as those scored (q50 scorecard)': (NAMES_SCORECARD, "len(rows['A']['places']):,}", 'len(lines):,}'),
+    "row A's misses counted for every row (q50 scorecard)": (NAMES_SCORECARD, "missed {len(rows[row]['misses']):,}.", "missed {len(rows['A']['misses']):,}."),
+    'the reasons not explained (q50 scorecard)': (NAMES_SCORECARD, '        *(f"- \\"{cell}\\": {meaning}" for cell, meaning in REASONS.values()), "",\n', '        "",\n'),
+    "the misses out of the freeze's order in one row (q50 scorecard)": (NAMES_SCORECARD, 'reasons[row].get(search.id, FOUND) for row in LIVE)', 'reasons[row].get(search.id, FOUND) for row in LIVE[::-1])'),
+    # And what its command refuses.
+    'an open read taken (q50 scorecard)': (NAMES_SCORECARD, '    if counted.result == OPEN:\n', '    if False:\n'),
+    "a run's record changed since the release taken (q50 scorecard)": (NAMES_SCORECARD, '    check_records(data, release, "written")\n', ''),
+    'the misses written over a file of another kind (q50 scorecard)': (NAMES_SCORECARD, '    if path.suffix != ".md":\n', '    if False:\n'),
+    'the misses written under --data (q50 scorecard)': (NAMES_SCORECARD, '    if any(folder.exists() and folder.samefile(data) for', '    if any(False for'),
+    'the misses written under --data by a link (q50 scorecard)': (NAMES_SCORECARD, 'for folder in path.resolve().parents):', 'for folder in path.absolute().parents):'),
+    "the misses' path not looked at (q50 scorecard)": (NAMES_MAIN_FOR_SCORECARD, '    refuse_misses(args.data, args.misses)\n', ''),
+    'make naming a file that is no scorecard (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    _scorecard_ref(args)                            # refused before anything is made\n', ''),
+    'change naming a file that is no scorecard (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    added = _scorecard_ref(args)\n', '    added = None if args.scorecard is None else FileRef(args.scorecard.absolute().relative_to(\n        args.data.absolute()).as_posix(), _sha256(args.scorecard.read_bytes()))\n'),
+    'a scorecard refused for a release said to be not put (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'put_key(args.data, args.scorecard, body, "written")', 'put_key(args.data, args.scorecard, body)'),
+    'a stray file among the releases said to be a second scorecard (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    except FileReplaced as error:        # its own rule', '    except (FileReplaced, BadRelease) as error:        # its own rule'),
     # Search files a day at the edge (q75): the search behaviour's path pattern, its cache policy's TTLs and cache key, its
     # other settings the default behaviour's, one response headers policy on both, that policy's security headers and
     # Server-Timing, and the default behaviour's managed cache policy. The targets are written out, each break aimed at
