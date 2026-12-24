@@ -60,9 +60,8 @@ Most products on the site have an English name written by an AI. Search uses tho
 | English | 150 | 0% | 0% | **63%** (55 to 71) |
 | Another chain's name for the product | 477 | 58% | 100% | 100% |
 
-The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so it only tests that the AI names push nothing out.
+The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none.
 
-- **Where it helps:** everyday words, brands and English.
 - **Where it falls short:** almost half of the everyday-word searches still miss, and the AI names cost 8 searches that the new search found without them. [Every miss](docs/product-names-misses.md) is listed with its reason.
 - **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.
 - **Are the names right?** Two other AI models read 200 names, and a person judged those either called wrong, plus 20 picked at random. At least 6 were wrong, over the limit of 4 set beforehand, so none were published. After a check held back the doubtful ones, a fresh 200, read the same way, had 2 wrong.
