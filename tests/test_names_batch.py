@@ -30,8 +30,8 @@ from names import prompt as names_prompt
 from names import searches as names_searches
 from names.__main__ import SCORER, SNAPSHOT, main
 from names.batch import (CACHE_TTL, COUNTING, EFFORT, INPUT_MARGIN, KEY_SERVICE, KINDS, MAX_TOKENS, MIN_CACHE_SHARE,
-                         MODELS, POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLES, SAMPLE_MORE, SAMPLE_SEED, SLICE_CAP,
-                         WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost,
+                         MODELS, POLL_SECONDS, POLLS, PRICES, PRICES_READ, ROLE_MODEL, ROLES, SAMPLE_MORE, SAMPLE_SEED,
+                         SLICE_CAP, WAIT_MINUTES, BadReadings, LastReading, Price, Refused, choose, client, collect, cost,
                          keychain, next_slice, outcome, read_readings, request, reserve, run, run_folder, waiting)
 from names.inputs import MAKER, NAME, Removal, Seen, Snapshot, given, write_snapshot
 from names.prompt import (EXAMPLES, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, SCHEMA, SYSTEM, fingerprints, given_of,
@@ -404,10 +404,13 @@ def test_the_shared_instructions_are_cached_for_an_hour():
 
 def test_the_prices_are_the_design_s_batch_prices():
     assert PRICES_READ == "2026-11-23"
-    assert MODELS == {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
+    assert MODELS == {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5",
+                      "opus-5-6": "claude-opus-5-6"}
     assert PRICES == {OPUS: Price(Decimal("2"), Decimal("10"), Decimal("0.10"), Decimal("4")),
                       SONNET: Price(Decimal("1"), Decimal("5"), Decimal("0.05"), Decimal("2")),
-                      MODELS["haiku"]: Price(Decimal("0.05"), Decimal("0.25"), Decimal("0.005"), Decimal("0.10"))}
+                      MODELS["haiku"]: Price(Decimal("0.05"), Decimal("0.25"), Decimal("0.005"), Decimal("0.10")),
+                      "claude-opus-5-6": Price(Decimal("2"), Decimal("10"), Decimal("0.10"), Decimal("4"))}
+    assert "opus-5-6" not in ROLE_MODEL.values()      # a comparison run's alone: no release takes its names (q93)
 
 
 def test_the_reserve():

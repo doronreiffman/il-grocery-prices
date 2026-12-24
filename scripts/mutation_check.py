@@ -6167,6 +6167,7 @@ MUTATIONS = {
     'a product skipped to fit the next (q50 batch)': (NAMES_BATCH, '        total += reserve(counted[barcode], model, question)\n        if total > left:\n            break\n        chosen.append(barcode)\n', '        if total + reserve(counted[barcode], model, question) > left:\n            continue\n        total += reserve(counted[barcode], model, question)\n        chosen.append(barcode)\n'),
     'a cost without the cache reads (q50 batch)': (NAMES_BATCH, '            + usage["cache_read_input_tokens"] * price.cache_read\n', ''),
     'cache writes priced as input (q50 batch)': (NAMES_BATCH, '            + usage["cache_creation_input_tokens"] * price.cache_write) / MILLION', '            + usage["cache_creation_input_tokens"] * price.input) / MILLION'),
+    "Opus 5.6's output at the standard price (q93 batch)": (NAMES_BATCH, 'MODELS["opus-5-6"]: Price(Decimal("2"), Decimal("10"),', 'MODELS["opus-5-6"]: Price(Decimal("2"), Decimal("20"),'),
     "Sonnet's output at the standard price (q50 batch)": (NAMES_BATCH, 'MODELS["sonnet"]: Price(Decimal("1"), Decimal("5"),', 'MODELS["sonnet"]: Price(Decimal("1"), Decimal("10"),'),
     'the ceiling not lowered by what was spent (q50 batch)': (NAMES_BATCH, '        left = ceiling - Decimal(record["spent_usd"])\n', '        left = ceiling\n'),
     "a batch's dollars not subtracted (q50 batch)": (NAMES_BATCH, '    record["spent_usd"] = str(Decimal(record["spent_usd"]) + spent)\n', '    record["spent_usd"] = str(Decimal(record["spent_usd"]))\n'),

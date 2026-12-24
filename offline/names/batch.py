@@ -143,7 +143,9 @@ from names.prompt import (EFFORT, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, MA
 from names.searches import HELD_OUT, TUNING, ordered
 from shopper.readings import ReadingInput, from_answer, he_problems, hebrew_names, input_problems, text_problems
 
-MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
+# "opus-5-6" is for comparison runs alone (q93, 24 December 2026): no released role takes it (ROLE_MODEL).
+MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5",
+          "opus-5-6": "claude-opus-5-6"}
 PRICES_READ = "2026-11-23"
 
 
@@ -157,11 +159,12 @@ class Price:
 
 
 # Batch prices under default routing, half the standard ones (docs/product-names.md, section 10); Haiku's for prompts
-# up to 100,000 tokens.
+# up to 100,000 tokens. Opus 5.6's were read on 24 December 2026: the same as Opus 5.5's.
 PRICES: dict[str, Price] = {
     MODELS["opus"]: Price(Decimal("2"), Decimal("10"), Decimal("0.10"), Decimal("4")),
     MODELS["sonnet"]: Price(Decimal("1"), Decimal("5"), Decimal("0.05"), Decimal("2")),
     MODELS["haiku"]: Price(Decimal("0.05"), Decimal("0.25"), Decimal("0.005"), Decimal("0.10")),
+    MODELS["opus-5-6"]: Price(Decimal("2"), Decimal("10"), Decimal("0.10"), Decimal("4")),
 }
 MILLION = 1_000_000
 CACHE_TTL = "1h"                # MAX_TOKENS and EFFORT, which shape the answer, are names.prompt's
@@ -178,9 +181,9 @@ ROLE_MODEL = {"shown": "opus", "brands": "sonnet", "check": "opus"}
 KINDS = ("tuning", "held-out", "sample", "all", "pending")
 SAMPLE_SEED, SAMPLE_MORE = "q50-sample", 2200
 # The trial's pattern (docs/product-names.md, section 10): the share of input read from the cache and written to it,
-# and each model's mean output tokens a product.
+# and each model's mean output tokens a product (Opus 5.6 was not in the trial: Opus 5.5's stands in for it).
 TRIAL_READ, TRIAL_WRITE = Decimal("0.94"), Decimal("0.02")
-TRIAL_OUTPUT = {MODELS["opus"]: 82, MODELS["sonnet"]: 84, MODELS["haiku"]: 312}
+TRIAL_OUTPUT = {MODELS["opus"]: 82, MODELS["sonnet"]: 84, MODELS["haiku"]: 312, MODELS["opus-5-6"]: 82}
 OUTCOMES = ("succeeded", "refused", "cut off", "not JSON", "errored", "expired", "canceled")
 TOKENS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 NOT_IN_SNAPSHOT, NO_NAME = "not in the snapshot", "no name left"
