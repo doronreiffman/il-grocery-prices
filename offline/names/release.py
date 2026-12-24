@@ -94,6 +94,10 @@ class NotLater(ValueError):
     """A release id not later than every stored one."""
 
 
+class FileReplaced(ValueError):
+    """A changed release that would replace a file, or leave one out."""
+
+
 @dataclass(frozen=True)
 class Run:
     """A run read by `run_of`: its folder, its record, its readings by barcode, the count of lines left out for
@@ -299,8 +303,10 @@ def put_release(store, release: ReleaseFile, now: datetime) -> str:
     refs = _refs(release.files)
     missing = [ref.key for ref in refs if ref.key not in store._keys(ref.key)]
     if missing:
-        raise ReleaseRefused(f"the archive holds no {', '.join(missing)}: put the runs first (names release put-run); "
-                             "nothing was put")
+        card = {ref.key for name, ref in release.files.items() if name == SCORECARD}
+        first = [*(["the runs first (names release put-run)"] if set(missing) - card else []),
+                 *(["the scorecard first (names scorecard put)"] if card & set(missing) else [])]
+        raise ReleaseRefused(f"the archive holds no {', '.join(missing)}: put {' and '.join(first)}; nothing was put")
     changed_files = [ref.key for ref in refs if store._sha256(ref.key) != ref.sha256]
     if changed_files:
         raise ReleaseRefused(f"the archive holds another body at {', '.join(changed_files)} than the release names; "
@@ -413,12 +419,12 @@ def make_release(data: Path, shown: Run, brands: Run, previous: ReleaseFile | No
 
 def changed(base: ReleaseFile, now: datetime, stored: Iterable[str], **changes) -> ReleaseFile:
     """A new release over `base`'s files (the module's docstring): its held list and names_on as `changes` give them,
-    and a file added in `files`; its id the one `now` gives against `stored`, its base `base`'s id. ValueError for a
-    file replaced or left out, or a change to anything else, `shown` among them."""
+    and a file added in `files`; its id the one `now` gives against `stored`, its base `base`'s id. FileReplaced for a
+    file replaced or left out, ValueError for a change to anything else, `shown` among them."""
     files = changes.pop("files", base.files)
     replaced = sorted(name for name, found in base.files.items() if files.get(name) != found)
     if replaced:
-        raise ValueError(f"a changed release replaces no file and leaves none out ({', '.join(replaced)})")
+        raise FileReplaced(f"a changed release replaces no file and leaves none out ({', '.join(replaced)})")
     others = sorted(set(changes) - {"held", "names_on"})
     if others:
         raise ValueError(f"a changed release changes its held list and names_on only, not {', '.join(others)}")
@@ -427,21 +433,22 @@ def changed(base: ReleaseFile, now: datetime, stored: Iterable[str], **changes) 
                    held=held_list, **changes)
 
 
-def check_records(data: Path, release: ReleaseFile) -> None:
+def check_records(data: Path, release: ReleaseFile, undone: str = "put") -> None:
     """Each run record a release names, read from its local copy and hashed against its FileRef, is of the role the
     release gives it (its lists' order, RELEASED) and holds the prompt, schema and model the release's fingerprints
-    give that role; ReleaseRefused for one that is not or does not, or whose copy is another body."""
+    give that role; ReleaseRefused, saying what was not done (`undone`), for one that is not or does not, or whose copy
+    is another body."""
     for role, ref in zip(RELEASED, release.files["records"]):
         body = (data / ref.key).read_bytes()
         if _sha256(body) != ref.sha256:
-            raise ReleaseRefused(f"{data / ref.key}: its SHA-256 is not the release's; nothing was put")
+            raise ReleaseRefused(f"{data / ref.key}: its SHA-256 is not the release's; nothing was {undone}")
         record = json.loads(body)
         if record["role"] != role:
             raise ReleaseRefused(f"{ref.key}: a run of role {record['role']}, named as the release's {role} run; "
-                                 "nothing was put")
+                                 f"nothing was {undone}")
         if _marks(record) != release.fingerprints[role]:
             raise ReleaseRefused(f"{ref.key}: the release's {role} fingerprints are not this record's prompt, schema "
-                                 "and model; nothing was put")
+                                 f"and model; nothing was {undone}")
 
 
 def draft_path(data: Path, now: datetime) -> Path:

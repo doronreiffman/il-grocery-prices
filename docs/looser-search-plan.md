@@ -247,11 +247,11 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 
 ### Task 6: Docs, the whole-branch review, live (main session; the owner's steps as marked)
 
-- [ ] **Step 1: Docs.** `docs/product-names.md` section 5 points to `looser-search.md` where it says every search word must start a word; `docs/README.md` lists the design and this plan; README's and `mutations.yml`'s counts from CI's run on this branch; the design's status.
-- [ ] **Step 2: The whole-branch review** by a fresh reviewer who has not seen the reasoning, on the branch's full diff; fixes, then a re-review of the fixes. CI green on the head.
-- [ ] **Step 3 (owner's go): merge into main and push.**
-- [ ] **Step 4 (owner's go): deploy,** after that day's site run and clear of the collector's schedules. Expected change set: both functions' code and the DuckDB layer's churn; nothing else. Search changes with the next day's site run, which uploads the new script.
-- [ ] **Step 5: The first morning,** read-only: no alert, the run's seconds and memory against the day before, the live script's bytes equal to the build's.
+- [x] **Step 1: Docs.** `docs/product-names.md` section 5 points to `looser-search.md` where it says every search word must start a word; `docs/README.md` lists the design and this plan; README's and `mutations.yml`'s counts from CI's run on this branch; the design's status.
+- [x] **Step 2: The whole-branch review** by a fresh reviewer who has not seen the reasoning, on the branch's full diff; fixes, then a re-review of the fixes. CI green on the head.
+- [x] **Step 3 (owner's go): merge into main and push.**
+- [x] **Step 4 (owner's go): deploy,** after that day's site run and clear of the collector's schedules. Expected change set: both functions' code and the DuckDB layer's churn; nothing else. Search changes with the next day's site run, which uploads the new script.
+- [x] **Step 5: The first morning,** read-only: no alert, the run's seconds and memory against the day before, the live script's bytes equal to the build's. Read on 24 December 2026: 327.3 s against 332.3 the day before, 2,349 MB against 2,351, the live script main's. The morning's one alert was not the search's (Rami Levy's promotion files).
 - [ ] **Step 6 (owner): the phone.** On a store page: "חומוס אסלי קילו", "לחם בלי גלוטן" (over 30 products, the caution under them), "ללא בוטנים" ("Nothing found"), "שקיות זיפ לוק" (the line, then zipper bags), and one search that worked before.
 
 ## Deviations
