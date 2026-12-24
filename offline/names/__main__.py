@@ -206,7 +206,7 @@ the read as `read tally` does, both of them, refuses an open one, and reads the 
 read's pages do. Every refusal comes before the first write: the document of misses at `--misses`, a Markdown file
 outside --data, which may be written over, then names/scorecards/<the Israel day>/<its id>.json, which may not.
 `scorecard put` puts that file at the key its path mirrors, and refuses a file that is no scorecard, or that is not
-where `make` wrote it, before the archive is asked.
+where `make` wrote it, before the archive is asked, and one whose scoring the archive does not hold.
 
 `--data` (default `data`) is the main checkout's `data/`, and every file a command writes but the document of misses is
 under its `names/`, the test searches' under `names/searches/`. The registry is a `covered.parquet` in its

@@ -429,11 +429,11 @@ def _range_lines(card: Mapping) -> list[str]:
     module's docstring)."""
     products = sorted({cell["products"] for row in card["live"] for cell in row["cells"].values()})
     first, *others = [(f"{300 / count:.0f}", f"{count:,}") for count in products]
-    off = ", ".join([f"about {first[0]} points with {first[1]} products", *(f"{far} with {of}" for far, of in others)])
+    off = ", ".join([f"up to about {first[0]} points with {first[1]} products", *(f"{far} with {of}" for far, of in others)])
     return ["The range in brackets is a 95% interval, made by drawing the scored products again at random, "
             f"{card['interval']['resamples']:,} times.",
             "Where no search found its product, or every one did, each draw gives the same share and there is no "
-            f"range. The true share could still be some way off: {off}."]
+            f"range. The true share could still be off, by {off}."]
 
 
 def _cell_lines(rows: Sequence[Mapping], label: str) -> list[str]:
@@ -601,6 +601,10 @@ def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
     lines = [f"| {search.id} | {_cell_text(search.text)} | {search.barcode} | "
              + " | ".join(reasons[row].get(search.id, FOUND) for row in LIVE) + " |"
              for search in frozen.searches if any(search.id in found for found in reasons.values())]
+    held = {cell for found in reasons.values() for cell in found.values()}
+    said = [f'- "{cell}": {meaning}' for cell, meaning in REASONS.values() if cell in held]
+    if any(cell.startswith("place ") for cell in held):
+        said.insert(0, f'- "place 14", for example: the product was shown, but in 14th place, past the first {FIRST}.')
     return "\n".join([
         "# Every miss in the half of the test saved for the end", "",
         "Half of the test's searches were saved for the end, kept apart while the names and the search were tuned. "
@@ -609,9 +613,7 @@ def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
         f"Three versions of the site's search were scored on the same {len(rows['A']['places']):,} searches:", "",
         *(f"- {row}, {WHAT[row]}, missed {len(rows[row]['misses']):,}." for row in LIVE), "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
-        "product. The reasons for a miss:", "",
-        f"- \"place 14\", for example: the product was shown, but in 14th place, past the first {FIRST}.",
-        *(f"- \"{cell}\": {meaning}" for cell, meaning in REASONS.values()), "",
+        "product. The reasons for a miss:", "", *said, "",
         "| Search | Text | Barcode | A | B | C |", "|---|---|---|---|---|---|", *lines]) + "\n"
 
 

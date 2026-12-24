@@ -12,6 +12,7 @@ import ast
 import copy
 import hashlib
 import inspect
+import itertools
 import json
 import re
 import shutil
@@ -690,11 +691,11 @@ def test_the_opening_says_how_a_range_is_made_and_what_none_means(card, parts):
     assert opening((250, 50, 50)) == [
         "The range in brackets is a 95% interval, made by drawing the scored products again at random, 2,000 times.",
         "Where no search found its product, or every one did, each draw gives the same share and there is no range. "
-        "The true share could still be some way off: about 6 points with 50 products, 2 with 150, 1 with 250.",
+        "The true share could still be off, by up to about 6 points with 50 products, 2 with 150, 1 with 250.",
         "A weighted share counts each group of products by its share of the site's list."]
     first, second, _ = opening((30, 100, 40), 500)                                     # none of them typed in
     assert first.endswith(" at random, 500 times.")
-    assert second.endswith(": about 10 points with 30 products, 8 with 40, 3 with 100, 2 with 150.")
+    assert second.endswith(", by up to about 10 points with 30 products, 8 with 40, 3 with 100, 2 with 150.")
     assert report(card).count("95% interval") == report(card).count("there is no range") == 1
 
 
@@ -891,7 +892,7 @@ def test_the_misses_doc_lists_every_miss_with_its_reason(parts):
 
 def test_the_misses_doc_opens_in_plain_words(parts):
     """What the page covers, and what it does not; how many searches were scored and how many each version missed; what
-    a dash and each reason mean, every reason the table can hold among them."""
+    a dash and each reason in the table mean, and no reason the table does not hold."""
     doc = misses_doc(parts.scoring, parts.frozen)
     opening = doc[:doc.index("| Search |")]
     assert opening.startswith("\n".join([
@@ -905,14 +906,20 @@ def test_the_misses_doc_opens_in_plain_words(parts):
         "- C, the new search with the AI's English and Hebrew names as well, missed 1.", "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
         "product. The reasons for a miss:", "",
-        "- \"place 14\", for example: the product was shown, but in 14th place, past the first 10.",
         "- \"not found\": "]))
     listed = [line.split('"')[1] for line in opening.splitlines() if line.startswith('- "')]
-    assert listed == ["place 14", *(cell for cell, _ in REASONS.values())]
-    assert ("- \"A's list was full\": A already showed 50 products, the most a search shows, and this was not one of "
-            "them. B and C kept all that A showed here, so they had no room to add it.\n") in opening
-    assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
-    assert all(len(cell) <= 25 for cell in listed)
+    assert listed == ["not found", "a word it lacks"]
+    # each reason alone, by whichever version gives it: the page explains that one and no other
+    said = {cause: f'- "{cell}": {meaning}' for cause, (cell, meaning) in REASONS.items()}
+    said["shown at 23"] = '- "place 14", for example: the product was shown, but in 14th place, past the first 10.'
+    for row, (cause, line) in itertools.product(LIVE, said.items()):
+        doc = misses_doc({"rows": missing(**{row: cause})}, parts.frozen)
+        assert [found for found in doc.splitlines() if found.startswith('- "')] == [line], (row, cause)
+        assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
+    assert said[f"{OUT}today's list was full"] == (
+        "- \"A's list was full\": A already showed 50 products, the most a search shows, and this was not one of them. B "
+        "and C kept all that A showed here, so they had no room to add it.")
+    assert all(len(cell) <= 25 for cell, _ in REASONS.values())
 
 
 def test_the_reasons_are_every_cause_the_scorer_gives():

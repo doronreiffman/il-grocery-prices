@@ -6664,7 +6664,9 @@ MUTATIONS = {
     "the other half's misses not said to be elsewhere (q50 scorecard)": (NAMES_SCORECARD, '; the misses in the other half are not here. Each', '. Each'),
     'the searches missed counted as those scored (q50 scorecard)': (NAMES_SCORECARD, "len(rows['A']['places']):,}", 'len(lines):,}'),
     "row A's misses counted for every row (q50 scorecard)": (NAMES_SCORECARD, "missed {len(rows[row]['misses']):,}.", "missed {len(rows['A']['misses']):,}."),
-    'the reasons not explained (q50 scorecard)': (NAMES_SCORECARD, '        *(f"- \\"{cell}\\": {meaning}" for cell, meaning in REASONS.values()), "",\n', '        "",\n'),
+    "the reasons not explained (q50 scorecard)": (NAMES_SCORECARD, '"product. The reasons for a miss:", "", *said, "",', '"product. The reasons for a miss:", "", "",'),
+    "a reason no line has explained (q50 scorecard)": (NAMES_SCORECARD, "in REASONS.values() if cell in held]", "in REASONS.values()]"),
+    "the place of a miss not explained (q50 scorecard)": (NAMES_SCORECARD, '    if any(cell.startswith("place ") for cell in held):\n', '    if False:\n'),
     "the misses out of the freeze's order in one row (q50 scorecard)": (NAMES_SCORECARD, 'reasons[row].get(search.id, FOUND) for row in LIVE)', 'reasons[row].get(search.id, FOUND) for row in LIVE[::-1])'),
     # And what its command refuses.
     'an open read taken (q50 scorecard)': (NAMES_SCORECARD, '    if counted.result == OPEN:\n', '    if False:\n'),
