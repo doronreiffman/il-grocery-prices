@@ -119,7 +119,7 @@ REASONS = {
     f"{OUT}today's search does not find it": ("not found", "A does not find the product by these words."),
     f"{OUT}today's list was full": (
         "A's list was full", "A already showed 50 products, the most a search shows, and this was not one of them. B "
-        "and C keep all that A shows, so they had no room to add it."),
+        "and C kept all that A showed here, so they had no room to add it."),
     f"{OUT}a word starts no token of it": (
         "a word it lacks", "one of the words searched for is not in the product's names, as a whole word or as the "
         "start of one."),
@@ -160,7 +160,7 @@ RULES = {
     "brand: a character outside its set": "a character not allowed in the brand",
     "brand: not in the input": "a brand that is not in the chains' files",
     "size: not above zero": "a size of zero or less",
-    "size: past its bounds": "a size no product could have",
+    "size: past its bounds": "a size with too many digits",
     "size: a unit not in UNITS": "a size in a unit not allowed",
     "a control character": "a character that does not print",
     "markup: < or >": "an angle bracket",
@@ -572,15 +572,15 @@ def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
              + " | ".join(reasons[row].get(search.id, FOUND) for row in LIVE) + " |"
              for search in frozen.searches if any(search.id in found for found in reasons.values())]
     return "\n".join([
-        "# Every miss in the half of the test kept apart", "",
-        "Half of the test's searches were kept apart while the names and the search were tuned, and scored at the end. "
+        "# Every miss in the half of the test saved for the end", "",
+        "Half of the test's searches were saved for the end, kept apart while the names and the search were tuned. "
         "This page lists every miss among those; the misses in the other half are not here. Each search looks for one "
         f"product, and it is a miss when that product is not among the first {FIRST} results.", "",
         f"Three versions of the site's search were scored on the same {len(rows['A']['places']):,} searches:", "",
         *(f"- {row}, {WHAT[row]}, missed {len(rows[row]['misses']):,}." for row in LIVE), "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
         "product. The reasons for a miss:", "",
-        f"- \"place 14\": the product was shown, but in 14th place, past the first {FIRST}.",
+        f"- \"place 14\", for example: the product was shown, but in 14th place, past the first {FIRST}.",
         *(f"- \"{cell}\": {meaning}" for cell, meaning in REASONS.values()), "",
         "| Search | Text | Barcode | A | B | C |", "|---|---|---|---|---|---|", *lines]) + "\n"
 

@@ -748,6 +748,7 @@ def test_the_rules_in_print_are_every_rule_an_answer_can_break():
     assert set(RULES) == rules | {names_check.NOT_A_VERDICT, "en: markup: < or >"}
     plain = list(RULES.values())
     assert len(set(plain)) == len(plain) and all(page_problems(words) == [] for words in plain)
+    assert RULES["size: past its bounds"] == "a size with too many digits"        # all that basket.units.bounded limits
 
 
 def test_a_run_s_dropped_answers_are_told_in_plain_words(files, capsys, parts):
@@ -832,8 +833,8 @@ def test_the_misses_doc_opens_in_plain_words(parts):
     doc = misses_doc(parts.scoring, parts.frozen)
     opening = doc[:doc.index("| Search |")]
     assert opening.startswith("\n".join([
-        "# Every miss in the half of the test kept apart", "",
-        "Half of the test's searches were kept apart while the names and the search were tuned, and scored at the end. "
+        "# Every miss in the half of the test saved for the end", "",
+        "Half of the test's searches were saved for the end, kept apart while the names and the search were tuned. "
         "This page lists every miss among those; the misses in the other half are not here. Each search looks for one "
         "product, and it is a miss when that product is not among the first 10 results.", "",
         "Three versions of the site's search were scored on the same 11 searches:", "",
@@ -842,10 +843,12 @@ def test_the_misses_doc_opens_in_plain_words(parts):
         "- C, the new search with the AI's English and Hebrew names as well, missed 1.", "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
         "product. The reasons for a miss:", "",
-        "- \"place 14\": the product was shown, but in 14th place, past the first 10.",
+        "- \"place 14\", for example: the product was shown, but in 14th place, past the first 10.",
         "- \"not found\": "]))
     listed = [line.split('"')[1] for line in opening.splitlines() if line.startswith('- "')]
     assert listed == ["place 14", *(cell for cell, _ in REASONS.values())]
+    assert ("- \"A's list was full\": A already showed 50 products, the most a search shows, and this was not one of "
+            "them. B and C kept all that A showed here, so they had no room to add it.\n") in opening
     assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
     assert all(len(cell) <= 25 for cell in listed)
 
