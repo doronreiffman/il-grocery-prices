@@ -15,9 +15,7 @@ The table has a line for each search that at least one version missed. A dash me
 - "A's list was full": A already showed 50 products, the most a search shows, and this was not one of them. B and C kept all that A showed here, so they had no room to add it.
 - "a word it lacks": one of the words searched for is not in the product's names, as a whole word or as the start of one.
 - "outranked": a list holds 50 products, and others came ahead of this one.
-- "not reached": when a word is typed only in part, the search looks at 50 of the products that fit it, and for a single letter at none. This product was not among them.
 - "not said to be without": the search asks for a product without something, such as sugar, and no name shoppers see says that this product is without it. It is left out on purpose.
-- "two things named": the search asks for a product without something and also names a second thing, which could be one more to avoid. Only strict matches are shown then, and this product was not one.
 
 | Search | Text | Barcode | A | B | C |
 |---|---|---|---|---|---|

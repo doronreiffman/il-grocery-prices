@@ -28,7 +28,7 @@ Built by Doron Reiffman ([LinkedIn](https://www.linkedin.com/in/doronreiffman)).
 | Basket | 32 products, matched by barcode |
 | Shopper site | a page per product at 9 store formats, about 24,000 products on 7 November 2026's tables; step one live since 10 November 2026 (25,003 files published on 11 November); the store picker and the verdict live since 12 November 2026; the barcode scanner live since 1 December 2026 |
 | Kept for | 10 years, write-once (S3 Object Lock) |
-| Tests | 5,518 (99.91% coverage), plus 5,804 planted bugs, as of 24 December 2026; CI's weekly run of 19 December caught all 4,382 in the list when it ran, and those added since (the English product names, the looser search, the names' scorecard, the gifts alert) were caught on their own branches; the full set runs weekly in CI, in four jobs side by side |
+| Tests | 5,518 (99.91% coverage), plus 5,806 planted bugs, as of 24 December 2026; CI's weekly run of 19 December caught all 4,382 in the list when it ran, and those added since (the English product names, the looser search, the names' scorecard, the gifts alert) were caught on their own branches; the full set runs weekly in CI, in four jobs side by side |
 | Cost | about $1 to $3 a month in the first year, about $1 to $3 more for the update files through the day (an estimate; a check of its arithmetic gives $0.90 to $3.70), plus about $0.10 to $0.90 for the basket (about $3.50 at worst), and about $4.80 to $7.20 for the shopper site (an estimate; about $11 at worst) |
 
 ## Why
@@ -51,22 +51,22 @@ The site, "Deal or No Deal", answers for the store a shopper is in, one of nine 
 
 ## Does the AI help people find a product?
 
-Most products on the site have an English name written by an AI, and search uses those names, with everyday Hebrew ones beside them. To see what they are worth, 927 test searches were set aside while the names and the search were tuned, then scored once, on 24 December 2026. A search counts as a hit when the product it was written for is among the first 10 results.
+Most products on the site have an English name written by an AI. Search uses those names, plus everyday Hebrew names the AI also wrote, which are not shown. To see what they are worth, 927 test searches were set aside while the names and the search were tuned, then scored once, on 24 December 2026. A search counts as a hit when the product it was written for is among the first 10 results.
 
-| What is typed | Old search | New search, no AI | New search with the AI names |
-|---|---|---|---|
-| Everyday Hebrew words | 20% | 30% | **52%** (44 to 60) |
-| Brand or variant | 4% | 55% | **79%** (73 to 86) |
-| English | 0% | 0% | **63%** (55 to 71) |
-| Another chain's name for the product | 58% | 100% | 100% |
+| What is typed | Searches | Old search | New search, no AI | New search with the AI names |
+|---|---|---|---|---|
+| Everyday Hebrew words | 150 | 20% | 30% | **52%** (44 to 60) |
+| Brand or variant | 150 | 4% | 55% | **79%** (73 to 86) |
+| English | 150 | 0% | 0% | **63%** (55 to 71) |
+| Another chain's name for the product | 477 | 58% | 100% | 100% |
 
-In brackets, the 95% range. The first three rows weigh each group of products by its share of the site's list.
+The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so it only tests that the AI names push nothing out.
 
-- **Where it helps:** everyday words, brands and English. Where a chain's own name for the product is typed, the new search finds it without the AI.
-- **Where it falls short:** almost half of the everyday-word searches still miss. [Every miss](docs/product-names-misses.md) is listed with its reason.
+- **Where it helps:** everyday words, brands and English.
+- **Where it falls short:** almost half of the everyday-word searches still miss, and the AI names cost 8 searches that the new search found without them. [Every miss](docs/product-names-misses.md) is listed with its reason.
 - **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.
-- **Are the names right?** A first check of 200 names found 6 wrong, over the limit of 4 set beforehand, so none were published. After the doubtful ones were held back, a fresh 200 had 2 wrong.
-- **No AI runs when someone searches.** The names are written ahead of time and checked before they are used. [docs/product-names.md](docs/product-names.md)
+- **Are the names right?** Two other AI models read 200 names, and a person judged those either called wrong, plus 20 picked at random. At least 6 were wrong, over the limit of 4 set beforehand, so none were published. After a check held back the doubtful ones, a fresh 200, read the same way, had 2 wrong.
+- **No AI runs when someone searches.** The names are written ahead of time. A doubtful English name is kept off the pages, but search still uses it. [docs/product-names.md](docs/product-names.md)
 
 ## How it works
 
@@ -87,7 +87,7 @@ All times are Israel time. The diagram shows the headline basket's morning, as i
 - **A forecast record that cannot be rewritten quietly** (deployed with the shopper site's step one on 10 November 2026). From a format's 30th day of records, each day's forecasts are frozen in the archive before their outcomes, written once and locked, published the same day with a line in a ledger that only grows, and scored 14 days later against two rules of thumb. No odds reach a product page until a format's record beats both, over 90 scored days and calibrated, and opening that gate is the owner's call. [docs/shopper-site.md](docs/shopper-site.md#the-forecast-the-projects-wait-for-the-sale-the-odds)
 - **A number anyone can reproduce.** The barcodes and the rules are published, and the pricing rules run as DuckDB SQL, each with tests of its own. Every build writes a private record naming the basket version and a fingerprint of the code. A published day changes only with a dated reason shown on its page, the earlier figures kept beside it. [docs/headline-basket.md](docs/headline-basket.md#the-number-rules)
 - **Claims no stronger than the evidence.** The page says "listed price" and "before promotions", never "cheapest chain", "you'll pay" or "at the till". A check before every upload refuses a page that uses a banned phrase or lacks the credit line. The shopper site adds its own banned words ("fake", "real deal", "you save" among them), and its product pages say "No deal" of a promotion less than ₪1.00 below what the product usually costs, never a motive. [docs/headline-basket.md](docs/headline-basket.md#words), [docs/shopper-site.md](docs/shopper-site.md#words), [docs/terms.md](docs/terms.md)
-- **Tests that are themselves tested.** 5,518 tests covering 99.91% of the code of the collector, the basket, the shopper site and the product names' offline tools, and 5,804 deliberate bugs that a [script](scripts/mutation_check.py) plants one at a time to prove a test catches each (as of 24 December 2026; CI's weekly run of 19 December caught all 4,382 in the list when it ran, and those added since were caught on their own branches). CI runs the tests and a lint of the AWS templates on every push, with a check that every planted bug still finds its text, exactly once, and its tests, and that the weekly run's shares hold every planted bug exactly once. A full run, the tests and then all 3,639, took 3 h 56 min in one job in CI on 5 December, so it is scheduled weekly and runs on demand; it is now split into four jobs side by side, each running the tests and then every fourth planted bug; the first such run, on 12 December, took 66 to 102 minutes a job for the 4,343 planted bugs then in the list, depending on the machine. Template tests pin the settings safety depends on: the archive's lock, the functions' permissions, the schedules.
+- **Tests that are themselves tested.** 5,518 tests covering 99.91% of the code of the collector, the basket, the shopper site and the product names' offline tools, and 5,806 deliberate bugs that a [script](scripts/mutation_check.py) plants one at a time to prove a test catches each (as of 24 December 2026; CI's weekly run of 19 December caught all 4,382 in the list when it ran, and those added since were caught on their own branches). CI runs the tests and a lint of the AWS templates on every push, with a check that every planted bug still finds its text, exactly once, and its tests, and that the weekly run's shares hold every planted bug exactly once. A full run, the tests and then all 3,639, took 3 h 56 min in one job in CI on 5 December, so it is scheduled weekly and runs on demand; it is now split into four jobs side by side, each running the tests and then every fourth planted bug; the first such run, on 12 December, took 66 to 102 minutes a job for the 4,343 planted bugs then in the list, depending on the machine. Template tests pin the settings safety depends on: the archive's lock, the functions' permissions, the schedules.
 - **Cheap, boring infrastructure.** About $1 to $3 a month for the collector in its first year, about $1 to $3 more for the update files through the day (averaged over the year; a check of the arithmetic gives $0.90 to $3.70, and the first weeks' measurements replace both), about $0.10 to $0.90 more for the basket (about $3.50 at worst), under $0.05 for the basket's site, and about $4.80 to $7.20 for the shopper site (about $11 at worst), each estimate written down with its sources. [docs/operations.md](docs/operations.md#cost), [docs/headline-basket.md](docs/headline-basket.md#cost-monthly-estimates)
 
 ## A dbt layer, where it earns its place

@@ -601,6 +601,10 @@ def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
     lines = [f"| {search.id} | {_cell_text(search.text)} | {search.barcode} | "
              + " | ".join(reasons[row].get(search.id, FOUND) for row in LIVE) + " |"
              for search in frozen.searches if any(search.id in found for found in reasons.values())]
+    held = {cell for found in reasons.values() for cell in found.values()}
+    said = [f'- "{cell}": {meaning}' for cell, meaning in REASONS.values() if cell in held]
+    if any(cell.startswith("place ") for cell in held):
+        said.insert(0, f'- "place 14", for example: the product was shown, but in 14th place, past the first {FIRST}.')
     return "\n".join([
         "# Every miss in the half of the test saved for the end", "",
         "Half of the test's searches were saved for the end, kept apart while the names and the search were tuned. "
@@ -609,9 +613,7 @@ def misses_doc(scoring: Mapping, frozen: Frozen) -> str:
         f"Three versions of the site's search were scored on the same {len(rows['A']['places']):,} searches:", "",
         *(f"- {row}, {WHAT[row]}, missed {len(rows[row]['misses']):,}." for row in LIVE), "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
-        "product. The reasons for a miss:", "",
-        f"- \"place 14\", for example: the product was shown, but in 14th place, past the first {FIRST}.",
-        *(f"- \"{cell}\": {meaning}" for cell, meaning in REASONS.values()), "",
+        "product. The reasons for a miss:", "", *said, "",
         "| Search | Text | Barcode | A | B | C |", "|---|---|---|---|---|---|", *lines]) + "\n"
 
 

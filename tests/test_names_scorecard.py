@@ -12,6 +12,7 @@ import ast
 import copy
 import hashlib
 import inspect
+import itertools
 import json
 import re
 import shutil
@@ -891,7 +892,7 @@ def test_the_misses_doc_lists_every_miss_with_its_reason(parts):
 
 def test_the_misses_doc_opens_in_plain_words(parts):
     """What the page covers, and what it does not; how many searches were scored and how many each version missed; what
-    a dash and each reason mean, every reason the table can hold among them."""
+    a dash and each reason in the table mean, and no reason the table does not hold."""
     doc = misses_doc(parts.scoring, parts.frozen)
     opening = doc[:doc.index("| Search |")]
     assert opening.startswith("\n".join([
@@ -905,14 +906,20 @@ def test_the_misses_doc_opens_in_plain_words(parts):
         "- C, the new search with the AI's English and Hebrew names as well, missed 1.", "",
         "The table has a line for each search that at least one version missed. A dash means that version found the "
         "product. The reasons for a miss:", "",
-        "- \"place 14\", for example: the product was shown, but in 14th place, past the first 10.",
         "- \"not found\": "]))
     listed = [line.split('"')[1] for line in opening.splitlines() if line.startswith('- "')]
-    assert listed == ["place 14", *(cell for cell, _ in REASONS.values())]
-    assert ("- \"A's list was full\": A already showed 50 products, the most a search shows, and this was not one of "
-            "them. B and C kept all that A showed here, so they had no room to add it.\n") in opening
-    assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
-    assert all(len(cell) <= 25 for cell in listed)
+    assert listed == ["not found", "a word it lacks"]
+    # each reason alone, by whichever version gives it: the page explains that one and no other
+    said = {cause: f'- "{cell}": {meaning}' for cause, (cell, meaning) in REASONS.items()}
+    said["shown at 23"] = '- "place 14", for example: the product was shown, but in 14th place, past the first 10.'
+    for row, (cause, line) in itertools.product(LIVE, said.items()):
+        doc = misses_doc({"rows": missing(**{row: cause})}, parts.frozen)
+        assert [found for found in doc.splitlines() if found.startswith('- "')] == [line], (row, cause)
+        assert not any(word in doc for word in ("token", "word file", "tuning half", "held-out", "today's"))
+    assert said[f"{OUT}today's list was full"] == (
+        "- \"A's list was full\": A already showed 50 products, the most a search shows, and this was not one of them. B "
+        "and C kept all that A showed here, so they had no room to add it.")
+    assert all(len(cell) <= 25 for cell, _ in REASONS.values())
 
 
 def test_the_reasons_are_every_cause_the_scorer_gives():
