@@ -8182,6 +8182,26 @@ MUTATIONS = {
     'a second letter taken off for a diet in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'forms.slice(0, 2).some(isDiet)', 'forms.some(isDiet)'),
     'a thing to avoid half typed given near matches (q88 wave)': (SHOP_LOOSER, '_begins(form, AVOIDED)', 'form.startswith(AVOIDED)'),
     'a thing to avoid half typed given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, AVOIDED)', 'startsWithOne(form, AVOIDED)'),
+    # The alert the first morning Rami Levy's store copies left out for a RewardType 6 link pass 5 (q92 gifts), and the
+    # method page's words on codes 12 and 6 (q92 method)
+    'the alert every morning while over the limit (q92 gifts)': (SHOP_HISTORY, '        if before is None or before[0] <= limit:\n', '        if True:\n'),
+    'no alert with no earlier count (q92 gifts)': (SHOP_HISTORY, '        if before is None or before[0] <= limit:\n', '        if before is not None and before[0] <= limit:\n'),
+    'the day before at the limit taken as over (q92 gifts)': (SHOP_HISTORY, '        if before is None or before[0] <= limit:\n', '        if before is None or before[0] < limit:\n'),
+    'the limit taken for every chain (q92 gifts)': (SHOP_HISTORY, 'GIFTS_LIMIT = {"ramilevy": 5}\n', 'GIFTS_LIMIT = dict.fromkeys(("shufersal", "ramilevy", "osherad", "carrefour", "yochananof"), 5)\n'),
+    'at the limit taken as over (q92 gifts)': (SHOP_HISTORY, '        if today is None or today <= limit:\n', '        if today is None or today < limit:\n'),
+    "today's missing count stopping the run (q92 gifts)": (SHOP_HISTORY, '        if today is None or today <= limit:\n', '        if today <= limit:\n'),
+    'a report without the count read as 0 (q92 gifts)': (SHOP_HISTORY, '(report.get("promotions") or {}).get("gifts")', '(report.get("promotions") or {}).get("gifts", 0 if report.get("promotions") else None)'),
+    'a day whose promotions were not read taken as 0 (q92 gifts)': (SHOP_HISTORY, '(report.get("promotions") or {}).get("gifts")', '(report.get("promotions") or {"gifts": 0}).get("gifts")'),
+    "a report without the promotions' counts stopping the run (q92 gifts)": (SHOP_HISTORY, '(report.get("promotions") or {}).get("gifts")', '(report["promotions"] or {}).get("gifts")'),
+    'a day with no count kept as none (q92 gifts)': (SHOP_HISTORY, '            if dropped is not None:\n', '            if True:\n'),
+    'the earliest count read, not the latest (q92 gifts)': (SHOP_HISTORY, 'seen = max((found for chain, found in gifts if', 'seen = min((found for chain, found in gifts if'),
+    "today's count read as the earlier one (q92 gifts)": (SHOP_HISTORY, 'if chain == slug and found < day), default=None)', 'if chain == slug and found <= day), default=None)'),
+    "another chain's day read as the earlier one (q92 gifts)": (SHOP_HISTORY, 'if chain == slug and found < day), default=None)', 'if found < day), default=None)'),
+    'the chains past their limit left out of the outcome (q92 gifts)': (SHOP_BUILD, 'gifts_passed=gifts_passed(history.gifts, day),', 'gifts_passed={},'),
+    'the chains past their limit left out of the alerts (q92 gifts)': (BASKET_HANDLER, '    for slug, (count, before) in outcome.gifts_passed.items():\n', '    for slug, (count, before) in {}.items():\n'),
+    'no earlier count stopping the run (q92 gifts)': (BASKET_HANDLER, 'earlier = "no earlier count" if before is None else f"{before[0]} on {before[1].isoformat()}"', 'earlier = f"{before[0]} on {before[1].isoformat()}"'),
+    "the earlier count given as today's (q92 gifts)": (BASKET_HANDLER, 'f"gifts: {slug}: {count} store copies', 'f"gifts: {slug}: {before[0] if before else count} store copies'),
+    'the method page calling 6 a reward on a whole basket (q92 method)': (SHOP_PAGES, '(a reward on a whole basket) or 6 (which this site reads as a gift)', 'or 6 (a reward on a whole basket)'),
 }
 
 

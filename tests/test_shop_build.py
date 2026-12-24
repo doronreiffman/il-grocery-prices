@@ -934,6 +934,22 @@ def test_a_store_type_that_stops_marking_is_in_the_outcome(tmp_path):
     assert outcome.stopped == {OSHER: (1, DAY - timedelta(days=1))}
 
 
+def test_rami_levys_gifts_passing_their_limit_are_in_the_outcome_alone(tmp_path, monkeypatch):
+    """q92: Rami Levy's items reports count 14 store copies dropped for a RewardType 6 link on DAY and 1 the day before;
+    the outcome gives both counts and the day before, and no file the build writes differs for them: the same day built
+    with 1 on DAY too names no chain and writes the same bytes (the run id's random part fixed, as above)."""
+    monkeypatch.setattr(collector.run.secrets, "token_hex", lambda nbytes: "abcd")
+    rami, before, sites = "ramilevy", DAY - timedelta(days=1), {}
+    for count in (14, 1):
+        data, site = tree(tmp_path / str(count)), tmp_path / str(count) / "site"
+        _table(data / "tables", rami, before, rows=[_row(rami, MILK, "6.10")], promotions={"gifts": 1})
+        _table(data / "tables", rami, DAY, rows=[_row(rami, MILK, "6.10")], promotions={"gifts": count})
+        outcome = _build(data, site)
+        assert outcome.gifts_passed == ({rami: (14, (1, before))} if count == 14 else {})
+        sites[count] = _files(site)
+    assert sites[14] == sites[1]
+
+
 def test_the_command_says_what_the_hand_build_left_to_the_site_run(tmp_path, capsys, monkeypatch, caplog):
     """The day's file as synced, the days due that only the site run scores, those out of reach, a chain's promotions
     not read: each said in a line, with no product name. The command reads memory through the module's `read`, found

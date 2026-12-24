@@ -168,7 +168,7 @@ from shopper.extract import extract_chain_day
 from shopper.forecast import forecasts, forecasts_csv
 from shopper.freeze import (ForecastsDiffer, Frozen, ReadOnlyFreezer, ScoresDiffer, cutoff, days_with, ledger,
                             scores_site_key, site_key)
-from shopper.history import Covered, History, Pair, covered, covered_path, load, stopped_marking
+from shopper.history import Covered, History, Pair, covered, covered_path, gifts_passed, load, stopped_marking
 from shopper.items import HORIZON, items_path
 from shopper.memory import Reading, read, take
 from shopper.pages import (ColumnsToday, NamesShown, StoreFront, column_ready, render_basket, render_method,
@@ -227,8 +227,11 @@ class SiteOutcome:
     q85); the word index's figures; each store type's count of weighed products today, from its items report, in
     COLUMNS order (None for a report written before the count), and the store types that stopped marking them
     (`shopper.history.stopped_marking`: by column, the latest earlier count and its day), for the site run's summary
-    and its alert (q81 W6); and the model's names: the release file tried first and the one used, by key, and the
-    cause, this run's own (`shopper.release.Names`; never the site-day file's, R15), and their alerts."""
+    and its alert (q81 W6); the chains whose promotions dropped for a RewardType 6 link passed their limit today
+    (`shopper.history.gifts_passed`: by chain, today's count, and the latest earlier one with its day), for its alert
+    alone (q92: no page and no published file gives them); and the model's names: the release file tried first and the
+    one used, by key, and the cause, this run's own (`shopper.release.Names`; never the site-day file's, R15), and their
+    alerts."""
     day: date
     run_id: str
     unchanged: bool
@@ -250,6 +253,7 @@ class SiteOutcome:
     words: WordFigures
     weighed: dict[str, int | None]
     stopped: dict[str, tuple[int, date]]
+    gifts_passed: dict[str, tuple[int, tuple[int, date] | None]]
     names_tried: str | None
     names_used: str | None
     names_cause: str | None
@@ -713,6 +717,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
                        out_of_reach=far, newly_out_of_reach=_newly(far, previous), scores_differ=differ, extraction_seconds=extracted, site_day=shown,
                        revised=revised, seconds=seconds, memory=readings, words=words,
                        weighed={column.key: history.column_days[(column.key, day)].weighed for column in COLUMNS},
+                       gifts_passed=gifts_passed(history.gifts, day),
                        stopped=stopped_marking(history.column_days, day), names_tried=chosen.tried,
                        names_used=names_used, names_cause=chosen.cause, names_alerts=[*chosen.alerts, *block_alerts])
 
