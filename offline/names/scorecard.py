@@ -429,11 +429,11 @@ def _range_lines(card: Mapping) -> list[str]:
     module's docstring)."""
     products = sorted({cell["products"] for row in card["live"] for cell in row["cells"].values()})
     first, *others = [(f"{300 / count:.0f}", f"{count:,}") for count in products]
-    off = ", ".join([f"about {first[0]} points with {first[1]} products", *(f"{far} with {of}" for far, of in others)])
+    off = ", ".join([f"up to about {first[0]} points with {first[1]} products", *(f"{far} with {of}" for far, of in others)])
     return ["The range in brackets is a 95% interval, made by drawing the scored products again at random, "
             f"{card['interval']['resamples']:,} times.",
             "Where no search found its product, or every one did, each draw gives the same share and there is no "
-            f"range. The true share could still be some way off: {off}."]
+            f"range. The true share could still be off, by {off}."]
 
 
 def _cell_lines(rows: Sequence[Mapping], label: str) -> list[str]:

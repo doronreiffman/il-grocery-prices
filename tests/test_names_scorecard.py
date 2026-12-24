@@ -690,11 +690,11 @@ def test_the_opening_says_how_a_range_is_made_and_what_none_means(card, parts):
     assert opening((250, 50, 50)) == [
         "The range in brackets is a 95% interval, made by drawing the scored products again at random, 2,000 times.",
         "Where no search found its product, or every one did, each draw gives the same share and there is no range. "
-        "The true share could still be some way off: about 6 points with 50 products, 2 with 150, 1 with 250.",
+        "The true share could still be off, by up to about 6 points with 50 products, 2 with 150, 1 with 250.",
         "A weighted share counts each group of products by its share of the site's list."]
     first, second, _ = opening((30, 100, 40), 500)                                     # none of them typed in
     assert first.endswith(" at random, 500 times.")
-    assert second.endswith(": about 10 points with 30 products, 8 with 40, 3 with 100, 2 with 150.")
+    assert second.endswith(", by up to about 10 points with 30 products, 8 with 40, 3 with 100, 2 with 150.")
     assert report(card).count("95% interval") == report(card).count("there is no range") == 1
 
 
