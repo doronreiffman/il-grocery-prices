@@ -104,8 +104,9 @@ names/scorings/ is a held-out scoring already, the file named; the tuning half's
 Each run is read through `names.release.run_of`, so one that did not end "sent", or whose readings are not of its
 record's role and fingerprints, is refused; one that is not what its option takes is refused with the rule; and nothing
 is scored. Each row's names are its own in its lists and in its misses' causes, and each run's counts are printed as row
-C's are. The scoring holds, beside a tuning scoring's fields, `runs`: for each row with names its run's id, its
-readings.jsonl's SHA-256 and its model, and for a sample row the sample's size.
+C's are. A scoring of this half that stops names no search (`names.score`). The scoring holds, beside a tuning
+scoring's fields, `runs`: for each row with names its run's id, its readings.jsonl's SHA-256 and its model, and for a
+sample row the sample's size.
 
 The scoring's file is written before the table is printed, so a report that fails never loses it. `--put` takes only a
 scoring, a JSON object whose "made" is an ISO time with its zone and whose "id" is of `collector.run.new_run_id`'s form
@@ -225,8 +226,8 @@ from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRe
                            changed, check_records, draft_path, held, held_by_hand, local_ids, local_release,
                            make_release, merge_into, named, newest, previous_names, put_release, put_run, read_release,
                            release_body, release_id, run_of, stored_ids, unheld)
-from names.score import (ROW_A_COMMIT, ROW_A_SHA, SCORINGS, AlreadyScored, FirstStepDiffers, RowAFailed, put_scoring,
-                         report, run_extras, run_readings, score, scoring_body, scoring_key, weights)
+from names.score import (ROW_A_COMMIT, ROW_A_SHA, SCORINGS, AlreadyScored, FirstStepDiffers, HeldOutFailed, RowAFailed,
+                         put_scoring, report, run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
@@ -256,8 +257,8 @@ class Stop(Exception):
 
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
-         BadMarks, AlreadyRead, AlreadyScored, FirstStepDiffers, RowAFailed, BadSnapshot, CannotRemove,
-         FileNotFoundError, Refused, BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
+         BadMarks, AlreadyRead, AlreadyScored, FirstStepDiffers, RowAFailed, HeldOutFailed, BadSnapshot,
+         CannotRemove, FileNotFoundError, Refused, BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
 
 
 def _sha256(data: bytes) -> str:

@@ -16,6 +16,7 @@ import random
 import re
 import shutil
 import subprocess
+import traceback
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -35,9 +36,9 @@ from names.batch import MODELS, SAMPLE_SEED, BadReadings, run
 from names.inputs import EMPTY, Snapshot, grow, read_snapshot, write_snapshot
 from names.release import merge_into
 from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
-                         AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
-                         first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, run_extras, run_readings,
-                         score, scoring_key, table, weights)
+                         AlreadyScored, FirstStepDiffers, HeldOutFailed, Miss, RowAFailed, Scored, _cell, _groups,
+                         _rank, first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, run_extras,
+                         run_readings, score, scoring_key, table, weights)
 from names.searches import STYLES, Frozen, Search, band, freeze_body, ordered
 from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
@@ -199,6 +200,67 @@ def test_scoring_refuses_when_the_first_step_differs(tmp_path, checkout):
         score(frozen, covered, "tuning", ["A", "B"], quiet)
     with pytest.raises(FirstStepDiffers):
         score(frozen, covered, "tuning", ["B"], quiet)    # row A runs for the check whichever rows are scored
+
+
+THROW_THE_SEARCH = ("src/shopper/static/search.js", "function matches(entries, query) {\n",
+                    "function matches(entries, query) {\n  throw new Error('no answer to ' + query);\n")
+STDERR_LEFT_OUT = ("the checkout's search.js: exit 1: its stderr is left out on the held-out half, where no stop "
+                   "names a search; nothing was scored")
+
+
+def test_a_held_out_scoring_that_stops_names_no_search(tmp_path, checkout, monkeypatch):
+    """Looking spends the held-out half, and a scoring that stops records nothing, so nothing it says there may name a
+    search: how many texts differ from row A's, never one of them; that row A's script failed, never what it wrote to
+    stderr; and any other error by its type and its place in the code, never its own words, nor those of the error it
+    came from, as a traceback would print them. On the tuning half each says all it did."""
+    covered = registry(300, "q50-score-a")
+    frozen = _frozen_of(covered)
+    halves = {half: [search for search in frozen.searches if frozen.halves[search.barcode] == half]
+              for half in ("tuning", "held_out")}
+
+    def stopped(half, folder) -> tuple[type, str, str]:
+        with pytest.raises(Exception) as caught:
+            score(frozen, covered, half, ["A", "B"], folder)
+        return caught.type, str(caught.value), "".join(traceback.format_exception(caught.value))
+
+    def names_no_search(printed: str) -> bool:
+        """No search's text, id or product: a text of one word may be a word of the code, so each is looked for as a
+        message would hold it, quoted or, as the broken script writes it, at a line's end."""
+        return not any(search.barcode in printed or repr(search.text) in printed or re.search(
+            f"answer to {re.escape(normalize(search.text))}$", printed, re.MULTILINE) for search in halves["held_out"])
+
+    one = halves["held_out"][0]                             # the premise: each form a stop could name one in is seen
+    assert not any(map(names_no_search, (f"first {one.text!r};", f"Error: no answer to {normalize(one.text)}\n  at x",
+                                         one.id, one.barcode)))
+    # today's lists differ from row A's
+    quiet = _edited(tmp_path / "quiet", checkout, *ANSWER_NOTHING)
+    differs = {half: first_step_differs(covered, row_a(quiet, covered, [search.text for search in found]))
+               for half, found in halves.items()}
+    kind, says, _ = stopped("tuning", quiet)
+    assert (kind, says) == (FirstStepDiffers, f"{len(differs['tuning'])} searches: today_lookup differs from row A's "
+                                              f"checkout, first {differs['tuning'][0]!r}; nothing was scored")
+    kind, says, printed = stopped("held_out", quiet)
+    assert (kind, says) == (FirstStepDiffers, f"{len(differs['held_out'])} searches: today_lookup differs from row "
+                                              "A's checkout; nothing was scored")
+    assert names_no_search(printed)
+    # row A's script fails, its stderr holding the search it was given
+    broken = _edited(tmp_path / "broken", checkout, *THROW_THE_SEARCH)
+    kind, says, _ = stopped("tuning", broken)
+    assert kind is RowAFailed and says.startswith("the checkout's search.js: exit 1: ")
+    [text] = re.findall("^Error: no answer to (.*)$", says, re.MULTILINE)
+    assert text in {normalize(search.text) for search in halves["tuning"]}
+    kind, says, printed = stopped("held_out", broken)
+    assert (kind, says) == (RowAFailed, STDERR_LEFT_OUT)
+    assert names_no_search(printed)
+    # any other error: a list missing for a search, its text the error's words
+    monkeypatch.setattr(names_score, "row_b", lambda covered, texts: {})
+    kind, says, _ = stopped("tuning", checkout)
+    assert kind is KeyError and says in {repr(search.text) for search in halves["tuning"]}
+    kind, says, printed = stopped("held_out", checkout)
+    assert kind is HeldOutFailed and re.fullmatch(
+        r"the held-out half: KeyError at score\.py:[0-9]+, its words left out, since they may name a search; nothing "
+        r"was scored", says)
+    assert names_no_search(printed) and "KeyError: " not in printed
 
 
 def _frozen_of(covered) -> Frozen:
@@ -1411,6 +1473,33 @@ def test_the_scoring_is_written_before_its_report_is_made(tmp_path, monkeypatch,
     [[record]] = seen
     assert record["half"] == "held_out" and sorted(record["rows"]) == sorted(HELD_ROWS)
     assert all(line.startswith("row ") for line in capsys.readouterr().out.splitlines())      # each run's counts alone
+
+
+def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, capsys, checkout):
+    """The command's own word on each stop of a held-out scoring: a line, exit code 1, no search's text, id or product
+    in all it printed, and no scoring; so the half is still to be scored, once what stopped it is mended."""
+    made = _held_out_data(tmp_path, monkeypatch)
+    every_entry = _edited(tmp_path / "every", checkout, "src/shopper/static/search.js",
+                          "function matches(entries, query) {\n",
+                          "function matches(entries, query) {\n  return entries;\n")
+    broken = _edited(tmp_path / "broken", checkout, *THROW_THE_SEARCH)
+
+    def printed(folder) -> tuple[int, str]:
+        code = main(_held_out(made, folder), head=_heads(folder), status=_statuses(folder), now=lambda: NOW)
+        out, err = capsys.readouterr()
+        for search in HELD_SEARCHES:
+            assert not any(word in out + err for word in (search.id, search.barcode, repr(search.text), search.text))
+        return code, err
+
+    assert printed(every_entry) == (1, "1 searches: today_lookup differs from row A's checkout; nothing was scored\n")
+    assert printed(broken) == (1, f"{STDERR_LEFT_OUT}\n")
+    with monkeypatch.context() as patched:
+        patched.setattr(names_score, "row_b", lambda covered, texts: {})
+        code, err = printed(checkout)
+        assert code == 1 and re.fullmatch(r"the held-out half: KeyError at score\.py:[0-9]+, its words left out, since "
+                                          r"they may name a search; nothing was scored\n", err)
+    assert _scorings(made.data) == []
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
 
 
 def test_a_tuning_scoring_reads_as_it_did(tmp_path, monkeypatch, capsys, checkout):

@@ -8,7 +8,10 @@ every text through the checkout's `search.js`: `normalize`, `pieceFor`, `matches
 -B, writing no bytecode into it), at ROW_A_SHA in full with nothing uncommitted, as the command checks; since the
 repository's tests cannot count on that commit being there, `shopper.search.today_lookup` is held to the current script
 by its own test, and a scoring is refused (FirstStepDiffers) when the twin's lists differ from row A's on any text
-(`first_step_differs`): the new search's first step is today's. B and C are the search the site has
+(`first_step_differs`): the new search's first step is today's. The stop names the first such text on the tuning half,
+and only their count on the held-out half: looking spends that half (docs/product-names.md, section 8), and a scoring
+that stops records nothing. So no stop there names a search: row A's code failing is said without its stderr, and any
+other error by its type and its place in the code (HeldOutFailed). B and C are the search the site has
 (`shopper.looser.search`): today's list, then the word index, then the looser step, near matches included. B is that
 search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Any
 other row is of C's kind, on names of its own: the held-out half, scored once, has five more, which the command names
@@ -71,6 +74,7 @@ import json
 import random
 import subprocess
 import sys
+import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -79,7 +83,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from names.batch import read_readings
-from names.searches import BANDS, STYLES, Frozen, Search, band
+from names.searches import BANDS, HELD_OUT, STYLES, Frozen, Search, band
 from shopper.history import Covered
 from shopper.looser import Part, fits_without, parse
 from shopper.looser import search as site_search
@@ -125,6 +129,10 @@ class FirstStepDiffers(Exception):
     """`today_lookup` differs from row A on some text: the scoring is refused."""
 
 
+class HeldOutFailed(Exception):
+    """An error while the held-out half was scored, its type and its place alone: its words may name a search."""
+
+
 class AlreadyScored(Exception):
     """The archive holds the scoring's key already; nothing was put."""
 
@@ -164,22 +172,27 @@ def _texts(texts: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(texts))
 
 
-def _run(command: list[str], payload, what: str):
+def _run(command: list[str], payload, what: str, held_out: bool):
     done = subprocess.run(command, input=json.dumps(payload).encode(), capture_output=True)
     if done.returncode != 0:
-        raise RowAFailed(f"{what}: exit {done.returncode}: {done.stderr.decode(errors='replace')[-2000:]}")
+        raise RowAFailed(f"{what}: exit {done.returncode}: " + (
+            "its stderr is left out on the held-out half, where no stop names a search; nothing was scored" if held_out
+            else done.stderr.decode(errors="replace")[-2000:]))
     return json.loads(done.stdout)
 
 
-def row_a(checkout: Path, covered: Mapping[str, Covered], texts: Sequence[str]) -> dict[str, list[str]]:
-    """Each text's list, as the checkout's own code shows it (the module's docstring, "The rows")."""
+def row_a(checkout: Path, covered: Mapping[str, Covered], texts: Sequence[str],
+          held_out: bool = False) -> dict[str, list[str]]:
+    """Each text's list, as the checkout's own code shows it (the module's docstring, "The rows"); RowAFailed when that
+    code fails, with what it wrote to stderr unless the texts are of the held-out half."""
     rows = [[item.code, item.title, item.names, None if item.size is None else [str(item.size[0]), item.size[1]]]
             for item in covered.values()]
-    built = _run([sys.executable, "-I", "-B", "-c", _PIECES, str(checkout / "src")], rows, "the checkout's pieces")
+    built = _run([sys.executable, "-I", "-B", "-c", _PIECES, str(checkout / "src")], rows, "the checkout's pieces",
+                 held_out)
     wanted = [text for text in _texts(texts) if _searched(text)]
     script = checkout / "src" / "shopper" / "static" / "search.js"
     answers = _run(["node", str(ROW_A_SCRIPT), str(script)], {"files": built, "texts": wanted},
-                   "the checkout's search.js")
+                   "the checkout's search.js", held_out)
     if len(answers) != len(wanted):
         raise RowAFailed(f"the checkout's search.js: {len(answers)} answers to {len(wanted)} texts; nothing was scored")
     found = dict(zip(wanted, answers))
@@ -399,23 +412,40 @@ def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Seque
           extras: Mapping[str, Mapping[str, Extra]] | None = None) -> dict[str, Scored]:
     """The half scored on each of `rows`, in their order: row A from the checkout, run for the first step's check
     whichever rows are asked for; FirstStepDiffers when `today_lookup` differs from it. Every row but A and B files
-    the model's names `extras` gives it, by row (`run_extras`); ValueError for such a row with none given."""
+    the model's names `extras` gives it, by row (`run_extras`); ValueError for such a row with none given. On the
+    held-out half no error names a search (the module's docstring, "The rows")."""
     names = extras or {}
-    with_names = [row for row in rows if row not in NO_NAMES]
-    for row in with_names:
-        if row not in names:
+    for row in rows:
+        if row not in NO_NAMES and row not in names:
             raise ValueError(f"row {row} is scored on the model's names: give its extras")
+    try:
+        return _score_half(frozen, covered, half, rows, checkout, names)
+    except (FirstStepDiffers, RowAFailed):      # each says no more than it may of its half
+        raise
+    except Exception as error:
+        if half != HELD_OUT:
+            raise
+        at = traceback.extract_tb(error.__traceback__)[-1]
+        raise HeldOutFailed(f"the held-out half: {type(error).__name__} at {Path(at.filename).name}:{at.lineno}, its "
+                            "words left out, since they may name a search; nothing was scored") from None
+
+
+def _score_half(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Sequence[str], checkout: Path,
+                names: Mapping[str, Mapping[str, Extra]]) -> dict[str, Scored]:
+    """`score`'s work, each row's names given."""
     chosen = [search for search in frozen.searches if frozen.halves[search.barcode] == half]
     texts = _texts([search.text for search in chosen])
-    lists = {"A": row_a(checkout, covered, texts)}
+    lists = {"A": row_a(checkout, covered, texts, half == HELD_OUT)}
     differs = first_step_differs(covered, lists["A"])
     if differs:
-        raise FirstStepDiffers(f"{len(differs)} searches: today_lookup differs from row A's checkout, first "
-                               f"{differs[0]!r}; nothing was scored")
+        first = "" if half == HELD_OUT else f", first {differs[0]!r}"        # looking spends it
+        raise FirstStepDiffers(f"{len(differs)} searches: today_lookup differs from row A's checkout{first}; nothing "
+                               "was scored")
     if "B" in rows:
         lists["B"] = row_b(covered, texts)
-    for row in with_names:
-        lists[row] = row_c(covered, names[row], texts)
+    for row in rows:
+        if row not in NO_NAMES:
+            lists[row] = row_c(covered, names[row], texts)
     shares = weights(covered)
     return {row: Scored(table(lists[row], chosen, frozen.halves, half, shares),
                         misses(lists[row], chosen, frozen.halves, half, row, covered, names.get(row, {})),
