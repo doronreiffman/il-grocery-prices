@@ -946,6 +946,20 @@ The read of 200 names is not repeated while the prompt is unchanged.
 
 `release change <the newest release> --off`, then `release put` on the owner's go. On again is a new `release make` over the same three runs, with `--shown`; the names cleared by hand then need `--unhold` again.
 
+### The scoring and the scorecard
+
+The test's searches are in two halves. The tuning half is scored as often as needed. The held-out half is scored once, because looking at it spends it, and every row the scorecard needs is scored in that one run.
+
+1. Rehearse on the tuning half first, from the commit that will score, which is on main: `score --half tuning --rows A,B,C --extras <the shown run> --release <the release> --checkout <row A's checkout>`. A held-out run that stops says little about why, on purpose; the same fault on the tuning half is said in full. Row A's checkout is a detached worktree of 7ff9faf.
+2. The owner's go: `score --half held_out --rows A,B,C --extras <the shown run> --release <the release> --again <the second reading> --again <the third reading> --sample <the Haiku run> --sample <the brands run> --checkout <row A's checkout>`. It writes the scoring in `data/names/scorings/<day>/`, then prints the table and every miss. It is refused while that folder holds a held-out scoring. A file there ending `.json.tmp` is a whole scoring whose last step was cut off: rename it, never delete it.
+3. The owner's go: `score --put <the scoring>`, before anything else, so the only copy is not the Mac's.
+4. `scorecard make --scoring <the scoring> --release <the release it was scored under> --check <the check run> --readers fable sonnet --misses docs/product-names-misses.md` writes the scorecard in `data/names/scorecards/<day>/` and the document of every miss, then prints the scorecard. It stops, with nothing written, when a file is not the one the scoring was made with, when a read of 200 is still open, or when `--misses` is not a Markdown file outside `data/`. Each run makes a new scorecard and writes over the document of misses.
+5. The owner's go: `scorecard put <the scorecard>`. It goes in the archive once and stays ten years.
+6. `release change <the newest file in data/names/releases/> --scorecard <the scorecard>` writes a draft over the same files with the same names held back. Only a scorecard is taken, in the place `scorecard make` wrote it, so do not move or rename it. Then, on the owner's go, `release put <the draft>`, last: it is refused while the archive lacks the scorecard. A release that names another scorecard already is refused, since a change never replaces a file.
+7. Copy the figures into the README from the printed text, and commit it with the document of misses.
+
+A later `release make` names no scorecard unless it is given one with `--scorecard <file>`.
+
 ### The morning after a release
 
 Read the summary's `names` (the release tried, its counts and its cause when it was not used), the alerts, and the total seconds and `Max Memory Used`; then the method page's counts on the live site. What each `names:` alert means is under "What a /fail email means", above.
