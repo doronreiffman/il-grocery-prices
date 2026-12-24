@@ -490,9 +490,10 @@ RULES = (
      "barcode through its groups' items, whose start is on or before the day and whose end is on or after it. A "
      "column's counted stores are its stores whose price file counts that day (P2). A promotion is listed across a "
      "column when the promotion files of at least half those stores carry it; one carried by fewer is shown \"at some "
-     "stores\" and never ranked. Coupons and promotions holding a reward on a whole basket (RewardType 12 or 6) are "
-     "counted and never shown. A link of RewardType 0 carries no price: an item named only by such links shows its "
-     "promotion with \"price not read\" and is not on promotion."),
+     "stores\" and never ranked. Coupons are counted and never shown, and so are promotions holding a link of "
+     "RewardType 12 (a reward on a whole basket) or 6 (which this site reads as a gift). A link of RewardType 0 "
+     "carries no price: an item named only by such links shows its promotion with \"price not read\" and is not on "
+     "promotion."),
     ("P4 Deal price.",
      "The price per unit after the promotion, per kilogram when the item is weighed, when buying the least that "
      "qualifies: a fixed price (RewardType 3) is the link's DiscountedPrice; \"N for ₪M\" (1 and 10) is M ÷ N, shown "
@@ -886,8 +887,8 @@ def _reproduce_section(day: date, code_sha: str) -> str:
 
 def _names_section(names: NamesShown) -> str:
     """The model's English names the pages show (q50, the product-names plan's Tasks 18 and 22, T18-R3 and T18-R10):
-    their counts, how they were read, the read before it and what they cost, a paragraph each; the scorecard alone
-    waits, for a release that names one."""
+    their counts, how they were read, the read before it and what they cost, a paragraph each; never the scorecard,
+    which goes in the README alone (the owner, 2026-12-24)."""
     said = (english_counts(names.covered, names.shown, names.held, names.without), NAMES_READ, NAMES_FIRST_READ,
             NAMES_COST)
     return _section("names", NAMES_TITLE, *(f"<p>{text(sentence)}</p>" for sentence in said))

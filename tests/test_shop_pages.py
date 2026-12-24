@@ -1092,6 +1092,15 @@ def test_the_method_page_states_the_weighed_rule():
     assert rules.index("<b>P2 ") < rules.index("<b>Sold by weight.</b>") < rules.index("<b>P3 ")
 
 
+def test_the_method_page_says_what_codes_12_and_6_are():
+    """q92: P3's words on what is counted and never shown: the coupons, and a link of code 12 or 6, each code with what
+    it is; a gift is this site's reading of 6 (at Rami Levy it was the priced side of a real deal, 24 December 2026)."""
+    rule = unescape(_rule(_rules_of(_method()), "P3 A promotion."))
+    assert ("Coupons are counted and never shown, and so are promotions holding a link of RewardType 12 (a reward on a "
+            "whole basket) or 6 (which this site reads as a gift). A link of RewardType 0 carries no price") in rule
+    assert "RewardType 12 or 6" not in rule
+
+
 HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_text(encoding="utf-8")
 RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 

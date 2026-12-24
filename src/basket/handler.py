@@ -107,9 +107,12 @@ the days that went out of the read's reach this morning (Task 19's ruling); a wo
 published in its place ("words: the manifest is 151,204 bytes, over 150,000: today's search only", the product-names
 plan's call 28); the store types whose count of weighed products fell to none today after the latest earlier day of
 the read with a record and a count had one or more, in one line, each with that count and its day ("weighed: none
-marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md); the
-model's names' alerts, each a line (`shopper.release`: a release not used and why, the archive's names/ not read, the
-products without an English name passing 1,000, those with one falling). When anything fails it
+marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md); Rami
+Levy's store copies of promotions left out for a RewardType 6 link, the first morning they pass 5, with the latest
+earlier count and its day ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 (1
+on 2026-12-25): a deal may be leaving its pages", q92: `shopper.history.gifts_passed`); the model's names' alerts, each
+a line (`shopper.release`: a release not used and why, the archive's names/ not read, the products without an English
+name passing 1,000, those with one falling). When anything fails it
 pings `/fail` with the error's name and text, MorningNotChecked included. A /fail body is cut to its first 100,000
 bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a character the cut would split is dropped.
 An event refused as bad (ValueError) sends no ping. A ping that fails is
@@ -164,6 +167,7 @@ from shopper.columns import BY_KEY
 from shopper.extract import extract_chain_day
 from shopper.freeze import ArchiveFreezer, ForecastsDiffer, scores_site_key, site_key
 from shopper.guard import guard_site
+from shopper.history import GIFTS_LIMIT
 from shopper.memory import Reading, take
 from shopper.memory import read as read_memory   # a name of its own: `_basket`'s `read` is the history's keys (q85)
 from shopper.release import ArchiveNames
@@ -468,6 +472,10 @@ def _alerts(outcome) -> list[str]:
     if outcome.stopped:
         alerts.append("weighed: none marked today at " + "; ".join(
             f"{BY_KEY[key].name}, {count} on {seen.isoformat()}" for key, (count, seen) in outcome.stopped.items()))
+    for slug, (count, before) in outcome.gifts_passed.items():
+        earlier = "no earlier count" if before is None else f"{before[0]} on {before[1].isoformat()}"
+        alerts.append(f"gifts: {slug}: {count} store copies of promotions left out for RewardType 6 today, over "
+                      f"{GIFTS_LIMIT[slug]} ({earlier}): a deal may be leaving its pages")
     alerts += outcome.names_alerts
     return alerts
 

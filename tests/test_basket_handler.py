@@ -1626,7 +1626,8 @@ def test_a_manifest_over_its_cap_raises_one_alert(site_morning, tmp_root, monkey
 def test_the_alert_names_the_cap_in_full():
     """The manifest's alert in the plan's words, the cap MANIFEST_MAX (150,000 bytes) written with its commas."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
-                              words=SimpleNamespace(published=False, manifest=151_204), stopped={}, names_alerts=[])
+                              words=SimpleNamespace(published=False, manifest=151_204), stopped={}, gifts_passed={},
+                              names_alerts=[])
     assert handler_module._alerts(outcome) == [
         "words: the manifest is 151,204 bytes, over 150,000: today's search only"]
 
@@ -1645,9 +1646,27 @@ def test_a_store_type_that_stops_marking_raises_one_alert():
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
                               words=SimpleNamespace(published=True, manifest=0),
                               stopped={"osherad": (98, date(2026, 12, 7)), "ramilevy": (412, date(2026, 12, 8))},
-                              names_alerts=[])
+                              gifts_passed={}, names_alerts=[])
     assert handler_module._alerts(outcome) == [
         "weighed: none marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08"]
+
+
+def test_rami_levys_gifts_passing_their_limit_raise_one_alert():
+    """q92: the first morning Rami Levy's store copies left out for RewardType 6 pass 5, one alert line, after the
+    weighed one and before the names': the chain, today's count, the limit, and the latest earlier count with its day,
+    or that there is none."""
+    outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
+                              words=SimpleNamespace(published=True, manifest=0),
+                              stopped={"osherad": (98, date(2026, 12, 7))},
+                              gifts_passed={"ramilevy": (14, (1, date(2026, 12, 25)))},
+                              names_alerts=["names: PLACEHOLDER"])
+    alert = ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 ({}): a deal may "
+             "be leaving its pages")
+    assert handler_module._alerts(outcome) == ["weighed: none marked today at Osher Ad, 98 on 2026-12-07",
+                                               alert.format("1 on 2026-12-25"), "names: PLACEHOLDER"]
+    outcome.stopped, outcome.names_alerts = {}, []
+    outcome.gifts_passed = {"ramilevy": (14, None)}
+    assert handler_module._alerts(outcome) == [alert.format("no earlier count")]
 
 
 # ---- the model's names (q50, the product-names plan's Task 17) ----
