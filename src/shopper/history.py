@@ -86,8 +86,8 @@ READ_DAYS = 90                  # the days read before the page's day: P6's 90-d
 ENOUGH = {30: 20, 90: 60}       # a window of fewer days of records than these is short (P6)
 # Store copies of promotions dropped in a day for a RewardType 6 link, over which the site run alerts (q92). Rami Levy
 # alone: there 6 is new since 24 December 2026, when one store wrote one real deal's priced side under it, so a rising
-# count may be a deal leaving the pages. At Osher Ad 6 is checkout bags, in 21 of 24 stores since 24 November, and
-# Shufersal's marks real gifts: a high count there is no news.
+# count may be a deal leaving the pages. At Osher Ad 6 is checkout bags, in 21 of 24 stores since 24 November, so
+# a high count there is no news; Shufersal's marks real gifts, none at the stores counted so far.
 GIFTS_LIMIT = {"ramilevy": 5}
 BATCH = 10_000                  # rows fetched from DuckDB at a time
 REGISTRY = (("code", "VARCHAR"), ("column", "VARCHAR"), ("name", "VARCHAR"), ("size_amount", "VARCHAR"),
