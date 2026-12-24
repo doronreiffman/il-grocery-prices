@@ -192,6 +192,8 @@ def test_keep_checks_a_coupons_codes_too(club_id, gift, message):
     ("shufersal", ["0", "1", "2", "3", "10"], None),
     ("shufersal", ["1", "3", "12"], "basket_reward"),  # on the record's last link
     ("osherad", ["6", "6", "6"], "gift"),  # store 001's bag promotion from 13 November 2026
+    ("ramilevy", ["0", "0", "6", "6"], "gift"),  # store 070's frozen meat from 24 December 2026: 0 the condition's side
+    ("ramilevy", ["10", "10"], None),  # the same promotion at the other stores
 ])
 def test_a_promotion_with_a_reward_type_6_or_12_link_is_not_a_shelf_deal(slug, rewards, found):
     record = _links(*rewards)
