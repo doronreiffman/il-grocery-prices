@@ -28,6 +28,7 @@ from names.release import (BRANDS, ISRAEL, SHOWN, BadRelease, FileRef, NotLater,
                            held, local_release, make_release, merge_into, merged, newest, parse_id, previous_names,
                            put_release, put_run, read_release, release_body, release_id, run_of, unheld)
 from names.score import run_readings
+from names.scorecard import FIELDS
 from shopper.readings import SCHEMA_VERSION, NamesFile, Reading, names_file, read_names_file
 from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, code, hold, snap, succeeded
 from test_names_batch import DAY as SEEN_DAY
@@ -109,6 +110,14 @@ def check_of_the_runs(shown, brands) -> Path:
     was sent one that fits."""
     made = list(shown.parent.glob("*-batch-e005"))
     return made[0] if made else a_check(shown, brands, {code(3): said("fits")}, tag="e005")
+
+
+def a_scorecard(data, name="233000Z-scorecard-ab12", **changes) -> Path:
+    """A file of a scorecard's form where `names scorecard make` would write one at NOW."""
+    path = data / "names" / "scorecards" / "2026-12-02" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**dict.fromkeys(FIELDS), "id": name, "made": NOW.isoformat(), **changes}) + "\n")
+    return path
 
 
 def make(data, shown, brands, *more, **kwargs) -> int:
@@ -604,9 +613,16 @@ def test_a_release_naming_a_missing_or_changed_file_is_refused(tmp_path, make_st
     scorecard = FileRef("names/scorecards/2026-12-02/scorecard.json", "9" * 64)
     store.put_record(scorecard.key + ".bak", b"{}\n", NOW)     # a longer key beside it: the key itself is missing
     before = sorted(store._keys(""))
-    with pytest.raises(ReleaseRefused, match=f"the archive holds no {scorecard.key}: put the runs first"):
-        put_release(store, replace(made, files={**made.files, "scorecard": scorecard}), LATER)
-    names = made.files["names"]
+    names, with_scorecard = made.files["names"], replace(made, files={**made.files, "scorecard": scorecard})
+    runs, card = "the runs first (names release put-run)", "the scorecard first (names scorecard put)"
+    others = [ref.key for entry in made.files.values() for ref in (entry if isinstance(entry, list) else [entry])]
+    # what is missing, and the command that puts it: the scorecard, the runs' files, or both
+    for there, asked, missing, first in (
+            (store, with_scorecard, [scorecard.key], card), (make_store(), made, others, runs),
+            (make_store(), with_scorecard, [*others, scorecard.key], f"{runs} and {card}")):
+        with pytest.raises(ReleaseRefused) as refusal:
+            put_release(there, asked, LATER)
+        assert str(refusal.value) == f"the archive holds no {', '.join(missing)}: put {first}; nothing was put"
     with pytest.raises(ReleaseRefused, match=f"another body at {names.key}"):
         put_release(store, replace(made, files={**made.files, "names": FileRef(names.key, "0" * 64)}), LATER)
     assert sorted(store._keys("")) == before                    # nothing put
@@ -746,10 +762,40 @@ def test_make_refuses_a_shown_run_before_its_merge_and_a_file_outside_data(tmp_p
     assert "merge first" in capsys.readouterr().err
     merge_into(shown, None, data / LIVING_SNAPSHOT)
     outside = tmp_path / "scorecard.json"
-    outside.write_text("{}\n")
+    outside.write_bytes(a_scorecard(data).read_bytes())
     assert make(data, shown, brands, "--scorecard", outside) == 1
     assert "not under --data" in capsys.readouterr().err
     assert not (data / "names" / "drafts").exists()
+
+
+@pytest.mark.parametrize("command", ["make", "change"])
+def test_a_release_names_a_scorecard_at_its_own_path_alone(tmp_path, capsys, command):
+    """A release's scorecard is locked with it, so a file of another form (a scoring, say), or a scorecard that is not
+    where it was made, is refused by both commands, with nothing written."""
+    data, shown, brands = merged_runs(tmp_path)
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    base.write_bytes(release_body(a_release()))
+
+    def named(path) -> int:
+        if command == "make":
+            return make(data, shown, brands, "--scorecard", path, now=LATER)
+        return release(data, "change", base, "--scorecard", path, now=LATER)
+
+    scoring = data / "names" / "scorings" / "2026-12-02" / "233000Z-score-ab12.json"
+    scoring.parent.mkdir(parents=True)
+    scoring.write_text(json.dumps({"id": "233000Z-score-ab12", "made": NOW.isoformat(), "half": "held_out"}))
+    good, elsewhere = a_scorecard(data), data / "names" / "scorecards" / "233000Z-scorecard-ab12.json"
+    elsewhere.write_bytes(good.read_bytes())
+    for path, says in ((scoring, "not a scorecard, as names scorecard make writes one"),
+                       (a_scorecard(data, "233100Z-scorecard-cd34", id="233100Z-score-cd34"), "not a scorecard, as"),
+                       (elsewhere, f"not at {ref(data, good).key} under --data, where names scorecard make wrote it")):
+        capsys.readouterr()
+        assert named(path) == 1
+        out, err = capsys.readouterr()
+        assert err.startswith(f"{path}: {says}") and err.endswith("; nothing was written\n") and out == ""
+        assert not (data / "names" / "drafts").exists()
+    assert named(good) == 0 and draft_of(data, "2026-12-03").files["scorecard"] == ref(data, good)
 
 
 # the commands
@@ -790,9 +836,7 @@ def test_the_held_command(tmp_path, capsys):
 
 def test_the_make_command(tmp_path, capsys):
     data, shown, brands = merged_runs(tmp_path)
-    scorecard = data / "names" / "scorecards" / "2026-12-02" / "scorecard.json"
-    scorecard.parent.mkdir(parents=True)
-    scorecard.write_text("{}\n")
+    scorecard = a_scorecard(data)
     assert make(data, shown, brands, "--scorecard", scorecard) == 0
     path = data / "names" / "drafts" / "2026-12-02.json"                # the Israel day it was made
     assert f"the draft {path}" in capsys.readouterr().out
@@ -926,6 +970,49 @@ def test_the_change_command(tmp_path, capsys):
     csv_file.write_text(f"barcode,decision\n{code(3)},show\n")
     assert release(data, "change", base, "--unhold", csv_file, now=LATER) == 1
     assert f"{code(3)} is not held" in capsys.readouterr().err
+
+
+def test_change_adds_a_scorecard_and_changes_nothing_else(tmp_path):
+    """The scorecard's key and SHA-256 join the release's files: the same files, held list and flags otherwise, with
+    the command's other changes when it makes any."""
+    data = tmp_path / "data"
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    scorecard = a_scorecard(data)
+    for shown in (True, False):
+        found = a_release(shown=shown)
+        base.write_bytes(release_body(found))
+        added = replace(found, id="2026-12-03.1", base="2026-12-02.1", made_at=LATER.isoformat(),
+                        files={**found.files, "scorecard": ref(data, scorecard)})
+        assert release(data, "change", base, "--scorecard", scorecard, now=LATER) == 0
+        assert draft_of(data, "2026-12-03") == added
+        assert release(data, "change", base, "--scorecard", scorecard, "--off", now=LATER) == 0
+        assert draft_of(data, "2026-12-03") == replace(added, names_on=False)
+
+
+def test_change_refuses_a_scorecard_over_a_release_that_names_another(tmp_path, capsys):
+    """`changed`'s own rule, in plain words. Every other refusal keeps its own, a scorecard given or not: an id not
+    later than a stored one, and a file in the releases' folder that is no release."""
+    data = tmp_path / "data"
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    first, second = a_scorecard(data), a_scorecard(data, "233100Z-scorecard-cd34")
+    base.write_bytes(release_body(a_release(files={**a_release().files, "scorecard": ref(data, first)})))
+    assert release(data, "change", base, "--scorecard", second, now=LATER) == 1
+    assert capsys.readouterr().err == (f"{base}: it names a scorecard already, and a changed release replaces no file "
+                                       "and leaves none out (scorecard); nothing was written\n")
+    assert not (data / "names" / "drafts").exists()
+    base.write_bytes(release_body(a_release()))
+    for name, says in (("2026-12-04.1", "2026-12-03.1 is not later than every stored release (2026-12-04.1 stored); "
+                                        "nothing was written or put\n"),
+                       ("a copy", "'a copy': not a release id, YYYY-MM-DD.N\n")):
+        path = base.parent / f"{name}.json"
+        path.write_bytes(b"another file")
+        for given in (("--scorecard", second), ("--off",)):
+            assert release(data, "change", base, *given, now=LATER) == 1
+            assert capsys.readouterr().err == says
+        path.unlink()
+    assert not (data / "names" / "drafts").exists()
 
 
 def test_a_change_never_shows_a_release_and_one_over_a_shown_release_stays_shown(tmp_path, capsys):

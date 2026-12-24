@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships.
 
-**Status:** approved by the owner on 23 December 2026, with one change of that day: a "without" search drops the products that do not fit it, those shown today included. The plan's reviews the same day tightened rules 6 to 8 (who may say "without", two things ruled out, which searches get no near match); the owner approved that text, the line under "without" lists and the plan, [looser-search-plan.md](looser-search-plan.md), the same day. Built on 23 December, each task reviewed on its own; the plan's "Deviations" say what changed on the way. Not yet live. The calls this document makes are listed in its last section, and the owner can overturn any.
+**Status:** approved by the owner on 23 December 2026, with one change of that day: a "without" search drops the products that do not fit it, those shown today included. The plan's reviews the same day tightened rules 6 to 8 (who may say "without", two things ruled out, which searches get no near match); the owner approved that text, the line under "without" lists and the plan, [looser-search-plan.md](looser-search-plan.md), the same day. Built on 23 December, each task reviewed on its own; the plan's "Deviations" say what changed on the way. Live since the site run of 24 December 2026, 12:33 Israel time; that morning was read clean for the search. The calls this document makes are listed in its last section, and the owner can overturn any.
 
 ## Why
 

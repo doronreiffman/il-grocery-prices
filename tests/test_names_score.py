@@ -4,45 +4,54 @@ differs from row A; rows B and C by the Python twin of the site's search, the lo
 run's readings, as the build files them, the English ones shown as a release shows them; a hit among the first 10, and
 the first 1 and 3 for English; intervals that resample products, never searches; each style's total weighted by the
 bands' share of the registry; every miss with its cause; a scoring put once under its own key; and the command, row C
-named by the run it was scored on and the release that says which names are shown.
+named by the run it was scored on and the release that says which names are shown, whose names file holds no product the
+run did not read; and the held-out half, scored once, every row in one record, each row with names on names of its own.
 
 Row A's checkout here is a temporary copy of the current `src/`, since the repository's tests cannot count on commit
 7ff9faf being there. Every product is synthetic: barcodes 2 and twelve digits, or the word index's seeded registry."""
+import gzip
 import hashlib
 import itertools
 import json
+import os
 import random
 import re
 import shutil
 import subprocess
+import traceback
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from collector.run import new_run_id
 from collector.store import MemoryStore, Stored
 from names import __main__ as names_main
+from names import batch as names_batch
 from names import score as names_score
 from names import searches as names_searches
-from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, Stop, _counted, _git_head, _git_status, _rows, main
-from names.batch import BadReadings
+from names.__main__ import DEFAULT_ROWS, ROWS, SCORER, SNAPSHOT, Stop, _counted, _git_head, _git_status, _rows, main
+from names.batch import MODELS, SAMPLE_SEED, BadReadings, run
+from names.inputs import EMPTY, Snapshot, grow, read_snapshot, write_snapshot
+from names.release import merge_into
 from names.score import (ENGLISH_FIRSTS, FIRST, PERCENTILES, RESAMPLES, ROW_A_COMMIT, ROW_A_SHA, SCORE_SEED, SCORINGS,
-                         AlreadyScored, FirstStepDiffers, Miss, RowAFailed, Scored, _cell, _groups, _rank,
-                         first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, run_extras, run_readings,
-                         score, scoring_key, table, weights)
-from names.searches import STYLES, Frozen, Search, band, freeze_body
+                         AlreadyScored, FirstStepDiffers, HeldOutFailed, Miss, RowAFailed, Scored, _cell, _groups,
+                         _rank, first_step_differs, misses, put_scoring, report, row_a, row_b, row_c, run_extras,
+                         run_readings, score, scoring_key, table, weights)
+from names.searches import STYLES, Frozen, Search, band, freeze_body, ordered
 from shopper.columns import COLUMNS
 from shopper.history import Covered, covered_path, read_covered
 from shopper.looser import fits_without
-from shopper.readings import names_file, read_names_file, searched_names
+from shopper.readings import Reading, names_file, read_names_file, searched_names
 from shopper.release import FileRef, release_body
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, TOP, Extra, entry, files, lookup, node_key
+from test_names_batch import ANSWER, COMMIT, FakeClient, Sleeps, succeeded
 from test_names_cli import write_registry
-from test_names_release import a_release
+from test_names_release import a_release, edit_lines, edit_record
 from words_registry import brute, registry
 
 ROOT = Path(__file__).parent.parent
@@ -195,6 +204,67 @@ def test_scoring_refuses_when_the_first_step_differs(tmp_path, checkout):
         score(frozen, covered, "tuning", ["B"], quiet)    # row A runs for the check whichever rows are scored
 
 
+THROW_THE_SEARCH = ("src/shopper/static/search.js", "function matches(entries, query) {\n",
+                    "function matches(entries, query) {\n  throw new Error('no answer to ' + query);\n")
+STDERR_LEFT_OUT = ("the checkout's search.js: exit 1: its stderr is left out on the held-out half, where no stop "
+                   "names a search; nothing was scored")
+
+
+def test_a_held_out_scoring_that_stops_names_no_search(tmp_path, checkout, monkeypatch):
+    """Looking spends the held-out half, and a scoring that stops records nothing, so nothing it says there may name a
+    search: how many texts differ from row A's, never one of them; that row A's script failed, never what it wrote to
+    stderr; and any other error by its type and its place in the code, never its own words, nor those of the error it
+    came from, as a traceback would print them. On the tuning half each says all it did."""
+    covered = registry(300, "q50-score-a")
+    frozen = _frozen_of(covered)
+    halves = {half: [search for search in frozen.searches if frozen.halves[search.barcode] == half]
+              for half in ("tuning", "held_out")}
+
+    def stopped(half, folder) -> tuple[type, str, str]:
+        with pytest.raises(Exception) as caught:
+            score(frozen, covered, half, ["A", "B"], folder)
+        return caught.type, str(caught.value), "".join(traceback.format_exception(caught.value))
+
+    def names_no_search(printed: str) -> bool:
+        """No search's text, id or product: a text of one word may be a word of the code, so each is looked for as a
+        message would hold it, quoted or, as the broken script writes it, at a line's end."""
+        return not any(search.barcode in printed or repr(search.text) in printed or re.search(
+            f"answer to {re.escape(normalize(search.text))}$", printed, re.MULTILINE) for search in halves["held_out"])
+
+    one = halves["held_out"][0]                             # the premise: each form a stop could name one in is seen
+    assert not any(map(names_no_search, (f"first {one.text!r};", f"Error: no answer to {normalize(one.text)}\n  at x",
+                                         one.id, one.barcode)))
+    # today's lists differ from row A's
+    quiet = _edited(tmp_path / "quiet", checkout, *ANSWER_NOTHING)
+    differs = {half: first_step_differs(covered, row_a(quiet, covered, [search.text for search in found]))
+               for half, found in halves.items()}
+    kind, says, _ = stopped("tuning", quiet)
+    assert (kind, says) == (FirstStepDiffers, f"{len(differs['tuning'])} searches: today_lookup differs from row A's "
+                                              f"checkout, first {differs['tuning'][0]!r}; nothing was scored")
+    kind, says, printed = stopped("held_out", quiet)
+    assert (kind, says) == (FirstStepDiffers, f"{len(differs['held_out'])} searches: today_lookup differs from row "
+                                              "A's checkout; nothing was scored")
+    assert names_no_search(printed)
+    # row A's script fails, its stderr holding the search it was given
+    broken = _edited(tmp_path / "broken", checkout, *THROW_THE_SEARCH)
+    kind, says, _ = stopped("tuning", broken)
+    assert kind is RowAFailed and says.startswith("the checkout's search.js: exit 1: ")
+    [text] = re.findall("^Error: no answer to (.*)$", says, re.MULTILINE)
+    assert text in {normalize(search.text) for search in halves["tuning"]}
+    kind, says, printed = stopped("held_out", broken)
+    assert (kind, says) == (RowAFailed, STDERR_LEFT_OUT)
+    assert names_no_search(printed)
+    # any other error: a list missing for a search, its text the error's words
+    monkeypatch.setattr(names_score, "row_b", lambda covered, texts: {})
+    kind, says, _ = stopped("tuning", checkout)
+    assert kind is KeyError and says in {repr(search.text) for search in halves["tuning"]}
+    kind, says, printed = stopped("held_out", checkout)
+    assert kind is HeldOutFailed and re.fullmatch(
+        r"the held-out half: KeyError at score\.py:[0-9]+, its words left out, since they may name a search; nothing "
+        r"was scored", says)
+    assert names_no_search(printed) and "KeyError: " not in printed
+
+
 def _frozen_of(covered) -> Frozen:
     """A freeze over a seeded registry: source 1 each product with two distinct names, by its other names; source 2
     the rest, three searches each, typed from its title; the halves alternate."""
@@ -256,7 +326,7 @@ def test_rows_b_and_c_score_the_looser_search(checkout):
     searches = (_search(mayonnaise.code, "מיונז של יוחננוף"), _search(nuts.code, "חטיף בלי בוטנים"),
                 _search(plain.code, "חטיף בלי בוטנים"))
     frozen = Frozen(DAY, (), {"1": tuple(covered)}, searches, dict.fromkeys(covered, "tuning"), {}, {})
-    scored = score(frozen, covered, "tuning", ["A", "B", "C"], checkout, {})
+    scored = score(frozen, covered, "tuning", ["A", "B", "C"], checkout, {"C": {}})
     assert {row: list(result.places.values()) for row, result in scored.items()} == {
         "A": [None, None, None], "B": [1, None, 1], "C": [1, None, 1]}
     assert [(miss.row, miss.search, miss.cause) for row in "BC" for miss in scored[row].misses] == [
@@ -347,14 +417,39 @@ def test_score_files_row_c_with_the_model_s_names(checkout):
     one_letter = _search(BREAD, "s b", "english", n=8)          # one-character words: no word file is read
     frozen = Frozen(DAY, (), {"1": tuple(covered)}, (found, one_letter), dict.fromkeys(covered, "tuning"), {}, {})
     extras = {BREAD: Extra("", ("Sliced bread",))}
-    scored = score(frozen, covered, "tuning", ["B", "C"], checkout, extras)
+    scored = score(frozen, covered, "tuning", ["B", "C"], checkout, {"C": extras})
     assert list(scored) == ["B", "C"]
     assert scored["B"].places == {found.id: None, one_letter.id: None}
     assert scored["C"].places == {found.id: 1, one_letter.id: None}
     assert [(miss.row, miss.cause) for miss in scored["C"].misses] == [
         ("C", "not among the 50: no word file read holds it")]          # without the names: a word starts no token
-    with pytest.raises(ValueError, match="row C"):
+    with pytest.raises(ValueError, match="row C is"):
         score(frozen, covered, "tuning", ["A", "C"], checkout)
+
+
+def test_each_row_with_names_is_scored_on_its_own(checkout):
+    """Every row but A and B is scored on the names given it: its lists, and the causes of its misses. Bread is
+    "Sliced bread" in row C and "White loaf" in C2, and has no name in C3: each row finds it by its own words, and says
+    of one-character words, for which no word file is read, whether its own names hold them. A row with none given is
+    refused, C's names never standing in for it."""
+    covered = _causes_catalogue()
+    texts = ("sliced", "loaf", "s b", "w l")
+    searches = tuple(_search(BREAD, text, "english", n=n) for n, text in enumerate(texts))
+    frozen = Frozen(DAY, (), {"1": tuple(covered)}, searches, dict.fromkeys(covered, "tuning"), {}, {})
+    extras = {"C": {BREAD: Extra("", ("Sliced bread",))}, "C2": {BREAD: Extra("", ("White loaf",))}, "C3": {}}
+    scored = score(frozen, covered, "tuning", ["B", "C", "C2", "C3"], checkout, extras)
+    assert list(scored) == ["B", "C", "C2", "C3"]
+    assert {row: list(result.places.values()) for row, result in scored.items()} == {
+        "B": [None] * 4, "C": [1, None, None, None], "C2": [None, 1, None, None], "C3": [None] * 4}
+    none = dict.fromkeys(texts, NO_TOKEN)
+    assert {row: {miss.search.text: miss.cause.removeprefix("not among the 50: ") for miss in result.misses}
+            for row, result in scored.items()} == {
+        "B": none, "C": {"loaf": NO_TOKEN, "s b": UNREAD, "w l": NO_TOKEN},
+        "C2": {"sliced": NO_TOKEN, "s b": NO_TOKEN, "w l": UNREAD}, "C3": none}
+    assert all(miss.row == row for row, result in scored.items() for miss in result.misses)
+    del extras["C2"]
+    with pytest.raises(ValueError, match="row C2 is"):
+        score(frozen, covered, "tuning", ["B", "C", "C2", "C3"], checkout, extras)
 
 
 # the cells
@@ -746,18 +841,18 @@ def test_a_scoring_is_put_once_under_its_own_key():
 
 # the command
 
-def _scoring_data(tmp_path, monkeypatch):
-    """--data with the registry of the freeze's day and freeze.json, committed as FROZEN_SHA256 for the test."""
+def _scoring_data(tmp_path, monkeypatch, catalogue=None, searches=None, held_out=(_code(1),)):
+    """--data with the registry of the freeze's day and freeze.json, committed as FROZEN_SHA256 for the test; the
+    products of `held_out` in that half, every other in the tuning half."""
     data = tmp_path / "data"
     path = covered_path(data / "tables", DAY)
-    write_registry(path, _causes_catalogue())
+    write_registry(path, catalogue or _causes_catalogue())
     covered = read_covered(path)
     codes = sorted(covered)
     meta = {"model_shown": "Grok 4.7", "cursor_version": "2.1.0", "on": "2026-11-26",
             "answers_sha256": ["ab" * 32] * 6, "registry_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    searches = [*CAUSES, _search(_code(1), "חלב", n=7)]
-    halves = {code: "tuning" for code in codes}
-    halves[_code(1)] = "held_out"
+    searches = searches or [*CAUSES, _search(_code(1), "חלב", n=7)]
+    halves = {code: "held_out" if code in held_out else "tuning" for code in codes}
     body = freeze_body(DAY, covered, "ef" * 32, [], {"1": codes, "2-4": [], "5-9": []}, searches, halves, meta)
     (data / "names" / "searches").mkdir(parents=True)
     (data / "names" / "searches" / "freeze.json").write_bytes(body)
@@ -934,12 +1029,17 @@ def test_a_scoring_with_row_c_names_its_run(tmp_path, monkeypatch, capsys, check
             "reading of a product the registry lacks left out\n") in out
 
 
-def _release_of(run: Path, **changes):
-    """A release made of the run: its readings.jsonl the first of the release's readings files, names on and shown."""
+def _release_of(data: Path, run: Path, more=(), **changes):
+    """A release made of the run: its readings.jsonl the first of the release's readings files, names on and shown; its
+    names file, the run's readings and `more`, at its key under --data."""
     files, filed = a_release().files, (run / "readings.jsonl").read_bytes()
     own = FileRef(f"names/runs/2026-11-27/{run.name}/readings.jsonl", hashlib.sha256(filed).hexdigest())
+    body = names_file([*run_readings(filed)[0].values(), *more], DAY)
+    names = FileRef(f"names/runs/2026-11-27/{run.name}/names.jsonl", hashlib.sha256(body).hexdigest())
+    (data / names.key).parent.mkdir(parents=True, exist_ok=True)
+    (data / names.key).write_bytes(body)
     return a_release(**{"id": "2026-12-22.1", "shown": True, "held": (),
-                        "files": {**files, "readings": [own, files["readings"][1]]}, **changes})
+                        "files": {**files, "names": names, "readings": [own, files["readings"][1]]}, **changes})
 
 
 def test_a_scoring_with_a_release_names_it_and_shows_its_english(tmp_path, monkeypatch, capsys, checkout):
@@ -954,12 +1054,12 @@ def test_a_scoring_with_a_release_names_it_and_shows_its_english(tmp_path, monke
         _readings_line(BREAD, BREAD_ANSWER) + _readings_line(frozen_code, {**BREAD_ANSWER, "en": "Frozen food"}),
         encoding="utf-8")
     asked = []
-    monkeypatch.setattr(names_main, "score", lambda *args: asked.append(args[-1]) or score(*args))
+    monkeypatch.setattr(names_main, "score", lambda *args: asked.append(args[-1]["C"]) or score(*args))
     command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
                "--extras", str(run), "--release"]
     for held, printed in (((), "2 English names"), ((frozen_code,), "1 English name")):
         file = tmp_path / f"release-{len(held)}.json"
-        file.write_bytes(release_body(_release_of(run, held=held)))
+        file.write_bytes(release_body(_release_of(data, run, held=held)))
         assert main([*command, str(file)], head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
         out = capsys.readouterr().out
         assert f"row C: the model's names of 2 products from {run}, {printed} shown by release 2026-12-22.1; " in out
@@ -1004,13 +1104,13 @@ def test_a_release_that_is_not_the_run_s_or_shows_no_names_is_refused(tmp_path, 
     file = tmp_path / "release.json"
     command = ["--data", str(data), "score", "--rows", "C", "--half", "tuning", "--checkout", str(checkout),
                "--extras", str(run), "--release", str(file)]
-    own = _release_of(run)
+    own = _release_of(data, run)
     second = {**own.files, "readings": own.files["readings"][::-1]}             # the run is the brands run's
     readings, reason = run / "readings.jsonl", "row C would not be the site's search; nothing was scored"
     another = f"its first readings file is not {readings}, by SHA-256: {reason}"
-    for release, says in ((a_release(shown=True), another), (_release_of(run, files=second), another),
-                          (_release_of(run, names_on=False), f"its names, of {readings}, are off: {reason}"),
-                          (_release_of(run, shown=False), f"its names, of {readings}, are not shown: {reason}")):
+    for release, says in ((a_release(shown=True), another), (_release_of(data, run, files=second), another),
+                          (_release_of(data, run, names_on=False), f"its names, of {readings}, are off: {reason}"),
+                          (_release_of(data, run, shown=False), f"its names, of {readings}, are not shown: {reason}")):
         file.write_bytes(release_body(release))
         assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
         assert capsys.readouterr().err == f"{file}: {says}\n" and _scorings(data) == []
@@ -1026,42 +1126,462 @@ def test_row_c_counts_are_plural_unless_one():
                                                                                     "2 lines"]
 
 
-HELD_OUT_REFUSED = ("the held-out half is scored once, with rows A, B and C, when everything is frozen, after the "
-                    "names are live and search takes small connecting words (docs/product-names.md, section 8: looking "
-                    "spends it); until then it is refused, whatever the rows; nothing was read")
+def test_a_release_whose_names_file_is_not_the_run_s_is_refused(tmp_path, monkeypatch, capsys, checkout):
+    """After a monthly run a release's names file can hold products its first readings file lacks, so row C on that run
+    would not be the site's search: such a release is refused, naming both files, in either half, and the first such
+    product on the tuning half alone, since no stop of the held-out half names a product. The names file is read from
+    its copy under --data, first held to the release's SHA-256: changed or missing, it stops the command, named;
+    nothing is scored."""
+    made = _held_out_data(tmp_path, monkeypatch)
+    heads = {"head": _heads(checkout), "status": _statuses(checkout), "now": lambda: NOW}
+    tuning = ["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout), "--rows", "A,B,C",
+              "--extras", str(made.shown), "--release", str(made.release)]
+    more = [Reading(_code(n), "Rice", (), "", None) for n in (999, 998)]
+    readings, own = made.shown / "readings.jsonl", made.shown / "names.jsonl"
+    for command, first in ((tuning, f", {_code(998)} the first"), (_held_out(made, checkout), "")):
+        made.release.write_bytes(release_body(_release_of(made.data, made.shown, more)))
+        assert main(command, **heads) == 1
+        assert capsys.readouterr().err == (
+            f"{made.release}: its names file {own} names 2 products that {readings} does not{first}: row C would not "
+            "be the site's search; nothing was scored\n")
+        made.release.write_bytes(release_body(_release_of(made.data, made.shown)))
+        body = own.read_bytes()
+        own.write_bytes(body.replace(b"Spaghetti", b"Macaroni!"))
+        assert main(command, **heads) == 1
+        assert capsys.readouterr().err.startswith(f"{own}: its SHA-256 is not release 2026-12-22.1's; nothing ")
+        own.unlink()
+        assert main(command, **heads) == 1
+        assert str(own) in capsys.readouterr().err
+        own.write_bytes(body)
+        assert _scorings(made.data) == []
+    assert main(tuning, **heads) == 0                       # the run's own names file: scored
 
 
-def test_score_refuses_the_held_out_half_until_everything_is_frozen(tmp_path, monkeypatch, capsys, checkout):
-    """The held-out half is scored once, rows A, B and C together, when everything is frozen, after the names are live
-    and search takes small connecting words (docs/product-names.md, section 8: "Looking spends it"; the plan's call
-    23, and the owner, 2026-12-22). Until then every held-out scoring is refused, whatever the rows (Task 14's row C
-    must not open it), with that reason, before anything is read: no commit or status asked, no scoring written, and
-    the same refusal with no freeze or registry there at all. Every spelling of --rows that the command takes is tried,
-    and none, each with and without --extras (a run folder that is not there) and with --release alone (a file that is
-    not there): the refusal comes before row C's, --extras' and --release's own."""
-    data, _, _ = _scoring_data(tmp_path, monkeypatch)
+# the held-out half, scored once
+
+LOAF, SNACK, MILK, PASTA, RICE = (_code(n) for n in range(700, 705))
+OPUS, SONNET, HAIKU = MODELS["opus"], MODELS["sonnet"], MODELS["haiku"]
+# A product the runs read and the registry has lost since; by the sample's order it is in a sample of the test's
+# products and two more, so one of PASTA and RICE is in that sample (PICKED) and the other is not.
+GONE = next(code for code in map(_code, range(710, 800)) if code in ordered([code, PASTA, RICE], SAMPLE_SEED)[:2])
+[PICKED] = {PASTA, RICE} & set(ordered([GONE, PASTA, RICE], SAMPLE_SEED)[:2])
+[LEFT] = {PASTA, RICE} - {PICKED}
+SAMPLED = (LOAF, SNACK, MILK, PICKED, GONE)
+READING_1 = {LOAF: "Sliced bread", SNACK: "Peanut-free snack", MILK: "Fresh milk", PASTA: "Spaghetti",
+             RICE: "White rice", GONE: "Old cocoa"}
+BY_SONNET = {LOAF: "Baguette", SNACK: "Puffs", MILK: "Cow milk", PASTA: "Noodles", RICE: "Rice", GONE: "Cocoa"}
+BY_HAIKU = {LOAF: "Toast", SNACK: "Peanut snack", MILK: "Milk", PICKED: "Dry food", GONE: "Drink"}
+HELD_SEARCHES = [_search(LOAF, "sliced", "english", n=0), _search(LOAF, "loaf", "english", n=1),
+                 _search(LOAF, "w l", "english", n=2), _search(SNACK, "חטיף ללא בוטנים", n=3)]
+HELD_ROWS = ["A", "B", "C", "C2", "C3", f"sample {OPUS}", f"sample {SONNET}", f"sample {HAIKU}"]
+
+
+def _model_run(data: Path, role: str, products: str, names: dict, tag: str, model: str = OPUS) -> Path:
+    """A run made by the batch's own code over --data's snapshot, each product's answer its English name in `names`;
+    cut off, so no reading, for None."""
+    answers = {code: succeeded({**ANSWER, "en": en}, model=model) if en is not None
+               else succeeded(stop="max_tokens", model=model) for code, en in names.items()}
+    folder = data / "names" / "runs" / "2026-11-27" / f"223005Z-batch-{tag}"
+    run(FakeClient(answers), sorted(names), read_snapshot((data / SNAPSHOT).read_bytes()), model, role, Decimal("5"),
+        folder, lambda: NOW, commit=COMMIT, clean=True, read_all=True, sleep=Sleeps(),
+        arguments={"products": products, "role": role})
+    return folder
+
+
+def _held_out_data(tmp_path, monkeypatch, held=()) -> SimpleNamespace:
+    """--data for a held-out scoring: bread and a peanut snack held out, milk in the tuning half, pasta and rice in
+    neither; the shown run, merged; two more readings of the held-out products, the first with a line for the snack
+    that fails a check, the second with none for the bread; Sonnet's full run, with a failing line for the product
+    outside the sample, and Haiku's of the sample, with one for the milk, the sample here the test's products and two
+    more; and a release of the shown run that holds `held`. The living snapshot has changed since the runs."""
+    monkeypatch.setattr(names_batch, "SAMPLE_MORE", 2)
+    catalogue = _catalogue(_item(LOAF, "לחם פרוס"), _item(SNACK, "חטיף בוטנים במבה"), _item(MILK, "חלב טרי"),
+                           _item(PASTA, "פסטה ספגטי"), _item(RICE, "אורז לבן"))
+    data, _, covered = _scoring_data(tmp_path, monkeypatch, catalogue, [*HELD_SEARCHES, _search(MILK, "חלב", n=4)],
+                                     (LOAF, SNACK))
+    snapshot, _ = grow(EMPTY, {**covered, GONE: _item(GONE, "קקאו")}, {}, DAY)
+    living = data / SNAPSHOT
+    living.write_bytes(write_snapshot(snapshot))
+    shown = _model_run(data, "shown", "all", READING_1, "a001")
+    merge_into(shown, None, living)
+    again = [_model_run(data, "compare", "held-out", {LOAF: "White loaf", SNACK: "Peanut-free puffs"}, "c003"),
+             _model_run(data, "compare", "held-out", {LOAF: None, SNACK: "Peanut-free crisps"}, "d004")]
+    sample = [_model_run(data, "brands", "all", BY_SONNET, "b002", SONNET),
+              _model_run(data, "compare", "sample", BY_HAIKU, "e005", HAIKU)]
+    for folder, failing in ((again[0], SNACK), (sample[0], LEFT), (sample[1], MILK)):
+        edit_lines(folder / "readings.jsonl",
+                   lambda line: line["answer"].update(en="Puffs of") if line["barcode"] == failing else None)
+    living.write_bytes(write_snapshot(Snapshot({LOAF: snapshot.seen[LOAF]}, ())))
+    release = tmp_path / "release.json"
+    release.write_bytes(release_body(_release_of(data, shown, held=held)))
+    return SimpleNamespace(data=data, shown=shown, again=again, sample=sample, release=release)
+
+
+def _held_out(made, checkout, **given) -> list[str]:
+    """The held-out half's command over `made`, with what `given` changes: its again and sample, a list of runs each."""
+    given = {**vars(made), **given}
+    return ["--data", str(made.data), "score", "--half", "held_out", "--rows", "A,B,C", "--checkout", str(checkout),
+            "--extras", str(given["shown"]), "--release", str(given["release"]),
+            *(text for option in ("again", "sample") for run in given[option] for text in (f"--{option}", str(run)))]
+
+
+def _scored_names(monkeypatch) -> list[dict]:
+    """The names each scoring files, by row, as `score` is given them."""
+    asked = []
+    monkeypatch.setattr(names_main, "score", lambda *args: asked.append(args[-1]) or score(*args))
+    return asked
+
+
+def _filed(names: dict, shown: bool = False) -> dict[str, Extra]:
+    return {code: Extra(en if shown else "", (en,)) for code, en in names.items()}
+
+
+def test_the_held_out_half_is_scored_with_every_row_on_its_own_names(tmp_path, monkeypatch, capsys, checkout):
+    """One held-out scoring holds every row: A, B and C; C2 and C3, the shown run's model asked again over the held-out
+    products, whose names replace the first reading's (a product a reading lacks, or whose line fails a check, has no
+    name, never the first reading's), the English shown as the release shows it; and each model on the sample, the
+    names of the sample's products alone and none shown, the sample chosen over the snapshot the shown run read. Each
+    row's misses are worked with its own names. Each run's counts are printed, each saying what it is of, and the
+    record gives each row's run, its readings, its model, how many of the row's names are that run's, how many lines of
+    its whole file fail a check and, for the sample, its size."""
+    made, asked = _held_out_data(tmp_path, monkeypatch), _scored_names(monkeypatch)
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    here = {code: en for code, en in READING_1.items() if code != GONE}         # the registry's
+    others = {code: en for code, en in here.items() if code not in (LOAF, SNACK)}
+    drawn = [code for code in SAMPLED if code != GONE]
+    assert asked == [{
+        "C": _filed(here, True), "C2": _filed({**others, LOAF: "White loaf"}, True),
+        "C3": _filed({**others, SNACK: "Peanut-free crisps"}, True),
+        **{f"sample {model}": _filed({code: names[code] for code in drawn if (model, code) != (HAIKU, MILK)})
+           for model, names in ((OPUS, READING_1), (SONNET, BY_SONNET), (HAIKU, BY_HAIKU))}}]
+    [path] = _scorings(made.data)
+    record = json.loads(path.read_bytes())
+    assert record["half"] == "held_out" and sorted(record["rows"]) == sorted(HELD_ROWS)
+    sliced, loaf, letters, without = (search.id for search in HELD_SEARCHES)
+    none = dict.fromkeys((sliced, loaf, letters, without))
+    assert {row: found["places"] for row, found in record["rows"].items()} == {
+        "A": none, "B": none, "C": {**none, sliced: 1, without: 1}, "C2": {**none, loaf: 1},
+        "C3": {**none, without: 1}, f"sample {OPUS}": {**none, sliced: 1}, f"sample {SONNET}": none,
+        f"sample {HAIKU}": none}
+    causes = {row: {miss["id"]: miss["cause"].removeprefix("not among the 50: ") for miss in found["misses"]}
+              for row, found in record["rows"].items()}
+    assert {row: found[letters] for row, found in causes.items() if row != "A"} == {
+        **dict.fromkeys(HELD_ROWS[1:], NO_TOKEN), "C2": UNREAD}                 # "White loaf" alone holds both letters
+    # the record names every run, and keeps what a tuning scoring's says of row C's
+    shas = {run: hashlib.sha256((run / "readings.jsonl").read_bytes()).hexdigest()
+            for run in (made.shown, *made.again, *made.sample)}
+    runs = dict(zip(HELD_ROWS[2:], (made.shown, *made.again, made.shown, *made.sample)))
+    models = dict(zip(HELD_ROWS[2:], (OPUS, OPUS, OPUS, OPUS, SONNET, HAIKU)))
+    counts = dict(zip(HELD_ROWS[2:], ((5, 0), (1, 1), (1, 0), (4, 0), (4, 1), (3, 1))))      # names, failing lines
+    assert record["runs"] == {row: {"run": run.name, "readings_sha256": shas[run], "model": models[row],
+                                    "names": counts[row][0], "failing": counts[row][1],
+                                    **({"products": len(SAMPLED)} if row.startswith("sample ") else {})}
+                              for row, run in runs.items()}
+    assert (record["row_c_run"], record["row_c_readings_sha256"], record["row_c_release"],
+            record["row_c_release_sha256"]) == (made.shown.name, shas[made.shown], "2026-12-22.1",
+                                                hashlib.sha256(made.release.read_bytes()).hexdigest())
+    # each run's counts, then the table, a line a row in the rows' order
+    out = capsys.readouterr().out.splitlines()
+    by = "shown by release 2026-12-22.1"
+    held, sampled = "the 2 held-out products", "the sample's 5 products"
+    assert out[0] == (f"row C: the model's names of 5 products from {made.shown}, 5 English names {by}; 0 lines "
+                      "failing a check and 1 reading of a product the registry lacks left out")
+    assert out[1:6] == [
+        f"row {row}: of {products}, the model's names of {names} from {run}, {shown}, and {lacking} of a product the "
+        f"registry lacks left out; in that run's whole readings file, {lines} failing a check left out"
+        for row, products, run, names, shown, lacking, lines in (
+            ("C2", held, made.again[0], "1 product", f"1 English name {by}", "0 readings", "1 line"),
+            ("C3", held, made.again[1], "1 product", f"1 English name {by}", "0 readings", "0 lines"),
+            (f"sample {OPUS}", sampled, made.shown, "4 products", "0 English names shown", "1 reading", "0 lines"),
+            (f"sample {SONNET}", sampled, made.sample[0], "4 products", "0 English names shown", "1 reading", "1 line"),
+            (f"sample {HAIKU}", sampled, made.sample[1], "3 products", "0 English names shown", "1 reading", "1 line"))]
+    cells = [line.split(":")[0] for line in out if line.startswith("english 1/first10 ")]
+    assert cells == [f"english 1/first10 {row}" for row in HELD_ROWS]
+
+
+def test_a_name_the_release_holds_is_not_shown_in_the_later_readings_rows(tmp_path, monkeypatch, checkout):
+    """C2 and C3 stand under the release as row C does: a product it holds shows no English name in any of them,
+    though its names are searched, and another's is shown."""
+    made, asked = _held_out_data(tmp_path, monkeypatch, held=(SNACK, RICE)), _scored_names(monkeypatch)
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    [names] = asked
+    assert {row: names[row][SNACK] for row in ("C", "C3")} == {"C": Extra("", ("Peanut-free snack",)),
+                                                               "C3": Extra("", ("Peanut-free crisps",))}
+    assert [(names[row][RICE].shown, names[row][MILK].shown) for row in ("C", "C2", "C3")] == [("", "Fresh milk")] * 3
+
+
+HELD_OUT_NEEDS = ("score: the held-out half is scored once, every row in one record (docs/product-names.md, section 8: "
+                  "looking spends it): --half held_out needs {}; nothing was read\n")
+NEEDS = {"--rows": "--rows A,B,C", "--extras": "--extras <shown run>", "--release": "--release <release file>",
+         "--again": "--again <run> exactly twice", "--sample": "--sample <run> exactly twice"}
+
+
+def test_the_held_out_half_needs_every_row_s_options(tmp_path, capsys, checkout):
+    """The held-out half is scored once (docs/product-names.md, section 8: "Looking spends it"), so its one record must
+    hold every row: rows A, B and C exactly, the shown run, the release, two runs asked again and two of the sample.
+    With any of them missing, or one run too many, the command is refused, naming all that is missing, before anything
+    is read (no freeze, no registry, no commit or status asked) and before row C's, --extras' and --release's own
+    refusals. Every other spelling of --rows that the command takes is refused. --again and --sample belong to that
+    half, and are refused in the same place with the tuning half."""
     asked = []
 
-    def head(path):
-        asked.append(path)
-        return ROW_A_HEAD if path == checkout else SCORER_HEAD
+    def note(*args):
+        asked.append(args)
 
+    def refused(half, options) -> str:
+        command = ["--data", str(tmp_path / "none"), "score", "--half", half, "--checkout", str(checkout), *options]
+        assert main(command, head=note, status=note, now=lambda: NOW) == 1
+        return capsys.readouterr().err
+
+    given = {"--rows": ["--rows", "A,B,C"], "--extras": ["--extras", str(tmp_path / "no run")],
+             "--release": ["--release", str(tmp_path / "no release")],
+             **{option: [option, str(tmp_path / "no run")] * 2 for option in ("--again", "--sample")}}
+    everything = [text for texts in given.values() for text in texts]
+    assert "freeze.json" in refused("held_out", everything)         # the premise: with all of them, the freeze is read
+    assert refused("held_out", []) == HELD_OUT_NEEDS.format(", ".join(NEEDS.values()))
+    for option, needs in NEEDS.items():
+        without = [text for name, texts in given.items() if name != option for text in texts]
+        assert refused("held_out", without) == HELD_OUT_NEEDS.format(needs)
+        alone = ", ".join(text for name, text in NEEDS.items() if name != option)
+        assert refused("held_out", given[option]) == HELD_OUT_NEEDS.format(alone)
+        if option in ("--again", "--sample"):
+            for count in (1, 3):
+                run = [option, str(tmp_path / "no run")] * count
+                assert refused("held_out", [*without, *run]) == HELD_OUT_NEEDS.format(needs)
     spellings = [",".join(rows) for size in (1, 2, 3) for rows in itertools.product(ROWS, repeat=size)]
     assert len(spellings) == 39 and all(_rows(rows) for rows in spellings)        # each one the command takes
-    for rows in [None, *spellings]:
-        for extras in ([], ["--extras", str(tmp_path / "no run")], ["--release", str(tmp_path / "no release")]):
-            command = ["--data", str(data), "score", *(["--rows", rows] if rows else []), "--half", "held_out",
-                       "--checkout", str(checkout), *extras]
-            assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
-            assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n", (rows, extras)
-            assert asked == [] and _scorings(data) == []
-    command = ["--data", str(tmp_path / "empty"), "score", "--half", "held_out", "--checkout", str(checkout)]
-    assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 1
-    assert capsys.readouterr().err == f"score: {HELD_OUT_REFUSED}\n" and asked == []   # before the freeze is read
-    command = ["--data", str(data), "score", "--half", "tuning", "--checkout", str(checkout)]
-    assert main(command, head=head, status=_statuses(checkout, asked=asked), now=lambda: NOW) == 0   # tuning: scored
-    [path] = _scorings(data)
-    assert list(json.loads(path.read_bytes())["rows"]) == ["A", "B"]                # the rows by default
+    for rows in spellings:
+        if rows != "A,B,C":
+            assert refused("held_out", [*everything, "--rows", rows]) == HELD_OUT_NEEDS.format(NEEDS["--rows"]), rows
+    for options in (given["--again"], given["--sample"], given["--again"][:2], [*everything]):
+        assert refused("tuning", options) == ("score: --again and --sample give rows of the held-out half alone: give "
+                                              "them with --half held_out; nothing was read\n")
+    assert asked == []
+
+
+def _changed(run: Path, name: str, **changes) -> Path:
+    """A copy of a run's folder beside it, its record changed: `products` in its arguments, `prompt` and `schema` among
+    its SHA-256s, every other field its own."""
+    copy = run.with_name(name)
+    shutil.copytree(run, copy)
+
+    def change(record):
+        for field, value in changes.items():
+            place = {"products": record["arguments"], "prompt": record["sha256"], "schema": record["sha256"]}
+            place.get(field, record)[field] = value
+
+    edit_record(copy, change)
+    return copy
+
+
+def test_the_held_out_half_s_runs_are_held_to_their_rules(tmp_path, monkeypatch, capsys, checkout):
+    """The runs asked again are the shown run's model over the held-out products, under its prompt and schema, two
+    runs; the sample's are two other models under its prompt and schema, each a comparison run of the sample or a full
+    brands run; each ended "sent". Any other run stops the command, the run and the rule named, and nothing is
+    scored."""
+    made, asked = _held_out_data(tmp_path, monkeypatch), _scored_names(monkeypatch)
+    first, second = made.again
+    sonnet, haiku = made.sample
+    again = "--again takes a run of products held-out and role compare"
+    sample = "--sample takes a run of products sample and role compare, or of products all and role brands"
+    other = "e" * 64
+    cases = [
+        ("again", first, {"products": "tuning"}, f"a run of products tuning and role compare: {again}"),
+        ("again", first, {"role": "brands"}, f"a run of products held-out and role brands: {again}"),
+        ("again", first, {"model": SONNET}, "its model is not the shown run's"),
+        ("again", first, {"prompt": other}, "its prompt is not the shown run's"),
+        ("again", first, {"schema": other}, "its schema is not the shown run's"),
+        ("again", first, {"prompt": other, "schema": other}, "its prompt and schema are not the shown run's"),
+        ("again", first, {"ended": "waiting"}, "the run ended 'waiting', not 'sent'"),
+        ("sample", haiku, {"products": "held-out"}, f"a run of products held-out and role compare: {sample}"),
+        ("sample", haiku, {"products": "all"}, f"a run of products all and role compare: {sample}"),
+        ("sample", haiku, {"role": "check", "products": None}, f"a run of products None and role check: {sample}"),
+        ("sample", sonnet, {"products": "pending"}, f"a run of products pending and role brands: {sample}"),
+        ("sample", sonnet, {"products": "sample"}, f"a run of products sample and role brands: {sample}"),
+        ("sample", haiku, {"prompt": other}, "its prompt is not the shown run's"),
+        ("sample", haiku, {"schema": other}, "its schema is not the shown run's"),
+        ("sample", sonnet, {"ended": "waiting"}, "the run ended 'waiting', not 'sent'"),
+        ("shown", made.shown, {"role": "compare"}, "a run of role compare, not shown"),
+    ]
+
+    def refused(**given) -> str:
+        command = _held_out(made, checkout, **given)
+        assert main(command, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
+        assert asked == [] and _scorings(made.data) == []
+        return capsys.readouterr().err
+
+    for n, (option, run, changes, says) in enumerate(cases):
+        copy = _changed(run, f"copy-{n}", **changes)
+        runs = {"again": [[copy, second], [second, copy]], "sample": [[copy, haiku], [haiku, copy]], "shown": [copy]}
+        for given in runs[option]:                                             # whichever of the two it is
+            assert refused(**{option: given}).startswith(f"{copy}: {says}"), (option, changes)
+    copy = _changed(first, "the first again")                                  # one run, in one folder or in two
+    for runs in ([first, first], [first, copy]):
+        assert refused(again=runs) == (f"{runs[0]} and {runs[1]} are one run, {first.name}: --again takes two; nothing "
+                                       "was scored\n")
+    opus = _model_run_of_the_sample(made, OPUS)
+    for runs, models in (([sonnet, sonnet], (SONNET, SONNET)), ([haiku, opus], (HAIKU, OPUS)),
+                         ([opus, sonnet], (OPUS, SONNET))):
+        assert refused(sample=runs) == (f"--sample: {runs[0]} and {runs[1]} are of {', '.join(models)}: two different "
+                                        f"models, neither the shown run's {OPUS}; nothing was scored\n")
+    # the sample is chosen over the snapshot the shown run read, held to its record
+    snapshot = made.shown / "snapshot.jsonl.gz"
+    snapshot.write_bytes((made.data / SNAPSHOT).read_bytes())
+    assert refused().startswith(f"{snapshot}: its SHA-256 is not the run's record's")
+
+
+def _model_run_of_the_sample(made, model) -> Path:
+    """One more run of the sample, by `model`, over the snapshot the shown run read."""
+    (made.data / SNAPSHOT).write_bytes((made.shown / "snapshot.jsonl.gz").read_bytes())
+    folder = _model_run(made.data, "compare", "sample", BY_HAIKU, "f006", model)
+    (made.data / SNAPSHOT).write_bytes(write_snapshot(EMPTY))
+    return folder
+
+
+def test_the_held_out_half_is_scored_once(tmp_path, monkeypatch, capsys, checkout):
+    """Looking spends it: with a held-out scoring anywhere under names/scorings/, whatever its file's name, the command
+    is refused, the file named, before the freeze is read. The tuning half's scorings there do not count, nor files
+    that are no scoring; and the tuning half is still scored after it."""
+    made = _held_out_data(tmp_path, monkeypatch)
+    heads = {"head": _heads(checkout), "status": _statuses(checkout), "now": lambda: NOW}
+    folder = made.data / "names" / "scorings"
+    (folder / "2026-11-01").mkdir(parents=True)
+    for name, body in (("2026-11-01/one.json", b'{"half": "tuning"}'), (".DS_Store", b"\x00\xff\x00"),
+                       ("list.json", b'["half", "held_out"]'), ("none.json", b'{"v": 1}')):
+        (folder / name).write_bytes(body)
+    before = _scorings(made.data)
+    assert main(_held_out(made, checkout), **heads) == 0
+    [scored] = set(_scorings(made.data)) - set(before)
+    says = ("{}: the held-out half is scored already, and it is scored once (docs/product-names.md, section 8: looking "
+            "spends it); nothing was scored\n")
+    capsys.readouterr()
+    assert main(_held_out(made, checkout), **heads) == 1
+    assert capsys.readouterr().err == says.format(scored)
+    moved = folder / "a copy.txt"
+    scored.rename(moved)
+    freeze = made.data / "names" / "searches" / "freeze.json"
+    body = freeze.read_bytes()
+    freeze.unlink()                                                             # refused before it is read
+    assert main(_held_out(made, checkout), **heads) == 1
+    assert capsys.readouterr().err == says.format(moved) and _scorings(made.data) == sorted([*before, moved])
+    freeze.write_bytes(body)
+    assert main(["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout)], **heads) == 0
+
+
+def test_the_scoring_is_written_before_its_report_is_made(tmp_path, monkeypatch, capsys, checkout):
+    """A report that fails never loses the one scoring: its file is whole on the disk before the report is made, with
+    nothing of the table or of where the file is printed by then."""
+    made, seen = _held_out_data(tmp_path, monkeypatch), []
+
+    def failing(scored):
+        seen.append([json.loads(path.read_bytes()) for path in _scorings(made.data)])
+        raise RuntimeError("the report")
+
+    monkeypatch.setattr(names_main, "report", failing)
+    with pytest.raises(RuntimeError, match="the report"):
+        main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW)
+    [[record]] = seen
+    assert record["half"] == "held_out" and sorted(record["rows"]) == sorted(HELD_ROWS)
+    assert all(line.startswith("row ") for line in capsys.readouterr().out.splitlines())      # each run's counts alone
+
+
+def test_the_scoring_is_written_whole(tmp_path, monkeypatch, checkout):
+    """The scoring's file gets its name only once it is whole, by a rename from a file beside it, so a stop mid-write
+    leaves no part of one under a scoring's name."""
+    made, renamed, real = _held_out_data(tmp_path, monkeypatch), [], os.replace
+
+    def spy(source, target):
+        record = json.loads(Path(source).read_bytes())                  # whole by now, and not there under its name
+        renamed.append((Path(source).name, Path(target).name, record["half"], Path(target).exists()))
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", spy)
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    [path] = _scorings(made.data)
+    assert renamed == [(f"{path.name}.tmp", path.name, "held_out", False)]
+
+
+def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, capsys, checkout):
+    """The command's own word on each stop of a held-out scoring: a line, exit code 1, no search's text, id or product
+    in all it printed, and no scoring; so the half is still to be scored, once what stopped it is mended."""
+    made = _held_out_data(tmp_path, monkeypatch)
+    every_entry = _edited(tmp_path / "every", checkout, "src/shopper/static/search.js",
+                          "function matches(entries, query) {\n",
+                          "function matches(entries, query) {\n  return entries;\n")
+    broken = _edited(tmp_path / "broken", checkout, *THROW_THE_SEARCH)
+
+    def printed(folder, **given) -> tuple[int, str]:
+        code = main(_held_out(made, folder, **given), head=_heads(folder), status=_statuses(folder), now=lambda: NOW)
+        out, err = capsys.readouterr()
+        for search in HELD_SEARCHES:
+            assert not any(word in out + err for word in (search.id, search.barcode, repr(search.text), search.text))
+        return code, err
+
+    assert printed(every_entry) == (1, "1 searches: today_lookup differs from row A's checkout; nothing was scored\n")
+    assert printed(broken) == (1, f"{STDERR_LEFT_OUT}\n")
+    with monkeypatch.context() as patched:
+        patched.setattr(names_score, "row_b", lambda covered, texts: {})
+        code, err = printed(checkout)
+        assert code == 1 and re.fullmatch(r"the held-out half: KeyError at score\.py:[0-9]+, its words left out, since "
+                                          r"they may name a search; nothing was scored\n", err)
+    # a release whose names file names a held-out product the run did not read, or gives one out of order
+    unread = made.shown.with_name("unread")
+    shutil.copytree(made.shown, unread)
+    readings, names, release = unread / "readings.jsonl", unread / "names.jsonl", tmp_path / "unread.json"
+    kept = [line for line in readings.read_text(encoding="utf-8").splitlines(keepends=True) if SNACK not in line]
+    readings.write_text("".join(kept), encoding="utf-8")
+    found = _release_of(made.data, unread, [Reading(SNACK, "Puffs", (), "", None)])
+    release.write_bytes(release_body(found))
+    assert printed(checkout, shown=unread, release=release) == (
+        1, f"{release}: its names file {names} names 1 product that {readings} does not: row C would not be the site's "
+           "search; nothing was scored\n")
+    head, first, second, *rest = names.read_bytes().splitlines(keepends=True)
+    names.write_bytes(b"".join([head, second, first, *rest]))
+    swapped = FileRef(found.files["names"].key, hashlib.sha256(names.read_bytes()).hexdigest())
+    release.write_bytes(release_body(replace(found, files={**found.files, "names": swapped})))
+    assert LOAF.encode() in first and printed(checkout, shown=unread, release=release) == (
+        1, f"{names}: breaks a names file's form; where is left out on the held-out half, where no stop names a "
+           "product; nothing was scored\n")
+    tuning = ["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout), "--rows", "C",
+              "--extras", str(unread), "--release", str(release)]
+    assert main(tuning, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
+    assert f"{names}: line 3: barcode {LOAF} out of order or twice; " in capsys.readouterr().err     # the reader's own
+    # a snapshot with a line of no kind it holds
+    snapshot = made.shown / "snapshot.jsonl.gz"
+    whole = snapshot.read_bytes()
+    line = json.dumps({"barcode": LOAF, "kind": "title", "text": "loaf", "day": DAY.isoformat(), "chain": "x"})
+    snapshot.write_bytes(gzip.compress(line.encode(), mtime=0))
+    record = (made.shown / "record.json").read_bytes()
+    edit_record(made.shown, lambda found: found["sha256"].update(
+        snapshot=hashlib.sha256(snapshot.read_bytes()).hexdigest()))
+    assert printed(checkout) == (1, f"{snapshot}: a line of no kind a snapshot holds; which is left out on the "
+                                    "held-out half, where no stop names a product; nothing was scored\n")
+    snapshot.write_bytes(whole)
+    (made.shown / "record.json").write_bytes(record)
+    assert _scorings(made.data) == []
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+
+
+def test_a_tuning_scoring_reads_as_it_did(tmp_path, monkeypatch, capsys, checkout):
+    """The tuning half's record holds the fields it did before the held-out half could be scored, no `runs` among them,
+    and its run may be of any role: row C's counts, then the table and the misses, then where the file is."""
+    made = _held_out_data(tmp_path, monkeypatch)
+    command = ["--data", str(made.data), "score", "--half", "tuning", "--rows", "A,B,C", "--checkout", str(checkout)]
+    fields = {"v", "id", "made", "half", "freeze_sha256", "registry_day", "registry_sha256", "row_a_commit",
+              "scored_at", "resamples", "seed", "weights", "rows"}
+    of_c, of_release = {"row_c_run", "row_c_readings_sha256"}, {"row_c_release", "row_c_release_sha256"}
+    for run, release, more in ((made.again[0], [], of_c), (made.shown, [], of_c),
+                               (made.shown, ["--release", str(made.release)], of_c | of_release)):
+        assert main([*command, "--extras", str(run), *release], head=_heads(checkout), status=_statuses(checkout),
+                    now=lambda: NOW) == 0
+        [path] = _scorings(made.data)
+        record = json.loads(path.read_bytes())
+        path.unlink()
+        assert set(record) == fields | more and list(record["rows"]) == ["A", "B", "C"]
+        out = capsys.readouterr().out.splitlines()
+        assert [line.split(":")[0] for line in out if line.startswith("row ")] == ["row C"]
+        assert out[-1] == f"the scoring in {path}: put it with --put {path}"
+        assert out[1].startswith("A style's total weights its bands")
 
 
 @pytest.mark.parametrize("body", [
