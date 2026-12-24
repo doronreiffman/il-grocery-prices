@@ -57,9 +57,9 @@ the site run:
     make --shown-run <run> --brands-run <run> --check <run> [--shown] [--scorecard <file>] [--unhold <csv>]
         [--hold <barcode>]...                               a draft release, names on, in names/drafts/, the names the
                                                             check held back held too and its counts printed first
-    change <release file> [--unhold <csv>] [--hold <barcode>]... [--off]
+    change <release file> [--unhold <csv>] [--hold <barcode>]... [--off] [--scorecard <file>]
                                                             a draft over the same files, in names/drafts/, shown or
-                                                            search-only as that release is
+                                                            search-only as that release is; --scorecard adds that file
     put <draft>                                             the draft put as a release, its id the upload's (the
                                                             owner's go)
     show <release file>                                     the release's id, names on, shown, held count and files
@@ -83,6 +83,14 @@ the site run:
 
     page <shown run> <brands run> [--release <file>]        review.html, the held products with both brands
     template <shown run> <brands run> [--release <file>]    review.csv, or review-<release id>.csv, for --unhold
+
+    PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data scorecard <command>
+
+    make --scoring <held-out scoring> --release <release file> --check <check run> --readers <a> <b> --misses <file.md>
+                                                            the public summary of the one held-out scoring
+                                                            (`names.scorecard`), in names/scorecards/, then the document
+                                                            of misses; the summary printed; nothing remote
+    put <scorecard file>                                    the scorecard put in the archive, once (the owner's go)
 
 `--half held_out` is scored once, every row in one record, since looking spends it (docs/product-names.md, section 8).
 So the command takes it only whole: rows A, B and C exactly, `--extras` the shown run, `--release`, `--again` twice and
@@ -165,11 +173,13 @@ must have a reading in the names file the release names, for `make` the shown ru
 copy at the release's key, held to its SHA-256; one with none, or one the same command's --unhold file unholds, is
 refused, and nothing is written. One held already changes nothing. `change` takes no `--shown`: a release file does not
 name its check, so a shown release comes from `make --shown` alone, and a change leaves a release shown or search-only
-as it was. `make` and `change` write a draft, names/drafts/<the Israel day it was made>.json, with the id that day would
-give, and ask nothing of the archive. `put` alone puts a release file: it reads the draft's run records, each of the
-role the release gives it and with the prompt, schema and model its fingerprints give that role, then lists the
-archive's releases, refuses a draft made over another than the newest, issues the id anew from the upload's own time, so
-a draft's id never reaches the archive, puts the file last and writes the same bytes to names/releases/<id>.json.
+as it was. `change --scorecard` adds the scorecard, a file under --data as `make`'s is, to a release that names none; a
+release that names another is refused, since a changed release replaces no file. `make` and `change` write a draft,
+names/drafts/<the Israel day it was made>.json, with the id that day would give, and ask nothing of the archive. `put`
+alone puts a release file: it reads the draft's run records, each of the role the release gives it and with the prompt,
+schema and model its fingerprints give that role, then lists the archive's releases, refuses a draft made over another
+than the newest, issues the id anew from the upload's own time, so a draft's id never reaches the archive, puts the file
+last and writes the same bytes to names/releases/<id>.json.
 
 `read` and `review` (`names.read`) keep their files in a folder a shown run, names/read/<its id>/, never under site/,
 and a second draw's in names/read/<its id>-2/. They read the runs as `release` does, the snapshot from the shown run's
@@ -189,12 +199,19 @@ stay ten years, while they can still be changed; `read put` checks and tallies t
 archive last. A read that failed or is void is put too, and an open one is refused: its answers can still change.
 `review`'s `--release` narrows the held list to what that release still holds.
 
-`--data` (default `data`) is the main checkout's `data/`, and every file a command writes is under its `names/`, the
-test searches' under `names/searches/`. The registry is a `covered.parquet` in its `date=YYYY-MM-DD` folder, as the
-build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes, one a line, each in the registry
-(`names.searches.read_exclude`). `freeze`, `score --put`, `release put-run`, `release put` and `read put` reach the
-archive only through `names.archive.archive_store`, the expected user's ARN from the environment or from the main
-checkout's `scripts/local.env`, beside `--data`.
+`scorecard make` takes the held-out scoring alone, whole, and refuses anything it was not made with: another release or
+freeze, by SHA-256, a run whose readings have changed since, a check of other runs. It reads the two draws of the read
+as `read tally` does, both of them, and the registry of the shown run's day as the read's pages do. Every refusal comes
+before the first write: the document of misses at `--misses`, which may be written over, then
+names/scorecards/<the Israel day>/<its id>.json, which may not. `scorecard put` puts that file at the key its path
+mirrors, and refuses a file that is no scorecard, or that is not where `make` wrote it, before the archive is asked.
+
+`--data` (default `data`) is the main checkout's `data/`, and every file a command writes but the document of misses is
+under its `names/`, the test searches' under `names/searches/`. The registry is a `covered.parquet` in its
+`date=YYYY-MM-DD` folder, as the build writes it and `scripts/sync.sh` copies it. The trial's list is its 50 barcodes,
+one a line, each in the registry (`names.searches.read_exclude`). `freeze`, `score --put`, `release put-run`, `release
+put`, `read put` and `scorecard put` reach the archive only through `names.archive.archive_store`, the expected user's
+ARN from the environment or from the main checkout's `scripts/local.env`, beside `--data`.
 """
 import argparse
 import csv
@@ -227,11 +244,14 @@ from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READE
                         read_page, review_csv, review_page, review_template, tally, tally_report)
 from names.release import SNAPSHOT as RUN_SNAPSHOT
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, NotLater, ReleaseRefused, _israel_day, _marks, _newest_day,
-                           changed, check_records, draft_path, held, held_by_hand, local_ids, local_release,
+                           _ref, changed, check_records, draft_path, held, held_by_hand, local_ids, local_release,
                            make_release, merge_into, named, newest, previous_names, put_release, put_run, read_release,
                            release_body, release_id, run_of, stored_ids, unheld)
-from names.score import (ROW_A_COMMIT, ROW_A_SHA, SCORINGS, AlreadyScored, FirstStepDiffers, HeldOutFailed, RowAFailed,
+from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, HeldOutFailed, RowAFailed,
                          put_scoring, report, run_extras, run_readings, score, scoring_body, scoring_key, weights)
+from names.scorecard import (ScorecardRefused, held_out_scorings, misses_doc, put_key, put_scorecard, refuse_scoring,
+                             runs_of, scorecard, scorecard_body, scorecard_key)
+from names.scorecard import report as scorecard_report
 from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, AlreadyFrozen, BadAnswerFile, BadExclude,
                             NotTheFreeze, ShortDraw, draw, freeze_body, grok_files, halves, load, ordered, put_freeze,
                             read_exclude, read_freeze, source1)
@@ -239,7 +259,7 @@ from names.tune import NotATuningRun, refuse_run
 from names.tune import report as tune_report
 from shopper.history import covered_path, read_covered
 from shopper.readings import BadNamesFile
-from shopper.release import MARKS
+from shopper.release import MARKS, SCORECARD
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 ROWS = ("A", "B", "C")     # C is scored on a run's readings (--extras)
@@ -263,7 +283,8 @@ class Stop(Exception):
 # What stops a command with its message and exit code 1.
 STOPS = (Stop, AlreadyFrozen, BadAnswerFile, BadExclude, NotTheFreeze, ShortDraw, NoArn, WrongBucket, WrongCaller,
          BadMarks, AlreadyRead, AlreadyScored, FirstStepDiffers, RowAFailed, HeldOutFailed, BadSnapshot,
-         CannotRemove, FileNotFoundError, Refused, BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater)
+         CannotRemove, FileNotFoundError, Refused, BadReadings, NotATuningRun, ReleaseRefused, BadRelease, NotLater,
+         ScorecardRefused)
 
 
 def _sha256(data: bytes) -> str:
@@ -371,8 +392,9 @@ def _rows(text: str) -> list[str]:
     return rows
 
 
-def _scoring(path: Path, body: bytes) -> dict:
-    """The scoring file's record; Stop, naming the file, when it is not a scoring (the module's docstring)."""
+def _scoring(path: Path, body: bytes, undone: str = "put") -> dict:
+    """The scoring file's record; Stop, naming the file and what was not done, when it is not a scoring (the module's
+    docstring)."""
     try:
         record = json.loads(body)
         made = datetime.fromisoformat(record["made"])
@@ -382,7 +404,8 @@ def _scoring(path: Path, body: bytes) -> dict:
             raise ValueError
     except (ValueError, TypeError, KeyError):   # not JSON or UTF-8, not an object, a field missing or of another kind
         raise Stop(f'{path}: not a scoring, which is a JSON object whose "made" is an ISO time with its zone and whose '
-                   '"id" is a scoring\'s id (HHMMSSZ-score- and four lower-case hex digits); nothing was put') from None
+                   '"id" is a scoring\'s id (HHMMSSZ-score- and four lower-case hex digits); nothing was '
+                   f'{undone}') from None
     return record
 
 
@@ -399,16 +422,11 @@ def _held_out_whole(args) -> None:
 
 
 def _held_out_once(data: Path) -> None:
-    """Stop, naming the file, when a file under --data's names/scorings/ is a held-out scoring already; a file that is
-    no scoring counts for nothing."""
-    for path in sorted(path for path in (data / SCORINGS).rglob("*") if path.is_file()):
-        try:
-            found = json.loads(path.read_bytes())
-        except ValueError:           # not JSON or UTF-8
-            continue
-        if isinstance(found, dict) and found.get("half") == HELD_OUT:
-            raise Stop(f"{path}: the held-out half is scored already, and it is scored once (docs/product-names.md, "
-                       "section 8: looking spends it); nothing was scored")
+    """Stop, naming the file, when a file under --data's names/scorings/ is a held-out scoring already."""
+    found = held_out_scorings(data)
+    if found:
+        raise Stop(f"{found[0]}: the held-out half is scored already, and it is scored once (docs/product-names.md, "
+                   "section 8: looking spends it); nothing was scored")
 
 
 def _refuse_other_names(args, release, readings: Mapping, unlike: str) -> None:
@@ -774,8 +792,15 @@ def _change(args, now) -> None:
     changes = {"held": (set(base.held) - cleared) | by_hand}
     if args.off:
         changes["names_on"] = False
+    if args.scorecard is not None:
+        changes["files"] = {**base.files, SCORECARD: _ref(args.data, args.scorecard)}
     made = now()
-    draft = changed(base, made, local_ids(args.data), **changes)
+    try:
+        draft = changed(base, made, local_ids(args.data), **changes)
+    except NotLater:
+        raise
+    except ValueError as error:          # its own rule, which only a scorecard can break here
+        raise Stop(f"{args.release}: it names a scorecard already, and {error}; nothing was written") from None
     print(_draft_line(_write_draft(args.data, draft, made), draft))
 
 
@@ -1042,6 +1067,48 @@ def _review(args) -> None:
     _csv_once(folder / review_csv(release_id), review_template(order))
 
 
+def _reads(args, shown) -> list[tuple[dict, object]]:
+    """Each draw of the shown run's read and its tally, loaded and counted as `names read tally` does."""
+    found = []
+    for draw in DRAWS:
+        asked = argparse.Namespace(data=args.data, shown_run=shown.folder, readers=args.readers, draw=draw)
+        _, folder, drawn, marks, listed = _marked(asked)
+        found.append((drawn, tally(marks, read_answers(drawn["codes"], folder / ANSWERS_CSV, *listed))))
+    return found
+
+
+def _scorecard(args, environ, archive, now) -> None:
+    """`names scorecard <command>` (the module's docstring)."""
+    if args.command == "put":
+        body = args.scorecard.read_bytes()
+        key = put_key(args.data, args.scorecard, body)          # before the archive is asked
+        store = archive(environ, local_env=_local_env(args.data))
+        print(f"put {put_scorecard(store, key, body, now())}, locked")
+        return
+    body, released = args.scoring.read_bytes(), args.release.read_bytes()
+    freeze = (args.data / "names" / "searches" / "freeze.json").read_bytes()
+    scoring = _scoring(args.scoring, body, "written")
+    try:
+        release = read_release(released)
+    except BadRelease as error:
+        raise Stop(f"{args.release}: {error}; nothing was written") from None
+    refuse_scoring(args.scoring, scoring, _sha256(released), _sha256(freeze))
+    frozen, runs = read_freeze(freeze), runs_of(args.data, scoring, release)
+    check, reads = check_of(args.check, runs.shown, runs.brands), _reads(args, runs.shown)
+    covered, day, _ = _read_sources(args.data, runs.shown)
+    made = now()
+    card_id = new_run_id(made, "scorecard")
+    card = scorecard(scoring, _sha256(body), release, runs, check, reads, frozen, covered, day,
+                     len(held_out_scorings(args.data)), made, card_id)
+    out, text, misses = args.data / scorecard_key(made, card_id), scorecard_report(card), misses_doc(scoring, frozen)
+    if out.exists():
+        raise Stop(f"{out}: there already; nothing was written")
+    write_whole(args.misses, misses.encode("utf-8"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    write_whole(out, scorecard_body(card))
+    print(f"{text}\n\nthe misses in {args.misses}; the scorecard in {out}: put it with names scorecard put {out}")
+
+
 def main(argv: list[str] | None = None, environ=os.environ, archive=archive_store,
          now=lambda: datetime.now(timezone.utc), head=_git_head, status=_git_status, connect=client,
          sleep=time.sleep) -> int:
@@ -1135,6 +1202,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     changing.add_argument("release", type=Path, help="a release file, under names/releases/")
     changing.add_argument("--unhold", type=Path, metavar="CSV", help="barcode,decision rows; show unholds")
     changing.add_argument("--off", action="store_true", help="names off")
+    changing.add_argument("--scorecard", type=Path, metavar="FILE", help="the scorecard, added to a release that names "
+                          "none")
     for act in (making, changing):
         act.add_argument("--hold", action="append", default=[], metavar="BARCODE",
                          help="one more barcode held, given once for each; it must have a reading in the names file")
@@ -1167,6 +1236,20 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
         act.add_argument("shown_run", type=Path, metavar="SHOWN_RUN")
         act.add_argument("brands_run", type=Path, metavar="BRANDS_RUN")
         act.add_argument("--release", type=Path, metavar="FILE", help="only the products this release still holds")
+    carding = groups.add_parser("scorecard", help="the public summary of the one held-out scoring, and its misses")
+    acts = carding.add_subparsers(dest="command", required=True)
+    summing = acts.add_parser("make", help="the scorecard and the document of misses, written; the scorecard printed")
+    summing.add_argument("--scoring", type=Path, required=True, metavar="FILE",
+                         help="the held-out scoring, under names/scorings/")
+    summing.add_argument("--release", type=Path, required=True, metavar="FILE", help="the release it was scored under")
+    summing.add_argument("--check", type=Path, required=True, metavar="CHECK_RUN",
+                         help="the check of the shown run and the brands run")
+    summing.add_argument("--readers", required=True, nargs=2, choices=READERS,
+                         help="the two models that read both draws")
+    summing.add_argument("--misses", type=Path, required=True, metavar="FILE.md",
+                         help="where the document of misses goes, written over when it is there")
+    acts.add_parser("put", help="the scorecard put in the archive, once (the owner's go)").add_argument(
+        "scorecard", type=Path, metavar="FILE", help="a scorecard, under names/scorecards/")
     args = parser.parse_args(argv)
     folder = args.data / "names" / "searches"
     try:
@@ -1182,6 +1265,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
             _read(args, environ, archive, now)
         elif args.group == "review":
             _review(args)
+        elif args.group == "scorecard":
+            _scorecard(args, environ, archive, now)
         elif args.command == "grow":
             _grow(args)
         elif args.command == "remove":

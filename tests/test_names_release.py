@@ -928,6 +928,54 @@ def test_the_change_command(tmp_path, capsys):
     assert f"{code(3)} is not held" in capsys.readouterr().err
 
 
+def a_scorecard(data, name="233000Z-scorecard-ab12") -> Path:
+    path = data / "names" / "scorecards" / "2026-12-02" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"id": name}) + "\n")
+    return path
+
+
+def test_change_adds_a_scorecard_and_changes_nothing_else(tmp_path, capsys):
+    """The scorecard's key and SHA-256 join the release's files: the same files, held list and flags otherwise, with
+    the command's other changes when it makes any."""
+    data = tmp_path / "data"
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    scorecard = a_scorecard(data)
+    for shown in (True, False):
+        found = a_release(shown=shown)
+        base.write_bytes(release_body(found))
+        added = replace(found, id="2026-12-03.1", base="2026-12-02.1", made_at=LATER.isoformat(),
+                        files={**found.files, "scorecard": ref(data, scorecard)})
+        assert release(data, "change", base, "--scorecard", scorecard, now=LATER) == 0
+        assert draft_of(data, "2026-12-03") == added
+        assert release(data, "change", base, "--scorecard", scorecard, "--off", now=LATER) == 0
+        assert draft_of(data, "2026-12-03") == replace(added, names_on=False)
+    outside = tmp_path / "scorecard.json"
+    outside.write_text("{}\n")
+    capsys.readouterr()
+    assert release(data, "change", base, "--scorecard", outside, now=LATER) == 1
+    assert "not under --data" in capsys.readouterr().err
+
+
+def test_change_refuses_a_scorecard_over_a_release_that_names_another(tmp_path, capsys):
+    """`changed`'s own rule, in plain words; and an id not later than a stored one is still said to be that."""
+    data = tmp_path / "data"
+    base = data / "names" / "releases" / "2026-12-02.1.json"
+    base.parent.mkdir(parents=True)
+    first, second = a_scorecard(data), a_scorecard(data, "233100Z-scorecard-cd34")
+    base.write_bytes(release_body(a_release(files={**a_release().files, "scorecard": ref(data, first)})))
+    assert release(data, "change", base, "--scorecard", second, now=LATER) == 1
+    assert capsys.readouterr().err == (f"{base}: it names a scorecard already, and a changed release replaces no file "
+                                       "and leaves none out (scorecard); nothing was written\n")
+    assert not (data / "names" / "drafts").exists()
+    base.write_bytes(release_body(a_release()))
+    (base.parent / "2026-12-04.1.json").write_bytes(b"a later one")
+    assert release(data, "change", base, "--scorecard", second, now=LATER) == 1
+    assert capsys.readouterr().err == ("2026-12-03.1 is not later than every stored release (2026-12-04.1 stored); "
+                                       "nothing was written or put\n")
+
+
 def test_a_change_never_shows_a_release_and_one_over_a_shown_release_stays_shown(tmp_path, capsys):
     """A release file does not say whether a check was made, so only `make`, which reads the check, shows one."""
     data = tmp_path / "data"
