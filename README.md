@@ -49,6 +49,25 @@ The site, "Deal or No Deal", answers for the store a shopper is in, one of nine 
 - **Shopper site, store first: live since 12 November 2026.** A root page that asks which store the shopper is in; a front page per store format, listing its deals biggest saving first; and a page per covered product that says "Deal" or "No deal" of each store format's promotion of the day, when it can be judged, against what the product usually costs there, sales included, beside a price chart. Its morning of 15 November 2026 uploaded 25,217 pages with no alert.
 - **Shopper site, barcode scanner: live since 1 December 2026.** Deployed on 30 November after that day's site run, it reached the pages with the next morning's run. A "Scan a barcode" button on the root page, each store format's front page and every product page opens the camera and, once it reads a product's barcode, opens that product's page when the site has one. The browser's own barcode reader is used where it can read grocery barcodes (EAN-13); elsewhere the site serves an open-source one (barcode-detector and zxing-wasm, about 385 KB compressed), fetched only when the button is tapped. The picture never leaves the device. Its first morning, 1 December 2026, published the scanner's files and 25,719 pages with no alert. Checked before release on a Mac in Chrome, with both readers; the check on an iPhone is still to come.
 
+## Does the AI help people find a product?
+
+Most products on the site have an English name written by an AI, and search uses those names, with everyday Hebrew ones beside them. To see what they are worth, 927 test searches were set aside while the names and the search were tuned, then scored once, on 24 December 2026. A search counts as a hit when the product it was written for is among the first 10 results.
+
+| What is typed | Old search | New search, no AI | New search with the AI names |
+|---|---|---|---|
+| Everyday Hebrew words | 20% | 30% | **52%** (44 to 60) |
+| Brand or variant | 4% | 55% | **79%** (73 to 86) |
+| English | 0% | 0% | **63%** (55 to 71) |
+| Another chain's name for the product | 58% | 100% | 100% |
+
+In brackets, the 95% range. The first three rows weigh each group of products by its share of the site's list.
+
+- **Where it helps:** everyday words, brands and English. Where a chain's own name for the product is typed, the new search finds it without the AI.
+- **Where it falls short:** almost half of the everyday-word searches still miss. [Every miss](docs/product-names-misses.md) is listed with its reason.
+- **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.
+- **Are the names right?** A first check of 200 names found 6 wrong, over the limit of 4 set beforehand, so none were published. After the doubtful ones were held back, a fresh 200 had 2 wrong.
+- **No AI runs when someone searches.** The names are written ahead of time and checked before they are used. [docs/product-names.md](docs/product-names.md)
+
 ## How it works
 
 <picture>
