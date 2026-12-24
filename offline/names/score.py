@@ -10,10 +10,13 @@ repository's tests cannot count on that commit being there, `shopper.search.toda
 by its own test, and a scoring is refused (FirstStepDiffers) when the twin's lists differ from row A's on any text
 (`first_step_differs`): the new search's first step is today's. B and C are the search the site has
 (`shopper.looser.search`): today's list, then the word index, then the looser step, near matches included. B is that
-search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Row
-A's lists are in today's order, B's and C's in that search's. The script searches a text only from two characters,
-counted after normalising, so a shorter one shows nothing in every row. The test searches hold no barcode (8 to 14
-digits), which the script answers with the product's page instead of a list.
+search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Any
+other row is of C's kind, on names of its own: the held-out half, scored once, has five more, which the command names
+and gives their names (`names.__main__`): C2 and C3, the same model's later readings of the held-out products, and each
+of three models on a sample of products. Row A's lists are in today's order, every other row's in the site's search's.
+The script searches a text only from two characters, counted after normalising, so a shorter one shows nothing in every
+row. The test searches hold no barcode (8 to 14 digits), which the script answers with the product's page instead of a
+list.
 
 Row C's names (the plan's Task 14). They come from a run's readings file (`names.batch.READINGS`), whose lines hold each
 answer as the model wrote it but its Hebrew names, those the batch kept, read as the build reads a names file's lines
@@ -24,7 +27,9 @@ answer under it (`shopper.release.extras`): the names `shopper.readings.searched
 `shopper.readings.hebrew_names` keeps against the product's published names), and the English name where the site shows
 it. Given none, as while tuning, the same names, and no English shown. The ranking never reads the shown name, but in a
 "without" search a model's name may say a product is without the thing only when its English is shown
-(`shopper.looser.fits_without`): so the command takes only a release made of the run, its names on and shown.
+(`shopper.looser.fits_without`): so the command takes only a release made of the run, its names on and shown, whose
+names file holds no product the run did not read. The later readings' names are read and filed in the same way, under
+the same release; the sample's under none, since a release speaks of one model's names alone.
 
 The cells. A hit is the product searched for among the first FIRST (10) shown; beside it, anywhere in the 50 shown, and
 for English the first 1 and the first 3 (ENGLISH_FIRSTS). Columns: source 1 (`source1`); source 2 by style and band
@@ -37,7 +42,7 @@ cell's own, the products in barcode order; the 2.5th and 97.5th percentiles by n
 
 The misses. Every search whose product is not among the first 10, with its cause: "shown at <place>"; else not among
 the 50. In row A, because today's list was full (50 products, none of them it), or because today's search does not find
-it. In rows B and C (`_cause`), the first of these that is so:
+it. In every other row (`_cause`), worked with that row's own names, the first of these that is so:
   - dropped: the search says "without" (`shopper.looser.parse`), and the product does not fit it: by its word entry it
     is not without each thing named (`fits_without`), or it was in today's list and went. This comes first, whatever
     else stands in its way, since such a search is not to show it;
@@ -90,6 +95,7 @@ RESAMPLES, SCORE_SEED = 2000, "q50-score"
 SCORINGS = "names/scorings/"
 FIRST = 10                       # a hit: the product among the first 10 shown
 ENGLISH_FIRSTS = (1, 3)          # for English, beside the first 10
+NO_NAMES = ("A", "B")            # the rows with no model's names: every other files its own
 PERCENTILES = (25, 975)          # per mille: the interval's ends, by nearest rank
 NOTHING_ADDED = "nothing added: the search names a second thing"        # a cause (`_cause`)
 ROW_A_SCRIPT = Path(__file__).with_name("row_a.js")
@@ -197,7 +203,8 @@ def row_b(covered: Mapping[str, Covered], texts: Sequence[str]) -> dict[str, lis
 
 
 def row_c(covered: Mapping[str, Covered], extras: Mapping[str, Extra], texts: Sequence[str]) -> dict[str, list[str]]:
-    """Each text's list as the site's search shows it with the model's names filed."""
+    """Each text's list as the site's search shows it with the model's names filed: row C's, and any row's of its
+    kind."""
     return _ranked_lists(covered, extras, texts)
 
 
@@ -312,9 +319,9 @@ def _every_word_starts(words: Sequence[str], names: list[str]) -> bool:
     return all(any(token.startswith(word) for name in found for token in name) for word in words)
 
 
-def _word_entry(covered: Mapping[str, Covered], extras: Mapping[str, Extra], row: str, code: str) -> list:
-    """The product's word entry as the row files it: the published names, then row C's model names."""
-    return entry(covered[code], extras.get(code) if row == "C" else None)
+def _word_entry(covered: Mapping[str, Covered], extras: Mapping[str, Extra], code: str) -> list:
+    """The product's word entry as a row files it: the published names, then the row's own model names."""
+    return entry(covered[code], extras.get(code))
 
 
 def _held(parts: Sequence[Part], item: list) -> str | None:
@@ -336,7 +343,7 @@ def _below_every_added(parts: Sequence[Part], shown: list[str], known: set[str],
 
 
 def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry) -> str:
-    """Why row B or C does not show the product among the 50 (the module's docstring, "The misses")."""
+    """Why a row other than A does not show the product among the 50 (the module's docstring, "The misses")."""
     words, item, known = normalize(text).split(" "), word_entry(code), {found[0] for found in today}
     parsed, typed = parse(words), [Part(((word,),)) for word in words]
     things = [part.forms[0][0] for part in parsed.parts if part.without]
@@ -364,9 +371,9 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
 def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: Mapping[str, str], half: str, row: str,
            covered: Mapping[str, Covered], extras: Mapping[str, Extra]) -> list[Miss]:
     """The half's searches whose product is not among the row's first 10, each with its cause (the module's docstring,
-    "The misses"); `extras` are row C's model names."""
+    "The misses"); `extras` are the row's own model names, none for A and B."""
     read = pieces(covered).get
-    word_entry = partial(_word_entry, covered, extras, row)
+    word_entry = partial(_word_entry, covered, extras)
     found = []
     for search in searches:
         if halves[search.barcode] != half:
@@ -389,12 +396,15 @@ def misses(lists: Mapping[str, list[str]], searches: Sequence[Search], halves: M
 
 
 def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Sequence[str], checkout: Path,
-          extras: Mapping[str, Extra] | None = None) -> dict[str, Scored]:
-    """The half scored on each of `rows` ("A", "B", "C"): row A from the checkout, run for the first step's check
-    whichever rows are asked for; FirstStepDiffers when `today_lookup` differs from it. Row C files `extras`, the
-    model's names (`run_extras`); ValueError for row C with none given."""
-    if "C" in rows and extras is None:
-        raise ValueError("row C is scored on the model's names: give extras")
+          extras: Mapping[str, Mapping[str, Extra]] | None = None) -> dict[str, Scored]:
+    """The half scored on each of `rows`, in their order: row A from the checkout, run for the first step's check
+    whichever rows are asked for; FirstStepDiffers when `today_lookup` differs from it. Every row but A and B files
+    the model's names `extras` gives it, by row (`run_extras`); ValueError for such a row with none given."""
+    names = extras or {}
+    with_names = [row for row in rows if row not in NO_NAMES]
+    for row in with_names:
+        if row not in names:
+            raise ValueError(f"row {row} is scored on the model's names: give its extras")
     chosen = [search for search in frozen.searches if frozen.halves[search.barcode] == half]
     texts = _texts([search.text for search in chosen])
     lists = {"A": row_a(checkout, covered, texts)}
@@ -404,11 +414,11 @@ def score(frozen: Frozen, covered: Mapping[str, Covered], half: str, rows: Seque
                                f"{differs[0]!r}; nothing was scored")
     if "B" in rows:
         lists["B"] = row_b(covered, texts)
-    if "C" in rows:
-        lists["C"] = row_c(covered, extras, texts)
+    for row in with_names:
+        lists[row] = row_c(covered, names[row], texts)
     shares = weights(covered)
     return {row: Scored(table(lists[row], chosen, frozen.halves, half, shares),
-                        misses(lists[row], chosen, frozen.halves, half, row, covered, extras or {}),
+                        misses(lists[row], chosen, frozen.halves, half, row, covered, names.get(row, {})),
                         {search.id: _place(lists[row][search.text], search.barcode) for search in chosen})
             for row in rows}
 
@@ -421,11 +431,11 @@ def scoring_key(made: datetime, scoring_id: str) -> str:
 
 
 def scoring_body(scored: Mapping[str, Scored], half: str, made: datetime, scoring_id: str,
-                 provenance: Mapping[str, str], shares: Mapping[str, float]) -> bytes:
+                 provenance: Mapping, shares: Mapping[str, float]) -> bytes:
     """The scoring's record: its id and time, the half, what it was scored against (`provenance`: the freeze's and the
-    registry's SHA-256 and day, row A's commit, the scorer's, and with row C the run its names came from and the
-    release that says which are shown, when one is given), the bands' weights, and each row's cells, misses and
-    places."""
+    registry's SHA-256 and day, row A's commit, the scorer's, with row C the run its names came from and the release
+    that says which are shown, when one is given, and for the held-out half `runs`, the run of each row with names),
+    the bands' weights, and each row's cells, misses and places."""
     rows = {row: {"cells": {key: asdict(cell) for key, cell in result.cells.items()},
                   "misses": [{"id": miss.search.id, "barcode": miss.search.barcode, "text": miss.search.text,
                               "place": miss.place, "cause": miss.cause} for miss in result.misses],
