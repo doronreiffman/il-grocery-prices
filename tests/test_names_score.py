@@ -9,9 +9,11 @@ run did not read; and the held-out half, scored once, every row in one record, e
 
 Row A's checkout here is a temporary copy of the current `src/`, since the repository's tests cannot count on commit
 7ff9faf being there. Every product is synthetic: barcodes 2 and twelve digits, or the word index's seeded registry."""
+import gzip
 import hashlib
 import itertools
 import json
+import os
 import random
 import re
 import shutil
@@ -1126,21 +1128,22 @@ def test_row_c_counts_are_plural_unless_one():
 
 def test_a_release_whose_names_file_is_not_the_run_s_is_refused(tmp_path, monkeypatch, capsys, checkout):
     """After a monthly run a release's names file can hold products its first readings file lacks, so row C on that run
-    would not be the site's search: such a release is refused, naming both files, in either half. The names file is
-    read from its copy under --data, first held to the release's SHA-256: changed or missing, it stops the command,
-    named; nothing is scored."""
+    would not be the site's search: such a release is refused, naming both files, in either half, and the first such
+    product on the tuning half alone, since no stop of the held-out half names a product. The names file is read from
+    its copy under --data, first held to the release's SHA-256: changed or missing, it stops the command, named;
+    nothing is scored."""
     made = _held_out_data(tmp_path, monkeypatch)
     heads = {"head": _heads(checkout), "status": _statuses(checkout), "now": lambda: NOW}
     tuning = ["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout), "--rows", "A,B,C",
               "--extras", str(made.shown), "--release", str(made.release)]
     more = [Reading(_code(n), "Rice", (), "", None) for n in (999, 998)]
     readings, own = made.shown / "readings.jsonl", made.shown / "names.jsonl"
-    for command in (tuning, _held_out(made, checkout)):
+    for command, first in ((tuning, f", {_code(998)} the first"), (_held_out(made, checkout), "")):
         made.release.write_bytes(release_body(_release_of(made.data, made.shown, more)))
         assert main(command, **heads) == 1
         assert capsys.readouterr().err == (
-            f"{made.release}: its names file {own} names 2 products that {readings} does not, {_code(998)} the first: "
-            "row C would not be the site's search; nothing was scored\n")
+            f"{made.release}: its names file {own} names 2 products that {readings} does not{first}: row C would not "
+            "be the site's search; nothing was scored\n")
         made.release.write_bytes(release_body(_release_of(made.data, made.shown)))
         body = own.read_bytes()
         own.write_bytes(body.replace(b"Spaghetti", b"Macaroni!"))
@@ -1162,6 +1165,7 @@ OPUS, SONNET, HAIKU = MODELS["opus"], MODELS["sonnet"], MODELS["haiku"]
 # products and two more, so one of PASTA and RICE is in that sample (PICKED) and the other is not.
 GONE = next(code for code in map(_code, range(710, 800)) if code in ordered([code, PASTA, RICE], SAMPLE_SEED)[:2])
 [PICKED] = {PASTA, RICE} & set(ordered([GONE, PASTA, RICE], SAMPLE_SEED)[:2])
+[LEFT] = {PASTA, RICE} - {PICKED}
 SAMPLED = (LOAF, SNACK, MILK, PICKED, GONE)
 READING_1 = {LOAF: "Sliced bread", SNACK: "Peanut-free snack", MILK: "Fresh milk", PASTA: "Spaghetti",
              RICE: "White rice", GONE: "Old cocoa"}
@@ -1187,9 +1191,9 @@ def _model_run(data: Path, role: str, products: str, names: dict, tag: str, mode
 def _held_out_data(tmp_path, monkeypatch, held=()) -> SimpleNamespace:
     """--data for a held-out scoring: bread and a peanut snack held out, milk in the tuning half, pasta and rice in
     neither; the shown run, merged; two more readings of the held-out products, the first with a line for the snack
-    that fails a check, the second with none for the bread; Sonnet's full run and Haiku's of the sample, which holds
-    the test's products and two more here; and a release of the shown run that holds `held`. The living snapshot has
-    changed since the runs."""
+    that fails a check, the second with none for the bread; Sonnet's full run, with a failing line for the product
+    outside the sample, and Haiku's of the sample, with one for the milk, the sample here the test's products and two
+    more; and a release of the shown run that holds `held`. The living snapshot has changed since the runs."""
     monkeypatch.setattr(names_batch, "SAMPLE_MORE", 2)
     catalogue = _catalogue(_item(LOAF, "לחם פרוס"), _item(SNACK, "חטיף בוטנים במבה"), _item(MILK, "חלב טרי"),
                            _item(PASTA, "פסטה ספגטי"), _item(RICE, "אורז לבן"))
@@ -1202,10 +1206,11 @@ def _held_out_data(tmp_path, monkeypatch, held=()) -> SimpleNamespace:
     merge_into(shown, None, living)
     again = [_model_run(data, "compare", "held-out", {LOAF: "White loaf", SNACK: "Peanut-free puffs"}, "c003"),
              _model_run(data, "compare", "held-out", {LOAF: None, SNACK: "Peanut-free crisps"}, "d004")]
-    edit_lines(again[0] / "readings.jsonl",
-               lambda line: line["answer"].update(en="Puffs of") if line["barcode"] == SNACK else None)
     sample = [_model_run(data, "brands", "all", BY_SONNET, "b002", SONNET),
               _model_run(data, "compare", "sample", BY_HAIKU, "e005", HAIKU)]
+    for folder, failing in ((again[0], SNACK), (sample[0], LEFT), (sample[1], MILK)):
+        edit_lines(folder / "readings.jsonl",
+                   lambda line: line["answer"].update(en="Puffs of") if line["barcode"] == failing else None)
     living.write_bytes(write_snapshot(Snapshot({LOAF: snapshot.seen[LOAF]}, ())))
     release = tmp_path / "release.json"
     release.write_bytes(release_body(_release_of(data, shown, held=held)))
@@ -1236,8 +1241,9 @@ def test_the_held_out_half_is_scored_with_every_row_on_its_own_names(tmp_path, m
     products, whose names replace the first reading's (a product a reading lacks, or whose line fails a check, has no
     name, never the first reading's), the English shown as the release shows it; and each model on the sample, the
     names of the sample's products alone and none shown, the sample chosen over the snapshot the shown run read. Each
-    row's misses are worked with its own names, each run's counts are printed as row C's are, and the record names each
-    row's run, its readings, its model and, for the sample, its size."""
+    row's misses are worked with its own names. Each run's counts are printed, each saying what it is of, and the
+    record gives each row's run, its readings, its model, how many of the row's names are that run's, how many lines of
+    its whole file fail a check and, for the sample, its size."""
     made, asked = _held_out_data(tmp_path, monkeypatch), _scored_names(monkeypatch)
     assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
     here = {code: en for code, en in READING_1.items() if code != GONE}         # the registry's
@@ -1246,7 +1252,7 @@ def test_the_held_out_half_is_scored_with_every_row_on_its_own_names(tmp_path, m
     assert asked == [{
         "C": _filed(here, True), "C2": _filed({**others, LOAF: "White loaf"}, True),
         "C3": _filed({**others, SNACK: "Peanut-free crisps"}, True),
-        **{f"sample {model}": _filed({code: names[code] for code in drawn})
+        **{f"sample {model}": _filed({code: names[code] for code in drawn if (model, code) != (HAIKU, MILK)})
            for model, names in ((OPUS, READING_1), (SONNET, BY_SONNET), (HAIKU, BY_HAIKU))}}]
     [path] = _scorings(made.data)
     record = json.loads(path.read_bytes())
@@ -1266,7 +1272,9 @@ def test_the_held_out_half_is_scored_with_every_row_on_its_own_names(tmp_path, m
             for run in (made.shown, *made.again, *made.sample)}
     runs = dict(zip(HELD_ROWS[2:], (made.shown, *made.again, made.shown, *made.sample)))
     models = dict(zip(HELD_ROWS[2:], (OPUS, OPUS, OPUS, OPUS, SONNET, HAIKU)))
+    counts = dict(zip(HELD_ROWS[2:], ((5, 0), (1, 1), (1, 0), (4, 0), (4, 1), (3, 1))))      # names, failing lines
     assert record["runs"] == {row: {"run": run.name, "readings_sha256": shas[run], "model": models[row],
+                                    "names": counts[row][0], "failing": counts[row][1],
                                     **({"products": len(SAMPLED)} if row.startswith("sample ") else {})}
                               for row, run in runs.items()}
     assert (record["row_c_run"], record["row_c_readings_sha256"], record["row_c_release"],
@@ -1274,17 +1282,19 @@ def test_the_held_out_half_is_scored_with_every_row_on_its_own_names(tmp_path, m
                                                 hashlib.sha256(made.release.read_bytes()).hexdigest())
     # each run's counts, then the table, a line a row in the rows' order
     out = capsys.readouterr().out.splitlines()
-    by = "English {} shown by release 2026-12-22.1"
-    assert out[:6] == [
-        f"row {row}: the model's names of {names} from {run}, {shown}; {lines} failing a check and {lacking} of a "
-        "product the registry lacks left out"
-        for row, run, names, shown, lines, lacking in (
-            ("C", made.shown, "5 products", f"5 {by.format('names')}", "0 lines", "1 reading"),
-            ("C2", made.again[0], "1 product", f"1 {by.format('name')}", "1 line", "0 readings"),
-            ("C3", made.again[1], "1 product", f"1 {by.format('name')}", "0 lines", "0 readings"),
-            (f"sample {OPUS}", made.shown, "4 products", "0 English names shown", "0 lines", "1 reading"),
-            (f"sample {SONNET}", made.sample[0], "4 products", "0 English names shown", "0 lines", "1 reading"),
-            (f"sample {HAIKU}", made.sample[1], "4 products", "0 English names shown", "0 lines", "1 reading"))]
+    by = "shown by release 2026-12-22.1"
+    held, sampled = "the 2 held-out products", "the sample's 5 products"
+    assert out[0] == (f"row C: the model's names of 5 products from {made.shown}, 5 English names {by}; 0 lines "
+                      "failing a check and 1 reading of a product the registry lacks left out")
+    assert out[1:6] == [
+        f"row {row}: of {products}, the model's names of {names} from {run}, {shown}, and {lacking} of a product the "
+        f"registry lacks left out; in that run's whole readings file, {lines} failing a check left out"
+        for row, products, run, names, shown, lacking, lines in (
+            ("C2", held, made.again[0], "1 product", f"1 English name {by}", "0 readings", "1 line"),
+            ("C3", held, made.again[1], "1 product", f"1 English name {by}", "0 readings", "0 lines"),
+            (f"sample {OPUS}", sampled, made.shown, "4 products", "0 English names shown", "1 reading", "0 lines"),
+            (f"sample {SONNET}", sampled, made.sample[0], "4 products", "0 English names shown", "1 reading", "1 line"),
+            (f"sample {HAIKU}", sampled, made.sample[1], "3 products", "0 English names shown", "1 reading", "1 line"))]
     cells = [line.split(":")[0] for line in out if line.startswith("english 1/first10 ")]
     assert cells == [f"english 1/first10 {row}" for row in HELD_ROWS]
 
@@ -1475,6 +1485,22 @@ def test_the_scoring_is_written_before_its_report_is_made(tmp_path, monkeypatch,
     assert all(line.startswith("row ") for line in capsys.readouterr().out.splitlines())      # each run's counts alone
 
 
+def test_the_scoring_is_written_whole(tmp_path, monkeypatch, checkout):
+    """The scoring's file gets its name only once it is whole, by a rename from a file beside it, so a stop mid-write
+    leaves no part of one under a scoring's name."""
+    made, renamed, real = _held_out_data(tmp_path, monkeypatch), [], os.replace
+
+    def spy(source, target):
+        record = json.loads(Path(source).read_bytes())                  # whole by now, and not there under its name
+        renamed.append((Path(source).name, Path(target).name, record["half"], Path(target).exists()))
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", spy)
+    assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
+    [path] = _scorings(made.data)
+    assert renamed == [(f"{path.name}.tmp", path.name, "held_out", False)]
+
+
 def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, capsys, checkout):
     """The command's own word on each stop of a held-out scoring: a line, exit code 1, no search's text, id or product
     in all it printed, and no scoring; so the half is still to be scored, once what stopped it is mended."""
@@ -1484,8 +1510,8 @@ def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, c
                           "function matches(entries, query) {\n  return entries;\n")
     broken = _edited(tmp_path / "broken", checkout, *THROW_THE_SEARCH)
 
-    def printed(folder) -> tuple[int, str]:
-        code = main(_held_out(made, folder), head=_heads(folder), status=_statuses(folder), now=lambda: NOW)
+    def printed(folder, **given) -> tuple[int, str]:
+        code = main(_held_out(made, folder, **given), head=_heads(folder), status=_statuses(folder), now=lambda: NOW)
         out, err = capsys.readouterr()
         for search in HELD_SEARCHES:
             assert not any(word in out + err for word in (search.id, search.barcode, repr(search.text), search.text))
@@ -1498,6 +1524,40 @@ def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, c
         code, err = printed(checkout)
         assert code == 1 and re.fullmatch(r"the held-out half: KeyError at score\.py:[0-9]+, its words left out, since "
                                           r"they may name a search; nothing was scored\n", err)
+    # a release whose names file names a held-out product the run did not read, or gives one out of order
+    unread = made.shown.with_name("unread")
+    shutil.copytree(made.shown, unread)
+    readings, names, release = unread / "readings.jsonl", unread / "names.jsonl", tmp_path / "unread.json"
+    kept = [line for line in readings.read_text(encoding="utf-8").splitlines(keepends=True) if SNACK not in line]
+    readings.write_text("".join(kept), encoding="utf-8")
+    found = _release_of(made.data, unread, [Reading(SNACK, "Puffs", (), "", None)])
+    release.write_bytes(release_body(found))
+    assert printed(checkout, shown=unread, release=release) == (
+        1, f"{release}: its names file {names} names 1 product that {readings} does not: row C would not be the site's "
+           "search; nothing was scored\n")
+    head, first, second, *rest = names.read_bytes().splitlines(keepends=True)
+    names.write_bytes(b"".join([head, second, first, *rest]))
+    swapped = FileRef(found.files["names"].key, hashlib.sha256(names.read_bytes()).hexdigest())
+    release.write_bytes(release_body(replace(found, files={**found.files, "names": swapped})))
+    assert LOAF.encode() in first and printed(checkout, shown=unread, release=release) == (
+        1, f"{names}: breaks a names file's form; where is left out on the held-out half, where no stop names a "
+           "product; nothing was scored\n")
+    tuning = ["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout), "--rows", "C",
+              "--extras", str(unread), "--release", str(release)]
+    assert main(tuning, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
+    assert f"{names}: line 3: barcode {LOAF} out of order or twice; " in capsys.readouterr().err     # the reader's own
+    # a snapshot with a line of no kind it holds
+    snapshot = made.shown / "snapshot.jsonl.gz"
+    whole = snapshot.read_bytes()
+    line = json.dumps({"barcode": LOAF, "kind": "title", "text": "loaf", "day": DAY.isoformat(), "chain": "x"})
+    snapshot.write_bytes(gzip.compress(line.encode(), mtime=0))
+    record = (made.shown / "record.json").read_bytes()
+    edit_record(made.shown, lambda found: found["sha256"].update(
+        snapshot=hashlib.sha256(snapshot.read_bytes()).hexdigest()))
+    assert printed(checkout) == (1, f"{snapshot}: a line of no kind a snapshot holds; which is left out on the "
+                                    "held-out half, where no stop names a product; nothing was scored\n")
+    snapshot.write_bytes(whole)
+    (made.shown / "record.json").write_bytes(record)
     assert _scorings(made.data) == []
     assert main(_held_out(made, checkout), head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 0
 

@@ -10,8 +10,9 @@ repository's tests cannot count on that commit being there, `shopper.search.toda
 by its own test, and a scoring is refused (FirstStepDiffers) when the twin's lists differ from row A's on any text
 (`first_step_differs`): the new search's first step is today's. The stop names the first such text on the tuning half,
 and only their count on the held-out half: looking spends that half (docs/product-names.md, section 8), and a scoring
-that stops records nothing. So no stop there names a search: row A's code failing is said without its stderr, and any
-other error by its type and its place in the code (HeldOutFailed). B and C are the search the site has
+that stops records nothing. So no stop there names a search, by its text, its id or its product's barcode: row A's code
+failing is said without its stderr, and any other error by its type and its place in the code (HeldOutFailed); the
+command's own refusals keep the same rule. B and C are the search the site has
 (`shopper.looser.search`): today's list, then the word index, then the looser step, near matches included. B is that
 search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Any
 other row is of C's kind, on names of its own: the held-out half, scored once, has five more, which the command names

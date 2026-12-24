@@ -103,15 +103,19 @@ names/scorings/ is a held-out scoring already, the file named; the tuning half's
 
 Each run is read through `names.release.run_of`, so one that did not end "sent", or whose readings are not of its
 record's role and fingerprints, is refused; one that is not what its option takes is refused with the rule; and nothing
-is scored. Each row's names are its own in its lists and in its misses' causes, and each run's counts are printed as row
-C's are. A scoring of this half that stops names no search (`names.score`). The scoring holds, beside a tuning
-scoring's fields, `runs`: for each row with names its run's id, its readings.jsonl's SHA-256 and its model, and for a
-sample row the sample's size.
+is scored. Each row's names are its own in its lists and in its misses' causes, and each run's counts are printed, each
+saying what it is of. A command of this half that stops names no search and no product (`names.score`), so the refusals
+of `--release` that name one on the tuning half give the count, or the file, alone. The scoring holds, beside a tuning
+scoring's fields, `runs`: for each row with names its run's id, its readings.jsonl's SHA-256 and its model; "names", how
+many products the row files names of from that run (row C's own; for C2 and C3, of the held-out products; for a sample
+row, of the sample); "failing", how many lines of that whole file fail a check; and for a sample row "products", the
+sample's size.
 
-The scoring's file is written before the table is printed, so a report that fails never loses it. `--put` takes only a
-scoring, a JSON object whose "made" is an ISO time with its zone and whose "id" is of `collector.run.new_run_id`'s form
-for a scoring (SCORING_ID: HHMMSSZ-score- and four lower-case hex digits): any other file stops with a plain line,
-nothing put and the archive not asked for.
+The scoring's file is written whole (`names.inputs.write_whole`) before the table is printed, so neither a stop
+mid-write nor a report that fails leaves a part of it or loses it. `--put` takes only a scoring, a JSON object whose
+"made" is an ISO time with its zone and whose "id" is of `collector.run.new_run_id`'s form for a scoring (SCORING_ID:
+HHMMSSZ-score- and four lower-case hex digits): any other file stops with a plain line, nothing put and the archive not
+asked for.
 
 `score` reads the freeze (freeze.json, only at its committed SHA-256) and the registry of its day, refused unless its
 SHA-256 is the freeze's; the checkout is row A's, a detached worktree of commit 7ff9faf, refused at any other commit
@@ -234,6 +238,7 @@ from names.searches import (GROK_PROMPT, HELD_OUT, RATE, RATE_SEED, TUNING, Alre
 from names.tune import NotATuningRun, refuse_run
 from names.tune import report as tune_report
 from shopper.history import covered_path, read_covered
+from shopper.readings import BadNamesFile
 from shopper.release import MARKS
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
@@ -406,13 +411,29 @@ def _held_out_once(data: Path) -> None:
                        "section 8: looking spends it); nothing was scored")
 
 
-def _names_line(row: str, folder: Path, readings: Mapping, extras: Mapping, failing: int, release) -> str:
-    """What a row files of a run's readings: the names, those shown, and what was left out."""
+def _refuse_other_names(args, release, readings: Mapping, unlike: str) -> None:
+    """Stop for a release whose names file names a product the run's `readings` do not (the module's docstring). On the
+    held-out half neither this stop nor the names file's reader gives a barcode."""
+    held_out, path = args.half == HELD_OUT, args.data / release.files["names"].key
+    try:
+        found = previous_names(args.data, release, release.fingerprints[SHOWN]).readings
+    except ReleaseRefused as error:
+        if held_out and isinstance(error.__context__, BadNamesFile):       # its words may give one
+            raise Stop(f"{path}: breaks a names file's form; where is left out on the held-out half, where no stop "
+                       "names a product; nothing was scored") from None
+        raise
+    unread = sorted(found.keys() - readings.keys())
+    if unread:
+        first = "" if held_out else f", {unread[0]} the first"
+        raise Stop(f"{args.release}: its names file {path} names {_counted(len(unread), 'product')} that "
+                   f"{args.extras / READINGS} does not{first}: {unlike}")
+
+
+def _english(extras: Mapping, release) -> str:
+    """How many of a row's names are shown in English, and by which release."""
     shown = sum(1 for extra in extras.values() if extra.shown)
     by = "" if release is None else f" by release {release.id}"
-    return (f"row {row}: the model's names of {_counted(len(extras), 'product')} from {folder}, "
-            f"{_counted(shown, 'English name')} shown{by}; {_counted(failing, 'line')} failing a check and "
-            f"{_counted(len(readings) - len(extras), 'reading')} of a product the registry lacks left out")
+    return f"{_counted(shown, 'English name')} shown{by}"
 
 
 def _compared(option: str, run_dir: Path, shown, takes: Mapping[str, str], alike: Sequence[str]):
@@ -431,12 +452,21 @@ def _compared(option: str, run_dir: Path, shown, takes: Mapping[str, str], alike
     return run_of(run_dir, role)
 
 
-def _filed(row: str, run, products: Collection[str], covered, release) -> dict:
-    """The names a row files of `products` from the run's readings, its counts printed."""
+def _filed(row: str, run, products: Collection[str], which: str, covered, release) -> tuple[dict, dict]:
+    """The names a row files of `products` from the run's readings, and the row's entry in `runs`; its counts printed,
+    `which` saying what the products are."""
     readings = {code: reading for code, reading in run.readings.items() if code in products}
     extras = run_extras(readings, covered, release)
-    print(_names_line(row, run.folder, readings, extras, run.failing, release))
-    return extras
+    print(f"row {row}: of {which}, the model's names of {_counted(len(extras), 'product')} from {run.folder}, "
+          f"{_english(extras, release)}, and {_counted(len(readings) - len(extras), 'reading')} of a product the "
+          f"registry lacks left out; in that run's whole readings file, {_counted(run.failing, 'line')} failing a "
+          "check left out")
+    return extras, _run_entry(run, extras)
+
+
+def _run_entry(run, extras: Mapping) -> dict:
+    """A row's entry in `runs`, `extras` the names it files from the run (the module's docstring)."""
+    return {**named(run), "model": run.marks["model"], "names": len(extras), "failing": run.failing}
 
 
 def _held_out_rows(args, halves: Mapping[str, str], covered, first: Mapping, release) -> tuple[dict, dict]:
@@ -452,18 +482,22 @@ def _held_out_rows(args, halves: Mapping[str, str], covered, first: Mapping, rel
     if len({shown.marks["model"], *models}) != 1 + len(sample):
         raise Stop(f"--sample: {sample[0].folder} and {sample[1].folder} are of {', '.join(models)}: two different "
                    f"models, neither the shown run's {shown.marks['model']}; nothing was scored")
-    snapshot = read_snapshot(_run_snapshot(shown))
+    try:
+        snapshot = read_snapshot(_run_snapshot(shown))
+    except BadSnapshot:          # its words are the line, a barcode among them
+        raise Stop(f"{shown.folder / RUN_SNAPSHOT}: a line of no kind a snapshot holds; which is left out on the "
+                   "held-out half, where no stop names a product; nothing was scored") from None
     held_out, sampled = (set(choose(kind, snapshot, halves)) for kind in ("held-out", "sample"))
-    names, runs = {}, {"C": shown}
+    names, runs = {}, {"C": _run_entry(shown, first)}
     for row, run in zip(AGAIN_ROWS, again):
-        kept = {code: extra for code, extra in first.items() if code not in held_out}
-        names[row], runs[row] = kept | _filed(row, run, held_out, covered, release), run
+        which = f"the {_counted(len(held_out), 'held-out product')}"
+        later, runs[row] = _filed(row, run, held_out, which, covered, release)
+        names[row] = {code: extra for code, extra in first.items() if code not in held_out} | later
     for run in (shown, *sample):
-        row = f"sample {run.marks['model']}"
-        names[row], runs[row] = _filed(row, run, sampled, covered, None), run
-    return names, {row: {**named(run), "model": run.marks["model"],
-                         **({"products": len(sampled)} if row.startswith("sample ") else {})}
-                   for row, run in runs.items()}
+        row, which = f"sample {run.marks['model']}", f"the sample's {_counted(len(sampled), 'product')}"
+        names[row], entry = _filed(row, run, sampled, which, covered, None)
+        runs[row] = entry | {"products": len(sampled)}
+    return names, runs
 
 
 def _score(args, environ, archive, now, head, status) -> None:
@@ -525,15 +559,12 @@ def _score(args, environ, archive, now, head, status) -> None:
             if not release.names_on or not release.shown:
                 hidden = "not shown" if release.names_on else "off"
                 raise Stop(f"{args.release}: its names, of {readings_file}, are {hidden}: {unlike}")
-            in_names = previous_names(args.data, release, release.fingerprints[SHOWN]).readings.keys()
-            unread = sorted(in_names - readings.keys())
-            if unread:
-                raise Stop(f"{args.release}: its names file {args.data / release.files['names'].key} names "
-                           f"{_counted(len(unread), 'product')} that {readings_file} does not, {unread[0]} the first: "
-                           f"{unlike}")
+            _refuse_other_names(args, release, readings, unlike)
             provenance |= {"row_c_release": release.id, "row_c_release_sha256": _sha256(released)}
         names["C"] = run_extras(readings, covered, release)
-        print(_names_line("C", args.extras, readings, names["C"], failing, release))
+        print(f"row C: the model's names of {_counted(len(names['C']), 'product')} from {args.extras}, "
+              f"{_english(names['C'], release)}; {_counted(failing, 'line')} failing a check and "
+              f"{_counted(len(readings) - len(names['C']), 'reading')} of a product the registry lacks left out")
     if args.half == HELD_OUT:
         more, provenance["runs"] = _held_out_rows(args, frozen.halves, covered, names["C"], release)
         names |= more
@@ -547,7 +578,7 @@ def _score(args, environ, archive, now, head, status) -> None:
     out = args.data / scoring_key(made, scoring_id)
     out.parent.mkdir(parents=True, exist_ok=True)
     # before the table is made: a report that fails never loses the scoring
-    out.write_bytes(scoring_body(scored, args.half, made, scoring_id, provenance, weights(covered)))
+    write_whole(out, scoring_body(scored, args.half, made, scoring_id, provenance, weights(covered)))
     print(report(scored))
     print(f"the scoring in {out}: put it with --put {out}")
 
