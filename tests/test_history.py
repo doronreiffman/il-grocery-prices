@@ -19,8 +19,8 @@ from basket.extract import copy_sql, sql_text, write_csv
 from basket.record import money
 from basket.rules import MissingTable
 from shopper.columns import columns_of
-from shopper.history import (BATCH, READ_DAYS, ColumnDay, Covered, History, Pair, Point, Window, counted, covered,
-                             covered_path, load, read_covered, stopped_marking, window)
+from shopper.history import (BATCH, GIFTS_LIMIT, READ_DAYS, ColumnDay, Covered, History, Pair, Point, Window, counted,
+                             covered, covered_path, gifts_passed, load, read_covered, stopped_marking, window)
 from shopper.items import COLUMNS as ITEM_COLUMNS, NULLABLE, ColumnReport, ItemsReport, items_path
 import shopper_random
 
@@ -50,12 +50,14 @@ def _row(column, code, listed="10.00", wide=True, name=NAME, size=None, on_promo
             None if promotions is None else json.dumps(list(promotions), ensure_ascii=False), weighed)
 
 
-def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=(), error=None, columns=ITEM_COLUMNS):
+def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=(), error=None, columns=ITEM_COLUMNS,
+           promotions=None):
     """The chain's items table of the day and its report: every column of the chain, 4 included stores each, a hole
     (1 of 4 with a file) for the columns in `holes`, a promotion hole for those in `promo_holes` (every column when
     the chain's promotions were not read, `error`). `columns` is the table's layout: a shorter one writes only the
     first values of each row, as a table written before a column was added; one without `weighed` writes a report
-    without its count, as a run before the flag did (q81 W6)."""
+    without its count, as a run before the flag did (q81 W6). `promotions` is the report's block of the promotions'
+    counts, None as when they were not read."""
     out = items_path(tables, slug, day)
     out.parent.mkdir(parents=True, exist_ok=True)
     csv_path = out.with_name("rows.csv")
@@ -74,7 +76,7 @@ def _table(tables: Path, slug: str, day: date, rows=(), holes=(), promo_holes=()
                                     items=len(mine), wide=sum(bool(row[9]) for row in mine), on_promotion=0,
                                     valid_deals=0, under_floor=False, weighed=sum(bool(row[13]) for row in mine))
     report = asdict(ItemsReport(slug=slug, day=day.isoformat(), columns=reports, outside=[], promotions_error=error,
-                                texts=0, promotions=None))
+                                texts=0, promotions=promotions))
     if "weighed" not in (name for name, _ in columns):
         for found in report["columns"].values():
             del found["weighed"]
@@ -742,3 +744,57 @@ def test_stopped_marking():
     assert stopped_marking(_marking(today=None, before=[5]), DAY) == {}                    # today's report before it
     both = {**_marking(today=0, before=[5]), **_marking(today=0, before=[None, 1], column=DEAL)}
     assert list(stopped_marking(both, DAY).items()) == [(DEAL, (1, back(2))), (SHELI, (5, back(1)))]  # the site's order
+
+
+# Each chain's count of store copies dropped for a RewardType 6 link, and the chains whose count passed its limit (q92)
+
+def test_a_chains_gifts_are_its_reports(tmp_path):
+    """By chain and day, from the report's promotions block: a day with no count is left out, never 0, and stops
+    nothing: promotions not read (None), a block without `gifts`, a report without the block, no table at all."""
+    _table(tmp_path, SHUF, DAY, [_row(SHELI, A)], promotions={"gifts": 0, "coupons": 7})
+    _table(tmp_path, RAMI, DAY, [_row(RAMI, A)], promotions={"coupons": 7})
+    _table(tmp_path, RAMI, back(1), [_row(RAMI, A)], promotions={"gifts": 14, "coupons": 7})
+    _table(tmp_path, RAMI, back(2), [_row(RAMI, A)], error="a promotion field changed")
+    _table(tmp_path, RAMI, back(3), [_row(RAMI, A)], promotions={"gifts": 1})
+    report = items_path(tmp_path, RAMI, back(3)).with_name("report.json")
+    held = json.loads(report.read_text())
+    del held["promotions"]
+    report.write_text(json.dumps(held))
+    assert load(tmp_path, DAY, [SHUF, RAMI]).gifts == {(SHUF, DAY): 0, (RAMI, back(1)): 14}
+
+
+def _gifts(today, *before, slug=RAMI):
+    """A chain's counts by day: today's, then each day before it in turn, latest first; None for a day with none."""
+    return {(slug, back(n)): count for n, count in enumerate((today, *before)) if count is not None}
+
+
+def test_gifts_passed():
+    assert GIFTS_LIMIT == {RAMI: 5}
+    assert gifts_passed(_gifts(14, 1), DAY) == {RAMI: (14, (1, back(1)))}
+    assert gifts_passed(_gifts(14, 6), DAY) == {}                              # past it the day before: once, not daily
+    assert gifts_passed(_gifts(14, 14, 1), DAY) == {}                           # the latest earlier count, no other
+    assert gifts_passed(_gifts(14, 1, 14), DAY) == {RAMI: (14, (1, back(1)))}   # back over it: once more
+    assert gifts_passed(_gifts(5, 1), DAY) == {}                                # at the limit is not over it
+    assert gifts_passed(_gifts(6, 5), DAY) == {RAMI: (6, (5, back(1)))}         # nor was the day before's
+    assert gifts_passed(_gifts(14, None, 1), DAY) == {RAMI: (14, (1, back(2)))}   # a day with no count passed over
+    assert gifts_passed(_gifts(14, None, 14), DAY) == {}                        # never taken as 0
+    assert gifts_passed(_gifts(14), DAY) == {RAMI: (14, None)}                  # no earlier count
+    assert gifts_passed(_gifts(None, 1), DAY) == {}                             # today's missing: no alert, no error
+    assert gifts_passed({}, DAY) == {}
+
+
+def test_only_rami_levys_gifts_are_watched():
+    """Osher Ad's 6 is checkout bags, at most of its stores every day, and Shufersal's marks real gifts."""
+    others = _gifts(21, 1, slug="osherad") | _gifts(21, 1, slug=SHUF)
+    assert gifts_passed(others, DAY) == {}
+    assert gifts_passed(others | _gifts(14), DAY) == {RAMI: (14, None)}        # another chain's day is no earlier count
+
+
+def test_a_day_whose_promotions_were_not_read_is_no_count(tmp_path):
+    """From the reports to the alert: 24 December 2026's own case, a day not read between two that were."""
+    _table(tmp_path, RAMI, DAY, [_row(RAMI, A)], promotions={"gifts": 14})
+    _table(tmp_path, RAMI, back(1), [_row(RAMI, A)], error="a promotion field changed")
+    _table(tmp_path, RAMI, back(2), [_row(RAMI, A)], promotions={"gifts": 9})
+    assert gifts_passed(load(tmp_path, DAY, [RAMI]).gifts, DAY) == {}
+    _table(tmp_path, RAMI, back(2), [_row(RAMI, A)], promotions={"gifts": 0})
+    assert gifts_passed(load(tmp_path, DAY, [RAMI]).gifts, DAY) == {RAMI: (14, (0, back(2)))}

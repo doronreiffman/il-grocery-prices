@@ -25,6 +25,11 @@ A column-day also carries its report's count of the products weighed there that 
 report written before the count, or for a day with no table. `stopped_marking` gives the columns whose count fell to
 none today after the latest earlier day of the read with a record and a count had one or more: the site run's alert.
 
+Gifts (q92). `History.gifts` holds, by chain and day, the store copies of promotions the day's report counts as dropped
+for a `RewardType` 6 link (`gifts`, in its promotions block). It is a chain's count, so no column carries it. A day
+whose promotions were not read, or whose report has no such count, is not in it, never 0. `gifts_passed` gives the
+chains of GIFTS_LIMIT whose count passed its limit today: the site run's other alert.
+
 Pairs and points. A pair is a (column, product) with a point for each day read on which the column's table has a row
 for the product (a row per column and GS1 barcode listed above ₪0.01, Task 6): the listed price, the stores' range,
 how many stores list it, whether it is wide, on promotion (None when the chain's promotions were not read), the next
@@ -79,6 +84,11 @@ from shopper.items import items_path
 
 READ_DAYS = 90                  # the days read before the page's day: P6's 90-day window
 ENOUGH = {30: 20, 90: 60}       # a window of fewer days of records than these is short (P6)
+# Store copies of promotions dropped in a day for a RewardType 6 link, over which the site run alerts (q92). Rami Levy
+# alone: there 6 is new since 24 December 2026, when one store wrote one real deal's priced side under it, so a rising
+# count may be a deal leaving the pages. At Osher Ad 6 is checkout bags, in 21 of 24 stores since 24 November, and
+# Shufersal's marks real gifts: a high count there is no news.
+GIFTS_LIMIT = {"ramilevy": 5}
 BATCH = 10_000                  # rows fetched from DuckDB at a time
 REGISTRY = (("code", "VARCHAR"), ("column", "VARCHAR"), ("name", "VARCHAR"), ("size_amount", "VARCHAR"),
             ("size_kind", "VARCHAR"), ("last_listed", "DATE"), ("last_wide", "DATE"), ("first_covered", "DATE"))
@@ -228,12 +238,15 @@ class _Decimals(dict):
 
 
 class History:
-    """The days read for `day`: every column-day, by (column, day), and the items tables read, each with its day."""
+    """The days read for `day`: every column-day, by (column, day); the items tables read, each with its day; and each
+    chain's count of gifts, by (chain, day), on the days with one (the module's docstring), none unless given."""
 
-    def __init__(self, day: date, column_days: dict[tuple[str, date], ColumnDay], tables: Mapping[Path, date]):
+    def __init__(self, day: date, column_days: dict[tuple[str, date], ColumnDay], tables: Mapping[Path, date],
+                 gifts: Mapping[tuple[str, date], int] | None = None):
         self.day = day
         self.column_days = column_days
         self.tables = dict(tables)
+        self.gifts = dict(gifts or {})
 
     def pairs(self, every_day: bool = False) -> Iterator[Pair]:
         """Every pair read, by code, then column, streamed from DuckDB. Each point's promotions are carried on the
@@ -324,6 +337,7 @@ def load(tables_dir: Path, day: date, slugs: Sequence[str]) -> History:
     MissingTable when a chain's table of the day itself is missing."""
     column_days: dict[tuple[str, date], ColumnDay] = {}
     tables: dict[Path, date] = {}
+    gifts: dict[tuple[str, date], int] = {}
     for slug in slugs:
         for back in range(READ_DAYS + 1):
             read_day = day - timedelta(days=back)
@@ -336,9 +350,13 @@ def load(tables_dir: Path, day: date, slugs: Sequence[str]) -> History:
                 continue
             report = json.loads(path.with_name("report.json").read_text())
             tables[path] = read_day
+            dropped = (report.get("promotions") or {}).get("gifts")   # q92; None: not read, or a report without it
+            if dropped is not None:
+                gifts[(slug, read_day)] = dropped
             for column in columns_of(slug):
                 column_days[(column.key, read_day)] = _column_day(column.key, slug, read_day, report)
-    return History(day, dict(sorted(column_days.items())), dict(sorted(tables.items(), key=lambda item: item[1])))
+    return History(day, dict(sorted(column_days.items())), dict(sorted(tables.items(), key=lambda item: item[1])),
+                   gifts)
 
 
 def stopped_marking(column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> dict[str, tuple[int, date]]:
@@ -359,6 +377,22 @@ def stopped_marking(column_days: Mapping[tuple[str, date], ColumnDay], day: date
                 stopped[column.key] = (found.weighed, seen)
             break
     return stopped
+
+
+def gifts_passed(gifts: Mapping[tuple[str, date], int], day: date) -> dict[str, tuple[int, tuple[int, date] | None]]:
+    """The chains of GIFTS_LIMIT whose count of gifts (`History.gifts`) passed the limit on `day` (q92): over it today,
+    and at or under it on the latest earlier day with a count, or no earlier day with one; by chain, today's count, and
+    that earlier count with its day (None for none). A day with no count is passed over; today's gives nothing."""
+    passed: dict[str, tuple[int, tuple[int, date] | None]] = {}
+    for slug, limit in GIFTS_LIMIT.items():
+        today = gifts.get((slug, day))
+        if today is None or today <= limit:
+            continue
+        seen = max((found for chain, found in gifts if chain == slug and found < day), default=None)
+        before = None if seen is None else (gifts[(slug, seen)], seen)
+        if before is None or before[0] <= limit:
+            passed[slug] = (today, before)
+    return passed
 
 
 def _size(amount: str | None, kind: str | None) -> Size | None:
