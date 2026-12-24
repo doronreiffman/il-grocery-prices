@@ -613,9 +613,16 @@ def test_a_release_naming_a_missing_or_changed_file_is_refused(tmp_path, make_st
     scorecard = FileRef("names/scorecards/2026-12-02/scorecard.json", "9" * 64)
     store.put_record(scorecard.key + ".bak", b"{}\n", NOW)     # a longer key beside it: the key itself is missing
     before = sorted(store._keys(""))
-    with pytest.raises(ReleaseRefused, match=f"the archive holds no {scorecard.key}: put the runs first"):
-        put_release(store, replace(made, files={**made.files, "scorecard": scorecard}), LATER)
-    names = made.files["names"]
+    names, with_scorecard = made.files["names"], replace(made, files={**made.files, "scorecard": scorecard})
+    runs, card = "the runs first (names release put-run)", "the scorecard first (names scorecard put)"
+    others = [ref.key for entry in made.files.values() for ref in (entry if isinstance(entry, list) else [entry])]
+    # what is missing, and the command that puts it: the scorecard, the runs' files, or both
+    for there, asked, missing, first in (
+            (store, with_scorecard, [scorecard.key], card), (make_store(), made, others, runs),
+            (make_store(), with_scorecard, [*others, scorecard.key], f"{runs} and {card}")):
+        with pytest.raises(ReleaseRefused) as refusal:
+            put_release(there, asked, LATER)
+        assert str(refusal.value) == f"the archive holds no {', '.join(missing)}: put {first}; nothing was put"
     with pytest.raises(ReleaseRefused, match=f"another body at {names.key}"):
         put_release(store, replace(made, files={**made.files, "names": FileRef(names.key, "0" * 64)}), LATER)
     assert sorted(store._keys("")) == before                    # nothing put

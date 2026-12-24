@@ -6433,7 +6433,7 @@ MUTATIONS = {
     'an id equal to a stored one allowed (q50 release)': (NAMES_RELEASE, 'if (on, number) >= issued)', 'if (on, number) > issued)'),
     'held when one brand is empty (q50 release)': (NAMES_RELEASE, '        if first and second and first != second:\n', '        if first != second:\n'),
     'a file replaced (q50 release)': (NAMES_RELEASE, '            store.put_record(refs[name].key, bodies[name], now, CONTENT_TYPES[Path(name).suffix])\n', '            store._put_plain(refs[name].key, bodies[name], CONTENT_TYPES[Path(name).suffix])\n'),
-    'a release naming a missing or changed file put (q50 release)': (NAMES_RELEASE, '    if missing:\n        raise ReleaseRefused(f"the archive holds no', '    if False:\n        raise ReleaseRefused(f"the archive holds no'),
+    'a release naming a missing or changed file put (q50 release)': (NAMES_RELEASE, '    if missing:\n        card =', '    if False:\n        card ='),
     "the snapshot left out of the run's folder (q50 release)": (NAMES_RELEASE, '        write_whole(run_dir / SNAPSHOT, body)\n', ''),
     'the previous held list dropped by make (q50 release)': (NAMES_RELEASE, '    candidates = set(held(shown.readings, brands.readings)) | set(previous.held if previous is not None else ())\n', '    candidates = set(held(shown.readings, brands.readings))\n'),
     'a comparison run named by a release (q50 release)': (NAMES_RELEASE, '    if record["role"] != role:\n        raise ReleaseRefused(f"{run_dir}: a run of role', '    if False:\n        raise ReleaseRefused(f"{run_dir}: a run of role'),
@@ -6677,6 +6677,22 @@ MUTATIONS = {
     'change naming a file that is no scorecard (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    added = _scorecard_ref(args)\n', '    added = None if args.scorecard is None else FileRef(args.scorecard.absolute().relative_to(\n        args.data.absolute()).as_posix(), _sha256(args.scorecard.read_bytes()))\n'),
     'a scorecard refused for a release said to be not put (q50 release)': (NAMES_MAIN_FOR_RELEASE, 'put_key(args.data, args.scorecard, body, "written")', 'put_key(args.data, args.scorecard, body)'),
     'a stray file among the releases said to be a second scorecard (q50 release)': (NAMES_MAIN_FOR_RELEASE, '    except FileReplaced as error:        # its own rule', '    except (FileReplaced, BadRelease) as error:        # its own rule'),
+    # The whole-branch review's fixes: a range only where there is one, and what a put needs.
+    'a range of no width printed (q50 scorecard)': (NAMES_SCORECARD, 'return "no range" if cell["low"] == cell["high"] else f"', 'return "no range" if False else f"'),
+    'a cell where every search hit printed with a range (q50 scorecard)': (NAMES_SCORECARD, 'return "no range" if cell["low"] == cell["high"] else f"', 'return "no range" if cell["high"] == 0 else f"'),
+    'how far off a share with no range could be typed in (q50 scorecard)': (NAMES_SCORECARD, '    products = sorted({cell["products"] for row in card["live"] for cell in row["cells"].values()})\n', '    products = [50, 150, 250]\n'),
+    'how far off taken from the first live row alone (q50 scorecard)': (NAMES_SCORECARD, 'for row in card["live"] for cell in row["cells"].values()})', 'for row in card["live"][:1] for cell in row["cells"].values()})'),
+    'how far off worked by another rule than three over the products (q50 scorecard)': (NAMES_SCORECARD, 'f"{300 / count:.0f}"', 'f"{200 / count:.0f}"'),
+    'the draws typed in, in print (q50 scorecard)': (NAMES_SCORECARD, 'f"{card[\'interval\'][\'resamples\']:,} times."', '"2,000 times."'),
+    'the draws typed in, in the record (q50 scorecard)': (NAMES_SCORECARD, '"resamples": scoring["resamples"],\n', '"resamples": 2000,\n'),
+    'the percentiles given per mille (q50 scorecard)': (NAMES_SCORECARD, '[per_mille / 10 for per_mille in PERCENTILES]', '[per_mille for per_mille in PERCENTILES]'),
+    'a copy of the scoring counted as another (q50 scorecard)': (NAMES_SCORECARD, 'found.setdefault(str(record.get("id", path)), path)', 'found.setdefault(str(path), path)'),
+    'held-out scorings with no id counted as one (q50 scorecard)': (NAMES_SCORECARD, 'found.setdefault(str(record.get("id", path)), path)', 'found.setdefault(str(record.get("id")), path)'),
+    'a scorecard put before its scoring (q50 scorecard)': (NAMES_SCORECARD, '    if scoring not in store._keys(scoring):\n', '    if False:\n'),
+    "the scoring found by its key's prefix (q50 scorecard)": (NAMES_SCORECARD, '    if scoring not in store._keys(scoring):\n', '    if not store._keys(scoring):\n'),
+    'the searches only one row found told of those a row found (q50 scorecard)': (NAMES_SCORECARD, '"scored": len(rows[first]["places"]),', '"scored": len(found[first]),'),
+    'a missing scorecard answered with the runs (q50 release)': (NAMES_RELEASE, 'if set(missing) - card else []', 'if missing else []'),
+    'a missing scorecard not said to be put first (q50 release)': (NAMES_RELEASE, 'if card & set(missing) else [])]', 'if False else [])]'),
     # Search files a day at the edge (q75): the search behaviour's path pattern, its cache policy's TTLs and cache key, its
     # other settings the default behaviour's, one response headers policy on both, that policy's security headers and
     # Server-Timing, and the default behaviour's managed cache policy. The targets are written out, each break aimed at

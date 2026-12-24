@@ -292,6 +292,18 @@ def test_the_live_rows_hold_every_cell_as_the_scoring_does(card, parts):
     assert hits == [0, 0, 3]                                       # the premise: the three rows are not alike
 
 
+def test_the_scorecard_says_how_its_intervals_were_made(card, parts):
+    """One key: the method in words, the draws as the scoring's record counts them, and the percentiles the scorer
+    takes. A cell of no range keeps its low and high, as the scoring has them."""
+    assert card["interval"] == {
+        "method": "each cell's products drawn again at random, as many as it has, each with all its searches, and "
+                  "within each group for a weighted share; low and high are the drawn shares at the two percentiles",
+        "resamples": 2000, "percentiles": [2.5, 97.5]}
+    assert card_of(parts, scoring={**parts.scoring, "resamples": 500})["interval"]["resamples"] == 500
+    nothing = card["live"][0]["cells"]["english 1/first10"]
+    assert (nothing["hits"], nothing["low"], nothing["high"]) == (0, 0.0, 0.0)
+
+
 def test_the_later_readings_stand_beside_row_c(card, parts):
     assert [(row["row"], row["what"]) for row in card["later_readings"]] == [
         ("C2", "as C, with the same model's second reading of the tested products"),
@@ -318,7 +330,7 @@ def test_the_sample_rows_are_a_comparison_on_a_sample(card, parts):
 
 
 def test_the_searches_only_one_of_two_rows_found(card, parts):
-    """Found is among the first 10. Each pair both ways, with the searches."""
+    """Found is among the first 10. Each pair both ways, with the searches, and how many were scored."""
     none = dict.fromkeys(parts.scoring["rows"]["A"]["places"])
     first, second, third, fourth = list(none)[:4]
     scoring = with_places(parts.scoring, A={**none, first: 10, second: 11, third: 1},
@@ -328,9 +340,12 @@ def test_the_searches_only_one_of_two_rows_found(card, parts):
         return {row: {"count": len(searches), "searches": sorted(searches)}, other: {"count": 0, "searches": []}}
 
     assert card_of(parts, scoring=scoring)["only_one_found"] == [
-        {"rows": ["A", "B"], "only": {**only("B", "A", second), **{"A": {"count": 1, "searches": [first]}}}},
-        {"rows": ["B", "C"], "only": {**only("C", "B", first, fourth), **{"B": {"count": 1, "searches": [third]}}}},
-        {"rows": ["A", "C"], "only": {**only("C", "A", second, fourth), **{"A": {"count": 1, "searches": [third]}}}}]
+        {"rows": ["A", "B"], "scored": 11,
+         "only": {**only("B", "A", second), **{"A": {"count": 1, "searches": [first]}}}},
+        {"rows": ["B", "C"], "scored": 11,
+         "only": {**only("C", "B", first, fourth), **{"B": {"count": 1, "searches": [third]}}}},
+        {"rows": ["A", "C"], "scored": 11,
+         "only": {**only("C", "A", second, fourth), **{"A": {"count": 1, "searches": [third]}}}}]
     # and the made scoring's own, against its misses
     missed = {row: {miss["id"] for miss in parts.scoring["rows"][row]["misses"]} for row in LIVE}
     for pair in card["only_one_found"]:
@@ -428,16 +443,24 @@ def test_the_facts_of_the_test(card, parts):
 
 
 def test_make_counts_the_held_out_scorings_there(files, capsys):
-    """Every held-out scoring's file under names/scorings/, whatever its name; no tuning scoring and nothing else."""
+    """Every held-out scoring under names/scorings/ by its id, whatever its file's name, so a copy of one counts for
+    nothing more; no tuning scoring and nothing else."""
     folder = files.data / "names" / "scorings"
-    (folder / "another.txt").write_text('{"half": "held_out"}')
+    shutil.copy(files.scoring, folder / "backup.json")
     (folder / "list.json").write_text('["half", "held_out"]')
     (folder / ".DS_Store").write_bytes(b"\x00\xff")
-    assert held_out_scorings(files.data) == sorted([files.scoring, folder / "another.txt"])
+    assert held_out_scorings(files.data) == [files.scoring]                              # the first of the two, by path
+    (folder / "another.txt").write_text('{"half": "held_out", "id": "201500Z-score-cd34"}')
+    assert held_out_scorings(files.data) == [files.scoring, folder / "another.txt"]
     assert main(command(files), now=lambda: NOW) == 0
     [path] = (files.data / "names" / "scorecards").rglob("*.json")
     assert json.loads(path.read_bytes())["test"]["held_out_scorings"] == 2
     assert "Times the held-out half has been scored: 2." in capsys.readouterr().out.splitlines()
+    # with no id to tell a copy by, each file is a scoring of its own
+    unnamed = [folder / "unnamed-1.json", folder / "unnamed-2.json"]
+    for path in unnamed:
+        path.write_text('{"half": "held_out"}')
+    assert held_out_scorings(files.data) == [files.scoring, folder / "another.txt", *unnamed]
 
 
 def test_what_the_scorecard_rests_on(card, made):
@@ -636,6 +659,45 @@ def test_the_cells_as_printed(card, parts):
     assert text.count("C2: as C, with the same model's second reading of the tested products.") == 1
 
 
+def test_a_cell_whose_draws_all_gave_one_share_prints_no_range(parts):
+    """Every search missed, or every one found: a range of no width would read as certainty. A weighted share alike,
+    and any other cell keeps its range, however narrow."""
+    kinds = {"english/first10": cell(0, 0.0, 0.0, 0.0), "english/in50": cell(150, 1.0, 1.0, 1.0),
+             "english 1/first10": cell(0, 0.0, 0.0, 0.0, 50, 50), "english 1/in50": cell(50, 1.0, 1.0, 1.0, 50, 50),
+             "english 2-4/first10": cell(1, 0.02, 0.0, 0.06, 50, 50),
+             "english 2-4/in50": cell(49, 0.98, 0.94, 1.0, 50, 50)}
+    rows = {row: {**found, "cells": kinds} for row, found in parts.scoring["rows"].items()}
+    card = card_of(parts, scoring={**parts.scoring, "rows": rows})
+    assert [line.split("; C ")[1] for line in lines_of(card, "English, ") if "; C " in line] == [
+        "0, weighted 0.0% (no range)", "150, weighted 100.0% (no range)", "0, 0.0% (no range)",
+        "50, 100.0% (no range)", "1, 2.0% (0.0% to 6.0%)", "49, 98.0% (94.0% to 100.0%)"]
+    assert "(0.0% to 0.0%)" not in report(card) and "(100.0% to 100.0%)" not in report(card)
+    assert card["live"][0]["cells"] == kinds                                # and the JSON has every low and high
+
+
+def test_the_opening_says_how_a_range_is_made_and_what_none_means(card, parts):
+    """Once, before the first figure: the draws from the scoring's record, and how far off a share with no range could
+    be, 3 divided by the products, for the counts the live rows hold and no other."""
+    def opening(counts, resamples=2000) -> list[str]:
+        kinds = {f"english {name}/first10": cell(0, 0.0, 0.0, 0.0, count, count)
+                 for name, count in zip(("1", "2-4", "5-9"), counts)}
+        rows = {row: {**found, "cells": {**kinds, "english/first10": cell(1, 0.1, 0.0, 0.2)} if row == "C" else kinds}
+                for row, found in parts.scoring["rows"].items() if row in LIVE}
+        rows = {**parts.scoring["rows"], **rows}
+        text = report(card_of(parts, scoring={**parts.scoring, "rows": rows, "resamples": resamples}))
+        return text.split("\n\n")[0].splitlines()[3:]
+
+    assert opening((250, 50, 50)) == [
+        "The range in brackets is a 95% interval, made by drawing the scored products again at random, 2,000 times.",
+        "Where no search found its product, or every one did, each draw gives the same share and there is no range. "
+        "The true share could still be some way off: about 6 points with 50 products, 2 with 150, 1 with 250.",
+        "A weighted share counts each group of products by its share of the site's list."]
+    first, second, _ = opening((30, 100, 40), 500)                                     # none of them typed in
+    assert first.endswith(" at random, 500 times.")
+    assert second.endswith(": about 10 points with 30 products, 8 with 40, 3 with 100, 2 with 150.")
+    assert report(card).count("95% interval") == report(card).count("there is no range") == 1
+
+
 def test_the_sample_s_length_limit_is_said_beside_its_row(card, parts):
     """A row whose model had 1 in 100 answers cut off, or more, says that it partly measures the length limit, with the
     others' counts, all worked from the records; a row under that does not."""
@@ -708,8 +770,8 @@ def test_the_counts_as_printed(card, made):
         assert text.count(line) == 1, line
     for pair in card["only_one_found"]:
         first, second = pair["rows"]
-        assert (f"{first} and {second}: searches only {first} found in the first 10, {pair['only'][first]['count']}; "
-                f"only {second}, {pair['only'][second]['count']}.") in text
+        assert (f"{first} and {second}, of the 11 searches scored: found in the first 10 by {first} alone, "
+                f"{pair['only'][first]['count']}; by {second} alone, {pair['only'][second]['count']}.") in text
 
 
 def returned(function) -> list[ast.expr]:
@@ -898,10 +960,31 @@ def nowhere(environ, local_env):
     raise AssertionError("the archive was asked")
 
 
+def test_a_scorecard_is_put_only_after_its_scoring(files, card, capsys):
+    """A scorecard stays ten years and names its scoring by its key: with nothing at that very key it is refused, and
+    nothing is put."""
+    key, scoring = scorecard_key(NOW, card["id"]), card["rests_on"]["scoring_key"]
+    path = files.data / key
+    path.parent.mkdir(parents=True)
+    path.write_bytes(scorecard_body(card))
+    store = MemoryStore()
+    store.put_record(scoring + ".bak", b"{}\n", NOW)            # a longer key beside it: the key itself is missing
+    before, put = dict(store.objects), ["--data", str(files.data), "scorecard", "put", str(path)]
+    assert main(put, environ=ENVIRON, archive=lambda environ, local_env: store, now=lambda: NOW) == 1
+    assert capsys.readouterr() == ("", f"the archive holds no {scoring}, the scoring this scorecard is made from: put "
+                                       "the scoring first (names score --put); nothing was put\n")
+    assert store.objects == before
+    store.put_record(scoring, files.scoring.read_bytes(), NOW)
+    assert main(put, environ=ENVIRON, archive=lambda environ, local_env: store, now=lambda: NOW) == 0
+    assert set(store.objects) == {*before, scoring, key}
+
+
 def test_a_scorecard_is_put_once_at_the_key_its_path_mirrors(files, capsys):
     assert main(command(files), now=lambda: NOW) == 0
     [path] = (files.data / "names" / "scorecards").rglob("*.json")
     store, asked, later = MemoryStore(), [], NOW + timedelta(days=2)
+    store.put_record(files.scoring.relative_to(files.data).as_posix(), files.scoring.read_bytes(), NOW)
+    scored = dict(store.objects)
 
     def archive(environ, local_env):
         asked.append((environ, local_env))
@@ -913,7 +996,7 @@ def test_a_scorecard_is_put_once_at_the_key_its_path_mirrors(files, capsys):
     key = path.relative_to(files.data).as_posix()                         # its own day's, not the put's
     assert capsys.readouterr().out == f"put {key}, locked\n"
     assert asked == [(ENVIRON, files.root / "scripts" / "local.env")]
-    locked = {key: Stored(path.read_bytes(), "GOVERNANCE", later + timedelta(days=3650))}
+    locked = {**scored, key: Stored(path.read_bytes(), "GOVERNANCE", later + timedelta(days=3650))}
     assert store.objects == locked
     assert main(put, environ=ENVIRON, archive=archive, now=lambda: later + timedelta(hours=1)) == 1
     assert capsys.readouterr().err == (f"the archive holds {key} already: a scorecard is put once; nothing was put\n")

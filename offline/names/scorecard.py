@@ -13,6 +13,9 @@ change, and the scorecard cannot. Anything else is refused (ScorecardRefused, or
 it), with nothing written.
 
 What it holds (`scorecard`), a JSON object:
+  - "interval": how each cell's low and high were made: the method, the draws the scoring's record counts and the
+    percentiles the scorer takes. A cell whose draws all gave one share, as when every search missed, keeps its low and
+    high there, equal, and is printed with no range;
   - "live": rows A, B and C, each what it is in words and its cells as the scoring holds them; "later_readings": C2 and
     C3 the same way; "sample": the comparison on a sample, its size, then a row a model, the shown run's model first and
     the others by model id: the products of the sample it gave a usable name (the scoring's count: a reading that
@@ -20,7 +23,7 @@ What it holds (`scorecard`), a JSON object:
     search files a held name too), and how many of its answers were cut off or dropped, of all its run was sent, "of"
     saying whether that is a full run or the sample;
   - "only_one_found": for A and B, B and C, A and C, the searches one of the two found among the first 10 and the other
-    did not, each way;
+    did not, each way, and how many were scored;
   - "reads": each draw's result, the owner's settled counts and each reader's marks, the names that add a kind apart
     from the faults;
   - "brands": given and none given, for the shown and the brands run, a brand that normalises to nothing being none
@@ -39,10 +42,12 @@ What it holds (`scorecard`), a JSON object:
   - "rests_on": the scoring's id, key and SHA-256, the freeze's SHA-256, the registry's day, row A's commit, the
     scorer's commit and the release's id.
 
-The print (`report`) is worked from that object alone, a line a fact; the ids of `only_one_found` stay in the file. The
-rules a dropped answer broke are printed in the words of RULES and PAGE_RULES, the JSON keeping the record's. A sample
-row whose model had CUT_OFF_SHARE of its answers or more cut off says that it partly measures the length limit, with the
-other models' counts.
+The print (`report`) is worked from that object alone, a line a fact; the ids of `only_one_found` stay in the file. Its
+opening says how a range is made and, since a cell with none is not certain, how far off its share could still be: 3
+divided by the products (the rule of three, for a 95% bound), for each count of products the live rows hold. The rules a
+dropped answer broke are printed in the words of RULES and PAGE_RULES, the JSON keeping the record's. A sample row whose
+model had CUT_OFF_SHARE of its answers or more cut off says that it partly measures the length limit, with the other
+models' counts.
 
 The misses (`misses_doc`): Markdown. It says which half of the test it covers, how many searches were scored and how
 many each of rows A, B and C missed, and what each reason means; then a line for every held-out search one of them
@@ -55,7 +60,8 @@ Public words. REASONS holds every cause `names.score` gives, and RULES with PAGE
 here is refused, never printed as the code has it.
 
 A scorecard is put once (`put_scorecard`), at the key its path under --data mirrors: names/scorecards/<the Israel day it
-was made>/<its id>.json, the id `collector.run.new_run_id(made, "scorecard")` (`put_key`).
+was made>/<its id>.json, the id `collector.run.new_run_id(made, "scorecard")` (`put_key`), and only once the archive
+holds the scoring it is made from, at that scoring's key.
 """
 import json
 import re
@@ -70,7 +76,7 @@ from names.batch import COMPARE, READINGS
 from names.check import Checked, held_back
 from names.read import OPEN, PASS_WRONG, READERS, Tally
 from names.release import BRANDS, ISRAEL, RUNS, SHOWN, Run, _ref, _sha256, check_records, held, run_of
-from names.score import FIRST, SCORINGS, scoring_key
+from names.score import FIRST, PERCENTILES, SCORINGS, scoring_key
 from names.searches import HELD_OUT, STYLES, Frozen
 from names.tune import SIZE_ROWS, size_table
 from shopper.history import Covered
@@ -87,8 +93,10 @@ MEASURED, PROJECTED = "measured", "projected"
 MAKER = "Anthropic"                             # who makes every model scored (names.batch.MODELS)
 CUT_OFF_SHARE = Decimal("0.01")
 CENT = Decimal("0.01")
-FIELDS = {"v", "id", "made", "live", "later_readings", "sample", "only_one_found", "reads", "brands", "held", "sizes",
-          "answers", "cost", "test", "rests_on"}
+FIELDS = {"v", "id", "made", "interval", "live", "later_readings", "sample", "only_one_found", "reads", "brands",
+          "held", "sizes", "answers", "cost", "test", "rests_on"}
+METHOD = ("each cell's products drawn again at random, as many as it has, each with all its searches, and within each "
+          "group for a weighted share; low and high are the drawn shares at the two percentiles")
 WHAT = {
     "A": "the site's search before the change",
     "B": "the new search over the names the chains publish",
@@ -189,17 +197,18 @@ class Runs:
 # what it is made from
 
 def held_out_scorings(data: Path) -> list[Path]:
-    """The files under --data's names/scorings/ that are held-out scorings, by path, whatever their names; a file that
-    is no scoring counts for nothing."""
-    found = []
+    """The held-out scorings under --data's names/scorings/, the first file of each by path, whatever its name: files
+    of one id are copies of one scoring, and a file with no id is its own. A file that is no scoring counts for
+    nothing."""
+    found: dict[str, Path] = {}
     for path in sorted(path for path in (data / SCORINGS).rglob("*") if path.is_file()):
         try:
             record = json.loads(path.read_bytes())
         except ValueError:           # not JSON or UTF-8
             continue
         if isinstance(record, dict) and record.get("half") == HELD_OUT:
-            found.append(path)
-    return found
+            found.setdefault(str(record.get("id", path)), path)
+    return list(found.values())
 
 
 def sample_rows(scoring: Mapping) -> list[str]:
@@ -295,10 +304,11 @@ def _sample(scoring: Mapping, runs: Runs) -> dict:
 
 
 def _only_one_found(rows: Mapping) -> list[dict]:
-    """For each of PAIRS, the searches one row found among the first 10 and the other did not, each way."""
+    """For each of PAIRS, how many searches were scored, and those one row found among the first 10 and the other did
+    not, each way."""
     found = {row: {search for search, place in rows[row]["places"].items() if place is not None and place <= FIRST}
              for row in LIVE}
-    return [{"rows": [first, second],
+    return [{"rows": [first, second], "scored": len(rows[first]["places"]),
              "only": {row: {"count": len(found[row] - found[other]), "searches": sorted(found[row] - found[other])}
                       for row, other in ((first, second), (second, first))}} for first, second in PAIRS]
 
@@ -377,8 +387,11 @@ def scorecard(scoring: Mapping, scoring_sha256: str, release: ReleaseFile, runs:
     live, later = ([{"row": row, "what": WHAT[row], "cells": rows[row]["cells"]} for row in group]
                    for group in (LIVE, LATER))
     return {
-        "v": 1, "id": card_id, "made": made.astimezone(timezone.utc).isoformat(), "live": live,
-        "later_readings": later, "sample": _sample(scoring, runs), "only_one_found": _only_one_found(rows),
+        "v": 1, "id": card_id, "made": made.astimezone(timezone.utc).isoformat(),
+        "interval": {"method": METHOD, "resamples": scoring["resamples"],
+                     "percentiles": [per_mille / 10 for per_mille in PERCENTILES]},
+        "live": live, "later_readings": later, "sample": _sample(scoring, runs),
+        "only_one_found": _only_one_found(rows),
         "reads": [_read(drawn, counted) for drawn, counted in reads], "brands": _brands(runs.shown, runs.brands),
         "held": _held(release, runs.shown, runs.brands, check), "sizes": _sizes(runs.shown, covered, day),
         "answers": [{"which": which, "run": record["run"], "model": record["model"], **_answers(record)}
@@ -406,6 +419,23 @@ def _cell_order(key: str) -> tuple:
     return list(COLUMN_WORDS).index(style), list(BAND_WORDS).index(band), list(MEASURE_WORDS).index(measure)
 
 
+def _range(cell: Mapping) -> str:
+    """A cell's range, or that it has none, when every draw gave one share: a range of no width reads as certainty."""
+    return "no range" if cell["low"] == cell["high"] else f"{cell['low']:.1%} to {cell['high']:.1%}"
+
+
+def _range_lines(card: Mapping) -> list[str]:
+    """How a range is made, and how far off a share with none could be, for the products the live rows' cells hold (the
+    module's docstring)."""
+    products = sorted({cell["products"] for row in card["live"] for cell in row["cells"].values()})
+    first, *others = [(f"{300 / count:.0f}", f"{count:,}") for count in products]
+    off = ", ".join([f"about {first[0]} points with {first[1]} products", *(f"{far} with {of}" for far, of in others)])
+    return ["The range in brackets is a 95% interval, made by drawing the scored products again at random, "
+            f"{card['interval']['resamples']:,} times.",
+            "Where no search found its product, or every one did, each draw gives the same share and there is no "
+            f"range. The true share could still be some way off: {off}."]
+
+
 def _cell_lines(rows: Sequence[Mapping], label: str) -> list[str]:
     """A line a cell, every row of `rows` on it, each named by its `label`; a style's total says its share is
     weighted."""
@@ -416,8 +446,8 @@ def _cell_lines(rows: Sequence[Mapping], label: str) -> list[str]:
         where = COLUMN_WORDS[style] + ("" if style == "source1" else f", {BAND_WORDS[band]}")
         weighted = "weighted " if column in STYLES else ""
         cells = [(row[label], row["cells"][key]) for row in rows]
-        found = "; ".join(f"{name} {cell['hits']:,}, {weighted}{cell['share']:.1%} ({cell['low']:.1%} to "
-                          f"{cell['high']:.1%})" for name, cell in cells)
+        found = "; ".join(f"{name} {cell['hits']:,}, {weighted}{cell['share']:.1%} ({_range(cell)})"
+                          for name, cell in cells)
         _, first = cells[0]
         lines.append(f"{where}, {MEASURE_WORDS[measure]}, of {first['searches']:,} searches for {first['products']:,} "
                      f"products: {found}")
@@ -508,13 +538,13 @@ def report(card: Mapping) -> str:
          f"Each test search looks for one product, and counts as found when that product is among the first {FIRST} "
          "results.",
          "The searches scored are the held-out half of the test, kept apart while the names and the search were tuned.",
-         "The range in brackets is a 95% interval. A weighted share counts each group of products by its share of the "
-         "site's list."],
+         *_range_lines(card),
+         "A weighted share counts each group of products by its share of the site's list."],
         [*(f"{row['row']}: {row['what']}." for row in live), *_cell_lines(live, "row")],
         [*(f"{row['row']}: {row['what']}." for row in later), *_cell_lines([live[-1], *later], "row")],
         _sample_lines(card["sample"], rests["registry_day"]),
-        [f"{first} and {second}: searches only {first} found in the first {FIRST}, {pair['only'][first]['count']:,}; "
-         f"only {second}, {pair['only'][second]['count']:,}."
+        [f"{first} and {second}, of the {pair['scored']:,} searches scored: found in the first {FIRST} by {first} "
+         f"alone, {pair['only'][first]['count']:,}; by {second} alone, {pair['only'][second]['count']:,}."
          for pair in card["only_one_found"] for first, second in [pair["rows"]]],
         *(_read_lines(read) for read in card["reads"]),
         [*(f"Brands by {brands[name]['model']}: given for {brands[name]['given']:,} products, no brand given for "
@@ -615,10 +645,14 @@ def put_key(data: Path, path: Path, body: bytes, undone: str = "put") -> str:
 
 def put_scorecard(store, key: str, body: bytes, now: datetime) -> str:
     """Put the scorecard once, write-once under the lock, at its key; ScorecardRefused, nothing put, when the key is
-    there already, of the same body or another."""
+    there already, of the same body or another, or when the archive holds nothing at the key of the scoring it names."""
     there = sorted(store._keys(key))
     if there:
         raise ScorecardRefused(f"the archive holds {', '.join(there)} already: a scorecard is put once; nothing was "
                                "put")
+    scoring = json.loads(body)["rests_on"]["scoring_key"]
+    if scoring not in store._keys(scoring):
+        raise ScorecardRefused(f"the archive holds no {scoring}, the scoring this scorecard is made from: put the "
+                               "scoring first (names score --put); nothing was put")
     store.put_record(key, body, now)
     return key

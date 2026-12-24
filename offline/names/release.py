@@ -303,8 +303,10 @@ def put_release(store, release: ReleaseFile, now: datetime) -> str:
     refs = _refs(release.files)
     missing = [ref.key for ref in refs if ref.key not in store._keys(ref.key)]
     if missing:
-        raise ReleaseRefused(f"the archive holds no {', '.join(missing)}: put the runs first (names release put-run); "
-                             "nothing was put")
+        card = {ref.key for name, ref in release.files.items() if name == SCORECARD}
+        first = [*(["the runs first (names release put-run)"] if set(missing) - card else []),
+                 *(["the scorecard first (names scorecard put)"] if card & set(missing) else [])]
+        raise ReleaseRefused(f"the archive holds no {', '.join(missing)}: put {' and '.join(first)}; nothing was put")
     changed_files = [ref.key for ref in refs if store._sha256(ref.key) != ref.sha256]
     if changed_files:
         raise ReleaseRefused(f"the archive holds another body at {', '.join(changed_files)} than the release names; "
