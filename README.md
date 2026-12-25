@@ -37,11 +37,11 @@ Built by Doron Reiffman ([LinkedIn](https://www.linkedin.com/in/doronreiffman)).
 
 Under Israel's food-competition law, the big supermarket chains publish their prices as files on the web, one set per store for every day it is open, and anyone may use them freely. The chains' portals show only recent files; Shufersal's shows only the latest one per store and file type. The regulations make the chains keep their files for three months, not keep them online, so a price history exists only if someone collects the files every day.
 
-https://github.com/user-attachments/assets/b5db146c-ecf7-47c8-ae3f-11c09b8ebc2c
-
-*43 seconds, silent. Listed prices from Shufersal Universe, 1 November to 24 December 2026.*
-
 This project collects them. It stores every morning's files exactly as published and turns them into what a visitor can check: what the same basket of everyday products costs at each chain, from that morning's files; and, for one product at the store the shopper is in, whether today's promotion is actually a deal against what the product usually costs there, sales included, and how often it goes on sale.
+
+https://github.com/user-attachments/assets/0ef3a28a-87ce-4293-ba36-9946de8a80fc
+
+*43 seconds, silent. Prices and sales as listed by Shufersal Universe, 1 November to 24 December 2026.*
 
 ## What it does today
 
