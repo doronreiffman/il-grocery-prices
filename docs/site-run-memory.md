@@ -6,7 +6,7 @@
 
 ## Why
 
-Lambda reports the site run's memory once a run, as its peak (`Max Memory Used` on the `REPORT` line). That peak rose from 1,816 MB on 3 December 2026 to 2,020 MB on 11 December (1,999 MB on 12 December), about 22 MB a day. At that pace it passes the owner's bar of 2,700 MB about 10 to 14 January 2027, and the function's 3,008 MB about 23 to 28 January. The history the run reads stops growing at 91 days, about 30 January, at about 3,100 MB on a straight line.
+Lambda reports the site run's memory once a run, as its peak (`Max Memory Used` on the `REPORT` line). That peak rose from 1,816 MB on 3 December 2026 to 2,020 MB on 11 December (1,999 MB on 12 December), about 22 MB a day. At that pace it passes the owner's bar of 2,700 MB (3,500 since 24 December 2026) about 10 to 14 January 2027, and the function's 3,008 MB about 23 to 28 January. The history the run reads stops growing at 91 days, about 30 January, at about 3,100 MB on a straight line.
 
 The run logs each step's seconds but not its memory, so which step grows is not known, and a fix chosen now would be a guess. The 600 MB DuckDB limit for the pass ([past-day-prices.md](past-day-prices.md), question 1) lowers only what DuckDB holds. Lambda's figure has also stood about 900 MB above the same build's peak on the Mac since November: 1,678 MB against 736 MiB on 12 November ([operations.md](operations.md), "Sizing"). What makes up that difference was never measured.
 
