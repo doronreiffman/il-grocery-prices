@@ -32,7 +32,7 @@ the site run:
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data batch <options>
 
     --model opus|sonnet|haiku --products tuning|held-out|sample|all|pending --max-usd <dollars>
-        [--role shown|brands|compare] [--slice <n>] [--dry-run] [--read-all] [--last-readings <readings.jsonl>]
+        [--role shown|brands|compare] [--slice <n>] [--dry-run] [--read-all]
                                                             the model's readings (`names.batch`), a paid step on the
                                                             owner's go; --dry-run counts the input (free) and prints
                                                             the three figures and the workspace that would pay
@@ -41,6 +41,8 @@ the site run:
                                                             step too: those whose words are not the brands run's
     --collect <run folder>                                  a waiting run's batch collected, then its remaining slices
                                                             sent under what is left of its --max-usd (the owner's go)
+    --collect <run folder> --max-usd <dollars>              a stopped run gone on with: the products left sent under
+                                                            a new ceiling, on all the run spends (the owner's go)
 
     PYTHONPATH=src:offline $PY -m names --data ../il-grocery-prices/data tune <command>
 
@@ -146,16 +148,18 @@ when the day has none, and the day's price files under raw/, and adds what the s
 owner's removal in the snapshot itself. Each writes the snapshot whole (`names.inputs.write_whole`), so a stop
 mid-write leaves the last one, its removals with it.
 
-`batch` reads the snapshot, the freeze for "tuning", "held-out" and "sample", and the last readings file given
-(`--last-readings`, a run's readings.jsonl) for "pending" and for the mixed-run refusal; `--role` is "compare" unless
-given, and `--slice` SLICE_CAP. It refuses before the key is read: `--collect` with any other option (a waiting run
-sends under its own arguments), no `--model` or `--products`, `--read-all` with products other than "all" (it reads
-every product again), and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
+`batch` reads the snapshot, the freeze for "tuning", "held-out" and "sample", and, for a run of role "shown" or "brands"
+without --read-all, what the released runs of that role have read (`names.release.last_readings`): "pending" is every
+other product, and a run of another prompt than theirs is refused. The run's record names each file read, with its
+SHA-256. `--role` is "compare" unless given, and `--slice` SLICE_CAP. It refuses before the key is read: `--collect`
+with any other option than a stopped run's new `--max-usd` (a run taken on sends under its own arguments), no `--model`
+or `--products`, `--read-all` with products other than "all" (it reads every product again), "pending" for a run of a
+role no release names, and every refusal of `names.batch.refuse`, the checkout's status read over its whole tree. Each
 run writes under names/runs/ (`names.batch.run_folder`), and its folder is printed before anything is sent, so a run
 that ends on an API error or a Ctrl-C, with a traceback and no last line, can still be found. `--role check` reads its
 two runs as `release` does and its products' inputs from the shown run's own snapshot copy, refused unless its SHA-256
-is the record's, never the living snapshot; it chooses its products itself (`names.check.to_check`), so --products,
---read-all and --last-readings are refused with it, and --checks and --against with any other role.
+is the record's, never the living snapshot; it chooses its products itself (`names.check.to_check`), so --products
+and --read-all are refused with it, and --checks and --against with any other role.
 
 `tune report` reads the freeze and the registry of its day, refused unless its SHA-256 is the freeze's, and the run's
 record.json and readings.jsonl, refused unless it is a whole tuning run (`names.tune.refuse_run`). It is a group of
@@ -234,9 +238,9 @@ from zoneinfo import ZoneInfo
 
 from collector.run import new_run_id
 from names.archive import NoArn, WrongBucket, WrongCaller, archive_store
-from names.batch import (CHECK, COMPARE, KINDS, MODELS, NAMING, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, WAITING,
-                         WORKSPACE_HEADER, BadReadings, Refused, choose, client, collect, read_readings, refuse, run,
-                         run_folder, waiting)
+from names.batch import (CHECK, COMPARE, KINDS, MODELS, NAMING, READINGS, RECORD, ROLE_MODEL, ROLES, SLICE_CAP, STOPPED,
+                         WAITING, WORKSPACE_HEADER, BadReadings, Refused, choose, client, collect, read_readings,
+                         refuse, run, run_folder, waiting)
 from names.check import CHECKING, DOUBTFUL, FITS, check_of, checking, held_back, never_sent, to_check
 from names.inputs import (EMPTY, BadSnapshot, CannotRemove, grow, makers_of_day, read_snapshot, remove,
                           write_snapshot, write_whole)
@@ -246,9 +250,9 @@ from names.read import (ANSWERS_CSV, DRAW, DRAWS, FOLDER, OPEN, OWNER_CSV, READE
                         read_page, review_csv, review_page, review_template, tally, tally_report)
 from names.release import SNAPSHOT as RUN_SNAPSHOT
 from names.release import (BRANDS, NAMES, SHOWN, BadRelease, FileReplaced, NotLater, ReleaseRefused, _israel_day,
-                           _marks, _newest_day, changed, check_records, draft_path, held, held_by_hand, local_ids,
-                           local_release, make_release, merge_into, named, newest, previous_names, put_release, put_run,
-                           read_release, release_body, release_id, run_of, stored_ids, unheld)
+                           _marks, _newest_day, changed, check_records, draft_path, held, held_by_hand, last_readings,
+                           local_ids, local_release, make_release, merge_into, named, newest, previous_names,
+                           put_release, put_run, read_release, release_body, release_id, run_of, stored_ids, unheld)
 from names.score import (ROW_A_COMMIT, ROW_A_SHA, AlreadyScored, FirstStepDiffers, HeldOutFailed, RowAFailed,
                          put_scoring, report, run_extras, run_readings, score, scoring_body, scoring_key, weights)
 from names.scorecard import (ScorecardRefused, held_out_scorings, misses_doc, put_key, put_scorecard, refuse_misses,
@@ -261,7 +265,7 @@ from names.tune import NotATuningRun, refuse_run
 from names.tune import report as tune_report
 from shopper.history import covered_path, read_covered
 from shopper.readings import BadNamesFile
-from shopper.release import MARKS, SCORECARD, FileRef
+from shopper.release import MARKS, RELEASED, SCORECARD, FileRef
 
 _DAY_FOLDER = re.compile("date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 ROWS = ("A", "B", "C")     # C is scored on a run's readings (--extras)
@@ -684,6 +688,9 @@ def _batch_report(made) -> str:
             f"run in {made.folder}")
     if made.ended == WAITING:
         text += f"; when its batch ends: names batch --collect {made.folder}"
+    elif made.ended.startswith(STOPPED):
+        text += (f"; to go on with it: names batch --collect {made.folder} --max-usd <a new ceiling on all it spends, "
+                 f"the ${Decimal(record['spent_usd']):.2f} spent included>")
     return text
 
 
@@ -691,18 +698,17 @@ def _batch(args, now, head, status, connect, sleep) -> None:
     """`names batch` (the module's docstring): the batch's checkout is the scorer's, SCORER, whose commit the record
     names."""
     if args.collect is not None:
-        given = (args.model, args.products, args.max_usd, args.role, args.slice, args.last_readings, args.checks,
-                 args.against)
+        given = (args.model, args.products, args.role, args.slice, args.checks, args.against)
         if any(value is not None for value in given) or args.dry_run or args.read_all:
-            raise Stop("--collect takes only the run folder: a waiting run sends under its own arguments; nothing was "
-                       "sent")
-        waited = waiting(args.collect, commit=head(SCORER), clean=not status(SCORER))
+            raise Stop("--collect takes only the run folder, and a stopped run's new --max-usd: a run taken on sends "
+                       "under its own arguments; nothing was sent")
+        waited = waiting(args.collect, commit=head(SCORER), clean=not status(SCORER), max_usd=args.max_usd)
         print(_batch_report(collect(connect(), waited, sleep=sleep, question=QUESTIONS[waited.record["role"]])))
         return
     if args.role == CHECK:
-        if args.products is not None or args.read_all or args.last_readings is not None:
-            raise Stop("--role check takes its products from --checks: no --products, --read-all or --last-readings; "
-                       "nothing was sent")
+        if args.products is not None or args.read_all:
+            raise Stop("--role check takes its products from --checks: no --products and no --read-all; nothing was "
+                       "sent")
         if args.checks is None or args.against is None or args.model is None:
             raise Stop("--role check needs --checks <shown run>, --against <brands run> and --model; nothing was sent")
     elif args.checks is not None or args.against is not None:
@@ -712,8 +718,11 @@ def _batch(args, now, head, status, connect, sleep) -> None:
     if args.read_all and args.products != "all":
         raise Stop("--read-all reads every product again: give --products all; nothing was sent")
     model, role, cap = MODELS[args.model], args.role or COMPARE, args.slice or SLICE_CAP
-    body = None if args.last_readings is None else args.last_readings.read_bytes()
-    last = [] if body is None else read_readings(body)
+    released = role in RELEASED
+    if args.products == "pending" and not released:
+        raise Stop("--products pending is what no release's run has read: give --role shown or --role brands; nothing "
+                   "was sent")
+    last, last_files = last_readings(args.data, role) if released and not args.read_all else ([], [])
     if role == CHECK:
         shown, brands = run_of(args.checks, SHOWN), run_of(args.against, BRANDS)
         snapshot, question = read_snapshot(_run_snapshot(shown)), checking(shown, brands)
@@ -730,8 +739,7 @@ def _batch(args, now, head, status, connect, sleep) -> None:
     arguments = {"model": args.model, "products": args.products,
                  "max_usd": None if args.max_usd is None else str(args.max_usd), "role": role, "slice": cap,
                  "dry_run": args.dry_run, "read_all": args.read_all,
-                 "last_readings": None if args.last_readings is None else str(args.last_readings),
-                 "last_readings_sha256": None if body is None else _sha256(body)}
+                 "last_readings": [{"key": ref.key, "sha256": ref.sha256} for ref in last_files]}
     if role == CHECK:
         arguments |= {"checks": str(args.checks), "against": str(args.against)}
     folder, connected = run_folder(args.data, made), connect()
@@ -1171,7 +1179,8 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
                                  "step, the owner's go)")
     batching.add_argument("--model", choices=sorted(MODELS))
     batching.add_argument("--products", choices=KINDS)
-    batching.add_argument("--max-usd", type=_dollars, metavar="DOLLARS", help="the run's ceiling on spending")
+    batching.add_argument("--max-usd", type=_dollars, metavar="DOLLARS", help="the run's ceiling on spending; "
+                          "with --collect, a stopped run's new one, what it has spent included")
     batching.add_argument("--role", choices=(*ROLES, CHECK), help="shown (the names the site shows), brands (the "
                           "second brand reader), check (a second look at a shown run's names) or compare, the default: "
                           "every other run, never compared with a release; "
@@ -1181,12 +1190,12 @@ def main(argv: list[str] | None = None, environ=os.environ, archive=archive_stor
     batching.add_argument("--dry-run", action="store_true", help="count the input (free); send nothing")
     batching.add_argument("--read-all", action="store_true", help="read every product again under a changed prompt, "
                           "schema or model")
-    batching.add_argument("--last-readings", type=Path, metavar="FILE", help="the last release's readings.jsonl")
     batching.add_argument("--checks", type=Path, metavar="SHOWN_RUN",
                           help="--role check: the run whose names it checks")
     batching.add_argument("--against", type=Path, metavar="BRANDS_RUN",
                           help="--role check: the run whose names those are compared with")
-    batching.add_argument("--collect", type=Path, metavar="RUN_FOLDER", help="take on a waiting run")
+    batching.add_argument("--collect", type=Path, metavar="RUN_FOLDER",
+                          help="take on a waiting run, or, with --max-usd, a stopped one")
     tuning = groups.add_parser("tune", help="what a tuning run read, for the next change to the prompt")
     reporting = tuning.add_subparsers(dest="command", required=True).add_parser(
         "report", help="print a tuning run's report; it writes nothing")

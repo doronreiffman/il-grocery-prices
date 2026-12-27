@@ -73,18 +73,18 @@ The method page: after its lead, the row of links to its own sections (docs/site
 plan's Task 10), `<nav class="toc" aria-label="On this page">` (ON_THIS_PAGE, which screen readers speak and the page
 does not show) over a list with a link to each of the page's top-level sections, in order, its words the section's
 heading as the section writes it (`_section_links`); then what a column is and the nine, with how each one's stores are
-chosen and how many the day's store list includes; the stores left out by rule, which of them sit in a column's part of
-the store list, and store 779 (Task 15's carry: ALWAYS_SENTENCE says this page gives the rules); Carrefour's table,
-store by store, and how it was drawn; the included stores in no column, chain by chain, each by id and its listed name
-(with its sub-chain where the columns go by sub-chain); any column under the floor that day; the rules in plain words
-with the code's own constants: P1 to P6 and P10, with what sold by weight means after P2 (RULES, q81), then store
-first's S0 to S8, the front page's list, the pick, the barcode scanner and when the day's new prices come
-(`store_rules`, in place of P7, P8 and P9: built with the page, from the constants as they
-stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then F1 to F11
-(FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is measured and
-what is inferred; when the pages show the model's English names (q50: `NamesShown`, given only when the release
-used has names on and is shown), the section NAMES_TITLE, four paragraphs of `shopper.words`' (T18-R10, Task 22): their
-counts (`english_counts`), how they were read before any showed (NAMES_READ), the read before that one
+chosen and how many the chain's latest store list includes (it may be weeks old, q96, so no word calls it today's,
+q97); the stores left out by rule, which of them sit in a column's part of the store list, and store 779 (Task 15's
+carry: ALWAYS_SENTENCE says this page gives the rules); Carrefour's table, store by store, and how it was drawn; the
+included stores in no column, chain by chain, each by id and its listed name (with its sub-chain where the columns go by
+sub-chain); any column under the floor that day; the rules in plain words with the code's own constants: P1 to P6 and
+P10, with what sold by weight means after P2 (RULES, q81), then store first's S0 to S8, the front page's list, the pick,
+the barcode scanner and when the day's new prices come (`store_rules`, in place of P7, P8 and P9: built with the page,
+from the constants as they stand, so a changed constant changes the page; the pick's key is search.js's, PICK_KEY), then
+F1 to F11 (FORECAST_RULES); the NEVER list as `<ul id="never-words">`, the only place its phrases appear; what is
+measured and what is inferred; when the pages show the model's English names (q50: `NamesShown`, given only when the
+release used has names on and is shown), the section NAMES_TITLE, four paragraphs of `shopper.words`' (T18-R10, Task
+22): their counts (`english_counts`), how they were read before any showed (NAMES_READ), the read before that one
 (NAMES_FIRST_READ) and what they cost (NAMES_COST); the law; how to reproduce a page; and the headline basket's method,
 `basket.page.method_parts` byte for byte, in a section whose id (`BASKET_SECTION`) is not its inner heading's (S6).
 
@@ -774,7 +774,7 @@ def _section_links(sections: Sequence[str]) -> str:
 def _stores_of(column) -> str:
     """How a column's stores are chosen, in the method page's table."""
     if column.sub_chain is not None:
-        return f"sub-chain {column.sub_chain} on the day's store list"
+        return f"sub-chain {column.sub_chain} on the chain's latest store list"
     if len(columns_of(column.slug)) > 1:
         return "Carrefour's table, below"
     return "every included store"
@@ -795,7 +795,8 @@ def _columns_section(columns: ColumnsToday, exclusions: Mapping[str, Sequence[St
                    f"<td>{text(_stores_of(column))}</td><td>{len(columns.members.get(column.key, ()))}</td></tr>"
                    for column in COLUMNS)
     table = ('<table class="columns"><thead><tr><th scope="col">Column</th><th scope="col">Chain</th>'
-             '<th scope="col">Its stores</th><th scope="col">Included stores on today\'s store list</th></tr></thead>'
+             '<th scope="col">Its stores</th>'
+             '<th scope="col">Included stores on the chain\'s latest store list</th></tr></thead>'
              f"<tbody>{rows}</tbody></table>")
     return _section("columns", "What a column is", f"<p>{text(COLUMN_INTRO)}</p>", f"<p>{text(COLUMNS_FIXED)}</p>",
                     _scroller("The columns", table),

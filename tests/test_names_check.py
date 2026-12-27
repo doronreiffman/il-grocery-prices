@@ -233,8 +233,8 @@ def test_a_check_is_a_run_of_the_batch(tmp_path, capsys):
         (shown / "snapshot.jsonl.gz").read_bytes())
     assert (record["sha256"]["prompt"], record["sha256"]["schema"]) == (marks["prompt"], marks["schema"])
     assert record["arguments"] == {"model": "opus", "products": None, "max_usd": "5", "role": "check", "slice": 3,
-                                   "dry_run": False, "read_all": False, "last_readings": None,
-                                   "last_readings_sha256": None, "checks": str(shown), "against": str(brands)}
+                                   "dry_run": False, "read_all": False, "last_readings": [],
+                                   "checks": str(shown), "against": str(brands)}
     assert sorted(path.name for path in folder.iterdir()) == ["answers.jsonl.gz", "batches.json", "lock",
                                                               "readings.jsonl", "record.json", "requests.jsonl"]
 
@@ -303,11 +303,11 @@ def test_the_reserve_is_the_question_s_own_max_tokens(tmp_path):
 def test_a_check_takes_two_runs_and_nothing_of_a_names_run(tmp_path, capsys):
     data, shown, brands = setup(tmp_path)
     before = sorted(shown.parent.iterdir())
-    for more in (["--products", "all"], ["--read-all"], ["--last-readings", brands / "readings.jsonl"]):
+    for more in (["--products", "all"], ["--read-all"]):
         for how in (["--max-usd", "5"], ["--dry-run"]):
             assert names(data, *check_argv(shown, brands, *how, *more)) == 1
-            assert ("--role check takes its products from --checks: no --products, --read-all or --last-readings; "
-                    "nothing was sent") in capsys.readouterr().err
+            assert ("--role check takes its products from --checks: no --products and no --read-all; nothing was "
+                    "sent") in capsys.readouterr().err
     whole = {"--checks": shown, "--against": brands, "--model": "opus"}
     for left_out in whole:
         argv = [part for name, value in whole.items() if name != left_out for part in (name, value)]
@@ -388,7 +388,40 @@ def test_a_run_asks_its_own_role_s_question(tmp_path):
     waiting(folder, commit=COMMIT, clean=True).lock.close()                           # let go, and still waiting
 
 
+# a month's few products may leave no name in doubt (q90)
+
+def test_a_check_with_no_name_in_doubt_makes_a_release(tmp_path, capsys):
+    data, shown, _ = setup(tmp_path)
+    alike = names_run(data, "brands", SONNET, NOW + timedelta(minutes=2), "c003", 0)       # the shown run's own words
+    fake, store = FakeClient(), MemoryStore()
+    assert names(data, *check_argv(shown, alike, "--max-usd", "5"), connect=lambda: fake) == 0
+    assert fake.calls == [] and "0 of 0 products sent in 0 batches" in capsys.readouterr().out
+    folder = newest_run(data)
+    counts = f"the check {folder.name} ({OPUS}): 0 sent, 0 fits, 0 doubtful, 0 not finished, 0 never sent\n"
+    assert names(data, "release", "held", shown, alike, "--check", folder) == 0
+    assert capsys.readouterr().out.startswith(counts)
+    assert names(data, "release", "make", "--shown-run", shown, "--brands-run", alike, "--check", folder,
+                 "--shown") == 0
+    assert capsys.readouterr().out.startswith(counts) and draft_of(data).held == ()
+    assert names(data, "release", "put-run", folder, archive=lambda environ, local_env: store) == 0
+    assert sorted(key.rpartition("/")[2] for key in store.objects) == ["answers.jsonl.gz", "readings.jsonl",
+                                                                       "record.json"]
+
+
 # --collect
+
+def test_a_stopped_check_goes_on_and_holds_no_more_than_a_whole_one(tmp_path):
+    data, shown, brands = setup(tmp_path)
+    fake, five = FakeClient(ALL_FIT), Decimal("5")
+    folder = a_check(shown, brands, ALL_FIT, fake=fake, max_usd=Decimal("0.018"))     # one name's reserve
+    runs = run_of(shown, "shown"), run_of(brands, "brands")
+    assert record_of(folder)["ended"].startswith("stopped: ") and fake.created() == [IN_DOUBT[:1]]
+    with pytest.raises(ReleaseRefused, match="the run ended .stopped: "):
+        check_of(folder, *runs)
+    assert names(data, "batch", "--collect", folder, "--max-usd", five, connect=lambda: fake) == 0
+    assert fake.created() == [IN_DOUBT[:1], IN_DOUBT[1:]]
+    assert record_of(folder)["verdicts"] == {"fits": 5, "doubtful": 0} and held_back(check_of(folder, *runs)) == set()
+
 
 def test_collect_takes_a_waiting_check_on(tmp_path, capsys):
     data, shown, brands = setup(tmp_path)

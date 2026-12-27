@@ -887,7 +887,7 @@ def test_the_method_page_lists_each_column_its_stores_and_the_stores_in_none():
     nine = re.search(r'<table class="columns">(.*?)</table>', page, re.DOTALL).group(1)
     for column in COLUMNS:
         assert f"<td>{column.name}</td>" in nine
-    assert "<td>sub-chain 2 on the day's store list</td>" in nine and "<td>2</td>" in nine
+    assert "<td>sub-chain 2 on the chain's latest store list</td>" in nine and "<td>2</td>" in nine
     carrefour = re.search(r'<section id="carrefour">(.*?)</section>', page, re.DOTALL).group(1)
     assert "grouped by the promotions they carry, measured on 5 and 7 November 2026" in carrefour
     assert "the word most of its stores' names carry" in carrefour
@@ -930,13 +930,15 @@ def test_the_method_page_names_the_stores_left_out_by_rule():
 
 
 def test_the_method_pages_store_counts_are_the_store_lists():
-    """The final review's finding 7: the columns table counts each column's included stores by the day's store list
-    (`ColumnsToday.members`), store 779 among Express's, so its heading says so, and the paragraph on store 779 says
-    the table counts such a store, though none of its files counts: not "included today" beside "left out"."""
+    """The final review's finding 7: the columns table counts each column's included stores by the chain's store list
+    (`ColumnsToday.members`), its latest, which may be weeks old (q96), so no word of the page calls it today's (q97).
+    Store 779 is among Express's there, so the heading says what is counted, and the paragraph on store 779 says the
+    table counts such a store, though none of its files counts: not "included today" beside "left out"."""
     page = _method()
     columns = re.search(r'<section id="columns">(.*?)</section>', page, re.DOTALL).group(1)
-    assert '<th scope="col">Included stores on today\'s store list</th>' in columns
+    assert '<th scope="col">Included stores on the chain\'s latest store list</th>' in columns
     assert "Included stores today" not in page
+    assert "today's store list" not in page and "the day's store list" not in page
     assert ("The table above counts by the store list, so such a store is among its column's included stores there, "
             "though none of its files counts.") in columns
 

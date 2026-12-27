@@ -11,16 +11,17 @@ written as a plain decimal (digits, then a point and digits or nothing: no sign,
 The rules on a reading alone (`text_problems`, call 14). Each problem is the rule's own words, so drops can be counted
 by rule:
 
-- en: 3 to 60 characters, each A to Z, a to z, 0 to 9, a space or one of % . , ' & / - + ( ); its last word, in any
-  case, not a joining word (JOINING, call 16); no web address (call 15), in any case: "www.", or a word followed by
+- en: 3 to 60 characters, each A to Z, a to z, 0 to 9, a space or one of % . , ' & / - + ( ), at least one of them a
+  letter (q90: a blank name, or digits and signs alone, is no name); its last word, in any case, not a joining word
+  (JOINING, call 16); no web address (call 15), in any case: "www.", or a word followed by
   .com, .net, .org, .il, .io, .co, .info or .biz where a word ends ("Mr.Coffee" holds none); no number followed by
   a weight or volume unit (call 17), with or without a space, in any case, at a word's end ("Milk 500 g" fails, "Omega
   3 gel caps" passes); and nothing `page_problems` finds in it escaped, as a page carries it.
 - he: at most three names, each 2 to 30 characters, each a Hebrew letter (alef to tav, U+05D0 to U+05EA, final forms
   among them), A to Z, a to z, 0 to 9, a space or one of % . ' " + & ("&" since the owner's decision of 15 December
-  2026, after the tuning passes: a brand the input writes with it is copied as written); no two alike once
-  normalised (`shopper.search.normalize`, which keeps "&").
-- brand: at most 30 characters of he's set; empty for none.
+  2026, after the tuning passes: a brand the input writes with it is copied as written), at least one of them a
+  letter, Hebrew or English (q90); no two alike once normalised (`shopper.search.normalize`, which keeps "&").
+- brand: at most 30 characters of he's set; empty for none. It may be a number: 1664 is a beer.
 - size: none, or an amount above zero within `basket.units.bounded`, in one of UNITS.
 - No control character (Unicode's category Cc), no "<" and no ">" in any of them, the size's unit included.
 
@@ -30,8 +31,9 @@ digits; a comma read as a point) is, as a number, one of the numbers in the publ
 manufacturer string. `he_problems`: no Hebrew name equal, once normalised, to a published name.
 
 The Hebrew names one by one (`hebrew_names`; the owner, 15 December 2026, after the first tuning pass): a name that
-breaks a rule of its own is left out, named by the first it breaks of its length, its set, a published name it equals
-once normalised and a name kept before it that it is alike to once normalised (so the first of two alike is kept); of
+breaks a rule of its own is left out, named by the first it breaks of its length, its set, its want of a letter, a
+published name it equals once normalised and a name kept before it that it is alike to once normalised (so the first
+of two alike is kept); of
 the names left, the first three are kept and the rest left out as more than three. The names kept pass every Hebrew
 rule. The batch writes a reading with the names kept, and `searched_names`, the names the word index files for a
 reading, are en and then the names kept: the build's reader (`shopper.release.extras`) and the scorer's row C both call
@@ -85,13 +87,16 @@ NO_SIZE = {"amount": "", "unit": "none"}
 PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 EN_SHORTEST, EN_LONGEST = 3, 60
 EN_SET = re.compile(r"[A-Za-z0-9 %.,'&/()+-]*")
+EN_LETTER = re.compile(r"[A-Za-z]")
 HE_MOST = 3
 HE_SHORTEST, HE_LONGEST = 2, 30
 HE_SET = re.compile(r"""[\u05d0-\u05eaA-Za-z0-9 %.'"+&]*""")
+HE_LETTER = re.compile(r"[\u05d0-\u05eaA-Za-z]")
 # The rules a Hebrew name breaks on its own, as text_problems and he_problems word them (`hebrew_names`).
 HE_MANY = "he: more than three names"
 HE_LENGTH = "he: a name not 2 to 30 characters"
 HE_OUTSIDE = "he: a character outside its set"
+HE_LETTERLESS = "he: a name with no letter"
 HE_ALIKE = "he: two names alike once normalised"
 HE_PUBLISHED = "he: a name equal to a published one, once normalised"
 BRAND_LONGEST = 30
@@ -180,6 +185,8 @@ def text_problems(reading: Reading) -> list[str]:
         problems.append("en: not 3 to 60 characters")
     if not EN_SET.fullmatch(en):
         problems.append("en: a character outside its set")
+    if not EN_LETTER.search(en):
+        problems.append("en: no English letter")
     words = en.split()
     if words and words[-1].lower() in JOINING:
         problems.append("en: ends on a joining word")
@@ -194,6 +201,8 @@ def text_problems(reading: Reading) -> list[str]:
         problems.append(HE_LENGTH)
     if not all(HE_SET.fullmatch(name) for name in he):
         problems.append(HE_OUTSIDE)
+    if not all(HE_LETTER.search(name) for name in he):
+        problems.append(HE_LETTERLESS)
     if len({normalize(name) for name in he}) < len(he):
         problems.append(HE_ALIKE)
     if len(reading.brand) > BRAND_LONGEST:
@@ -243,8 +252,8 @@ def he_problems(reading: Reading, published: Iterable[str]) -> list[str]:
 
 def hebrew_names(reading: Reading, published: Iterable[str]) -> HebrewNames:
     """`reading`'s Hebrew names judged one by one against the product's `published` names (the module's docstring):
-    each left out by the first rule it breaks of its length, its set, a published name and a name kept before it, then
-    the names left past the first HE_MOST."""
+    each left out by the first rule it breaks of its length, its set, its want of a letter, a published name and a
+    name kept before it, then the names left past the first HE_MOST."""
     taken = {normalize(name) for name in published}
     left, met, rules = [], set(), {}
     for place, name in enumerate(reading.he):
@@ -253,6 +262,8 @@ def hebrew_names(reading: Reading, published: Iterable[str]) -> HebrewNames:
             rules[place] = HE_LENGTH
         elif not HE_SET.fullmatch(name):
             rules[place] = HE_OUTSIDE
+        elif not HE_LETTER.search(name):
+            rules[place] = HE_LETTERLESS
         elif normal in taken:
             rules[place] = HE_PUBLISHED
         elif normal in met:
@@ -334,7 +345,7 @@ def read_names_file(body: bytes, registry: Mapping[str, Covered]) -> NamesFile:
             raise BadNamesFile(f"line {number}: not an object with a barcode")
         barcode = answer.pop("barcode")
         if previous is not None and barcode <= previous:
-            raise BadNamesFile(f"line {number}: barcode {barcode} out of order or twice")
+            raise BadNamesFile(f"line {number}: barcode {barcode!r} out of order or twice")
         previous = barcode
         reading = from_answer(barcode, answer)
         if isinstance(reading, str) or text_problems(reading):
