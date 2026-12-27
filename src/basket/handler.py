@@ -112,7 +112,7 @@ Levy's store copies of promotions left out for a RewardType 6 link, the first mo
 earlier count and its day ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 (1
 on 2026-12-25): a deal may be leaving its pages", q92: `shopper.history.gifts_passed`); the model's names' alerts, each
 a line (`shopper.release`: a release not used and why, the archive's names/ not read, the products without an English
-name passing 1,000, those with one falling); and, last, a line for each chain whose latest store list is 8 days before
+name passing 1,000, those with one falling); and a line for each chain whose latest store list is 8 days before
 the day, the first morning it is more than a week old, naming the list's day and the day the site stops updating if no
 newer one is stored (q96: `_old_store_lists`). When anything fails it pings `/fail` with the error's name and text,
 MorningNotChecked included. A /fail body is cut to its first 100,000 bytes of UTF-8, since healthchecks.io keeps the
@@ -487,17 +487,20 @@ def _old_store_lists(lists: Mapping[str, date | None], day: date) -> list[str]:
     `fetch_store_list` found one, None for none. Old is STORE_LIST_OLD_DAYS + 1 days before `day`: the first morning
     more than a week. While no newer list is stored the age grows by a day each morning, so the line comes on one
     morning for each gap, with nothing kept between runs, and a rerun of that day gives it again. The line names the
-    list's day and the first day the look-back no longer reaches it, when the site stops updating."""
+    day the site stops updating: the first day the look-back no longer reaches the oldest of the chains' lists, since
+    one chain's missing list stops all five, and that chain when it is another's."""
+    first = min(((listed, slug) for slug, listed in lists.items() if listed is not None), default=None)
     lines = []
     for slug, listed in lists.items():
         if listed is None or (day - listed).days != STORE_LIST_OLD_DAYS + 1:
             continue
-        stops = listed + timedelta(days=STORE_LIST_LOOKBACK_DAYS)
-        lines.append(f"store list: {slug}: no store list stored for {(day - listed).days} days; the latest is of "
-                     f"{listed.isoformat()}. The site goes on with that list, so a store opened or closed since is not "
-                     f"counted. If no newer list is stored, the site stops updating on {stops.isoformat()}, for all five "
-                     'chains. This line comes on this morning only. What to do: docs/operations.md, "What a /fail email '
-                     'means".')
+        stops = first[0] + timedelta(days=STORE_LIST_LOOKBACK_DAYS)
+        sooner = "" if first[0] == listed else f" ({first[1]}'s list, of {first[0].isoformat()}, runs out first)"
+        lines.append(f"store list: {slug}: on {day.isoformat()} the latest store list is of {listed.isoformat()}, "
+                     f"{(day - listed).days} days old. The site goes on with it: a store opened since is left out, and "
+                     "one closed since still counts. If no newer list is stored, the site stops updating on "
+                     f"{stops.isoformat()}, for all five chains{sooner}. This line comes on this morning only. What to "
+                     'do: docs/operations.md, "What a /fail email means".')
     return lines
 
 

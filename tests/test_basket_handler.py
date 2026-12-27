@@ -1697,37 +1697,39 @@ def test_rami_levys_gifts_passing_their_limit_raise_one_alert():
 
 def test_a_store_list_eight_days_old_gives_one_line():
     """q96: a line for a chain on the one morning its latest store list is 8 days before the run's day, the first more
-    than a week: the list's day, and the first day the look-back misses it, when the site stops updating. None the
-    morning before or after, none for a chain with no list at all, and a line of its own for each later gap."""
+    than a week: the list's day, and the day the site stops updating, the first on which the look-back misses the oldest
+    of the chains' lists, another chain's when that one runs out first. None the morning before or after, none for a
+    chain with no list at all, and a line of its own for each later gap."""
     def lists(day: date) -> dict[str, date | None]:
         return {"shufersal": day, "ramilevy": date(2026, 12, 20), "osherad": date(2026, 12, 19), "carrefour": day,
                 "yochananof": None}
 
-    line = ("store list: osherad: no store list stored for 8 days; the latest is of 2026-12-19. The site goes on with "
-            "that list, so a store opened or closed since is not counted. If no newer list is stored, the site stops "
-            "updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
+    line = ("store list: osherad: on 2026-12-27 the latest store list is of 2026-12-19, 8 days old. The site goes on with "
+            "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+            "site stops updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
             'docs/operations.md, "What a /fail email means".')
     old = handler_module._old_store_lists
     assert old(lists(date(2026, 12, 26)), date(2026, 12, 26)) == []   # 7 days and 6
     assert old(lists(date(2026, 12, 27)), date(2026, 12, 27)) == [line]
-    assert old(lists(date(2026, 12, 28)), date(2026, 12, 28)) == [   # Osher Ad's is 9 days old
-        "store list: ramilevy: no store list stored for 8 days; the latest is of 2026-12-20. The site goes on with "
-        "that list, so a store opened or closed since is not counted. If no newer list is stored, the site stops "
-        "updating on 2027-02-18, for all five chains. This line comes on this morning only. What to do: "
-        'docs/operations.md, "What a /fail email means".']
+    # Osher Ad's is 9 days old, so it has no line, and it still runs out first: the site stops with it, not a day later
+    assert old(lists(date(2026, 12, 28)), date(2026, 12, 28)) == [
+        "store list: ramilevy: on 2026-12-28 the latest store list is of 2026-12-20, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-02-17, for all five chains (osherad's list, of 2026-12-19, runs out first). This "
+        'line comes on this morning only. What to do: docs/operations.md, "What a /fail email means".']
     # two chains on one morning: a line each, in the order given
     assert old({"yochananof": date(2026, 12, 19), "osherad": date(2026, 12, 19)}, date(2026, 12, 27)) == [
-        "store list: yochananof: no store list stored for 8 days; the latest is of 2026-12-19. The site goes on with "
-        "that list, so a store opened or closed since is not counted. If no newer list is stored, the site stops "
-        "updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
+        "store list: yochananof: on 2026-12-27 the latest store list is of 2026-12-19, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
         'docs/operations.md, "What a /fail email means".', line]
     # a list came back on 5 January and the portal stopped again: that gap's own eighth day
     assert old({"osherad": date(2027, 1, 5)}, date(2027, 1, 13)) == [
-        "store list: osherad: no store list stored for 8 days; the latest is of 2027-01-05. The site goes on with "
-        "that list, so a store opened or closed since is not counted. If no newer list is stored, the site stops "
-        "updating on 2027-03-06, for all five chains. This line comes on this morning only. What to do: "
+        "store list: osherad: on 2027-01-13 the latest store list is of 2027-01-05, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-03-06, for all five chains. This line comes on this morning only. What to do: "
         'docs/operations.md, "What a /fail email means".']
-    assert old({}, date(2026, 12, 27)) == []
+    assert old({}, date(2026, 12, 27)) == [] == old({"osherad": None}, date(2026, 12, 27))
 
 
 @pytest.mark.parametrize("event, now", [
@@ -1744,9 +1746,9 @@ def test_a_site_run_on_a_store_list_eight_days_old_publishes_then_pings_fail(dat
     site = MemorySite()
     deps = Deps(archive=archive, site=site, ping=Recorder(watch=lambda: sorted(site.objects)), memory=Counting())
     summary = run(CFG, event, deps, now, tmp_root)
-    line = ("store list: osherad: no store list stored for 8 days; the latest is of 2025-12-24. The site goes on with "
-            "that list, so a store opened or closed since is not counted. If no newer list is stored, the site stops "
-            "updating on 2026-02-22, for all five chains. This line comes on this morning only. What to do: "
+    line = ("store list: osherad: on 2026-01-01 the latest store list is of 2025-12-24, 8 days old. The site goes on with "
+            "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+            "site stops updating on 2026-02-22, for all five chains. This line comes on this morning only. What to do: "
             'docs/operations.md, "What a /fail email means".')
     assert summary["alerts"] == [line]
     assert summary["headline"] == HEADLINE and summary["pages_uploaded"] > 0
