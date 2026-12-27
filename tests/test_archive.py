@@ -160,13 +160,35 @@ def test_fetch_store_list_takes_the_day_then_looks_back(archive, tmp_path):
     assert day_store_list(tmp_path / "again", SLUG, DAY) == (b"the day's", DAY)
 
 
-def test_fetch_store_list_stops_after_fourteen_days(archive, tmp_path):
-    stored(archive, days_back(14), stores_name(days_back(14)), b"fourteen days back")
+def test_fetch_store_list_stops_after_sixty_days(archive, tmp_path):
+    stored(archive, days_back(60), stores_name(days_back(60)), b"sixty days back")
     assert archive.fetch_store_list(SLUG, DAY, tmp_path / "raw") is None
     assert not (tmp_path / "raw").exists()
-    stored(archive, days_back(13), stores_name(days_back(13)), b"thirteen days back")
-    assert archive.fetch_store_list(SLUG, DAY, tmp_path / "raw") == days_back(13)
-    assert day_store_list(tmp_path / "raw", SLUG, DAY) == (b"thirteen days back", days_back(13))
+    stored(archive, days_back(59), stores_name(days_back(59)), b"fifty-nine days back")
+    assert archive.fetch_store_list(SLUG, DAY, tmp_path / "raw") == days_back(59)
+    assert day_store_list(tmp_path / "raw", SLUG, DAY) == (b"fifty-nine days back", days_back(59))
+
+
+def test_fetch_store_list_reads_back_past_three_weeks_of_days_with_files_and_no_list(tmp_path):
+    """q96: a portal that goes on listing price files and lists no store list, as Osher Ad's and Rami Levy's from 21
+    December 2026. The latest list is found 20 days back, on its folder's second page: one listing of each whole day's
+    folder from the day back to the list's, none further, and one file read and written."""
+    fake = FakeS3(page_size=2)
+    archive = S3Archive(fake, "bucket")
+    for day in map(days_back, range(21)):
+        for store in ("001", "002", "003"):
+            stored(archive, day, f"PriceFull7290058140886-001-{store}-{day:%Y%m%d}-001016.gz", b"gz")
+    listed = stored(archive, days_back(20), stores_name(days_back(20)), b"twenty days back")
+    stored(archive, days_back(21), stores_name(days_back(21)), b"an older one")
+    fake.calls.clear()
+    assert archive.fetch_store_list(SLUG, DAY, tmp_path / "raw") == days_back(20)
+    assert [kwargs["Prefix"] for operation, kwargs in fake.calls if operation == "paginate"] == [
+        raw_key(SLUG, days_back(back), "") for back in range(21)]
+    assert [kwargs["Key"] for operation, kwargs in fake.calls if operation == "get_object"] == [listed]
+    assert [path.name for path in (tmp_path / "raw" / "chain=ramilevy").iterdir()] == ["date=2026-10-13"]
+    assert local_files(tmp_path / "raw" / "chain=ramilevy" / "date=2026-10-13") == {
+        stores_name(days_back(20)): b"twenty days back"}
+    assert day_store_list(tmp_path / "raw", SLUG, DAY) == (b"twenty days back", days_back(20))
 
 
 def test_fetch_store_list_reads_a_name_in_any_case_as_the_mac_does(archive, tmp_path):

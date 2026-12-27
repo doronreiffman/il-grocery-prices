@@ -163,6 +163,17 @@ def deps_of(archive: MemoryArchive) -> Deps:
     return Deps(archive=archive, site=MemorySite(), ping=Recorder(), memory=Counting())
 
 
+def with_old_store_list(data: Path, slug: str, back: int) -> date:
+    """Move the chain's store list of DAY to the folder of `back` days before it, renamed for that day; that day."""
+    name, body = store_list(slug)
+    old = DAY - timedelta(days=back)
+    (data / "raw" / f"chain={slug}" / f"date={DAY.isoformat()}" / name).unlink()
+    folder = data / "raw" / f"chain={slug}" / f"date={old.isoformat()}"
+    folder.mkdir(parents=True)
+    (folder / name.replace(f"{DAY:%Y%m%d}", f"{old:%Y%m%d}")).write_bytes(body)
+    return old
+
+
 def parquet_of(body: bytes, folder: Path) -> tuple[list[tuple[str, str]], int]:
     """A Parquet file's columns (name, type) and its number of rows."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -378,6 +389,21 @@ def test_extract_puts_the_three_tables_and_reports_them(tmp_path, tmp_root, gold
                                   for key, one in report["columns"].items()}
     assert summary["columns"][column] == {"items": 3, "wide": 3, "hole": False, "promo_hole": False}
     assert summary["promotions_error"] is None and report["promotions_error"] is None
+
+
+def test_extract_goes_on_with_a_store_list_twenty_days_old(tmp_path, tmp_root, golden_columns):
+    """q96: a chain whose portal has listed no store list for 20 days. Its extraction goes on with the last one and puts
+    its three tables: after the day's files' own listing, one listing of each day's folder, the day's first, back to
+    the list's, and the last read is that list."""
+    data = with_promotions(golden_tree(tmp_path / "golden"))
+    old = with_old_store_list(data, "osherad", 20)
+    archive = archive_from(data)
+    summary = run(CFG, {"mode": "extract", "chain": "osherad"}, deps_of(archive), NOW, tmp_root)
+    assert summary["keys"] == every_key("osherad")
+    listings = [key for operation, key in archive.reads if operation == "list" and key.startswith("raw/")]
+    assert listings[0] == raw_key("osherad", DAY, "")
+    assert listings[1:] == [raw_key("osherad", DAY - timedelta(days=back), "") for back in range(21)]
+    assert archive.reads[-1] == ("get", raw_key("osherad", old, "Stores7290103152017-000-20251212-050500.xml"))
 
 
 def test_the_extract_summary_names_a_promotions_error(tmp_path, tmp_root):
@@ -1667,6 +1693,80 @@ def test_rami_levys_gifts_passing_their_limit_raise_one_alert():
     outcome.stopped, outcome.names_alerts = {}, []
     outcome.gifts_passed = {"ramilevy": (14, None)}
     assert handler_module._alerts(outcome) == [alert.format("no earlier count")]
+
+
+def test_a_store_list_eight_days_old_gives_one_line():
+    """q96: a line for a chain on the one morning its latest store list is 8 days before the run's day, the first more
+    than a week: the list's day, and the day the site stops updating, the first on which the look-back misses the oldest
+    of the chains' lists, another chain's when that one runs out first. None the morning before or after, none for a
+    chain with no list at all, and a line of its own for each later gap."""
+    def lists(day: date) -> dict[str, date | None]:
+        return {"shufersal": day, "ramilevy": date(2026, 12, 20), "osherad": date(2026, 12, 19), "carrefour": day,
+                "yochananof": None}
+
+    line = ("store list: osherad: on 2026-12-27 the latest store list is of 2026-12-19, 8 days old. The site goes on with "
+            "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+            "site stops updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
+            'docs/operations.md, "What a /fail email means".')
+    old = handler_module._old_store_lists
+    assert old(lists(date(2026, 12, 26)), date(2026, 12, 26)) == []   # 7 days and 6
+    assert old(lists(date(2026, 12, 27)), date(2026, 12, 27)) == [line]
+    # Osher Ad's is 9 days old, so it has no line, and it still runs out first: the site stops with it, not a day later
+    assert old(lists(date(2026, 12, 28)), date(2026, 12, 28)) == [
+        "store list: ramilevy: on 2026-12-28 the latest store list is of 2026-12-20, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-02-17, for all five chains (osherad's list, of 2026-12-19, runs out first). This "
+        'line comes on this morning only. What to do: docs/operations.md, "What a /fail email means".']
+    # two chains on one morning: a line each, in the order given
+    assert old({"yochananof": date(2026, 12, 19), "osherad": date(2026, 12, 19)}, date(2026, 12, 27)) == [
+        "store list: yochananof: on 2026-12-27 the latest store list is of 2026-12-19, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-02-17, for all five chains. This line comes on this morning only. What to do: "
+        'docs/operations.md, "What a /fail email means".', line]
+    # a list came back on 5 January and the portal stopped again: that gap's own eighth day
+    assert old({"osherad": date(2027, 1, 5)}, date(2027, 1, 13)) == [
+        "store list: osherad: on 2027-01-13 the latest store list is of 2027-01-05, 8 days old. The site goes on with "
+        "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+        "site stops updating on 2027-03-06, for all five chains. This line comes on this morning only. What to do: "
+        'docs/operations.md, "What a /fail email means".']
+    assert old({}, date(2026, 12, 27)) == [] == old({"osherad": None}, date(2026, 12, 27))
+
+
+@pytest.mark.parametrize("event, now", [
+    (BASKET_EVENT, RUN_AT),
+    (BASKET_EVENT | {"day": "2026-01-01"}, datetime(2026, 1, 3, 20, 0, tzinfo=timezone.utc)),
+], ids=["the morning's run", "a hand run two days on"])
+def test_a_site_run_on_a_store_list_eight_days_old_publishes_then_pings_fail(data, tmp_root, golden_basket,
+                                                                             golden_columns, event, now):
+    """q96: Osher Ad's latest store list is 8 days before the run's day. The site goes up on it with the day's own
+    numbers, and then, after the upload, /fail carries the one line with the summary. The age is counted from the run's
+    day, so the day run by hand two days later says the same."""
+    with_old_store_list(data, "osherad", 8)
+    archive = extracted(archive_from(data), tmp_root)
+    site = MemorySite()
+    deps = Deps(archive=archive, site=site, ping=Recorder(watch=lambda: sorted(site.objects)), memory=Counting())
+    summary = run(CFG, event, deps, now, tmp_root)
+    line = ("store list: osherad: on 2026-01-01 the latest store list is of 2025-12-24, 8 days old. The site goes on with "
+            "it: a store opened since is left out, and one closed since still counts. If no newer list is stored, the "
+            "site stops updating on 2026-02-22, for all five chains. This line comes on this morning only. What to do: "
+            'docs/operations.md, "What a /fail email means".')
+    assert summary["alerts"] == [line]
+    assert summary["headline"] == HEADLINE and summary["pages_uploaded"] > 0
+    assert pinged(deps) == [f"{URL}/start", f"{URL}/fail"]
+    assert deps.ping.calls[1][1] == f"SiteAlert: the site went up, and:\n{line}\n\n" + json.dumps(summary)
+    assert deps.ping.seen == [[], sorted(site.objects)]   # /fail after the upload
+
+
+def test_the_line_names_the_first_day_the_look_back_misses_the_list(tmp_path):
+    """q96: the day the line says the site stops updating is the first on which `fetch_store_list` no longer finds the
+    list; the day before, it still does."""
+    archive = MemoryArchive()
+    listed = date(2026, 12, 19)
+    archive.put_raw(raw_key("osherad", listed, "Stores7290103152017-000-20261219-050500.xml"), b"the list", NOW)
+    [line] = handler_module._old_store_lists({"osherad": listed}, date(2026, 12, 27))
+    stops = date.fromisoformat(re.search(r"stops updating on (\d{4}-\d{2}-\d{2}),", line)[1])
+    assert archive.fetch_store_list("osherad", stops - timedelta(days=1), tmp_path / "the day before") == listed
+    assert archive.fetch_store_list("osherad", stops, tmp_path / "the day") is None
 
 
 # ---- the model's names (q50, the product-names plan's Task 17) ----
