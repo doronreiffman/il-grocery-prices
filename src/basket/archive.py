@@ -38,9 +38,9 @@ Mac. The store list is the greatest name of the day that
 case only, and that parse reads a name in any case), else that of each earlier day in turn, back to 59 days before
 the day (`STORE_LIST_LOOKBACK_DAYS`): S3 has no cheap "latest folder before", so each day looked at costs a listing of
 its folder. A chain's portal can list no store list for weeks (Osher Ad's and Rami Levy's listed none from 21 December
-2026), and the site goes on with the last one. With none in the 60 days the build refuses the chain as NoStoreList. A
-table is fetched whole or not at all: its files are written only when every one of its kind's files is there
-(`fetch_table` the prices table, `fetch_items` the items table).
+2026), and the site goes on with the last one; the site run says so once (`basket.handler`). With none in the 60 days
+the build refuses the chain as NoStoreList. A table is fetched whole or not at all: its files are written only when
+every one of its kind's files is there (`fetch_table` the prices table, `fetch_items` the items table).
 
 The shopper site's run reads more. Its history (`fetch_history`) is each chain's items table of the day and of the
 `shopper.history.READ_DAYS` (90) days before it, never a later day's, each fetched whole or not at all: a day with

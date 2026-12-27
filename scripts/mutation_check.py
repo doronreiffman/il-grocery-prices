@@ -577,6 +577,9 @@ GUARD = ("src/basket/guard.py", ["tests/test_guard.py"])
 ARCHIVE = ("src/basket/archive.py", ["tests/test_archive.py"])
 SITE = ("src/basket/site.py", ["tests/test_site.py"])
 BASKET_HANDLER = ("src/basket/handler.py", ["tests/test_basket_handler.py"])
+# The site run's line the morning a chain's store list is 8 days old (q96): the line's own test, and the run carrying it.
+STORE_LIST_LINE = ("src/basket/handler.py", ["tests/test_basket_handler.py::test_a_store_list_eight_days_old_gives_one_line"])
+STORE_LIST_RUN = ("src/basket/handler.py", ["tests/test_basket_handler.py::test_a_site_run_on_a_store_list_eight_days_old_publishes_then_pings_fail"])
 # The build logs the scoring's and the one pass's seconds as each ends, for the site run's log (Task 23, fix round 1):
 # the handler's tests read those lines.
 SHOP_BUILD_FOR_BASKET_HANDLER = ("src/shopper/build.py", ["tests/test_basket_handler.py"])
@@ -8204,8 +8207,17 @@ MUTATIONS = {
     'no earlier count stopping the run (q92 gifts)': (BASKET_HANDLER, 'earlier = "no earlier count" if before is None else f"{before[0]} on {before[1].isoformat()}"', 'earlier = f"{before[0]} on {before[1].isoformat()}"'),
     "the earlier count given as today's (q92 gifts)": (BASKET_HANDLER, 'f"gifts: {slug}: {count} store copies', 'f"gifts: {slug}: {before[0] if before else count} store copies'),
     'the method page calling 6 a reward on a whole basket (q92 method)': (SHOP_PAGES, '(a reward on a whole basket) or 6 (which this site reads as a gift)', 'or 6 (a reward on a whole basket)'),
-    # A chain's last store list taken for 60 days (q96)
+    # A chain's last store list taken for 60 days, and the site run's one line the morning it is 8 days old (q96)
     'archive store list looked for two weeks only, as before (q96 store list)': (ARCHIVE, 'STORE_LIST_LOOKBACK_DAYS = 60', 'STORE_LIST_LOOKBACK_DAYS = 14'),
+    'the line every morning from the eighth day on (q96 store list)': (STORE_LIST_LINE, '(day - listed).days != STORE_LIST_OLD_DAYS + 1:', '(day - listed).days <= STORE_LIST_OLD_DAYS:'),
+    'the line a day early, at a week (q96 store list)': (STORE_LIST_LINE, '!= STORE_LIST_OLD_DAYS + 1:', '!= STORE_LIST_OLD_DAYS:'),
+    'a chain with no store list stopping the lines (q96 store list)': (STORE_LIST_LINE, 'if listed is None or (day - listed).days', 'if (day - listed).days'),
+    'the stop named a day early (q96 store list)': (STORE_LIST_LINE, 'listed + timedelta(days=STORE_LIST_LOOKBACK_DAYS)', 'listed + timedelta(days=STORE_LIST_LOOKBACK_DAYS - 1)'),
+    "the stop counted from the run's day (q96 store list)": (STORE_LIST_LINE, 'stops = listed + timedelta(', 'stops = day + timedelta('),
+    "the run's day given as the list's (q96 store list)": (STORE_LIST_LINE, '{listed.isoformat()}. The site goes on', '{day.isoformat()}. The site goes on'),
+    "the store lists' days not kept (q96 store list)": (STORE_LIST_RUN, 'lists[slug] = deps.archive.fetch_store_list(slug, day, raw)', 'deps.archive.fetch_store_list(slug, day, raw)'),
+    'the old store lists left out of the alerts (q96 store list)': (STORE_LIST_RUN, ', *_old_store_lists(lists, day)]', ']'),
+    "the age counted from today, not the run's day (q96 store list)": (STORE_LIST_RUN, '_old_store_lists(lists, day)]', '_old_store_lists(lists, now.astimezone(ISRAEL).date())]'),
 }
 
 

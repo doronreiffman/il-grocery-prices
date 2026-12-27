@@ -112,12 +112,13 @@ Levy's store copies of promotions left out for a RewardType 6 link, the first mo
 earlier count and its day ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 (1
 on 2026-12-25): a deal may be leaving its pages", q92: `shopper.history.gifts_passed`); the model's names' alerts, each
 a line (`shopper.release`: a release not used and why, the archive's names/ not read, the products without an English
-name passing 1,000, those with one falling). When anything fails it
-pings `/fail` with the error's name and text, MorningNotChecked included. A /fail body is cut to its first 100,000
-bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a character the cut would split is dropped.
-An event refused as bad (ValueError) sends no ping. A ping that fails is
-logged as a warning naming its kind (start, success or fail) and the run goes on: its outcome never hangs on
-healthchecks.io. The ping URL is a secret: no part of it reaches the log, the error's text included.
+name passing 1,000, those with one falling); and, last, a line for each chain whose latest store list is 8 days before
+the day, the first morning it is more than a week old, naming the list's day and the day the site stops updating if no
+newer one is stored (q96: `_old_store_lists`). When anything fails it pings `/fail` with the error's name and text,
+MorningNotChecked included. A /fail body is cut to its first 100,000 bytes of UTF-8, since healthchecks.io keeps the
+first 100 kB of a body; a character the cut would split is dropped. An event refused as bad (ValueError) sends no ping.
+A ping that fails is logged as a warning naming its kind (start, success or fail) and the run goes on: its outcome
+never hangs on healthchecks.io. The ping URL is a secret: no part of it reaches the log, the error's text included.
 
 The extract mode never pings. A chain whose prices extraction failed, or whose run Lambda killed (memory over the
 function's, or the timeout: then nothing goes up), shows in the site run as a missing table, unless an earlier run of
@@ -140,7 +141,7 @@ import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -149,7 +150,7 @@ from zoneinfo import ZoneInfo
 
 from botocore.config import Config as ClientConfig
 
-from basket.archive import S3Archive, kind_key, table_key
+from basket.archive import STORE_LIST_LOOKBACK_DAYS, S3Archive, kind_key, table_key
 from basket.basket_file import DEFAULT_BASKET
 from basket.build import RevisionNeeded
 from basket.chains import CARREFOUR_COLUMNS, SLUGS
@@ -195,6 +196,7 @@ FAIL_BYTES = 100_000  # a /fail ping's body: the error's name and text, cut to t
 PING_PATHS = {"start": "/start", "success": "", "fail": "/fail"}  # each ping's kind and its path after the URL
 S3_CONFIG = ClientConfig(max_pool_connections=UPLOAD_WORKERS)  # a connection for each upload worker
 ALERTED = "SiteAlert: the site went up, and:"  # the head of the /fail body for a run that published with alerts
+STORE_LIST_OLD_DAYS = 7  # a chain's latest store list up to this many days before the run's day is not yet old (q96)
 # What to do, said after the message of each refusal the build gives (the module's docstring, 2).
 WHAT_NOW = {
     RevisionNeeded: ("The site run never revises a published day: build the day by hand with a one-line reason to "
@@ -480,6 +482,25 @@ def _alerts(outcome) -> list[str]:
     return alerts
 
 
+def _old_store_lists(lists: Mapping[str, date | None], day: date) -> list[str]:
+    """A line for each chain whose latest store list became old this morning (q96). `lists` gives, by chain, the day
+    `fetch_store_list` found one, None for none. Old is STORE_LIST_OLD_DAYS + 1 days before `day`: the first morning
+    more than a week. While no newer list is stored the age grows by a day each morning, so the line comes on one
+    morning for each gap, with nothing kept between runs, and a rerun of that day gives it again. The line names the
+    list's day and the first day the look-back no longer reaches it, when the site stops updating."""
+    lines = []
+    for slug, listed in lists.items():
+        if listed is None or (day - listed).days != STORE_LIST_OLD_DAYS + 1:
+            continue
+        stops = listed + timedelta(days=STORE_LIST_LOOKBACK_DAYS)
+        lines.append(f"store list: {slug}: no store list stored for {(day - listed).days} days; the latest is of "
+                     f"{listed.isoformat()}. The site goes on with that list, so a store opened or closed since is not "
+                     f"counted. If no newer list is stored, the site stops updating on {stops.isoformat()}, for all five "
+                     'chains. This line comes on this morning only. What to do: docs/operations.md, "What a /fail email '
+                     'means".')
+    return lines
+
+
 def _names(outcome) -> dict:
     """The summary's `names` (the module's docstring): the release tried, the release used and the cause from the
     build's outcome, the counts from the site-day file as the pages show it (B12 stops a run whose block differs)."""
@@ -503,13 +524,14 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
     tables, raw, site, published = work / "tables", work / "raw", work / "site", work / "published"
     seconds: dict[str, float] = {}
     readings: dict[str, dict[str, int | None]] = {}   # each step's memory (q85)
+    lists: dict[str, date | None] = {}   # each chain's store list's day (q96)
     records = []
     try:
         for slug in SLUGS:
             if not deps.archive.fetch_table(slug, day, tables):
                 raise MissingTable(f"no table for chain {slug!r} on {day}: its extraction run did not run or did not "
                                    f"finish ({table_key(slug, day, 'prices.parquet')})")
-            deps.archive.fetch_store_list(slug, day, raw)  # None: build_day refuses the chain as NoStoreList
+            lists[slug] = deps.archive.fetch_store_list(slug, day, raw)  # None: build_day refuses it as NoStoreList
             deps.archive.fetch_manifests(slug, day, work / "manifests")
         read = deps.archive.fetch_history(day, tables)
         for slug in SLUGS:
@@ -574,7 +596,8 @@ def _basket(event: dict, deps: Deps, now: datetime, work: Path, day: date) -> di
             "forecasts": {"status": "none", "sha256": None, "on_time": None} if frozen is None else {
                 "status": frozen.status, "sha256": frozen.sha256, "on_time": frozen.on_time},
             "scored": [t.isoformat() for t in outcome.scored], "promotions_errors": dict(outcome.promotions_errors),
-            "alerts": _alerts(outcome), "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
+            "alerts": [*_alerts(outcome), *_old_store_lists(lists, day)],
+            "weighed": dict(outcome.weighed), "words": asdict(outcome.words),
             "names": _names(outcome), "seconds": seconds, "memory": readings}
 
 
