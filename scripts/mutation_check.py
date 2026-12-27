@@ -8221,6 +8221,18 @@ MUTATIONS = {
     "the store lists' days not kept (q96 store list)": (STORE_LIST_RUN, 'lists[slug] = deps.archive.fetch_store_list(slug, day, raw)', 'deps.archive.fetch_store_list(slug, day, raw)'),
     'the old store lists left out of the alerts (q96 store list)': (STORE_LIST_RUN, ', *_old_store_lists(lists, day)]', ']'),
     "the age counted from today, not the run's day (q96 store list)": (STORE_LIST_RUN, '_old_store_lists(lists, day)]', '_old_store_lists(lists, now.astimezone(ISRAEL).date())]'),
+    # Before the names' first monthly run (q90): a letter in every name, and a cause that can always be written
+    'an English name with no letter allowed (q90 readings)': (SHOP_READINGS, '    if not EN_LETTER.search(en):\n', '    if False:\n'),
+    'an English name of small letters alone refused (q90 readings)': (SHOP_READINGS, 'EN_LETTER = re.compile(r"[A-Za-z]")', 'EN_LETTER = re.compile(r"[A-Z]")'),
+    'an English name of capitals alone refused (q90 readings)': (SHOP_READINGS, 'EN_LETTER = re.compile(r"[A-Za-z]")', 'EN_LETTER = re.compile(r"[a-z]")'),
+    'a Hebrew name with no letter allowed (q90 readings)': (SHOP_READINGS, '    if not all(HE_LETTER.search(name) for name in he):\n', '    if False:\n'),
+    'one Hebrew name with a letter enough for all (q90 readings)': (SHOP_READINGS, '    if not all(HE_LETTER.search(name) for name in he):\n', '    if he and not any(HE_LETTER.search(name) for name in he):\n'),
+    'a Hebrew name with no letter kept, one by one (q90 readings)': (SHOP_READINGS, '        elif not HE_LETTER.search(name):\n', '        elif False:\n'),
+    'alef no letter (q90 readings)': (SHOP_READINGS, 'HE_LETTER = re.compile(r"[\\u05d0-', 'HE_LETTER = re.compile(r"[\\u05d1-'),
+    'tav no letter (q90 readings)': (SHOP_READINGS, 'HE_LETTER = re.compile(r"[\\u05d0-\\u05ea', 'HE_LETTER = re.compile(r"[\\u05d0-\\u05e9'),
+    'a small English letter none in a Hebrew name (q90 readings)': (SHOP_READINGS, 'u05eaA-Za-z]")', 'u05eaA-Z]")'),
+    'an English capital none in a Hebrew name (q90 readings)': (SHOP_READINGS, 'u05eaA-Za-z]")', 'u05eaa-z]")'),
+    "a cause's barcode written as it came (q90 readings)": (SHOP_READINGS, 'barcode {barcode!r} out of order', 'barcode {barcode} out of order'),
 }
 
 

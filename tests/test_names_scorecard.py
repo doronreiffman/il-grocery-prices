@@ -804,7 +804,7 @@ def test_the_rules_in_print_are_every_rule_an_answer_can_break():
     rules |= {worded(node, module) for function in (module.text_problems, module.input_problems)
               for node in appended(function)}
     rules |= {worded(node.elts[0], module) for node in returned(module.he_problems) if node.elts}
-    assert len(rules) == 25                                                                   # the premise
+    assert len(rules) == 27                                                                   # the premise
     page = {worded(node, module) for node in ast.walk(ast.parse(inspect.getsource(module.page_problems)))
             if isinstance(node, ast.JoinedStr)}
     assert page == {"a never phrase: {}", "the word {}"}

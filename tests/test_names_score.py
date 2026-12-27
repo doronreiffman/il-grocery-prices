@@ -1545,7 +1545,7 @@ def test_a_held_out_command_that_stops_prints_no_search(tmp_path, monkeypatch, c
     tuning = ["--data", str(made.data), "score", "--half", "tuning", "--checkout", str(checkout), "--rows", "C",
               "--extras", str(unread), "--release", str(release)]
     assert main(tuning, head=_heads(checkout), status=_statuses(checkout), now=lambda: NOW) == 1
-    assert f"{names}: line 3: barcode {LOAF} out of order or twice; " in capsys.readouterr().err     # the reader's own
+    assert f"{names}: line 3: barcode {LOAF!r} out of order or twice; " in capsys.readouterr().err   # the reader's own
     # a snapshot with a line of no kind it holds
     snapshot = made.shown / "snapshot.jsonl.gz"
     whole = snapshot.read_bytes()

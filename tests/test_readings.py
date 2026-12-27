@@ -24,12 +24,14 @@ SIZE_SHAPE = "size: not an object of amount and unit, both strings"
 NOT_PLAIN = "size: amount not a plain decimal"
 EN_LENGTH = "en: not 3 to 60 characters"
 EN_SET = "en: a character outside its set"
+EN_LETTER = "en: no letter"
 JOINS = "en: ends on a joining word"
 WEB = "en: a web address"
 WEIGHT = "en: a weight or a volume after a number"
 HE_MANY = "he: more than three names"
 HE_LENGTH = "he: a name not 2 to 30 characters"
 HE_SET = "he: a character outside its set"
+HE_LETTER = "he: a name with no letter"
 ALIKE = "he: two names alike once normalised"
 BRAND_LENGTH = "brand: over 30 characters"
 BRAND_SET = "brand: a character outside its set"
@@ -125,6 +127,13 @@ def test_from_answer(answer, expected):
     (_reading(en=EVERY_EN_CHARACTER), []),
     (_reading(en="Café latte"), [EN_SET]),
     (_reading(en="Milk; bread"), [EN_SET]),
+    # en: a letter somewhere in it (q90): a blank name, or one of digits and signs alone, is no name
+    (_reading(en="   "), [EN_LETTER]),
+    (_reading(en="100%"), [EN_LETTER]),
+    (_reading(en="- 7 -"), [EN_LETTER]),
+    (_reading(en=""), [EN_LENGTH, EN_LETTER]),
+    (_reading(en="7 x"), []),
+    (_reading(en="7 X"), []),
     # en: whole English, its last word no joining word, in any case
     *[(_reading(en=f"Gift set {word}"), [JOINS])
       for word in ("a", "an", "and", "&", "for", "in", "of", "on", "or", "the", "to", "with")],
@@ -161,6 +170,13 @@ def test_from_answer(answer, expected):
     (_reading(he=("ק" * 31,)), [HE_LENGTH]),
     (_reading(he=(EVERY_HE_CHARACTER,)), []),
     (_reading(he=("הד&שולדרס",)), []),                  # "&": the owner, 15 December 2026
+    # he: a letter, Hebrew or English, in every name (q90)
+    (_reading(he=("  ",)), [HE_LETTER]),
+    (_reading(he=("קוטג", '""')), [HE_LETTER]),
+    (_reading(he=("5%",)), [HE_LETTER]),
+    (_reading(he=("5א", "5ת", "5a")), []),
+    (_reading(he=("5z", "5A", "5Z")), [ALIKE]),
+    (_reading(brand="1664"), []),                        # a brand may be a number: 1664 is a beer
     (_reading(he=("קוטג!",)), [HE_SET]),
     (_reading(he=("קוטג\u05f3",)), [HE_SET]),            # the geresh, U+05F3: outside the set
     (_reading(he=("קוטג'", "קוטג")), [ALIKE]),           # the quote mark dropped
@@ -250,6 +266,10 @@ LONG_AND_SPACED = "גבינה" + " " * 26 + "לבנה"       # 35 characters; "�
     ((EVERY_HE_CHARACTER,), (EVERY_HE_CHARACTER,), ()),
     (("קוטג\u0007", "<b>"), (), (("קוטג\u0007", HE_SET), ("<b>", HE_SET))),
     (("!",), (), (("!", HE_LENGTH),)),                          # two rules: the first, its length, names it
+    # a name with no letter (q90): named so before it is compared with any other, and it takes no place of the three
+    (("  ", '""', "גבינה"), ("גבינה",), (("  ", HE_LETTER), ('""', HE_LETTER))),
+    (("5%", "קוטג", "גבינה", "חלב"), ("קוטג", "גבינה", "חלב"), (("5%", HE_LETTER),)),
+    (("7!",), (), (("7!", HE_SET),)),                           # two rules: its set names it
     # a name equal to a published one, once normalised
     (("גבינה לבנה", "קוטג 5%", "קוטג רזה"), ("גבינה לבנה", "קוטג רזה"), (("קוטג 5%", PUBLISHED),)),
     (("שמנ זית",), (), (("שמנ זית", PUBLISHED),)),               # a final letter
@@ -270,7 +290,7 @@ def test_hebrew_names_leave_out_each_name_that_breaks_a_rule(he, kept, left_out)
     """A reading's Hebrew names judged one by one against the product's published names (the owner, 15 December
     2026, after the first tuning pass): each name that breaks a rule of its own is left out and named with that rule,
     as text_problems and he_problems word it, in the reading's order; a name of two rules is named by the first of
-    length, set, published, alike. Two names alike keep the first of those left, and more than three keep the first
+    length, set, no letter, published, alike. Two names alike keep the first of those left, and more than three keep the first
     three of those left. The names kept pass every Hebrew rule, so a reading with them fails none, and a reading whose
     Hebrew names pass every rule loses none. The published names may come as any iterable, read once."""
     reading = _reading(he=he)
@@ -410,8 +430,8 @@ A, B = _line("7290000000017"), _line("7290000000024")
     (_body(A, head=_head(2)), "line 1 counts 2 lines; 1 follow"),
     (_body(A, B, head=_head(1)), "line 1 counts 1 lines; 2 follow"),
     (_body(A, head=_head(0)), "line 1 counts 0 lines; 1 follow"),
-    (_body(B, A), "line 3: barcode 7290000000017 out of order or twice"),
-    (_body(A, A), "line 3: barcode 7290000000017 out of order or twice"),
+    (_body(B, A), "line 3: barcode '7290000000017' out of order or twice"),
+    (_body(A, A), "line 3: barcode '7290000000017' out of order or twice"),
     (_body(A, "[1]"), "line 3: not an object with a barcode"),
     (_body("not json"), "line 2: not an object with a barcode"),
     (_body({key: value for key, value in A.items() if key != "barcode"}), "line 2: not an object with a barcode"),
@@ -420,6 +440,16 @@ A, B = _line("7290000000017"), _line("7290000000024")
 def test_read_names_file_contract(body, reason):
     with pytest.raises(BadNamesFile, match=re.escape(reason)):
         read_names_file(body, {A["barcode"]: _covered(A["barcode"]), B["barcode"]: _covered(B["barcode"])})
+
+
+def test_a_cause_can_be_written_whatever_the_barcode_holds():
+    """A names file altered by hand can hold half of a surrogate pair, which UTF-8 cannot carry: the cause goes into the
+    run's summary and an alert, so it names such a barcode by its escape (q90)."""
+    line = json.dumps(B | {"barcode": "x"}, ensure_ascii=False).replace('"x"', '"\\ud800"')
+    body = _body(head=_head(2)) + (line + "\n").encode("utf-8") * 2
+    with pytest.raises(BadNamesFile, match="out of order or twice") as raised:
+        read_names_file(body, {})
+    assert "'\\ud800'" in str(raised.value) and str(raised.value).encode("utf-8")
 
 
 def _many(count, failing):
