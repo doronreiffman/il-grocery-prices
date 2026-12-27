@@ -228,7 +228,7 @@ All on the Mac, DuckDB at 2 threads and 1,200 MB, building 30 November 2026. Sec
 - **Memory at 91 days falls little: 86 MiB.** The sort still reaches DuckDB's 1,200 MB, later (at about day 75, not day 30), and DuckDB holds what its limit lets it. The sort shrinks by less than the promotions' bytes because a column that is NULL on past rows still takes its fixed room in each sorted row, and the price is a column more. At 30 days the peak falls 252 MiB.
 - **With a 600 MB limit on the pass's DuckDB as well,** at 91 days: peak 875 MiB, the pass 202.9 s, spill files 654 MiB (measured, one run; 10 s more is inside the 5% spread between runs).
 - **Lambda's seconds** are the Mac's times 1.6 to 1.7, the ratio of the mornings since 26 November. Whether the ratio holds for the work that remains is UNVERIFIED until the first morning.
-- **Lambda's `Max Memory Used`** read 2,013 MB on 30 November, about 550 MiB above the Mac's peak for reasons not known. What it reads after the change is UNVERIFIED. The owner's bar is 2,700 MB.
+- **Lambda's `Max Memory Used`** read 2,013 MB on 30 November, about 550 MiB above the Mac's peak for reasons not known. What it reads after the change is UNVERIFIED. The owner's bar was 2,700 MB then; it is 3,500 since 24 December 2026.
 
 ## Shipping, and going back
 
