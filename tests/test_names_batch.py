@@ -257,9 +257,9 @@ def readings_file(data: Path, run_id: str, lines) -> FileRef:
     return FileRef(path.relative_to(data).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def released(data: Path, release_id: str, shown: FileRef, brands: FileRef, **changed) -> None:
-    """A release put earlier, as its put leaves it under --data: of the two runs whose readings files are given;
-    `changed` the shown run's prompt, schema or model, when not today's."""
+def released(data: Path, release_id: str, shown: FileRef, brands: FileRef, base: str | None = None, **changed) -> None:
+    """A release put earlier, as its put leaves it under --data: of the two runs whose readings files are given, its
+    names file the shown run's; `changed` the shown run's prompt, schema or model, when not today's."""
     runs = [ref.key.removesuffix("readings.jsonl") for ref in (shown, brands)]
     marks = {"shown": {**fingerprints(OPUS), **changed}, "brands": fingerprints(SONNET)}
     found = ReleaseFile(id=release_id, schema=1, names_on=True, shown=True, held=(),
@@ -268,7 +268,7 @@ def released(data: Path, release_id: str, shown: FileRef, brands: FileRef, **cha
                                "records": [FileRef(f"{folder}record.json", "c" * 64) for folder in runs],
                                "answers": [FileRef(f"{folder}answers.jsonl.gz", "d" * 64) for folder in runs],
                                "readings": [shown, brands]},
-                        fingerprints=marks, made_at=NOW.isoformat(), base=None)
+                        fingerprints=marks, made_at=NOW.isoformat(), base=base)
     (data / "names" / "releases").mkdir(parents=True, exist_ok=True)
     (data / "names" / "releases" / f"{release_id}.json").write_bytes(release_body(found))
 

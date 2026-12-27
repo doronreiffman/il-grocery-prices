@@ -154,7 +154,7 @@ RULES = {
     "size: amount not a plain decimal": "a size that is not a plain number",
     "en: not 3 to 60 characters": "an English name too short or too long",
     "en: a character outside its set": "a character not allowed in the English name",
-    "en: no letter": "an English name with no letter in it",
+    "en: no English letter": "an English name with no English letter in it",
     "en: ends on a joining word": "an English name that stops at a joining word, such as \"with\"",
     "en: a web address": "a web address in the English name",
     "en: a weight or a volume after a number": "a weight or a volume in the English name",

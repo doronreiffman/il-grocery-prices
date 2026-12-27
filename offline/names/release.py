@@ -34,10 +34,12 @@ section 2). `merge_into` holds the run folder's lock (`names.batch._lock`) and w
 
 What the released runs have read (`last_readings`, q90), for a batch of the products left. The names in use come from
 the runs of the releases under --data's names/releases/, back to the last one of another prompt, schema or model, after
-which a run read every product again (`merge_into` carries nothing over it). So their readings files of the role, each
-once, the oldest release's first, are the last readings. A run no release names is not among them, since no name it
-gave is in use; nor are the runs after the one a later release goes back to, whose names file holds none of theirs.
-Each is the very file its release names, by SHA-256.
+which a run read every product again (`previous_names` gives a merge nothing of another prompt's). So their readings
+files of the role, each once, the oldest release's first, are the last readings. A run no release names is not among
+them, since no name it gave is in use. A release that names a names file an earlier one named goes back to that file's
+names, or on to them again, so the runs counted then are the last readings, whatever came between. Each file is the
+very one its release names, by SHA-256; and a release made over one that is not under --data is refused, since that
+one's runs would be paid for again.
 
 A run's files (`put_run`), under names/runs/<Israel day>/<run id>/ (`run_prefix`, the day and the id the record
 gives). Put by name, never by the folder's listing: record.json, answers.jsonl.gz and readings.jsonl, and for a shown
@@ -350,18 +352,26 @@ def local_release(data: Path) -> ReleaseFile | None:
 
 def last_readings(data: Path, role: str) -> tuple[list[LastReading], list[FileRef]]:
     """The readings of the runs of `role`, "shown" or "brands", that the releases under --data name (the module's
-    docstring), and the files they are in; ReleaseRefused for a file that is not there or not the one named."""
+    docstring), and the files they are in; ReleaseRefused for a file that is not there or not the one named, and for a
+    release whose base is not there."""
     refs: list[FileRef] = []
     marks = None
-    for text in sorted(local_ids(data), key=parse_id):
+    counted = {}                                    # by names file: the refs and marks when a release first named it
+    ids = local_ids(data)
+    for text in sorted(ids, key=parse_id):
         release = read_release((data / RELEASES / f"{text}.json").read_bytes())
+        if release.base is not None and release.base not in ids:
+            raise ReleaseRefused(f"release {release.id} was made over {release.base}, which is not under "
+                                 f"{data / RELEASES}: sync first (scripts/sync.sh); nothing was sent")
+        names = release.files["names"]
+        if names in counted:
+            refs, marks = counted[names]
         if release.fingerprints[role] != marks:
             refs, marks = [], release.fingerprints[role]
         ref = release.files["readings"][RELEASED.index(role)]
-        if ref in refs:                             # a release over the same runs, or one gone back to older ones
-            del refs[refs.index(ref) + 1:]
-        else:
-            refs.append(ref)
+        if ref not in refs:
+            refs = [*refs, ref]                     # a new list: `counted` keeps the old ones
+        counted[names] = refs, marks
     found = []
     for ref in refs:
         path = data / ref.key

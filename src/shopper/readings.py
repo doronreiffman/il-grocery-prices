@@ -186,7 +186,7 @@ def text_problems(reading: Reading) -> list[str]:
     if not EN_SET.fullmatch(en):
         problems.append("en: a character outside its set")
     if not EN_LETTER.search(en):
-        problems.append("en: no letter")
+        problems.append("en: no English letter")
     words = en.split()
     if words and words[-1].lower() in JOINING:
         problems.append("en: ends on a joining word")

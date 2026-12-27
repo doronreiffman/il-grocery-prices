@@ -248,16 +248,42 @@ def test_the_last_readings_stop_at_another_prompt(tmp_path):
     assert barcodes(tmp_path, BRANDS) == [code(5), code(1)]          # the brands' prompt and model never changed
 
 
-def test_a_release_gone_back_to_older_runs_leaves_the_later_ones_unread(tmp_path):
-    """A bad month's run undone by a release over the month before's: that release's names file holds none of the bad
-    run's names, so the products it read are to be read again."""
-    good, bad, brands = (readings_file(tmp_path, name, last(role, model, (n,))) for name, role, model, n in
-                         (("a", SHOWN, OPUS, 1), ("c", SHOWN, OPUS, 2), ("b", BRANDS, SONNET, 1)))
-    released(tmp_path, "2026-11-20.1", good, brands)
-    released(tmp_path, "2026-12-01.1", bad, brands)
+@pytest.mark.parametrize("history, counted", [
+    ("12", "12"),
+    ("1122", "12"),               # each named again, as by a name held
+    ("121", "1"),                 # a bad month's run undone: its products are to be read again
+    ("1212", "12"),               # and taken after all
+    ("12313", "123"),             # back two, then on to the newest
+    ("12132", "12"),              # back, a new month over the older names, then the month that was dropped
+    ("12p2", "12"),               # another prompt tried, every product read again, and given up
+    ("p1", "1"),
+])
+def test_the_last_readings_are_the_runs_the_names_in_use_come_from(tmp_path, history, counted):
+    """A release that names a names file named before goes back, or on, to the names of that file, whatever came
+    between: the runs it was merged from are read, oldest first, and no other. `history` gives each release's runs,
+    1 to 3 or p, a run of another prompt; each reads one product."""
+    number = {"1": 1, "2": 2, "3": 3, "p": 4}
+    other = {"p": {"prompt": "0" * 64}}
+    runs = {name: (readings_file(tmp_path, f"s{name}", last(SHOWN, OPUS, (number[name],), **other.get(name, {}))),
+                   readings_file(tmp_path, f"b{name}", last(BRANDS, SONNET, (number[name],)))) for name in set(history)}
+    for place, name in enumerate(history, start=1):
+        released(tmp_path, f"2026-12-01.{place}", *runs[name], **other.get(name, {}))
+    expected = [code(number[name]) for name in counted]
+    assert barcodes(tmp_path, SHOWN) == expected and last_readings(tmp_path, SHOWN)[1] == [runs[n][0] for n in counted]
+    if history != "p1":                                              # there the brands' prompt never changed
+        assert barcodes(tmp_path, BRANDS) == expected
+
+
+def test_the_last_readings_want_every_release_since_the_first(tmp_path):
+    """A folder that lacks an earlier release would leave its runs' products unread, and paid for again."""
+    first, second = ((readings_file(tmp_path, f"s{n}", last(SHOWN, OPUS, (n,))),
+                      readings_file(tmp_path, f"b{n}", last(BRANDS, SONNET, (n,)))) for n in (1, 2))
+    released(tmp_path, "2026-12-01.1", *second, base="2026-11-20.1")
+    with pytest.raises(ReleaseRefused, match=r"release 2026-12-01.1 was made over 2026-11-20.1, which is not under .*: "
+                                             r"sync first \(scripts/sync.sh\); nothing was sent"):
+        last_readings(tmp_path, SHOWN)
+    released(tmp_path, "2026-11-20.1", *first)
     assert barcodes(tmp_path, SHOWN) == [code(1), code(2)]
-    released(tmp_path, "2026-12-02.1", good, brands)
-    assert barcodes(tmp_path, SHOWN) == [code(1)] and last_readings(tmp_path, SHOWN)[1] == [good]
 
 
 def test_the_last_readings_are_the_very_files_the_releases_name(tmp_path):

@@ -24,7 +24,7 @@ SIZE_SHAPE = "size: not an object of amount and unit, both strings"
 NOT_PLAIN = "size: amount not a plain decimal"
 EN_LENGTH = "en: not 3 to 60 characters"
 EN_SET = "en: a character outside its set"
-EN_LETTER = "en: no letter"
+EN_LETTER = "en: no English letter"
 JOINS = "en: ends on a joining word"
 WEB = "en: a web address"
 WEIGHT = "en: a weight or a volume after a number"
@@ -132,6 +132,7 @@ def test_from_answer(answer, expected):
     (_reading(en="100%"), [EN_LETTER]),
     (_reading(en="- 7 -"), [EN_LETTER]),
     (_reading(en=""), [EN_LENGTH, EN_LETTER]),
+    (_reading(en="חלב תנובה"), [EN_SET, EN_LETTER]),     # letters, but none of them English
     (_reading(en="7 x"), []),
     (_reading(en="7 X"), []),
     # en: whole English, its last word no joining word, in any case
