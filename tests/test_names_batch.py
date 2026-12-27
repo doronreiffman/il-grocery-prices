@@ -14,7 +14,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,6 +38,7 @@ from names.prompt import (EXAMPLES, FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256, 
                           input_fingerprint, user_turn)
 from names.searches import ordered
 from shopper.readings import UNITS, ReadingInput, from_answer, he_problems, input_problems, text_problems
+from shopper.release import FileRef, ReleaseFile, release_body
 
 DAY = date(2026, 11, 23)
 NOW = datetime(2026, 11, 26, 22, 30, tzinfo=timezone.utc)      # 00:30 on 27 November in Israel
@@ -245,6 +246,31 @@ def last(role, model=OPUS, numbers=(1,), **changed) -> list[LastReading]:
     marks = {**fingerprints(model), **changed}
     return [LastReading(code(n), role, {"input": input_fingerprint(given(snap(numbers), code(n))), **marks})
             for n in numbers]
+
+
+def readings_file(data: Path, run_id: str, lines) -> FileRef:
+    """A run's readings file under --data, a line for each of `lines` (LastReading), named as a release names it."""
+    path = data / "names" / "runs" / "2026-11-20" / run_id / "readings.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(json.dumps({"barcode": entry.barcode, "role": entry.role, "answer": ANSWER,
+                                        "fingerprints": dict(entry.fingerprints)}) + "\n" for entry in lines))
+    return FileRef(path.relative_to(data).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def released(data: Path, release_id: str, shown: FileRef, brands: FileRef, **changed) -> None:
+    """A release put earlier, as its put leaves it under --data: of the two runs whose readings files are given;
+    `changed` the shown run's prompt, schema or model, when not today's."""
+    runs = [ref.key.removesuffix("readings.jsonl") for ref in (shown, brands)]
+    marks = {"shown": {**fingerprints(OPUS), **changed}, "brands": fingerprints(SONNET)}
+    found = ReleaseFile(id=release_id, schema=1, names_on=True, shown=True, held=(),
+                        files={"names": FileRef(f"{runs[0]}names.jsonl", "a" * 64),
+                               "snapshot": FileRef(f"{runs[0]}snapshot.jsonl.gz", "b" * 64),
+                               "records": [FileRef(f"{folder}record.json", "c" * 64) for folder in runs],
+                               "answers": [FileRef(f"{folder}answers.jsonl.gz", "d" * 64) for folder in runs],
+                               "readings": [shown, brands]},
+                        fingerprints=marks, made_at=NOW.isoformat(), base=None)
+    (data / "names" / "releases").mkdir(parents=True, exist_ok=True)
+    (data / "names" / "releases" / f"{release_id}.json").write_bytes(release_body(found))
 
 
 class Saves:
@@ -486,6 +512,18 @@ def test_the_last_slice_sent_ends_the_run_whatever_its_share(tmp_path):
     low = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 1000}
     made = go(FakeClient({code(n): succeeded(usage=low) for n in (1, 2)}), tmp_path, numbers=(1, 2))
     assert made.ended == "sent"
+
+
+def test_a_run_with_nothing_to_send_leaves_every_file(tmp_path):
+    """A check with no name in doubt sends nothing (q90): it ends "sent" with an answers file and a readings file that
+    hold no line, so the steps after it read it as any whole run, and nothing is asked of the API."""
+    fake = FakeClient()
+    made = go(fake, tmp_path, numbers=())
+    assert made.ended == "sent" and fake.calls == [] and record_of(made.folder)["sent"] == 0
+    assert sorted(path.name for path in made.folder.iterdir()) == ["answers.jsonl.gz", "batches.json", "lock",
+                                                                   "readings.jsonl", "record.json", "requests.jsonl"]
+    assert (made.folder / "readings.jsonl").read_bytes() == b"" and custom_ids(made.folder) == []
+    assert (made.folder / "answers.jsonl.gz").read_bytes() == gzip.compress(b"", mtime=0)
 
 
 # the counts, eight at a time
@@ -875,12 +913,105 @@ def test_collect_refuses_a_dirty_tree_or_another_commit(tmp_path):
         waiting(made.folder, commit="f" * 40, clean=True)
 
 
-def test_a_stopped_run_is_not_collected(tmp_path):
-    low = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 1000}
-    made = go(FakeClient({code(1): succeeded(usage=low)}), tmp_path, numbers=(1, 2), cap=1)
+# a stopped run, gone on with under a new --max-usd (the owner, 27 December 2026)
+
+NOT_CACHED = {"input_tokens": 70, "output_tokens": 80, "cache_read_input_tokens": 0,
+              "cache_creation_input_tokens": 1000}
+
+
+def go_on(fake, folder, max_usd, **kwargs):
+    return collect(fake, waiting(folder, commit=COMMIT, clean=True, max_usd=max_usd), sleep=Sleeps(), **kwargs)
+
+
+def test_a_stopped_run_is_not_collected_without_a_new_max_usd(tmp_path):
+    made = go(FakeClient({code(1): succeeded(usage=NOT_CACHED)}), tmp_path, numbers=(1, 2), cap=1)
     assert made.ended.startswith("stopped: ")
-    with pytest.raises(Refused, match="not waiting"):
+    with pytest.raises(Refused, match=r"not waiting.*to go on with a stopped run, give --max-usd.*nothing was sent"):
         waiting(made.folder, commit=COMMIT, clean=True)
+
+
+def test_a_run_stopped_at_its_ceiling_goes_on_under_a_new_one(tmp_path):
+    """The products left are sent and no other, what was read is kept, and the run ends whole, as if it had never
+    stopped; the record keeps the ceiling now in force and each stop gone on from."""
+    fake = FakeClient()
+    made = go(fake, tmp_path, max_usd=ONE)
+    assert made.ended.startswith("stopped: the next product's reserve") and fake.created() == [[code(1)]]
+    share = made.record["cache_share"]
+    done = go_on(fake, made.folder, Decimal("5"))
+    assert done.ended == "sent" and fake.created() == [[code(1)], [code(2), code(3)]]
+    assert [line["barcode"] for line in lines_of(made.folder / "readings.jsonl")] == [code(1), code(2), code(3)]
+    assert custom_ids(made.folder) == [code(1), code(2), code(3)]
+    record = record_of(made.folder)
+    assert record == done.record and record["sent"] == 3 and Decimal(record["spent_usd"]) == 3 * SPENT
+    assert record["max_usd"] == "5"
+    assert record["stops"] == [{"ended": made.ended, "max_usd": str(ONE), "spent_usd": str(SPENT),
+                                "cache_share": share}]
+
+
+def test_the_new_ceiling_counts_what_the_run_has_spent(tmp_path):
+    fake = FakeClient()
+    folder = go(fake, tmp_path, max_usd=ONE).folder
+    again = go_on(fake, folder, SPENT + ONE)                       # room for one more product, to the cent's last digit
+    assert fake.created() == [[code(1)], [code(2)]] and again.ended.startswith("stopped: the next product's reserve")
+    least = go_on(fake, folder, 2 * SPENT + ONE - Decimal("1e-9"))
+    assert len(fake.created()) == 2 and least.ended.startswith("stopped: the next product's reserve")
+    assert [stop["max_usd"] for stop in least.record["stops"]] == [str(ONE), str(SPENT + ONE)]      # each kept
+    before = (folder / "record.json").read_bytes()
+    for spent_or_less in (2 * SPENT, SPENT):
+        with pytest.raises(Refused, match="has spent .*nothing was sent"):
+            waiting(folder, commit=COMMIT, clean=True, max_usd=spent_or_less)
+    assert (folder / "record.json").read_bytes() == before
+
+
+def test_a_run_stopped_for_its_cache_share_goes_on_and_is_judged_again(tmp_path):
+    """The share it stopped for is behind it; the next slice's stops it again."""
+    fake = FakeClient({code(n): succeeded(usage=NOT_CACHED) for n in (1, 2)})
+    folder = go(fake, tmp_path, numbers=range(1, 5), cap=1).folder
+    assert fake.created() == [[code(1)]]
+    again = go_on(fake, folder, Decimal("5"))                      # the same ceiling will do: it is given by hand
+    assert fake.created() == [[code(1)], [code(2)]] and "under half" in again.ended
+    assert go_on(fake, folder, Decimal("5")).ended == "sent" and fake.created()[2:] == [[code(3)], [code(4)]]
+
+
+def test_a_run_gone_on_with_can_wait_and_be_collected_under_its_new_ceiling(tmp_path):
+    fake = FakeClient()
+    folder = go(fake, tmp_path, numbers=range(1, 5), max_usd=ONE, cap=2).folder
+    fake.polls = 10 ** 6
+    assert go_on(fake, folder, Decimal("5")).ended == "waiting" and fake.created()[1:] == [[code(2), code(3)]]
+    with pytest.raises(Refused, match="--max-usd goes with a stopped run.*nothing was sent"):
+        waiting(folder, commit=COMMIT, clean=True, max_usd=Decimal("9"))
+    fake.polls = 0
+    done = collect(fake, waiting(folder, commit=COMMIT, clean=True), sleep=Sleeps())
+    assert done.ended == "sent" and fake.created()[2:] == [[code(4)]]
+
+
+def test_a_stopped_run_whose_going_on_fails_before_it_sends_is_as_it_was(tmp_path):
+    fake = FakeClient()
+    folder = go(fake, tmp_path, max_usd=ONE).folder
+    before = {path.name: path.read_bytes() for path in folder.iterdir()}
+    fake.lost = {f"raw count {fake.kinds().count('raw count') + 1}"}
+    with pytest.raises(Lost):
+        go_on(fake, folder, Decimal("5"))
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
+    assert go_on(fake, folder, Decimal("5")).ended == "sent"
+
+
+def test_a_stopped_run_is_refused_as_a_waiting_one_is(tmp_path):
+    five = Decimal("5")
+    folder = go(FakeClient(), tmp_path, max_usd=ONE).folder
+    with pytest.raises(Refused, match="uncommitted changes"):
+        waiting(folder, commit=COMMIT, clean=False, max_usd=five)
+    with pytest.raises(Refused, match="another commit"):
+        waiting(folder, commit="f" * 40, clean=True, max_usd=five)
+    with hold(folder), pytest.raises(Refused, match="another process"):
+        waiting(folder, commit=COMMIT, clean=True, max_usd=five)
+    whole = go(FakeClient(), tmp_path / "whole").folder
+    with pytest.raises(Refused, match=r"--max-usd goes with a stopped run.*ended: sent.*nothing was sent"):
+        waiting(whole, commit=COMMIT, clean=True, max_usd=five)
+    record = record_of(folder)
+    (folder / "record.json").write_text(json.dumps({**record, "batches": [*record["batches"], "msgbatch_other"]}))
+    with pytest.raises(Refused, match="the two files disagree"):
+        waiting(folder, commit=COMMIT, clean=True, max_usd=five)
 
 
 def test_a_run_stopped_while_its_batch_is_out_is_collected(tmp_path):
@@ -1279,8 +1410,7 @@ def test_names_batch_runs_then_collects(tmp_path, capsys):
     record = record_of(folder)
     assert record["role"] == "compare" and record["model"] == OPUS and record["commit"] == COMMIT
     assert record["arguments"] == {"model": "opus", "products": "all", "max_usd": "5", "role": "compare", "slice": 2,
-                                   "dry_run": False, "read_all": False, "last_readings": None,
-                                   "last_readings_sha256": None}
+                                   "dry_run": False, "read_all": False, "last_readings": []}
     dirty = {**options, "status": lambda path, paths=(): "?? notes.txt\n", "connect": no_key}
     assert main(["--data", str(data), "batch", "--collect", str(folder)], **dirty) == 1
     assert "uncommitted changes" in capsys.readouterr().err
@@ -1303,15 +1433,13 @@ def test_names_batch_refuses_before_the_key_is_read(tmp_path, capsys):
     assert main(run_argv, status=clean, **options) == 1
     assert "no --max-usd" in capsys.readouterr().err
     assert main([*run_argv, "--max-usd", "5", "--role", "shown"], status=clean, **options) == 1
-    assert "no last readings of role shown" in capsys.readouterr().err
-    readings = tmp_path / "readings.jsonl"
-    readings.write_text("".join(json.dumps({"barcode": entry.barcode, "role": entry.role, "answer": ANSWER,
-                                            "fingerprints": dict(entry.fingerprints)}) + "\n"
-                                for entry in last("shown", prompt="0" * 64)))
-    assert main([*run_argv, "--max-usd", "5", "--role", "shown", "--last-readings", str(readings)], status=clean,
-                **options) == 1
+    assert ("a shown run: no last readings of role shown (no release under --data: sync first, scripts/sync.sh, unless "
+            "this is the first run, which reads every product); give --read-all") in capsys.readouterr().err
+    released(data, "2026-11-20.1", readings_file(data, "a", last("shown", prompt="0" * 64)),
+             readings_file(data, "b", last("brands", SONNET)), prompt="0" * 64)
+    assert main([*run_argv, "--max-usd", "5", "--role", "shown"], status=clean, **options) == 1
     assert "prompt fingerprint differs" in capsys.readouterr().err
-    assert not (data / "names" / "runs").exists()
+    assert [path.name for path in (data / "names" / "runs").iterdir()] == ["2026-11-20"]         # no new run
 
 
 def test_names_batch_refuses_a_prompt_off_the_freeze_before_the_key_is_read(tmp_path, monkeypatch, capsys):
@@ -1341,23 +1469,51 @@ def test_names_batch_refuses_a_role_s_other_model_before_the_key_is_read(tmp_pat
     assert not (data / "names" / "runs").exists()
 
 
-def test_the_last_readings_choose_pending_and_are_recorded(tmp_path, capsys):
-    data = write_data(tmp_path)
-    readings = tmp_path / "readings.jsonl"
-    readings.write_text("".join(json.dumps({"barcode": entry.barcode, "role": entry.role, "answer": ANSWER,
-                                            "fingerprints": dict(entry.fingerprints)}) + "\n"
-                                for entry in last("shown", numbers=(1, 2, 3, 4))[:2]))
-    snapshot = snap((1, 2, 3, 4))
-    for entry in last("shown", numbers=(1, 2)):          # the premise: the same inputs as the data's snapshot
+def test_pending_is_what_no_release_s_run_has_read(tmp_path, capsys):
+    """Two months' runs, each in its release: product 1 read in the first, 2 and 3 in the second, whose inputs have
+    grown for 3 since; 4 read by no run of a release, though a run no release names read it. The brands runs read
+    less, and a brands run asks for its own."""
+    data, snapshot = write_data(tmp_path), snap((1, 2, 3, 4))
+    one, two, three, four = last("shown", numbers=(1, 2, 3, 4))
+    for entry in (one, two, three, four):                # the premise: the same inputs as the data's snapshot
         assert entry.fingerprints["input"] == input_fingerprint(given(snapshot, entry.barcode))
-    fake = FakeClient()
-    argv = ["--data", str(data), "batch", "--model", "opus", "--products", "pending", "--max-usd", "5", "--role",
-            "shown", "--last-readings", str(readings)]
+    grown = LastReading(three.barcode, "shown", {**three.fingerprints, "input": "0" * 64})
+    first = readings_file(data, "a", [one, three]), readings_file(data, "b", last("brands", SONNET, (1,)))
+    second = readings_file(data, "c", [two, grown]), readings_file(data, "d", last("brands", SONNET, (3,)))
+    readings_file(data, "e", [four])
+    released(data, "2026-11-20.1", *first)
+    released(data, "2026-11-21.1", *second)
+    options = {"head": lambda path: COMMIT, "status": lambda path, paths=(): "", "sleep": Sleeps()}
+    for minute, model, role, asked, place in ((0, "opus", "shown", (3, 4), 0), (1, "sonnet", "brands", (2, 4), 1)):
+        fake, made = FakeClient(), NOW + timedelta(minutes=minute)
+        argv = ["--data", str(data), "batch", "--model", model, "--products", "pending", "--max-usd", "5", "--role",
+                role]
+        assert main(argv, now=lambda: made, connect=lambda: fake, **options) == 0       # noqa: B023
+        assert fake.created() == [[code(n) for n in asked]]
+        folder = sorted((data / "names" / "runs" / "2026-11-27").iterdir())[-1]
+        assert record_of(folder)["arguments"]["last_readings"] == [
+            {"key": pair[place].key, "sha256": pair[place].sha256} for pair in (first, second)]
+
+
+def test_pending_goes_with_a_release_s_roles_alone(tmp_path, capsys):
+    # no release names a comparison run, so every product would be pending, at the full run's price
+    data = write_data(tmp_path)
+    for role in ([], ["--role", "compare"]):
+        argv = ["--data", str(data), "batch", "--model", "opus", "--products", "pending", "--max-usd", "5", *role]
+        assert main(argv, head=lambda path: COMMIT, status=lambda path, paths=(): "", connect=no_key) == 1
+        assert ("--products pending is what no release's run has read: give --role shown or --role brands; nothing was "
+                "sent") in capsys.readouterr().err
+
+
+def test_read_all_asks_nothing_of_the_releases(tmp_path):
+    data, fake = write_data(tmp_path), FakeClient()
+    released(data, "2026-11-20.1", FileRef("names/runs/2026-11-20/a/readings.jsonl", "0" * 64),
+             FileRef("names/runs/2026-11-20/b/readings.jsonl", "0" * 64))                         # neither is there
+    argv = ["--data", str(data), "batch", "--model", "opus", "--products", "all", "--read-all", "--role", "shown",
+            "--max-usd", "5"]
     assert main(argv, now=lambda: NOW, head=lambda path: COMMIT, status=lambda path, paths=(): "",
                 connect=lambda: fake, sleep=Sleeps()) == 0
-    assert fake.created() == [[code(3), code(4)]]
-    [folder] = (data / "names" / "runs" / "2026-11-27").iterdir()
-    assert record_of(folder)["arguments"]["last_readings_sha256"] == hashlib.sha256(readings.read_bytes()).hexdigest()
+    assert fake.created() == [[code(n) for n in (1, 2, 3, 4)]]
 
 
 def test_read_all_reads_every_product(tmp_path, capsys):
@@ -1370,13 +1526,35 @@ def test_read_all_reads_every_product(tmp_path, capsys):
 
 def test_collect_takes_only_the_run_folder(tmp_path, capsys):
     data = write_data(tmp_path)
-    for extra in (["--max-usd", "9"], ["--model", "opus"], ["--products", "all"], ["--dry-run"], ["--read-all"],
-                  ["--last-readings", "x"], ["--role", "shown"], ["--slice", "3"]):
+    for extra in (["--model", "opus"], ["--products", "all"], ["--dry-run"], ["--read-all"], ["--role", "shown"],
+                  ["--slice", "3"], ["--model", "opus", "--max-usd", "9"]):
         assert main(["--data", str(data), "batch", "--collect", str(tmp_path), *extra], head=lambda path: COMMIT,
                     status=lambda path, paths=(): "", connect=no_key) == 1
         assert "--collect takes only the run folder" in capsys.readouterr().err
     assert main(["--data", str(data), "batch", "--max-usd", "5"], connect=no_key) == 1
     assert "give --model and --products" in capsys.readouterr().err
+
+
+def test_names_batch_goes_on_with_a_stopped_run(tmp_path, capsys):
+    data, fake = write_data(tmp_path), FakeClient()
+    options = {"now": lambda: NOW, "head": lambda path: COMMIT, "status": lambda path, paths=(): "",
+               "connect": lambda: fake, "sleep": Sleeps()}
+    argv = ["--data", str(data), "batch", "--model", "opus", "--products", "all", "--max-usd", str(ONE)]
+    assert main(argv, **options) == 0
+    [folder] = (data / "names" / "runs" / "2026-11-27").iterdir()
+    out = capsys.readouterr().out
+    assert "stopped: the next product's reserve" in out and out.rstrip().endswith(
+        f"; to go on with it: names batch --collect {folder} --max-usd <a new ceiling on all it spends, the "
+        f"${SPENT:.2f} spent included>")
+    collecting = ["--data", str(data), "batch", "--collect", str(folder)]
+    assert main(collecting, **{**options, "connect": no_key}) == 1
+    assert "to go on with a stopped run, give --max-usd" in capsys.readouterr().err
+    assert main([*collecting, "--max-usd", str(SPENT)], **{**options, "connect": no_key}) == 1
+    assert "has spent" in capsys.readouterr().err
+    assert main([*collecting, "--max-usd", "5"], **options) == 0
+    out = capsys.readouterr().out
+    assert "4 of 4 products sent in 2 batches;" in out and " of $5.00 spent;" in out and "to go on with it" not in out
+    assert record_of(folder)["ended"] == "sent"
 
 
 def test_the_dry_run_prints_its_three_figures_and_the_workspace(tmp_path, capsys):

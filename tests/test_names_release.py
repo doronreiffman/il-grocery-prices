@@ -25,12 +25,13 @@ from names.batch import Refused, run
 from names.inputs import NAME, Removal, Seen, Snapshot, write_snapshot
 from names.prompt import FROZEN_PROMPT_SHA256, FROZEN_SCHEMA_SHA256
 from names.release import (BRANDS, ISRAEL, SHOWN, BadRelease, FileRef, NotLater, ReleaseFile, ReleaseRefused, changed,
-                           held, local_release, make_release, merge_into, merged, newest, parse_id, previous_names,
-                           put_release, put_run, read_release, release_body, release_id, run_of, unheld)
+                           held, last_readings, local_release, make_release, merge_into, merged, newest, parse_id,
+                           previous_names, put_release, put_run, read_release, release_body, release_id, run_of, unheld)
 from names.score import run_readings
 from names.scorecard import FIELDS
 from shopper.readings import SCHEMA_VERSION, NamesFile, Reading, names_file, read_names_file
-from test_names_batch import ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, code, hold, snap, succeeded
+from test_names_batch import (ANSWER, COMMIT, OPUS, SONNET, FakeClient, Sleeps, code, hold, last, readings_file,
+                              released, snap, succeeded)
 from test_names_batch import DAY as SEEN_DAY
 from test_names_check import a_check, said
 from test_store import FakeS3, lock_of
@@ -208,6 +209,69 @@ def test_merged_names_are_complete_and_sorted():
     assert [json.loads(line)["barcode"] for line in body.decode().splitlines()[1:]] == [code(1), code(3), code(4),
                                                                                          code(5)]
     assert merged(None, readings, day) == names_file(readings.values(), day)
+
+
+# what the released runs have read (q90): a batch's "pending" is every other product
+
+def barcodes(data, role) -> list[str]:
+    return [line.barcode for line in last_readings(data, role)[0]]
+
+
+def test_the_last_readings_are_those_of_every_release_s_runs(tmp_path):
+    """Oldest release first, by its number and not its text, each run once however many releases name it, and each
+    role's own runs."""
+    assert last_readings(tmp_path, SHOWN) == ([], [])                                          # no release yet
+    runs = {name: readings_file(tmp_path, name, last(role, model, (n,)))
+            for name, role, model, n in (("a", SHOWN, OPUS, 1), ("b", BRANDS, SONNET, 1), ("c", SHOWN, OPUS, 2),
+                                         ("d", BRANDS, SONNET, 3), ("e", SHOWN, OPUS, 4))}
+    released(tmp_path, "2026-11-20.9", runs["e"], runs["b"])
+    released(tmp_path, "2026-11-20.10", runs["a"], runs["b"])
+    released(tmp_path, "2026-11-20.11", runs["a"], runs["b"])                                  # a name held, say
+    released(tmp_path, "2026-12-01.1", runs["c"], runs["d"])
+    assert barcodes(tmp_path, SHOWN) == [code(4), code(1), code(2)]
+    assert barcodes(tmp_path, BRANDS) == [code(1), code(3)]
+    assert last_readings(tmp_path, SHOWN)[1] == [runs["e"], runs["a"], runs["c"]]
+    assert {line.role for line in last_readings(tmp_path, BRANDS)[0]} == {BRANDS}
+
+
+def test_the_last_readings_stop_at_another_prompt(tmp_path):
+    """A changed prompt starts with a run of every product (docs/product-names.md, section 8), and its release's names
+    are none of the earlier ones (`previous_names`), so nothing read before it counts."""
+    old, new, more = (readings_file(tmp_path, name, last(SHOWN, OPUS, (n,), **marks))
+                      for name, n, marks in (("a", 1, {"prompt": "0" * 64}), ("c", 2, {}), ("e", 3, {})))
+    brands, before = (readings_file(tmp_path, name, last(BRANDS, SONNET, (n,))) for name, n in (("b", 1), ("d", 5)))
+    released(tmp_path, "2026-11-19.1", more, before)                 # today's prompt, before the other one's release
+    released(tmp_path, "2026-11-20.1", old, brands, prompt="0" * 64)
+    assert barcodes(tmp_path, SHOWN) == [code(1)]
+    released(tmp_path, "2026-12-01.1", new, brands)
+    assert barcodes(tmp_path, SHOWN) == [code(2)]
+    assert barcodes(tmp_path, BRANDS) == [code(5), code(1)]          # the brands' prompt and model never changed
+
+
+def test_a_release_gone_back_to_older_runs_leaves_the_later_ones_unread(tmp_path):
+    """A bad month's run undone by a release over the month before's: that release's names file holds none of the bad
+    run's names, so the products it read are to be read again."""
+    good, bad, brands = (readings_file(tmp_path, name, last(role, model, (n,))) for name, role, model, n in
+                         (("a", SHOWN, OPUS, 1), ("c", SHOWN, OPUS, 2), ("b", BRANDS, SONNET, 1)))
+    released(tmp_path, "2026-11-20.1", good, brands)
+    released(tmp_path, "2026-12-01.1", bad, brands)
+    assert barcodes(tmp_path, SHOWN) == [code(1), code(2)]
+    released(tmp_path, "2026-12-02.1", good, brands)
+    assert barcodes(tmp_path, SHOWN) == [code(1)] and last_readings(tmp_path, SHOWN)[1] == [good]
+
+
+def test_the_last_readings_are_the_very_files_the_releases_name(tmp_path):
+    shown, brands = readings_file(tmp_path, "a", last(SHOWN)), readings_file(tmp_path, "b", last(BRANDS, SONNET))
+    released(tmp_path, "2026-11-20.1", shown, brands)
+    path = tmp_path / shown.key
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ReleaseRefused, match="readings.jsonl: its SHA-256 is not its release's; nothing was sent"):
+        last_readings(tmp_path, SHOWN)
+    path.unlink()
+    with pytest.raises(ReleaseRefused, match=r"readings.jsonl: a release names it and it is not there: sync first "
+                                             r"\(scripts/sync.sh\); nothing was sent"):
+        last_readings(tmp_path, SHOWN)
+    assert barcodes(tmp_path, BRANDS) == [code(1)]
 
 
 def test_merge_writes_the_names_file_and_the_snapshot_into_the_run(tmp_path):

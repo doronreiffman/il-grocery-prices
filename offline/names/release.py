@@ -32,6 +32,13 @@ are not this run's, the merge starts from no previous release, so no release mix
 section 2). `merge_into` holds the run folder's lock (`names.batch._lock`) and writes each file whole
 (`names.inputs.write_whole`).
 
+What the released runs have read (`last_readings`, q90), for a batch of the products left. The names in use come from
+the runs of the releases under --data's names/releases/, back to the last one of another prompt, schema or model, after
+which a run read every product again (`merge_into` carries nothing over it). So their readings files of the role, each
+once, the oldest release's first, are the last readings. A run no release names is not among them, since no name it
+gave is in use; nor are the runs after the one a later release goes back to, whose names file holds none of theirs.
+Each is the very file its release names, by SHA-256.
+
 A run's files (`put_run`), under names/runs/<Israel day>/<run id>/ (`run_prefix`, the day and the id the record
 gives). Put by name, never by the folder's listing: record.json, answers.jsonl.gz and readings.jsonl, and for a shown
 run names.jsonl and snapshot.jsonl.gz too (a shown run without them is refused: merge first); requests.jsonl,
@@ -66,7 +73,8 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from names.batch import ANSWERS, CHECK, NAMING, READINGS, RECORD, ROLES, Question, _lock, read_readings
+from names.batch import (ANSWERS, CHECK, NAMING, READINGS, RECORD, ROLES, LastReading, Question, _lock,
+                         read_readings)
 from names.inputs import read_snapshot, write_whole
 from names.score import run_readings
 from shopper.readings import SCHEMA_VERSION, BadNamesFile, NamesFile, Reading, names_file, read_names_file
@@ -338,6 +346,33 @@ def local_release(data: Path) -> ReleaseFile | None:
     """The newest release file under --data's names/releases/, or None."""
     found = newest(local_ids(data))
     return None if found is None else read_release((data / RELEASES / f"{found}.json").read_bytes())
+
+
+def last_readings(data: Path, role: str) -> tuple[list[LastReading], list[FileRef]]:
+    """The readings of the runs of `role`, "shown" or "brands", that the releases under --data name (the module's
+    docstring), and the files they are in; ReleaseRefused for a file that is not there or not the one named."""
+    refs: list[FileRef] = []
+    marks = None
+    for text in sorted(local_ids(data), key=parse_id):
+        release = read_release((data / RELEASES / f"{text}.json").read_bytes())
+        if release.fingerprints[role] != marks:
+            refs, marks = [], release.fingerprints[role]
+        ref = release.files["readings"][RELEASED.index(role)]
+        if ref in refs:                             # a release over the same runs, or one gone back to older ones
+            del refs[refs.index(ref) + 1:]
+        else:
+            refs.append(ref)
+    found = []
+    for ref in refs:
+        path = data / ref.key
+        if not path.is_file():
+            raise ReleaseRefused(f"{path}: a release names it and it is not there: sync first (scripts/sync.sh); "
+                                 "nothing was sent")
+        body = path.read_bytes()
+        if _sha256(body) != ref.sha256:
+            raise ReleaseRefused(f"{path}: its SHA-256 is not its release's; nothing was sent")
+        found += read_readings(body)
+    return found, refs
 
 
 def unheld(body: bytes, held_list: Iterable[str]) -> set[str]:

@@ -290,9 +290,9 @@ def test_hebrew_names_leave_out_each_name_that_breaks_a_rule(he, kept, left_out)
     """A reading's Hebrew names judged one by one against the product's published names (the owner, 15 December
     2026, after the first tuning pass): each name that breaks a rule of its own is left out and named with that rule,
     as text_problems and he_problems word it, in the reading's order; a name of two rules is named by the first of
-    length, set, no letter, published, alike. Two names alike keep the first of those left, and more than three keep the first
-    three of those left. The names kept pass every Hebrew rule, so a reading with them fails none, and a reading whose
-    Hebrew names pass every rule loses none. The published names may come as any iterable, read once."""
+    length, set, no letter, published, alike. Two names alike keep the first of those left, and more than three keep
+    the first three of those left. The names kept pass every Hebrew rule, so a reading with them fails none, and a
+    reading whose Hebrew names pass every rule loses none. The published names may come as any iterable, read once."""
     reading = _reading(he=he)
     assert hebrew_names(reading, iter(PUBLISHED_NAMES)) == HebrewNames(kept, left_out)
     whole = [problem for problem in text_problems(reading) if problem.startswith("he: ")]
