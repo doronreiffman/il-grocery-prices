@@ -3206,7 +3206,7 @@ MUTATIONS = {
     "archive conflict copy not fetched": (ARCHIVE, "parse_file_name(published_name(_stored_name(key)))", "parse_file_name(_stored_name(key))"),
     "archive price file keys unsorted": (ARCHIVE, "            keys.append(key)\n        return sorted(keys)", "            keys.append(key)\n        return keys"),
     "archive raw file written under its published name": (ARCHIVE, "            name = _stored_name(key)\n", "            name = published_name(key)\n"),
-    "archive store list looked for one day only": (ARCHIVE, "STORE_LIST_LOOKBACK_DAYS = 14", "STORE_LIST_LOOKBACK_DAYS = 1"),
+    "archive store list looked for one day only": (ARCHIVE, "STORE_LIST_LOOKBACK_DAYS = 60", "STORE_LIST_LOOKBACK_DAYS = 1"),
     "archive store list looked for a day too far back": (ARCHIVE, "range(STORE_LIST_LOOKBACK_DAYS)", "range(STORE_LIST_LOOKBACK_DAYS + 1)"),
     "archive store list of another day taken": (ARCHIVE, " if is_store_list(name, listed_day)]", "]"),
     "archive store list found by a case-bound prefix": (ARCHIVE, 'self._keys(raw_key(slug, listed_day, ""))', 'self._keys(raw_key(slug, listed_day, "Stores"))'),
@@ -8204,6 +8204,8 @@ MUTATIONS = {
     'no earlier count stopping the run (q92 gifts)': (BASKET_HANDLER, 'earlier = "no earlier count" if before is None else f"{before[0]} on {before[1].isoformat()}"', 'earlier = f"{before[0]} on {before[1].isoformat()}"'),
     "the earlier count given as today's (q92 gifts)": (BASKET_HANDLER, 'f"gifts: {slug}: {count} store copies', 'f"gifts: {slug}: {before[0] if before else count} store copies'),
     'the method page calling 6 a reward on a whole basket (q92 method)': (SHOP_PAGES, '(a reward on a whole basket) or 6 (which this site reads as a gift)', 'or 6 (a reward on a whole basket)'),
+    # A chain's last store list taken for 60 days (q96)
+    'archive store list looked for two weeks only, as before (q96 store list)': (ARCHIVE, 'STORE_LIST_LOOKBACK_DAYS = 60', 'STORE_LIST_LOOKBACK_DAYS = 14'),
 }
 
 

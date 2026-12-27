@@ -35,11 +35,12 @@ copy counts by its published name and is fetched under its stored name. Every on
 from one listing of the day's folder: `day_files` then takes each store's latest from the work folder, as on the
 Mac. The store list is the greatest name of the day that
 `basket.stores.is_store_list` accepts (B2), read from a list of the day's whole folder (an S3 prefix matches in one
-case only, and that parse reads a name in any case), else that of each earlier day in turn, back to 13 days before
-the day: S3 has no cheap "latest folder before", and a chain with no store list for two weeks is the
-collector's problem, which the build refuses as NoStoreList. A table is fetched whole or not at all: its files are
-written only when every one of its kind's files is there (`fetch_table` the prices table, `fetch_items` the items
-table).
+case only, and that parse reads a name in any case), else that of each earlier day in turn, back to 59 days before
+the day (`STORE_LIST_LOOKBACK_DAYS`): S3 has no cheap "latest folder before", so each day looked at costs a listing of
+its folder. A chain's portal can list no store list for weeks (Osher Ad's and Rami Levy's listed none from 21 December
+2026), and the site goes on with the last one. With none in the 60 days the build refuses the chain as NoStoreList. A
+table is fetched whole or not at all: its files are written only when every one of its kind's files is there
+(`fetch_table` the prices table, `fetch_items` the items table).
 
 The shopper site's run reads more. Its history (`fetch_history`) is each chain's items table of the day and of the
 `shopper.history.READ_DAYS` (90) days before it, never a later day's, each fetched whole or not at all: a day with
@@ -88,7 +89,9 @@ from shopper.freeze import archive_key, scores_archive_key
 from shopper.history import READ_DAYS
 from shopper.score import DaySummary, read_summary, summary_path
 
-STORE_LIST_LOOKBACK_DAYS = 14
+# The days a store list is looked for: the day and the 59 before it. 14 until q96 (the owner, 2026-12-27): the site
+# goes on with a chain's last list while its portal lists none; a store opened or closed since waits for a newer list.
+STORE_LIST_LOOKBACK_DAYS = 60
 # Each kind of table a chain's extraction writes for a day, and its files, in the order they go up.
 TABLES = {"prices": ("prices.parquet", "report.json"),
           "promotions": ("promotions.parquet", "texts.parquet", "report.json"),
@@ -167,7 +170,7 @@ class _Archive:
         return names
 
     def fetch_store_list(self, slug: str, day: date, raw_dir: Path) -> date | None:
-        """Write the latest store list from the day back to 13 days before it into that day's folder, where
+        """Write the latest store list from the day back to 59 days before it into that day's folder, where
         `basket.stores.day_store_list` finds it; the day it is from, or None when none of those days has one."""
         for back in range(STORE_LIST_LOOKBACK_DAYS):
             listed_day = day - timedelta(days=back)
