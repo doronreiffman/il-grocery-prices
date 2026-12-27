@@ -8233,6 +8233,9 @@ MUTATIONS = {
     'a small English letter none in a Hebrew name (q90 readings)': (SHOP_READINGS, 'u05eaA-Za-z]")', 'u05eaA-Z]")'),
     'an English capital none in a Hebrew name (q90 readings)': (SHOP_READINGS, 'u05eaA-Za-z]")', 'u05eaa-z]")'),
     "a cause's barcode written as it came (q90 readings)": (SHOP_READINGS, 'barcode {barcode!r} out of order', 'barcode {barcode} out of order'),
+    # The method page's words on a store list that may be weeks old (q97)
+    "the stores counted said to be on today's store list (q97 method)": (SHOP_PAGES, "Included stores on the chain\\'s latest store list", "Included stores on today\\'s store list"),
+    "a sub-chain said to be on the day's store list (q97 method)": (SHOP_PAGES, "on the chain's latest store list\"\n", "on the day's store list\"\n"),
 }
 
 
