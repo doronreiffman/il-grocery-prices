@@ -1,0 +1,128 @@
+# Search: in English the thing itself first, and one letter off still finds it (q100, q69)
+
+**Grade:** production, a live public portfolio site: test-first, a planted bug for every rule, a fresh review before anything ships.
+
+**Status:** approved by the owner on 28 December 2026, the three questions answered as recommended (the end of this document); measured the same day. Nothing is built yet; the order is built first, the typos after it.
+
+## The problem, as a shopper meets it
+
+1. **English order.** "ice cream" opens with an ice cream scoop and truck erasers, "milk" with chocolate-coated hazelnuts, "butter" with butternut squash. A name that starts with the words typed ranks first, and in English the thing itself usually ends the name: "vanilla ice cream".
+2. **Typos.** "קטשופ הייץ" (a letter missing) and "קשטופ היינץ" (two swapped) show "Nothing found": every typed word must start a word of a name, so one letter off finds nothing.
+
+## Change 1: in English, the thing itself first
+
+For a search in Latin letters with no Hebrew letter. A name's **main phrase** is its words up to the first "in", "with", "for", "of", "from", "on", "by", "without" or "no", a comma or a bracket, less the amounts and pack words at its end ("5%", "500g", "6 pack"). A name whose main phrase ends with the words typed, each whole, ranks right after a name equal to the search and ahead of every name that only starts with the words. Among those, the fewer words stand before the typed ones the earlier: "Peanut butter", then "Crunchy peanut butter". The rest is today's: a chain's name before the model's, then the title, then the barcode. Near matches and the looser rules' lists take the same order. A Hebrew search, or one mixing the two, is untouched: in Hebrew the thing comes first, which today's order already rewards.
+
+## Change 2: one letter off
+
+It runs only when today's search and the looser rules show nothing, and before near matches.
+
+1. **The word.** A typed word of four letters or more, letters only, that starts no word of any name. The search must hold exactly one.
+2. **Close spellings.** The words of four letters or more that some name holds, with the same first letter, one letter away: a letter missing, a letter extra, two neighbours swapped, or, when the typed word has five letters or more, one wrong letter.
+3. **The list.** The search runs again with a close spelling in the word's place, the spelling most products have first, three at most. The first that finds products is shown as that search shows it, under the line "Nothing is spelled like that. These are one letter off."
+4. **Never toward a thing to avoid.** No step for a "without" search, or for a search that gets no near matches (looser-search.md, rules 6 and 8: a food people avoid, named; a diet word). And no word is read as such a word. So a misspelt allergen stays "Nothing found", as today, with a "without" beside it or alone: "שוקולד בטנים" is not read as peanuts, "לחם ללה גלוטן" not as "ללא".
+5. **Left as typed.** A word under four letters; a word with a digit or a mark (sizes, percentages, numbers); a barcode (its own path); the first letter; and any word that is right: one that starts a word of any name, however rare, is never replaced. A word no name has ("lego") is treated as a typo, and shows nothing unless a close spelling fits the rest of the search.
+
+It reads new small files, one for each first letter, listing the words of four letters or more with the count of products that have each, then whatever the right spelling's search reads.
+
+## Measured
+
+On the practice half only (945 searches; the held-out half is spent and was not opened), over the registry of 23 November 2026 with the names of release 2026-12-24.1. Today's search there gives the 24 December scoring's places exactly. Counts of searches whose product is among the first shown.
+
+| The order | Today | Proposed |
+|---|---|---|
+| English (150): first, first 3, first 10, in the 50 | 35, 63, 91, 110 | 34, 67, 96, 112 |
+| Everyday Hebrew (150): first 10, in the 50 | 69, 119 | 69, 119 |
+| Brand or variant, Hebrew (150) | 113, 117 | 113, 117 |
+| Another chain's name (495) | 491, 494 | 491, 494 |
+
+Of the English searches 30 moved up and 15 down, 7 into the first ten and 2 out; no other search moved. That is inside the test's noise (a share of 150 is good to about 8 points, product-names.md section 8), and the test asks for one product where "hummus" has dozens. The eye is the better judge here.
+
+For typos, every practice search was misspelt by rule, never by hand: one word drawn evenly from its words of three letters or more, one place in it drawn evenly, by a seed of the search's id; a letter dropped, a letter of the same alphabet put in, two neighbours swapped (2,830 searches), and a letter replaced (944). Below, the three kinds the owner named, for searches whose product is in the first 10 when spelt right:
+
+| Product in the first 10 | Spelt right | Misspelt, today | Misspelt, proposed |
+|---|---|---|---|
+| English | 273 | 68 | 180 |
+| Everyday Hebrew | 207 | 23 | 121 |
+| Brand or variant | 339 | 159 | 219 |
+| Another chain's name | 1,468 | 1,233 | 1,305 |
+| All | 2,287 | 1,483 | 1,825 |
+
+- **Today is not zero** because near matches already show a long name that lacks one word.
+- **The 462 still missed:** 186 the first letter, 96 a three-letter word, 118 a thing to avoid, 28 another list shown (today's, or a near one), 18 a misspelling that starts a real word, 10 no close spelling that fits, 4 a wrong spelling picked, 2 two unknown words.
+- **No search without a typo changed:** none of the 945 as typed got a close-spelling list, on either index.
+- **A wrong letter** (763 found when right): today 483; the three kinds 491; a wrong letter too, from five letters, 597; from four, 622.
+- **Things to avoid:** 24 foods in each language under 12 ways of saying "without": 576 searches spelt right, 8,532 with the food misspelt every way (a letter dropped, doubled, two swapped), 1,248 with the "without" word misspelt. None got a close-spelling list.
+- **While typing:** 80 practice searches drawn by seed and typed letter by letter on the published index. The 76 that end in a list never showed a close-spelling list on the way.
+- **On the index as published** (27 December, 26,204 products): 2,269 found spelt right, 1,457 misspelt today, 1,796 proposed.
+- **Tried:** six orders (the first trial's three; one that let the last word be half typed, dropped because "milk" then opens with Milka; the proposed one; one with a store count, below) and six settings of the typo step (the three kinds; a wrong letter from four letters and from five; question 1's looser rule; near matches first; any first letter). Four letters, three tries and one word were set before the first run and not changed.
+
+## By eye
+
+**Order:** the 20 everyday English searches fixed before the first trial. The first ten change for 19.
+
+| Search | Today opens with | Proposed opens with |
+|---|---|---|
+| ice cream | Ice cream scoop with black handle; Ice cream truck erasers | Mascarpone ice cream with cookies and milk chocolate; Tamara ricotta ice cream with apple crumble |
+| milk | Milk chocolate coated hazelnuts; Milkinis milk chocolate fingers | Fresh milk 3%; Enriched milk 3% with vitamin D and calcium |
+| butter | Butternut squash; a butterfly sink strainer | Roshen butter 82.5%; Ferma butter 82.5% |
+| bread | Breaded mozzarella sticks; Breaded onion rings | Bread with chia and flax seeds; Ciabatta bread |
+| cheese | Cheese phyllo bourekas fingers; Cheese and spinach bourekas | Gouda cheese 30%; Labneh cheese 5% |
+| coffee | Coffee capsules intensity 10; Coffee teaspoons 100 pack (fourth) | Turkish coffee with cocoa and cinnamon flavor; Turkish coffee, pack of 3 |
+| chocolate milk | Chocolate milk powder | Tnuva chocolate milk 2.7%; Yotvata chocolate milk |
+| rice | Rice udon noodles | Persian rice in zip bag; Persian rice |
+| pasta | Pasta Reggia thin soup noodles | Pasta with cheese sauce meal; Tagliatelle pasta |
+| dish soap | Dish soap dispenser | Yochananof dish soap |
+| peanut butter | Peanut butter; three protein bars | Peanut butter; Crunchy peanut butter |
+| ice cream tub (near matches) | the scoop and the erasers | the ice creams |
+
+The other eight (olive oil, orange juice, tomato sauce, tuna, shampoo, toilet paper, cream cheese, green tea) open the same or nearly.
+
+**Typos:** 20 everyday misspellings written before they were run (five had been tried while the trial code was written). Fifteen now show the product, 14 of them from "Nothing found": "קטשופ הייץ" and "קשטופ היינץ" (the seven Heinz ketchups), "גבינה צהובבה", "אבקת כבסיה", "נייר טאולט", "קורנפלקסס תלמה", "שמפו הד אנד שולדס" (a near list today), "choclate", "tomatto sauce", "ornage juice", "toilet papper", "cofee", "yougurt", and with question 2's wrong letter "ketchop heinz" and "shampoo pantine". Two stay "Nothing found" by rule 4: "טחינה גולמת", "peanut buter". Three keep today's list: "שוקלד מריר" (a chain misspells it the same way: four products), "olive oli" ("oli" starts "olive": 50), "טונה סטארקיסט" (that is how the names spell it).
+
+## Downloads and cost
+
+- **Order:** no new file and no more reading. The index is the same 4,813 files and 147,799,846 bytes on the practice registry, with the common English words' files in another order. Building it took 4.2 to 4.7 CPU s on the Mac against 3.0 to 3.4, in the trial's plain Python.
+- **Typos, the lists:** 48 files, 253 KB in all on the published index (4,929 files, 153 MB); the largest 25 KB, 6.1 KB compressed (gzip, standing in for the site's compression). About 1.2 CPU s to make.
+- **Typos, a search:** one that shows a list today reads nothing more. On the published index, of 2,830 misspelt searches: when a close-spelling list showed (1,274), 2 more files at the median, 4 at the 95th in 100, 6 at most; 7.0 KB compressed, 19.7 and 58.4. When the step found nothing (1,009): 2 files and 5.2 KB at the median, 6 files and 30.4 KB at most. "קטשופ הייץ": 2 files, 4.9 KB.
+- **The site run:** 334 to 421 s against its 750 and 2,382 to 2,486 MB against its 3,500 on 25 to 28 December. The two changes add about 2.5 CPU s on the Mac and no memory that shows (17,000 words). Lambda's own time is UNVERIFIED: its word step took 6.2 to 6.4 s on 23 and 24 December, about twice the Mac's, so about 5 s.
+- **A month:** nothing. No new service, no model call.
+
+## What changes where
+
+- **Order:** `_step` and `_order_key` in `src/shopper/wordindex.py`, `stepIn` and `inOrder` in `src/shopper/static/search.js`, the joining and pack words one table a test reads back from the script, as the looser table is. No key, layout or manifest changes: the build ranks the big words' files with the same function, so they come out in the new order. An old script beside new files, or the reverse, shows the same products in the other order.
+- **Typos:** the lists made with the word index and uploaded with it, under names no word file has, known to `shopper.check`; the step in `search` (`src/shopper/looser.py`) and `looserFor` (the script), between the rules and near matches; the scorer's cause of a miss. An old script never asks for a list; a new one that finds none ends the step quietly.
+- **Tests:** each rule on made-up names in Python and in the script, by shared cases; a planted bug for every rule and bound; every search that shows a list today keeps it; the sweep above as a test; the practice half rescored. Then the owner's look on the phone.
+- **Docs:** product-names.md section 5, looser-search.md, operations.md "Sizing".
+
+## Rejected
+
+- **Order.** The whole name ending with the words: 36, 64, 90, 113, since amounts and "with ..." hide the thing. "and" as a joining word: "Cheese and spinach bourekas" becomes plain cheese. The last word half typed: Milka for "milk". More store types first inside a step: a new field in every entry, so new keys; run once, "butter" opens with Tnuva butter, the English test reads 34, 67, 93, 113 and everyday Hebrew's first ten fall from 69 to 66. Dropping a package word at a name's end ("milk 1% carton"): a bottle can be the product.
+- **Typos.** Letter pieces (q67): a swap near a word's start shares no piece ("קשטופ", "קטשופ"), and every search would read more. Matching inside the files of the search's other words: no new file, and nothing for a one-word search. Close spellings from the manifest: it stops at each leaf, so each candidate costs a file. Any first letter: every list at once, 73 KB compressed, for 75 more of the 2,287. Near matches first: 42 fewer found (published index, 1,749 against 1,791 of 2,269).
+
+## Together or apart
+
+Apart, the order first. Neither needs the other; both change the script and its twin, so they are built one after the other, not side by side; and each then reaches the site on a morning of its own, where a fault has one cause. The order is the smaller (no new file), and the typo list is then ranked by it.
+
+## Left as it is
+
+- One-word English searches are better, not right: inside a kind the order is still the Hebrew titles'. "water" opens with rose water and coconut water, "sugar" with powdered sugar.
+- A name that ends in its package ("Tnuva milk 1% carton", "beer can") is not read as the thing. A half-typed last word ("ice crea") keeps today's order until it is whole.
+- A typo in the first letter or in a three-letter word, two typos, and a misspelling that is a real word's start. "nutela": rule 8 reads any word starting "nut" as a nut.
+
+## The draft's calls
+
+1. Four letters, for the typed word and the one it is read as: the owner's own "הייץ" has four.
+2. The first letter is right: one small list instead of all, and fewer wrong guesses. How often shoppers miss the first letter is UNVERIFIED.
+3. Three tries, the commonest spelling first: on the published index the right word was the commonest close spelling for 1,459 of 1,504 misspelt words, and the second for 40.
+4. One misspelt word a search.
+5. Close spellings before near matches.
+6. For the order, typed words whole.
+
+## The owner's answers
+
+Asked and answered on 28 December 2026 ("approved, go with your three picks"): no typo help for a search that names a food on the avoid list; a wrong letter is forgiven too, in words of five letters or more; the line is "Nothing is spelled like that. These are one letter off." The questions as put:
+
+1. **A search that names a food on the avoid list** (milk, sugar, salt, eggs, nuts, tahini, wheat and the rest of rule 8). *As drafted, recommended:* no typo help: "חלב תנובבה", "peanut buter" and "טחינה גולמת" stay "Nothing found". *Or* help unless the search says "without" or a diet word: those show Tnuva milk, peanut butter and raw tahini, and 67 more of the 2,287 are found (1,887 against 1,820, both run with a wrong letter forgiven from four letters). The sweep found no wrong list either way; the drafted rule guards the phrasing nobody tried.
+2. **A wrong letter too?** *The three kinds named, only:* "ketchop heinz", "קטשופ היינז" and "shampoo pantine" find nothing. *Recommended, also a wrong letter in words of five letters or more:* those three show; 597 of 763 against 491; 10 lists without the product against 8, of about 1,030. *From four letters:* 622, 21 such lists, and "lego" shows a charcoal grill with legs.
+3. **The line above the list.** *Recommended:* "Nothing is spelled like that. These are one letter off." *Or naming the word,* 'Showing "היינץ"': the index keeps final letters plain, so the word needs its final form put back by rule, and that rule turns "קטשופ" into "קטשוף".
