@@ -56,7 +56,7 @@ def test_shufersal_waits_60_s_for_an_answer_and_the_others_30():
 
 def test_shufersal_and_rami_levy_collect_their_store_lists_and_full_files_and_the_others_every_kind():
     """Owner, 2026-11-01: Shufersal's listing pages take about 25 s each, so its morning runs take the
-    store list and the full files only; its update files wait for poll runs (docs/update-files.md). How
+    store list and the full files only; its update files are left to poll runs (docs/update-files.md). How
     often it publishes them is not known: the one record, 2026-11-01, shows batches stamped across stores
     at about 03:00 and about 10:00 (docs/operations.md, "What runs when"). Rami Levy's portal has served
     its files slowly in the morning: on 8, 9 and 10 December 2026 its two morning runs ran out of time
@@ -74,11 +74,11 @@ def test_kinds_default_to_all_five():
     assert Chain("x", "X", "carrefour", "https://example.org").kinds == KINDS
 
 
-def test_the_four_quick_chains_poll_their_update_files_and_shufersal_not_yet():
-    """Design, section 1 and rollout step 2: the four quick chains' polls read both update kinds; Shufersal's `polled`
-    stays empty until its passes are scheduled (rollout step 3)."""
+def test_every_chain_polls_its_update_files():
+    """Design, section 1 and rollout steps 2 and 3: every chain's polls read both update kinds, Shufersal's since its
+    passes were scheduled (one kind a run: tests/test_template.py)."""
     assert {slug: c.polled for slug, c in CHAINS.items()} == {
-        "shufersal": (), "ramilevy": ("Price", "Promo"), "osherad": ("Price", "Promo"),
+        "shufersal": ("Price", "Promo"), "ramilevy": ("Price", "Promo"), "osherad": ("Price", "Promo"),
         "carrefour": ("Price", "Promo"), "yochananof": ("Price", "Promo")}
 
 

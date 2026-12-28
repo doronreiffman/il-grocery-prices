@@ -315,7 +315,7 @@ def test_an_unknown_mode_is_refused(collect, event):
 
 # ---- poll ----
 
-POLLING = ["ramilevy", "osherad", "carrefour", "yochananof"]  # the chains whose `polled` is set, in CHAINS order
+POLLING = ["shufersal", "ramilevy", "osherad", "carrefour", "yochananof"]  # the chains that poll, in CHAINS order
 EVENING = datetime(2026, 10, 31, 20, 20, tzinfo=ISRAEL)  # an evening poll: 18:20 UTC
 NEXT_MORNING = datetime(2026, 11, 1, 6, 30, tzinfo=ISRAEL)
 NEXT_CHECK = datetime(2026, 11, 1, 11, 48, tzinfo=ISRAEL)
@@ -343,9 +343,10 @@ def test_a_poll_without_kinds_is_refused(collect):
     assert collect.calls == [] and deps.events == []
 
 
-@pytest.mark.parametrize("slug, kinds", [("shufersal", ["Promo"]), ("ramilevy", ["PriceFull"])])
+@pytest.mark.parametrize("slug, kinds", [("shufersal", ["PromoFull"]), ("ramilevy", ["PriceFull"]),
+                                         ("shufersal", ["Promo", "Stores"])])
 def test_a_poll_of_kinds_the_chain_does_not_poll_is_refused(monkeypatch, slug, kinds):
-    """Shufersal polls nothing until its passes are scheduled (its `polled` is empty); no chain polls a full kind."""
+    """No chain polls a full kind or its store list: a poll is held to the update kinds its chain polls."""
     monkeypatch.setattr(handler_module, "source_for", lambda chain: FakeSource([PRICE]))
     deps = make_deps()
     with pytest.raises(ValueError, match="polls"):
@@ -576,6 +577,21 @@ def test_the_check_judges_the_update_day_only_while_the_polls_are_on():
     [(subject, body)] = deps.publish.calls  # no polls that day: one failed alert a polled chain
     assert [line for line in body.splitlines() if line.startswith("- ")] == [
         f"- {slug}: no poll run read the Price and Promo lists in full on 2026-10-30." for slug in POLLING]
+
+
+def test_the_update_day_leaves_out_a_chain_that_does_not_poll(monkeypatch):
+    """Only the chains whose `polled` is set are judged. Every chain polls now, so one is given none here, as a chain
+    is before its poll schedules are deployed or once they are dropped: it gets no section in the update day and no
+    "no poll run read" email."""
+    monkeypatch.setattr(handler_module, "CHAINS", CHAINS | {"carrefour": dataclasses.replace(CHAINS["carrefour"],
+                                                                                              polled=())})
+    polling = [slug for slug in POLLING if slug != "carrefour"]
+    deps = make_deps()
+    clean_day(deps.store)
+    on = run(dataclasses.replace(CFG, polls_on=True), {"mode": "check"}, deps, NOW)
+    record = json.loads(deps.store.read_raw(on["record"]))
+    assert sorted(record["update_day"]["chains"]) == sorted(polling)
+    assert [(alert["chain"], alert["kind"]) for alert in record["alerts"]] == [(slug, "failed") for slug in polling]
 
 
 def test_a_manual_check_can_ask_for_the_update_day():

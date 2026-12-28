@@ -115,6 +115,25 @@ HANDLER_EVENTS = ("template.yaml", [_T + "test_every_event_is_one_the_handler_ta
 NO_POLL_DURING_EXTRACTION = ("template.yaml", [_T + "test_no_poll_is_in_flight_while_the_extractions_run"])
 POLL_SWITCH = ("template.yaml", [_T + "test_every_schedule_runs_on_time_in_israel_and_follows_the_switch"])
 POLLED_CHAINS = ("src/collector/chains.py", [_T + "test_the_chains_that_poll_are_the_chains_with_update_kinds"])
+# Shufersal's passes (q23, rollout step 3): each rule named for the one test that must catch it by itself.
+POLLED_SCHEDULES = ("template.yaml", [_T + "test_the_chains_that_poll_are_the_chains_with_update_kinds"])
+TWO_POLLS_AT_MOST = ("template.yaml", [_T + "test_at_most_two_polls_are_in_flight_at_once"])
+SHUFERSAL_AFTER_ITS_RETRIES = ("template.yaml", [_T + "test_no_shufersal_poll_before_its_last_retry_can_have_finished"])
+SHUFERSAL_ONE_KIND = ("template.yaml", [_T + "test_each_shufersal_poll_names_one_update_kind"])
+NO_POLL_THROUGH_THE_CHECK = ("template.yaml", [_T + "test_no_poll_runs_through_the_check"])
+# Its twelve events as template.yaml holds them, one after another, so one text can take them all out.
+_SHUFERSAL_PASS = ('        PollShufersal{kind}s{hour}{minute}:\n          Type: ScheduleV2\n          Properties:\n'
+                   '            ScheduleExpression: "cron({cron_minute} {hour} * * ? *)"\n'
+                   '            ScheduleExpressionTimezone: Asia/Jerusalem\n'
+                   '            Input: \'{{"mode": "poll", "chain": "shufersal", "kinds": ["{kind}"]}}\'\n'
+                   '            State: !Ref PollScheduleState\n            FlexibleTimeWindow: {{Mode: "OFF"}}\n'
+                   '            RetryPolicy: {{MaximumRetryAttempts: 0}}\n')
+_SHUFERSAL_PASSES = "".join(
+    _SHUFERSAL_PASS.format(kind=kind, hour=hour, minute=f"{minute:02d}", cron_minute=minute)
+    for hour, starts in ((10, (("Promo", 30), ("Promo", 45))), (11, (("Price", 0), ("Price", 15))),
+                         (15, (("Promo", 10), ("Promo", 25), ("Price", 40), ("Price", 55))),
+                         (20, (("Promo", 10), ("Promo", 25), ("Price", 40), ("Price", 55))))
+    for kind, minute in starts)
 BASKET_TEMPLATE = ("template.yaml", ["tests/test_basket_template.py"])
 # The basket function's rules, each named for the one test in test_basket_template.py that must catch it by itself.
 _B = "tests/test_basket_template.py::"
@@ -980,7 +999,7 @@ MUTATIONS = {
     "a password attribute that is not a field": (CHAINS, "    username: str | None = None\n", '    username: str | None = None\n    password = ""\n'),
     "username defaults to empty, not None": (CHAINS, "    username: str | None = None", '    username: str | None = ""'),
     "Shufersal waits only 30 s": (CHAINS, '"https://prices.shufersal.co.il", timeout=60.0,', '"https://prices.shufersal.co.il",'),
-    "Shufersal collects every kind": (CHAINS, '\n          kinds=("Stores", "PriceFull", "PromoFull")),', "),"),
+    "Shufersal collects every kind": (CHAINS, '\n          kinds=("Stores", "PriceFull", "PromoFull"), polled=("Price", "Promo")),', ' polled=("Price", "Promo")),'),
     "chains collect only the full files by default": (CHAINS, "    kinds: tuple[str, ...] = KINDS\n", '    kinds: tuple[str, ...] = ("Stores", "PriceFull", "PromoFull")\n'),
     "chains wait 60 s by default": (CHAINS, "    timeout: float = 30.0\n", "    timeout: float = 60.0\n"),
     "an http base URL": (CHAINS, '"https://prices.carrefour.co.il"', '"http://prices.carrefour.co.il"'),
@@ -995,6 +1014,7 @@ MUTATIONS = {
     "a full kind among the polled (q23 chains)": (CHAINS, '"https://prices.carrefour.co.il", polled=("Price", "Promo")),',
                                                   '"https://prices.carrefour.co.il", polled=("PriceFull", "Price", "Promo")),'),
     "chains poll their update files by default (q23 chains)": (CHAINS, "    polled: tuple[str, ...] = ()\n", '    polled: tuple[str, ...] = ("Price", "Promo")\n'),
+    "Shufersal polls its promotion updates only (q23 chains)": (CHAINS, '"PromoFull"), polled=("Price", "Promo")),', '"PromoFull"), polled=("Promo",)),'),
     "gov.il citation dropped": (CHAINS, "https://www.gov.il/he/pages/cpfta_prices_regulations", "the gov.il page"),
     "citation without its update date": (CHAINS, "(updated 12.08.2026)", "()"),
     # chains: the adapter each chain gets (ruling R1)
@@ -1841,8 +1861,19 @@ MUTATIONS = {
     "two NCR polls 10 minutes apart (q23 template)": (ONE_HOST_AT_A_TIME, '"cron(35 12 * * ? *)"', '"cron(30 12 * * ? *)"'),
     "a chain's polls 10 minutes apart (q23 template)": (ONE_RUN_AT_A_TIME, '"cron(5 15 * * ? *)"', '"cron(15 13 * * ? *)"'),
     "two polls in one minute (q23 template)": (ONE_MINUTE_EACH, '"cron(5 17 * * ? *)"', '"cron(50 16 * * ? *)"'),
-    "Shufersal polled before its schedules (q23 template)": (POLLED_CHAINS, '\n          kinds=("Stores", "PriceFull", "PromoFull")),',
-                                                             '\n          kinds=("Stores", "PriceFull", "PromoFull"), polled=("Price", "Promo")),'),
+    # template: Shufersal's passes (q23, rollout step 3). "Shufersal polled before its schedules", this group's entry
+    # until the passes were scheduled, gave Shufersal the `polled` it now has; the two entries after this comment keep
+    # both halves of its rule: a chain's poll schedules without its `polled`, and its `polled` without its schedules.
+    "Shufersal's polled left out (q23 template)": (POLLED_CHAINS, '\n          kinds=("Stores", "PriceFull", "PromoFull"), polled=("Price", "Promo")),',
+                                                   '\n          kinds=("Stores", "PriceFull", "PromoFull")),'),
+    "Shufersal polled with none of its passes scheduled (q23 template)": (POLLED_SCHEDULES, _SHUFERSAL_PASSES, ""),
+    "a pass at 09:20 (q23 template)": (SHUFERSAL_AFTER_ITS_RETRIES, '"cron(30 10 * * ? *)"', '"cron(20 9 * * ? *)"'),
+    "Shufersal's last retry moved to 10:20 (q23 template)": (SHUFERSAL_AFTER_ITS_RETRIES, '"cron(15 10 * * ? *)"', '"cron(20 10 * * ? *)"'),
+    "Carrefour's 19:05 poll moved to 20:15 (q23 template)": (TWO_POLLS_AT_MOST, '"cron(5 19 * * ? *)"', '"cron(15 20 * * ? *)"'),
+    "a Shufersal poll of both update kinds (q23 template)": (
+        SHUFERSAL_ONE_KIND, '"cron(10 15 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}\'',
+        '"cron(10 15 * * ? *)"\n            ScheduleExpressionTimezone: Asia/Jerusalem\n            Input: \'{"mode": "poll", "chain": "shufersal", "kinds": ["Price", "Promo"]}\''),
+    "a Shufersal poll through the check (q23 template)": (NO_POLL_THROUGH_THE_CHECK, '"cron(15 11 * * ? *)"', '"cron(40 11 * * ? *)"'),
     # the operations doc
     "a manual collecting run started synchronously": (OPERATIONS, "--invocation-type Event --payload '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'", "--payload '{\"mode\": \"main\", \"chain\": \"ramilevy\"}'"),
     "an aws command in the doc without the project profile": (OPERATIONS, "aws logs tail /il-grocery-prices/collector --follow --since 10m --profile flights-sam --region il-central-1", "aws logs tail /il-grocery-prices/collector --follow --since 10m --region il-central-1"),
@@ -1863,6 +1894,9 @@ MUTATIONS = {
                                                              "--payload '{\"mode\": \"poll\", \"chain\": \"osherad\", \"kinds\": [\"Price\", \"Promo\"]}'"),
     "a manual poll started synchronously (q23 doc)": (OPERATIONS, "--invocation-type Event --payload '{\"mode\": \"poll\", \"chain\": \"carrefour\"",
                                                       "--payload '{\"mode\": \"poll\", \"chain\": \"carrefour\""),
+    "a Shufersal pass's row at another time in the doc (q23 doc)": (OPERATIONS, "| 15:10 | Shufersal, promotion update files", "| 15:15 | Shufersal, promotion update files"),
+    "Shufersal's manual price pass missing from the doc (q23 doc)": (OPERATIONS, "--payload '{\"mode\": \"poll\", \"chain\": \"shufersal\", \"kinds\": [\"Price\"]}'",
+                                                                     "--payload '{\"mode\": \"poll\", \"chain\": \"shufersal\", \"kinds\": [\"Promo\"]}'"),
     "the manual update-day check's field misspelled in the doc (q23 doc)": (OPERATIONS, "'{\"mode\": \"check\", \"update_day\": true}'",
                                                                             "'{\"mode\": \"check\", \"update_dya\": true}'"),
     "the manual update-day check asks with a string in the doc (q23 doc)": (OPERATIONS, "'{\"mode\": \"check\", \"update_day\": true}'",

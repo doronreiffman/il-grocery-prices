@@ -1227,6 +1227,7 @@ def test_the_real_shufersal_adapter_records_the_tries():
 # ---- poll runs and other days (q23) ----
 
 POLLING = dataclasses.replace(CHAIN, polled=("Price", "Promo"))  # every kind in the morning, both update kinds polled
+NOT_POLLING = dataclasses.replace(CHAIN, polled=())  # as a chain is before its poll schedules are deployed
 MORNING_ONLY = dataclasses.replace(CHAIN, kinds=("Stores", "PriceFull", "PromoFull"), polled=("Price", "Promo"))
 AFTER_MIDNIGHT = "Price7290027600007-001-030-20261101-000500.gz"
 AFTER_MIDNIGHT_2 = "Price7290027600007-001-031-20261101-000500.gz"
@@ -1240,7 +1241,7 @@ def raw_keys(store):
     pytest.param(POLLING, "poll", ("Price",), True, id="a poll of a kind the chain polls"),
     pytest.param(POLLING, "poll", ("Price", "Promo"), True, id="a poll of both"),
     pytest.param(POLLING, "poll", ("PriceFull",), False, id="a poll of a full kind"),
-    pytest.param(CHAIN, "poll", ("Price",), False, id="a poll of a chain that polls nothing"),
+    pytest.param(NOT_POLLING, "poll", ("Price",), False, id="a poll of a chain that polls nothing"),
     pytest.param(POLLING, "main", ("Price",), True, id="a main run of a kind the chain collects"),
     pytest.param(POLLING, "retry", ("PriceFull",), True, id="a retry run of a kind the chain collects"),
     pytest.param(MORNING_ONLY, "main", ("Price",), False, id="a main run of a kind the chain only polls"),

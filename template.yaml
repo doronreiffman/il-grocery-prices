@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Collects, every morning, the price files five Israeli supermarket chains publish under the food-competition law, and, while its polls are switched on, four of the chains' update files through the day, into a write-once S3 bucket.
+Description: Collects, every morning, the price files five Israeli supermarket chains publish under the food-competition law, and, while its polls are switched on, the chains' update files through the day, into a write-once S3 bucket.
 
 Parameters:
   UserAgent:
@@ -160,7 +160,13 @@ Resources:
       # three NCR chains 15 minutes apart on their shared host and Carrefour after them. None is in flight while the
       # basket's extractions run (12:03 to 12:18): the design's concurrency spacing, written when the account's Lambda
       # quota in il-central-1 read 5, kept as approved though the quota read 400 on 2026-11-07 (aws lambda
-      # get-account-settings). Shufersal's passes come later (docs/update-files.md, section 7).
+      # get-account-settings).
+      # Shufersal's update kinds are read in passes (docs/update-files.md, sections 2 and 3), the events after the
+      # other chains' polls below: one kind an invocation, each kind three passes a day, each pass two runs 15 minutes
+      # apart, the second carrying on where the first stopped (a kind's list is some 22 slow pages). Promo first, at 10:30,
+      # 15:10 and 20:10, Price half an hour after it. The first pass starts once Shufersal's last retry run (10:15)
+      # can have ended, so a block met by a poll can never stop that morning's runs, and ends by 11:30, before the
+      # check. A Shufersal run and one of the other chains' polls can be in flight together, never three polls.
       Events:
         MainShufersalStores:
           Type: ScheduleV2
@@ -582,6 +588,114 @@ Resources:
             ScheduleExpression: "cron(50 23 * * ? *)"
             ScheduleExpressionTimezone: Asia/Jerusalem
             Input: '{"mode": "poll", "chain": "osherad", "kinds": ["Price", "Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos1030:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(30 10 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos1045:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(45 10 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices1100:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(0 11 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices1115:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(15 11 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos1510:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(10 15 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos1525:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(25 15 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices1540:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(40 15 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices1555:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(55 15 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos2010:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(10 20 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPromos2025:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(25 20 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices2040:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(40 20 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
+            State: !Ref PollScheduleState
+            FlexibleTimeWindow: {Mode: "OFF"}
+            RetryPolicy: {MaximumRetryAttempts: 0}
+        PollShufersalPrices2055:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: "cron(55 20 * * ? *)"
+            ScheduleExpressionTimezone: Asia/Jerusalem
+            Input: '{"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}'
             State: !Ref PollScheduleState
             FlexibleTimeWindow: {Mode: "OFF"}
             RetryPolicy: {MaximumRetryAttempts: 0}

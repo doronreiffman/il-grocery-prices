@@ -14,7 +14,6 @@ A day of Shufersal `Promo` polls on 2026-11-06 is replayed too (docs/update-file
 runs gives"; ruling R39): 22 pages, four poll runs making two passes of two runs, and, apart, a store republishing the
 resume page's first row between a pass's two runs. The day is synthetic and its counts are expected too.
 """
-import dataclasses
 import itertools
 from datetime import date, datetime, timezone
 
@@ -257,7 +256,7 @@ def test_the_2026_11_06_pricefull_run_replayed():
 
 # ---- 2026-11-06's Shufersal Promo polls (q23) ----
 
-POLLING = dataclasses.replace(CHAIN, polled=("Price", "Promo"))  # Shufersal's own `polled` is empty for now
+POLLING = CHAIN  # Shufersal as it is scheduled: both update kinds polled, one a run
 POLL_DAY, PROMO_PAGES, DAYS_ROWS = date(2026, 11, 6), 22, 13  # a Friday; rows 1 to 13 of each page are dated that day
 POLL_PACE = (42.0, 0.5)  # seconds a listing page, seconds a download
 MORNING = "095959"  # every name's stamp until 14:59:59

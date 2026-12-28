@@ -41,17 +41,18 @@ NCR_URL = "https://url.publishedprices.co.il"
 # Shufersal's listing pages took 23 to 28 s each from il-central-1 on 2026-11-01 (7 to 9 s from the Mac
 # on 2026-10-31), and 30 s cut two runs short: it gets 60. At that speed its update files never finish
 # in a morning: its main and retry runs collect its store list and full files only, and the update files
-# wait for poll runs (owner, 2026-11-01). How often it publishes them is not known: the one record,
+# are left to its poll runs (owner, 2026-11-01). How often it publishes them is not known: the one record,
 # 2026-11-01, shows batches stamped across stores at about 03:00 and about 10:00, and how often a store
-# replaces its file is what rollout step 3 measures. Its `polled` stays empty until its passes are
-# scheduled (docs/update-files.md). The other four chains' polls read both update kinds.
+# replaces its file is what the first week of its polls measures. Every chain's polls read both update
+# kinds; Shufersal's read one kind a run, each list in passes of two runs, three passes a day
+# (docs/update-files.md, sections 2 and 3).
 # Rami Levy's portal has served its files slowly in the morning, and on 8, 9 and 10 December 2026 its two
 # morning runs ran out of time before they reached its promotion files and its store list, which its
 # listing gives after the update files: its main and retry runs collect its store list and full files
 # only, as Shufersal's do, and its update files are left to its polls (docs/rami-levy-morning.md).
 CHAINS: dict[str, Chain] = {chain.slug: chain for chain in (
     Chain("shufersal", "Shufersal", "shufersal", "https://prices.shufersal.co.il", timeout=60.0,
-          kinds=("Stores", "PriceFull", "PromoFull")),
+          kinds=("Stores", "PriceFull", "PromoFull"), polled=("Price", "Promo")),
     Chain("ramilevy", "Rami Levy", "ncr", NCR_URL, username="RamiLevi", kinds=("Stores", "PriceFull", "PromoFull"),
           polled=("Price", "Promo")),
     Chain("osherad", "Osher Ad", "ncr", NCR_URL, username="osherad", polled=("Price", "Promo")),

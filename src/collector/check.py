@@ -85,8 +85,7 @@ own record as `update_day`; its alerts follow the morning's. Each chain's, in th
   on time (`not_attempted`), less those in the first part → one `missing` alert, with the two counts
   apart and up to ten names, the two parts' names sorted together (ruling R40). The never-tried names
   are emailed only for a kind with no page records that day (collector.pages.has_pages): for a kind
-  with page records, Shufersal's once it polls, they are counted, not emailed, until its polls are
-  designed.
+  with page records, Shufersal's, they are recorded and not emailed (docs/update-files.md, call 7).
 - failed: an update kind no pass read in full that day (collector.pages.passes): for Shufersal, a pass
   whose pages joined up; for a chain without page records, a poll run that ended with no error and was
   not blocked, as R36 reads it. A day no poll ran fails too, so a lost schedule shows → one `failed`

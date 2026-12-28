@@ -45,7 +45,11 @@ DAILY = re.compile(r"cron\((?P<minute>[0-9]{1,2}) (?P<hour>[0-9]{1,2}) \* \* \? 
 # Then the update-file polls (docs/update-files.md, section 2): Rami Levy, Yochananof, Osher Ad and Carrefour read
 # their update kinds every two hours from 12:20 and once more at 23:20, the three NCR chains 15 minutes apart on
 # their shared host and Carrefour after them, none while the basket's extractions run, on a switch of their own
-# (PollScheduleState). Shufersal's passes come later (section 7).
+# (PollScheduleState). Shufersal's update kinds are read in passes, three a day for each kind, each pass two runs 15
+# minutes apart, the second carrying on where the first stopped (section 3), one kind an invocation: Promo at 10:30,
+# 15:10 and 20:10, Price half an hour after it. The first pass starts once Shufersal's last retry run can have ended
+# (10:15 + 15 min) and ends before the check; a Shufersal run and one of the other chains' polls can be in flight
+# together, never three polls.
 SCHEDULES = {
     "MainShufersalStores": ("06:30", {"mode": "main", "chain": "shufersal", "kinds": ["Stores"]}),
     "MainRamiLevy": ("06:33", {"mode": "main", "chain": "ramilevy"}),
@@ -94,6 +98,18 @@ SCHEDULES = {
     "PollRamiLevy2320": ("23:20", {"mode": "poll", "chain": "ramilevy", "kinds": ["Price", "Promo"]}),
     "PollYochananof2335": ("23:35", {"mode": "poll", "chain": "yochananof", "kinds": ["Price", "Promo"]}),
     "PollOsherAd2350": ("23:50", {"mode": "poll", "chain": "osherad", "kinds": ["Price", "Promo"]}),
+    "PollShufersalPromos1030": ("10:30", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPromos1045": ("10:45", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPrices1100": ("11:00", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
+    "PollShufersalPrices1115": ("11:15", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
+    "PollShufersalPromos1510": ("15:10", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPromos1525": ("15:25", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPrices1540": ("15:40", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
+    "PollShufersalPrices1555": ("15:55", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
+    "PollShufersalPromos2010": ("20:10", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPromos2025": ("20:25", {"mode": "poll", "chain": "shufersal", "kinds": ["Promo"]}),
+    "PollShufersalPrices2040": ("20:40", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
+    "PollShufersalPrices2055": ("20:55", {"mode": "poll", "chain": "shufersal", "kinds": ["Price"]}),
 }
 CHECK_MARGIN = 15  # minutes after the last retry run can have finished
 SHUFERSAL_RUNS = {"main": [["Stores"], ["PriceFull"], ["PriceFull"], ["PromoFull"], ["PromoFull"]],
@@ -517,7 +533,8 @@ def test_no_poll_is_in_flight_while_the_extractions_run(schedules, basket_schedu
 def test_the_chains_that_poll_are_the_chains_with_update_kinds(schedules):
     """The chains the poll schedules name are the chains whose `polled` is set: a chain given `polled` with no polls
     scheduled, or polls of a chain the handler would refuse them for, cannot be deployed. Each polls both update
-    kinds (docs/update-files.md, section 1). Shufersal's `polled` and passes come together, later (section 7)."""
+    kinds (docs/update-files.md, section 1): the four quick chains both in every poll, Shufersal one kind a run, its
+    runs together both."""
     polled = {}
     for _, event in schedules.values():
         if event["mode"] == "poll":
@@ -526,6 +543,58 @@ def test_the_chains_that_poll_are_the_chains_with_update_kinds(schedules):
     for slug, kinds in polled.items():
         assert CHAINS[slug].polled == ("Price", "Promo"), slug
         assert kinds == {"Price", "Promo"}, slug
+
+
+def test_at_most_two_polls_are_in_flight_at_once(schedules, function):
+    """docs/update-files.md, "Anti-goals" and section 2: at any moment at most two polls are in flight, a Shufersal run
+    and one of the other four chains' polls. So for every poll start, at most one other poll started less than a
+    run's longest before it; one started exactly that long before has ended (Shufersal's 20:10 run when its 20:25
+    run starts, beside Rami Levy's 20:20 poll). Counted round midnight, since Osher Ad's 23:50 poll can run to 00:05.
+    The spacing is the design's, written when the account's Lambda quota in il-central-1 read 5, and kept as approved
+    though it read 400 on 2026-11-07 (`aws lambda get-account-settings`)."""
+    longest = function["Timeout"] / 60
+    polls = [start for start, event in schedules.values() if event["mode"] == "poll"]
+    assert polls
+    for poll in polls:
+        in_flight = sorted(other for other in polls if 0 < (poll - other) % (24 * 60) < longest)
+        assert len(in_flight) <= 1, (poll, in_flight)
+
+
+def test_no_shufersal_poll_before_its_last_retry_can_have_finished(schedules, function):
+    """docs/update-files.md, "Anti-goals" and call 2: a block met by a poll stops the chain for every later run until
+    the owner clears it, so no Shufersal poll starts before the last of its morning's main and retry runs can have
+    ended (the PromoFull retry, 10:15, and Lambda's longest run): a poll's block can never cost that morning's full
+    files. It also keeps the chain to one request at a time."""
+    longest = function["Timeout"] / 60
+    shufersal = [(start, event["mode"]) for start, event in schedules.values() if event.get("chain") == "shufersal"]
+    morning = [start for start, mode in shufersal if mode in ("main", "retry")]
+    polls = [start for start, mode in shufersal if mode == "poll"]
+    assert morning and polls
+    assert min(polls) >= max(morning) + longest
+
+
+def test_each_shufersal_poll_names_one_update_kind(schedules):
+    """docs/update-files.md, sections 1 and 3: a Shufersal kind's list is some 22 slow pages, read across two runs, so a
+    Shufersal poll reads one update kind, as its morning runs read one kind each; a run of both would spend most of
+    its time on the first list."""
+    polls = [event["kinds"] for _, event in schedules.values()
+             if event["mode"] == "poll" and event["chain"] == "shufersal"]
+    assert polls
+    for kinds in polls:
+        assert kinds in (["Price"], ["Promo"]), kinds
+
+
+def test_no_poll_runs_through_the_check(schedules, function):
+    """Shufersal's first passes run before the 11:48 check (docs/update-files.md, section 2): each poll that starts
+    before the check can have ended by it. The check reads every chain's stopped state and counts what is stored, so a
+    poll still running would be half in its record, and a block it met could be emailed by the poll and by the check
+    both."""
+    longest = function["Timeout"] / 60
+    [check] = [start for start, event in schedules.values() if event["mode"] == "check"]
+    polls = [start for start, event in schedules.values() if event["mode"] == "poll"]
+    assert [poll for poll in polls if poll < check]  # Shufersal's first passes
+    for poll in polls:
+        assert poll + longest <= check or poll >= check, poll
 
 
 # --- the operations doc ---
@@ -625,7 +694,8 @@ def test_the_doc_runs_each_main_invocation_by_hand(operations, schedules):
 
 
 def test_the_doc_runs_one_poll_per_chain_by_hand(operations, schedules):
-    """A manual poll per chain that polls, each the scheduled event (docs/update-files.md, section 7, step 2)."""
+    """A manual poll per chain that polls, each the scheduled event, Shufersal's one for each update kind, as its
+    schedules run them (docs/update-files.md, section 7, steps 2 and 3)."""
     by_hand = sorted(json.dumps(event, sort_keys=True) for event in _payloads(operations) if event["mode"] == "poll")
     scheduled = sorted({json.dumps(event, sort_keys=True) for _, event in schedules.values()
                         if event["mode"] == "poll"})
