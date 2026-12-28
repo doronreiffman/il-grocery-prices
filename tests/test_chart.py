@@ -183,9 +183,10 @@ def _now(now: ElementTree.Element) -> list[tuple]:
 
 
 def _dates(over: ElementTree.Element) -> list[tuple]:
-    """The overlay's dates, the usual price's label left out: a mark as ("line", its x), a date as (its words, its
-    class, its x)."""
-    return [("line", each.get("x1")) if each.tag == "line" else (each.text, each.get("class"), each.get("x"))
+    """The overlay's dates, the usual price's label left out: a mark as ("line", its x), or ("line", its class, its
+    x) when it has a class; a date as (its words, its class, its x)."""
+    return [(each.text, each.get("class"), each.get("x")) if each.tag != "line"
+            else ("line", each.get("x1")) if each.get("class") is None else ("line", each.get("class"), each.get("x1"))
             for each in over if each.get("class") != "usually"]
 
 
@@ -678,7 +679,7 @@ def test_the_dates_by_span():
     """Along the bottom: the first tracked day's date at the left; under 46 days a mark and a date every seventh day
     back from today, from 46 days a mark and a name at each month's first day; never one on today, which the today
     column names. A name nearer than 22% of the span to the first date or 16% to today is hidden on a phone (its
-    class), its mark kept."""
+    class); its mark is kept near today and hidden with it near the first date."""
     found = _verdict(_daily(date(2026, 11, 1), date(2026, 11, 14)), today="5.00", usual=None, call="no_sale")
     parts = _read(chart.render_chart(found, date(2026, 11, 14)))
     assert parts["lines"].get("viewBox") == "0 0 14 200"
@@ -689,7 +690,7 @@ def test_the_dates_by_span():
     found = _verdict(_daily(date(2026, 8, 16), date(2026, 11, 13)), today="5.00", usual=None, call="no_sale")
     parts = _read(chart.render_chart(found, date(2026, 11, 13)))
     assert parts["lines"].get("viewBox") == "0 0 90 200"
-    assert _dates(parts["over"]) == [("16 Aug", None, None), ("line", "17.78%"), ("Sep", "near", "17.78%"),
+    assert _dates(parts["over"]) == [("16 Aug", None, None), ("line", "near", "17.78%"), ("Sep", "near", "17.78%"),
                                      ("line", "51.11%"), ("Oct", None, "51.11%"), ("line", "85.56%"),
                                      ("Nov", "near", "85.56%")]
     assert chart.NEAR == (Fraction(22, 100), Fraction(84, 100))
@@ -707,11 +708,11 @@ def test_the_dates_by_span():
 
 
 def test_a_name_never_runs_into_the_first_date_or_out_of_the_plot():
-    """At every width, a date's name is written only within NAMED's share of the span, its mark always: nearer the
-    first date it would run into the first date's words, nearer today out of the plot into the today column (fix
-    round 1, measured: the module's NAMED). An edge itself is written; the upper one only a span longer than the
-    window's 91 days can reach, so a synthetic 100-day span pins it. Apart from it, the phone's near rule takes its
-    edges as shown too."""
+    """At every width, a date's name is written only within NAMED's share of the span, its mark always (a phone
+    hides the marks near the first date: a test below): nearer the first date it would run into the first date's
+    words, nearer today out of the plot into the today column (fix round 1, measured: the module's NAMED). An edge
+    itself is written; the upper one only a span longer than the window's 91 days can reach, so a synthetic 100-day
+    span pins it. Apart from it, the phone's near rule takes its edges as shown too."""
     assert chart.NAMED == (Fraction(8, 100), Fraction(91, 100))
 
     def dates(first: date, span: int) -> list[tuple]:
@@ -720,13 +721,13 @@ def test_a_name_never_runs_into_the_first_date_or_out_of_the_plot():
         return _dates(_read(chart.render_chart(found, today))["over"])
 
     # the review's spans: a week mark a day or two after the first date, 3.33% to 4.44% in
-    assert dates(date(2026, 11, 8), 23) == [("8 Nov", None, None), ("line", "4.35%"), ("line", "34.78%"),
+    assert dates(date(2026, 11, 8), 23) == [("8 Nov", None, None), ("line", "near", "4.35%"), ("line", "34.78%"),
                                             ("16 Nov", None, "34.78%"), ("line", "65.22%"), ("23 Nov", None, "65.22%")]
-    assert dates(date(2026, 11, 1), 30)[:3] == [("1 Nov", None, None), ("line", "3.33%"), ("line", "26.67%")]
+    assert dates(date(2026, 11, 1), 30)[:3] == [("1 Nov", None, None), ("line", "near", "3.33%"), ("line", "26.67%")]
     # the lower edge: 8% is written, 7.84% is not
-    assert dates(date(2026, 10, 28), 50) == [("28 Oct", None, None), ("line", "8%"), ("Nov", "near", "8%"),
+    assert dates(date(2026, 10, 28), 50) == [("28 Oct", None, None), ("line", "near", "8%"), ("Nov", "near", "8%"),
                                              ("line", "68%"), ("Dec", None, "68%")]
-    assert dates(date(2026, 10, 28), 51) == [("28 Oct", None, None), ("line", "7.84%"), ("line", "66.67%"),
+    assert dates(date(2026, 10, 28), 51) == [("28 Oct", None, None), ("line", "near", "7.84%"), ("line", "66.67%"),
                                              ("Dec", None, "66.67%")]
     # the upper edge, on 91 days: 90.11% is written, 91.21% is not
     assert dates(date(2026, 9, 10), 91)[-2:] == [("line", "90.11%"), ("Dec", "near", "90.11%")]
@@ -742,7 +743,7 @@ def test_a_name_never_runs_into_the_first_date_or_out_of_the_plot():
 def test_a_phone_shows_every_other_weeks_name_from_28_days():
     """On a weekly span of ALTERNATE_WEEKS (28) days or more, the names an odd number of weeks before today (7, 21, 35
     days back) are hidden on a phone too (`class="near"`), so the names a 178-pixel plot shows are 14 days apart and
-    never touch (fix round 2); every mark stays, and a desktop shows every name as before. Under 28 days every week's
+    never touch (fix round 2); their marks stay, and a desktop shows every name as before. Under 28 days every week's
     name is far enough apart already. Today is 30 November in each."""
     assert chart.ALTERNATE_WEEKS == 28
 
@@ -752,16 +753,42 @@ def test_a_phone_shows_every_other_weeks_name_from_28_days():
         return _dates(_read(chart.render_chart(found, today))["over"])
 
     # 27 days: 7 days back (23 Nov) shown; 21 back hidden by NEAR alone (18.52%)
-    assert dates(27) == [("4 Nov", None, None), ("line", "18.52%"), ("9 Nov", "near", "18.52%"), ("line", "44.44%"),
-                         ("16 Nov", None, "44.44%"), ("line", "70.37%"), ("23 Nov", None, "70.37%")]
+    assert dates(27) == [("4 Nov", None, None), ("line", "near", "18.52%"), ("9 Nov", "near", "18.52%"),
+                         ("line", "44.44%"), ("16 Nov", None, "44.44%"), ("line", "70.37%"),
+                         ("23 Nov", None, "70.37%")]
     # 28 days: 7 days back hidden (71.43%, inside NEAR), 14 back shown
-    assert dates(28) == [("3 Nov", None, None), ("line", "21.43%"), ("9 Nov", "near", "21.43%"), ("line", "46.43%"),
-                         ("16 Nov", None, "46.43%"), ("line", "71.43%"), ("23 Nov", "near", "71.43%")]
+    assert dates(28) == [("3 Nov", None, None), ("line", "near", "21.43%"), ("9 Nov", "near", "21.43%"),
+                         ("line", "46.43%"), ("16 Nov", None, "46.43%"), ("line", "71.43%"),
+                         ("23 Nov", "near", "71.43%")]
     # 45 days: 7, 21 and 35 back hidden, 14 and 28 back shown; 42 back (4.44%) a mark alone
-    assert dates(45) == [("17 Oct", None, None), ("line", "4.44%"), ("line", "20%"), ("26 Oct", "near", "20%"),
-                         ("line", "35.56%"), ("2 Nov", None, "35.56%"), ("line", "51.11%"),
+    assert dates(45) == [("17 Oct", None, None), ("line", "near", "4.44%"), ("line", "near", "20%"),
+                         ("26 Oct", "near", "20%"), ("line", "35.56%"), ("2 Nov", None, "35.56%"), ("line", "51.11%"),
                          ("9 Nov", "near", "51.11%"), ("line", "66.67%"), ("16 Nov", None, "66.67%"),
                          ("line", "82.22%"), ("23 Nov", "near", "82.22%")]
+
+
+def test_a_phone_hides_a_mark_near_the_first_date_with_its_name():
+    """A mark nearer than NEAR's 22% to the first date carries the phone's class too (`class="near"`), whether its
+    name is hidden there or never written (NAMED): a phone's plot is 178 to 248 pixels wide, so such a mark stands
+    within 55 pixels of the plot's left edge, over the first date's words (41 pixels at their widest) or right after
+    them, and with no name of its own it read as the first date's mark (measured on the golden pages, 2026-12-29:
+    1 February's mark 4 pixels into "30 Jan" on a 320-pixel screen, 6 at 390). At 22% exactly the name shows, and so
+    does the mark; a mark near today, or of a week whose name a phone leaves out, stays: no words stand under it."""
+    def marks(first: date, span: int) -> list[tuple]:
+        today = first + timedelta(days=span - 1)
+        found = _verdict(_daily(first, today), today="5.00", usual=None, call="no_sale")
+        return [entry for entry in _dates(_read(chart.render_chart(found, today))["over"]) if entry[0] == "line"]
+
+    # the golden pages' span: 30 January to 30 April, 1 February 2.2% in, never named
+    assert marks(date(2026, 1, 30), 91) == [("line", "near", "2.2%"), ("line", "32.97%"), ("line", "67.03%")]
+    # the lower edge: 21.57% is hidden on a phone, 22% is not
+    assert marks(date(2026, 10, 21), 51)[0] == ("line", "near", "21.57%")
+    assert marks(date(2026, 10, 21), 50)[0] == ("line", "22%")
+    # near today (84% to 91% a name hidden on a phone, past 91% none written) the mark stays at every width
+    assert marks(date(2026, 9, 10), 91)[-1] == ("line", "90.11%")
+    assert marks(date(2026, 9, 9), 91)[-1] == ("line", "91.21%")
+    # a week whose name a phone leaves out (28 days: 7 days back, 71.43%) keeps its mark
+    assert marks(date(2026, 11, 3), 28) == [("line", "near", "21.43%"), ("line", "46.43%"), ("line", "71.43%")]
 
 
 def test_a_short_history_has_its_first_date_and_today():

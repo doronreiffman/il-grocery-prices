@@ -8325,6 +8325,16 @@ MUTATIONS = {
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
+    # The look's left-over flaws (q41). The chart: on a phone a mark near the first date is hidden with its name
+    "a mark near the first date shown on a phone (q41 chart)": (
+        SHOP_CHART, '''early = ' class="near"' if share < NEAR[0] else ""''', 'early = ""'),
+    "a mark at NEAR's first edge hidden on a phone (q41 chart)": (
+        SHOP_CHART, 'if share < NEAR[0] else ""', 'if share <= NEAR[0] else ""'),
+    "a mark near today hidden on a phone (q41 chart)": (
+        SHOP_CHART, 'if share < NEAR[0] else ""', 'if not NEAR[0] <= share <= NEAR[1] else ""'),
+    "an odd week's mark hidden on a phone (q41 chart)": (
+        SHOP_CHART, 'if share < NEAR[0] else ""',
+        'if share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2) else ""'),
 }
 
 
