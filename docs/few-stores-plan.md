@@ -267,13 +267,14 @@ Nothing here is committed. `$SCRATCH` is a new folder outside the repository; th
 - [ ] **Step 3 (owner's go): merge into main,** once the day is right: if the deploy will not fall between 29 December's pages and 06:30 on 30 December, both constants move first (Global Constraints).
 - [ ] **Step 4 (owner's go): push main.** CI green on main.
 - [ ] **Step 5 (owner's go): deploy.** First, both constants equal the date of the next 12:33 run, and the last run's pages are up; if not, stop, move them on main, CI green, then deploy. Expected change set: both functions' code and the DuckDB layer's churn; no schedule, permission or bucket.
-- [ ] **Step 6: The first morning,** 30 December, read-only: no alert from this change; the run's seconds and memory, and each store type's M, against the day before; N higher at Carrefour City, Carrefour Market, Rami Levy and Osher Ad (by 412, 270, 195 and 62 on 27 December's prices); a page of each kind above on the live site; the note's days. After the sync, `dbt build` on the Mac: the comparisons with the published files pass on 29 and 30 December, which proves the date.
+- [ ] **Step 6: The first morning,** 30 December, read-only: no alert from this change; the run's seconds and memory, and each store type's M, against the day before; N higher at Carrefour City, Carrefour Market, Rami Levy and Osher Ad (by 412, 270, 195 and 62 on 27 December's prices); a page of each kind above on the live site; the note's days. After the sync, `dbt run` and then `dbt test` on the Mac ([operations.md](operations.md), "The dbt layer, on the Mac": never one `dbt build`): no failing row is dated 29 or 30 December, which proves the date (Rami Levy's 21 December fails on main as well, its own open question). `few-stores.md`'s status then says it is live, and since when. If 30 December's run fails and is mended with the new code kept, the day stands, since no page of that day exists under the old rule; if the code is rolled back and the day is published on the old rule, both constants move before the next deploy.
 
 ## Deviations
 
 - **28 December 2026, Task 2:** four older planted bugs beyond the task's list, 6779 to 6782, were re-anchored, names kept: their text held the comment "S9, 2:", and S9 has one test now. All four caught.
 - **28 December 2026, Task 2:** the test of a weighed product's mark took the calls of `_cases()` that are in `CALLS`, so renaming a case dropped it without a word (found by the task's review). Task 3 makes it read every case.
 - **28 December 2026, Task 3:** S4's new sentence reworded after the task's review ("With one counting" came right after a sentence on days, and could be read as one day); the planted bug "the dated note saying M changed too (q79 no deal)" is "the dated note without M's sentence (q99 words)", since that is what it breaks now.
+- **28 December 2026, Task 6:** the whole-branch review (Fable) found nothing Critical or Important, and four Minor points, all in the docs: Step 6 rewritten above (`dbt run` then `dbt test`; a failed first run; the status to update), and `honest-verdicts.md` dated, with a pointer in section 6 as well.
 
 ## Questions for the owner
 

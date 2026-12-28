@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are live since the site run of 10 December 2026, with the owner's rulings after the build (section 6); section 1 has not started. On 28 December 2026 the owner took back the first test of section 4 and its ruling in section 6: how many stores sell a product no longer decides its verdict ([few-stores.md](few-stores.md)). Their text below stays as it was decided on 8 December. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are live since the site run of 10 December 2026, with the owner's rulings after the build (section 6); section 1 has not started. On 28 December 2026 the owner took back the first test of section 4 and its ruling in section 6: from the first site run on that change, planned for 30 December 2026, how many stores sell a product no longer decides its verdict ([few-stores.md](few-stores.md)). Their text below stays as it was decided on 8 December. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -196,6 +196,8 @@ Test 1 below ended with the change in [few-stores.md](few-stores.md); test 2 sta
 - **Deploys:** each when ready. q78 and q79 are best on one morning: the headline then changes its word, its basis and its counting once, under one dated note.
 
 ## 6. Decided on 8 December 2026
+
+The ruling below on a product that fewer than half the stores sell was taken back on 28 December 2026 ([few-stores.md](few-stores.md)).
 
 The owner answered questions 1, 2, 4 and 6 as recommended. Questions 3 and 5 were decided as recommended and the owner told, with no objection.
 
