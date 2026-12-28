@@ -1,0 +1,217 @@
+# In English, the thing itself first (q100) Implementation Plan
+
+> **For agentic workers:** execute with the subagent-driven-development skill (or inline), task by task. Steps use checkboxes (`- [ ]`). Any implementer or reviewer may argue against a rule in this plan, the spec or the project's files: name the rule, why it is wrong here and what to do instead, and keep following it until the owner decides.
+
+**Grade (quoted from the design):** "production, a live public portfolio site: test-first, a planted bug for every rule, a fresh review before anything ships."
+
+**Goal:** a search typed in English lists the thing itself first: "ice cream" opens with ice creams, not with a scoop, and "milk" with milk, not with chocolate-coated hazelnuts.
+
+**Architecture:** the order of a search's list is worked out by the same rules in two places, Python (which also orders the index's files each morning) and the site's script. Both gain one step, right after "a name equal to the search": the part of a name that says what the thing is ends with the words typed. A search with a Hebrew letter in it never takes the step.
+
+**Tech stack:** Python 3.13, plain JavaScript (Node runs its tests), pytest. No new dependency, no new file on the site, nothing a month.
+
+**Spec:** [search-order-and-typos.md](search-order-and-typos.md), change 1, approved 28 December 2026. Executors read both. Change 2, the typos (q69), has a plan of its own later; nothing here is built for it.
+
+## Premises checked (28 December 2026)
+
+"The prototype" is a throwaway copy of the branch, outside the repository, changed the way this plan says and run; it is deleted.
+
+| Premise | Result | Source |
+|---|---|---|
+| The design's figures | reproduced by the prototype through the project's own scorer: the place of each of the 945 practice searches is the one recorded with the design | a scoring kept outside `data/`, against the record `design/order_main.json` |
+| Chain's name first, or fewer words before first? The design's text says fewer words; its trial sorted the chain's name first | the same lists for all 960 searches tried, either way. This plan follows the text | three runs |
+| The site run's time | the index takes 2.9 to 3.0 CPU s on the Mac against 2.6 to 2.8 today (the trial's code: 3.7), so no cache and nothing worked out beforehand | three builds each, the practice registry |
+| The script's time | no slower: 1.8 to 5.6 ms a search in Node, 1.8 to 6.2 today | five searches, 15 runs each |
+| What moves in the index | 48 of 4,813 files, each a part of a big English word; no other file, and the same manifest (the index's list of its files) | the two indexes compared |
+| Which lists hold other products | 32 of the 960 searches, each a list of 50 or a near list of ten | the same run |
+| A Hebrew or mixed search | the same lists and Hebrew files as today, once the step asks the search as typed. The design's trial asked the words a product matched on, and so moved mixed searches such as "snack של" | digests of both codes, in Task 1 |
+| Tests that pin today's order | `test_steps` (its numbers) and the brute-force answers in `tests/words_registry.py`; no other | the prototype against 14 test files, the search's, the build's, the site check's and the names' among them; CI runs the rest |
+| Golden lines that move | 92: `site/search.js` and the 91 `day/` lines, whose files include it; no index file | the prototype's repin |
+| Older planted bugs whose text moves | 8, listed in Task 1; the list holds 5,898 | the prototype against `scripts/mutation_check.py` at b16ad12 |
+| `PY` runs the search tests in the worktree | yes, but not `tests/test_names_score.py`, which needs the `anthropic` package: that one runs with `NPY` | both run |
+| The docs branch `q76-counted-apart` | one commit on main b16ad12, `docs/honest-verdicts.md` alone, merges with no conflict | `git merge-tree` |
+| Lambda's own time for the index | UNVERIFIED: 6.2 and 6.4 s on 24 and 23 December, so under a second more by the same ratio | the first morning, Task 3 |
+
+## Owner-run steps
+
+| Step | Task | Cost | Go point |
+|---|---|---|---|
+| Read the table of ten searches, before and after | 2 | none | before the merge |
+| Merge into main | 3 | none | after the whole-branch review and a green CI |
+| Push main | 3 | none | its own go |
+| Deploy (needs the AWS sign-in to this project's profile) | 3 | none | its own go: once the first run of the change now waiting on main (q99) has been read, so each morning has one cause |
+| Try the search on the live site, on the phone | 3 | none | after the first run with the change |
+
+Nothing here spends on a paid service.
+
+## Parallel work
+
+None. The two languages and the golden pin move together, and each later task reads the one before.
+
+## Global Constraints
+
+- **Worktree:** `../il-grocery-prices-q100`, branch `q100-english-order`, cut from main b16ad12. `PY` is `../il-grocery-prices/.venv/bin/python`, `NPY` `../il-grocery-prices-q50-names/.venv/bin/python`. `$LOCK` is the lock script the brief names: `$LOCK <limit in seconds> <command>`.
+- **An English search** has a letter a to z and no Hebrew letter (U+05D0 to U+05EA), normalised. It is always the search **as typed** that is asked, never the words a looser or near match goes by.
+- **A name's main phrase:** its words, split at spaces, up to the first joining word or word that opens with "(", neither kept, or through the first word that ends in a comma, kept without the comma. Then every pack word and amount at its end goes, one after another. An amount is a whole word of the shape `[0-9.,/%x*-]+[a-z]*`: digits 0 to 9 only, so both languages agree. By that shape "xl" is one too.
+- **The table,** one for both languages:
+  - joining: in, with, for, of, from, on, by, without, no
+  - pack: g, gr, kg, ml, l, liter, liters, litre, litres, cm, mm, m, meter, meters, metre, metres, pack, packs, multipack, units, unit, pieces, pcs, x
+- **The step:** a name fits when its main phrase ends with the words typed, in their order, each equal to the name's word. A product takes its name with the fewest words before them, a tie going to a chain's name. So a product's place is: the step, the words before, a chain's name before the model's, the title, the barcode.
+- **What follows from that, each held by a case:** the empty phrase ("1.5kg", "no frost freezer") never fits; a search that ends in an amount or a pack word ("milk 3%"), or holds a joining word, keeps today's order; two typed words apart in the phrase, a half-typed last word and a part of a hyphenated word do not fit; Hebrew words inside a Latin name count as words before.
+- **The steps are eight:** 1 as now, the new one 2, today's 2 to 7 become 3 to 8. No key, entry or manifest layout changes.
+- **What is shown stays shown,** but in two places: a list of 50 that more than 50 products could fill, and a near list of ten that more than ten could. Today's search's own products always stay. A start that is no whole word ("choc") keeps the same stored 50. (It could change only for a word with a mark inside and a comma after it, "coca-cola,", that no product has without the comma; no English main phrase in the practice registry ends in one.)
+- **`search.js` stays ASCII** and is edited by a script, never by retyping its backslash-u escapes (the project's working notes); the notes' check prints 0 after each edit.
+- **Planted bugs:** a deliberate bug for every rule, named `"<the rule> (q100 order)"`, at the end of `MUTATIONS`. Older ones are given by their line of `scripts/mutation_check.py` at b16ad12. Before the commit the new ones and every older one listed run and are CAUGHT (names passed from Python, under `$LOCK`), and `tests/test_mutation_targets.py` passes.
+- **Heavy runs** (the golden, a group of planted bugs, a scoring) go one at a time through `$LOCK`. The full suite runs on CI, after the main session's push of this branch.
+- **The held-out half of the test searches is never opened.**
+- **Subagents** never push, never run `gh`, touch no AWS and write no `.md` file. Docs have no "we". No date in the code.
+
+## While old and new files mix
+
+The design says an old script beside new files, or the reverse, shows the same products in the other order. Checked on 171 searches in Latin letters over the practice registry, that is nearly so, and one pairing can lose a product:
+
+| Paired | When | What a visitor sees |
+|---|---|---|
+| Old script, new files | the first morning's upload, about a minute and a half (86.7 s on 24 December), and a cached script for 5 minutes | 170 of 171 lists exactly as the day before |
+| New script, old files | copies kept at the network's edge until the upload ends by clearing them, then 5 minutes in a browser | 170 of 171 lists as they will be |
+| One big word's files from both mornings | the same minutes | **a product can be missing:** the files are cut in ranked order, so a product may have been in the old second file and be in the new first. In five such mixes one list was short of products it should hold: "cream cheese" lacked 12 of its 50, others in their place |
+
+The same can happen on any morning; on this one more products change files. A word's count of files may also change by one (seen on the tests' registry, not on the practice one), which the script already takes. New file names would avoid it and are not worth it for minutes on one morning. An upload that stops half-way keeps the mix until it is run again.
+
+## Review Focus
+
+1. **A mixed search that matched on Latin words alone** ("snack של", "ice cream מגבת"): today's order. (Task 1)
+2. **More products than the list holds:** 26 of each kind changes the 50, 25 of each does not; the same for near lists at ten. (Task 1)
+3. **A search that is itself a joining or pack word, or ends in an amount:** today's order, no error. (Task 1)
+4. **A digit of another script** ("milk ٣"): the two languages agree. (Task 1)
+5. **A fuller chain's name beside a shorter model's:** fewer words before wins, whoever wrote the name. (Task 1)
+
+## Files
+
+| File | Responsibility | Task |
+|---|---|---|
+| `src/shopper/wordindex.py` | the table, the main phrase, the step, the order of the big words' files | 1 |
+| `src/shopper/looser.py` | the looser and near lists in that order, by the search as typed | 1 |
+| `src/shopper/static/search.js` | the same three, and the table between two markers | 1 |
+| `offline/names/score.py` | a miss's cause ranked as the site ranks | 1 |
+| `tests/`: `test_wordindex.py`, `test_looser.py`, `test_search_js.py`, `search_harness.js`, `words_registry.py`, `test_names_score.py`; the golden pin | the shared cases and the proofs | 1 |
+| docs, README | the rule in words, the figures | 2 |
+
+### Task 1: The order, in Python and in the script (Opus)
+
+**Interfaces:** Produces, in `shopper.wordindex`:
+
+```python
+PHRASE: dict[str, list[str]]                  # {"joining": [...], "pack": [...]}, in the order above
+def in_english(query: str) -> bool            # of a normalised search
+def main_phrase(name: str) -> list[str]       # of a normalised name
+def step(query: str, entry: list) -> tuple[int, int, int]    # (1 to 8, the words before in step 2, else 0; 0 or 1 as now)
+def order_key(query: str, entry: list, typed: str | None = None) -> tuple    # typed: the search as typed, when query is
+                                                                             # the words a looser match goes by
+```
+
+`_step` and `_order_key` take one more argument, `english: bool`, worked out once a search (once a node in `_node`). `looser.search` works it out from the search as typed and hands it to `_near` too. `score._below_every_added` gains the search's text and passes it as `typed`. In the script: `PHRASE` between two `/*PHRASE*/` markers, `inEnglish(query)`, `mainPhrase(name)` (exported; the harness gains an op `mainPhrase`, a list of names to their phrases), `stepIn(query, words, entry, english)`, `nearOf` with `english`; `stepOf` returns what `step` does.
+
+One thing the tests do not show: the main phrase is worked out only for a name that holds the search's text (`query in name`, `name.includes(query)`). A main phrase is a run of the name's own words, so no answer changes, and it is what keeps the index's time.
+
+- [ ] **Step 1: Pin a Hebrew or mixed search on the unchanged code.** `test_a_hebrew_or_mixed_search_keeps_its_order`, one in each of two files, passing before anything else is touched. A digest is the first 16 hex digits of the SHA-256 of `_encode(value)`.
+
+```python
+# tests/test_wordindex.py, on `world` at 600 bytes; HEBREW = [\u05d0-\u05ea], LATIN = [a-z] in either case
+searches = [query for query in _searches(covered, extra, entries) if HEBREW.search(query)]
+lists = [[query, _codes(lookup(read.get, query, today_lookup(todays.get, query)))] for query in searches]
+hebrew_files = [[key, body.decode()] for key, body in built[600] if key.startswith("search/w/05")]
+assert (len(searches), sum(bool(LATIN.search(query)) for query in searches), len(hebrew_files)) == (5822, 2645, 790)
+assert (_digest(lists), _digest(hebrew_files)) == ("ca0783f35ac1b1d4", "78897d08808169f5")
+# tests/test_looser.py, the searches with a Hebrew letter: _loose_world() "9e0b627acbca0175", _near_world() "b64372918a986698"
+lists = [[typed, [item[0] for item in search(read.get, typed, today).shown]] for read in built for typed, today in kept]
+```
+
+- [ ] **Step 2: Failing tests of the rule,** in `tests/test_wordindex.py`, shared with the script's tests. `JOINING` and `PACKS` are written out there by hand.
+
+```python
+PHRASE_CASES = [                                   # a name, its main phrase
+    ("mascarpone ice cream with cookies and milk chocolate", "mascarpone ice cream"),
+    ("cheese and spinach bourekas", "cheese and spinach bourekas"), ("mac & cheese 500 g", "mac & cheese"),
+    ("turkish coffee, pack of 3", "turkish coffee"), ("milk 3%, fresh", "milk"), ("cookies,cream", "cookies,cream"),
+    ("salami (sliced) 200g", "salami"), ("cola(can)", "cola(can)"), ("roshen butter 82.5%", "roshen butter"),
+    ("beer 6x330ml", "beer"), ("cola 6 pack 1.5 l", "cola"), ("pack organizer", "pack organizer"),
+    ("socks xl", "socks"), ("gum 3d-mix", "gum 3d-mix"), ("tnuva milk 1% carton", "tnuva milk 1% carton"),
+    ("milk \u0663", "milk \u0663"), ("no frost freezer", ""), ("1.5kg", ""), ("6 pack", ""),
+    *[(f"iced tea {word} lemon", "iced tea") for word in JOINING], *[(f"iced tea 2 {word}", "iced tea") for word in PACKS]]
+ENGLISH_CASES = [                                  # a search, a product's names, how many are published, its step
+    ("peanut butter", ["peanut butter"], 1, (1, 0, 0)), ("peanut butter", ["peanut butter 340g"], 1, (2, 0, 0)),
+    ("peanut butter", ["crunchy peanut butter"], 1, (2, 1, 0)), ("peanut butter", ["peanut butter bars"], 1, (3, 0, 0)),
+    ("ice cream", ["גלידה", "vanilla ice cream"], 1, (2, 1, 1)),
+    ("ice cream", ["vanilla ice cream", "mango ice cream"], 1, (2, 1, 0)),
+    ("ice cream", ["rich vanilla ice cream", "mango ice cream"], 1, (2, 1, 1)),
+    ("ice tub", ["ice cream tub"], 1, (5, 0, 0)), ("ice crea", ["vanilla ice cream"], 1, (6, 0, 0)),
+    ("cream", ["vanilla ice-cream"], 1, (5, 0, 0)), ("milk 3%", ["fresh milk 3%"], 1, (5, 0, 0)),
+    ("pack", ["beer 6 pack"], 1, (5, 0, 0)), ("with", ["tea with milk"], 1, (5, 0, 0)), ("7", ["fresh 7"], 1, (5, 0, 0)),
+    ("coca cola", ["קוקה coca cola"], 1, (2, 1, 0)), ("חלב", ["משקה חלב"], 1, (5, 0, 0)),
+    ("חלב milk", ["משקה חלב milk"], 1, (5, 0, 0))]
+```
+
+  - `test_the_main_phrase`, `test_the_thing_itself_first`: each case. `STEP_CASES`: a pair (1, m) becomes (1, 0, m), any other (n, m) becomes (n + 1, 0, m); `order_key` of the first tie is `(5, 0, 0, "b fresh milk 3%", "7290000000404")`.
+  - `test_the_order_changes_what_is_shown_only_past_50`: n products the model calls "Milk biscuit <k>" and n "Fresh milk <k>", Hebrew titles, files cut at 2,000 bytes, the search "milk". The fresh milks come first; against the same with `in_english` patched to answer False, the order differs, and the products shown are the same for n of 20 and 25 and not for 26 and 60.
+  - `test_only_a_whole_english_word_s_parts_and_full_lists_move`, on `world` at 600, against the same patch: the manifest's counts and whole marks are equal; every node whose files differ is a whole English word in parts, "milk" among them; each search with no Hebrew letter shows the same products, or both lists hold 50; all three outcomes occur (the same list, another order, other products).
+  - `tests/words_registry.py`: `brute_looser` and `brute_near` pass the search as `typed`.
+- [ ] **Step 3: Failing tests of the looser and near lists,** in `tests/test_looser.py`, each shelf added to `asked()`, so the script answers them too.
+  - `test_near_matches_put_the_thing_itself_first`: six products shown as "Ice cream scoop <k>" and six as "Vanilla ice cream <k>". "ice cream tub" gives the six vanillas, then scoops 0 to 3; "ice cream מגבת" gives, as today, the six scoops, then vanillas 0 to 3. With five of each, "ice cream tub" shows the same ten as with the step patched off, in another order.
+  - `test_the_rules_take_the_order_of_the_search_as_typed`: "Sugar free sweets", "Cola zero sugar", "Snack time", "Salty snack". "without sugar": the cola, then the sweets. "snack": the salty snack, then "Snack time"; "snack של": the reverse, as today.
+  - `tests/test_names_score.py`, `test_a_mixed_search_s_miss_is_ranked_as_typed`: 50 products titled "snack bar <n>" and one "salty snack"; for "snack של" that one's cause is "50 better matches".
+- [ ] **Step 4: Failing tests of the script,** in `tests/test_search_js.py`: `test_the_scripts_phrase_table_is_the_pythons` (two markers, ASCII between them, equal to `PHRASE`); `test_main_phrases_agree_with_python` (the names of `PHRASE_CASES`, and every name of `extras(registry(400, "q50-a"), "q50-a")`, normalised); `test_the_thing_itself_first_as_python_has_it` (every search of `ENGLISH_CASES` on every entry of it, `stepOf` against `step`).
+- [ ] **Step 5: Run** `$PY -m pytest tests/test_wordindex.py tests/test_looser.py tests/test_search_js.py tests/test_looser_js.py` and `$NPY -m pytest tests/test_names_score.py`. Expected: import errors for `main_phrase` and `PHRASE`; the scorer's new test alone passes, since its rule is broken only once the step exists.
+- [ ] **Step 6: Implement,** the docstrings with it: `wordindex.py`'s "The ranking" (eight steps, an English search, the main phrase) and `order_key`'s use in `looser.py` and `score.py`; the script's opening comment ("ranked in seven steps") and the harness's list of ops. Step 1 is asked before the loop over the others, since step 2 stands between. The same commands pass; the script's ASCII check prints 0.
+- [ ] **Step 7: The golden repin.** `$LOCK 1800 $PY -m pytest tests/test_golden_90.py -k pinned` fails on the pin alone; `GOLDEN_90_REPIN=1` with the same command; `git diff tests/golden` moves `site/search.js` and the 91 `day/` lines and no other; then the whole file passes.
+- [ ] **Step 8: Planted bugs.** 52 new. The prototype caught them all.
+  - Nineteen in each language, "in the script" in the second's name: a Hebrew search takes the step; a mixed one does; a joining word, a bracket, a comma does not end the phrase (three); the comma left on the word; amounts kept; pack words kept; one word dropped at the end and no more; a part of a word read as an amount; a half-typed last word fits; the words anywhere in the phrase fit; the first name that fits taken, not the one with the fewest words before; a chain's name before fewer words; a model's name before a chain's in step 2; the same in step 1; an equal name after step 2; the words before left out of the order; the title alone asked.
+  - Python alone: any script's digit in an amount; "and" a joining word; a big word's files in the old order.
+  - The script alone: a joining word missing from its table; the word step's list in the old order.
+  - The looser and the near lists, in each language: in the old order; asked by the words matched (eight).
+  - The scorer: asked by the words matched.
+
+  Older:
+  - Re-anchored: 3920, 3923, 3931, 3969, 5793, 7937, 7990, 8099.
+  - Renamed for the new numbers: "step 4 across two names" is step 5 (3922 and its script twin, 3970), "step 6 judged by its first word's name" is step 7 (3931 and its twin, 3988).
+  - Unchanged, run again: 3921 and 3987 (the title's step merged), 3965, 5794, 7886, 7944, 8021, 8098.
+
+  Commit. The list holds 5,950.
+
+### Task 2: The practice half, the owner's table, the docs (main session; the read is the owner's)
+
+- [ ] **Step 1: Push the branch;** CI's full run on Task 1's commit is green.
+- [ ] **Step 2: The practice half, once.** From the worktree, everything committed, with row A's checkout made as [operations.md](operations.md), "The scoring and the scorecard", says:
+
+```sh
+$LOCK 600 env PYTHONPATH=src:offline $NPY -m names --data ../il-grocery-prices/data score --half tuning --rows C \
+  --extras ../il-grocery-prices/data/names/runs/2026-12-16/085112Z-batch-7cd0 \
+  --release ../il-grocery-prices/data/names/releases/2026-12-24.1.json --checkout <row A's checkout>
+```
+
+  Expected, of the searches pooled: English first 34, first 3 67, first 10 96, in the 50 112, of 150; everyday 69 and 119 (first 10, in the 50); brand or variant 113 and 117; another chain's name 491 and 494 of 495. The scoring's `places` equal those of the design's record `order_main.json`, search by search. **Any other figure stops the task.** The release is the design's, not the newest.
+- [ ] **Step 3: The index's time:** the design record's `build_time.py now` (the folder named in it set to the record's), over main's `src` and then the branch's, three runs each, alternating: the lowest of the branch's is at most 0.5 CPU s above main's (0.3 on the prototype). More stops the task.
+- [ ] **Step 4 (owner): the table.** The first three products of ten searches, by main's code and by the branch's, over the newest registry on the Mac: ice cream, milk, butter, bread, cheese, coffee, chocolate milk, dish soap, peanut butter, ice cream tub. Asked: is any of the ten worse than today?
+- [ ] **Step 5: Docs.**
+  - `product-names.md`, section 5: the list of steps, eight, with the main phrase and the English search in two sentences and a pointer to the design; decision 12's "seven steps" becomes "the steps of section 5".
+  - `looser-search.md`, rules 3 and 7: in an English search these lists take that order; a mixed one keeps its own.
+  - `operations.md`, "Sizing": Step 3's figures.
+  - `search-order-and-typos.md`: its status; what mixes (the section above, in place of its sentence); the count of files that may change by one; near lists of ten beside lists of 50; that the search as typed is asked.
+  - `docs/README.md`: the design and this plan. `README.md`: the counts in two places and the comment in `mutations.yml`, from CI's run; and under the table of 24 December, that the order of English searches has changed since and the set-aside searches were not scored again.
+
+### Task 3: Review, live (main session; the owner's steps as marked)
+
+- [ ] **Step 1: The whole-branch review** by a fresh reviewer who has not seen the reasoning, on `git diff main...q100-english-order`; each finding checked against its source; fixes, then a re-review of the fixes. CI green on the head.
+- [ ] **Step 2 (owner's go): merge into main,** and with it the docs branch `q76-counted-apart` (one commit, `docs/honest-verdicts.md`).
+- [ ] **Step 3 (owner's go): push main.** CI green on main.
+- [ ] **Step 4 (owner's go): deploy,** once q99's first run has been read, after that day's pages are up and finished before 06:30 Israel time. Expected change set: both functions' code and the DuckDB layer's churn; no schedule, permission or bucket.
+- [ ] **Step 5: The first morning,** read-only: no alert from this change; the `words` step's seconds, the run's total and its memory beside the day before's; the count of word files as the day before's, give or take the day's own products; the live `search.js` is main's by SHA-256.
+- [ ] **Step 6 (owner): the search on the phone,** a few of the ten, "ice cream tub", one Hebrew search. `search-order-and-typos.md` then says the order is live, and since when.
+
+Going back is a deploy of the commit before; the next run writes the old order, with the same minutes of mixing. Nothing stored needs undoing.
+
+## Deviations
+
+## Questions for the owner
+
+None open. The design's three questions were answered on 28 December 2026; all three concern the typos.
