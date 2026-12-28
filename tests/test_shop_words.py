@@ -651,15 +651,15 @@ def test_the_fold_outs_deal_rule_names_s9s_two_tests():
 def test_the_store_pages_lead_line():
     """`store_lead`, the first that applies: a hole today (prices from too few files) says the too-few line; a
     promotion hole, that sale prices could not be read; a store type without 20 days of records in the 30, "None
-    yet"; else the headline over the front's rows, all of them, and its checked."""
+    yet"; else the headline over the front's deals (N, never its rows' count: here 2, with no row) and its checked."""
     from shopper.pages import StoreFront
-    front = StoreFront("shufersal-sheli", True, (), 3, 41, 1840, 6210)
+    front = StoreFront("shufersal-sheli", True, (), 2, 3, 41, 1840, 6210)
     assert store_lead(front, _column_day()) == (
-        "At Shufersal Sheli today: 0 of 3 products on sale are actually deals. Based on 41 days of prices.")
+        "At Shufersal Sheli today: 2 of 3 products on sale are actually deals. Based on 41 days of prices.")
     assert store_lead(front, _column_day(record=False)) == "too few files today: 5 of 20 stores"
     assert store_lead(front, _column_day(record=False, promo_hole=True)) == "too few files today: 5 of 20 stores"
     assert store_lead(front, _column_day(promo_hole=True)) == NOT_READ_TODAY
-    unready = StoreFront("shufersal-sheli", False, (), 3, 41, 1840, 6210)
+    unready = StoreFront("shufersal-sheli", False, (), 0, 3, 41, 1840, 6210)
     assert store_lead(unready, _column_day()) == NONE_YET
     assert store_lead(unready, _column_day(promo_hole=True)) == NOT_READ_TODAY
 

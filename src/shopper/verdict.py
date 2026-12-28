@@ -95,12 +95,14 @@ no last this low, no last sale, and not on sale today. Their tracked days are gi
 no price today either (S3), so it has no last this low; but today is on sale, so S7 reads its last sale as the one
 before this sale.
 
-The front list (per store type). A product is listed (`on_list`) when its call is deal and it passes the bar
-(`passes_bar`: at least MIN_FRONT_DAYS, 20, days with records in the RECENT_DAYS, 30, before the day, P6's window, a
-promotion hole being a record); it is checked (`checked`, the headline's M) when a promotion counts today and it
-passes the bar, a sale that fails S9 included: a NO DEAL like any other, in M and never in N, so on S9's first day only
-N moves. `front_list` sorts the listed rows by saving, largest first, then by barcode as a number
-(`shopper.items.by_number`), and returns all of them; the page shows the first FRONT_LIMIT (100). The headline's days
+The front list (per store type). A product is a counted deal (`counted_deal`, the headline's N) when its call is deal
+and it passes the bar (`passes_bar`: at least MIN_FRONT_DAYS, 20, days with records in the RECENT_DAYS, 30, before the
+day, P6's window, a promotion hole being a record); it is listed (`on_list`) when it is a counted deal whose `sold_at`
+is None, so N is a number of its own, never the list's length (q99: docs/few-stores.md). It is checked (`checked`, the
+headline's M) when a promotion counts today and it passes the bar, a sale that fails S9 included: a NO DEAL like any
+other, in M and never in N, so on S9's first day only N moves. `front_list` sorts the listed rows by saving, largest
+first, then by barcode as a number (`shopper.items.by_number`), and returns every one; the page shows the first
+FRONT_LIMIT (100). The headline's days
 (q78: docs/honest-verdicts.md, section 3) are the store type's days tracked (`column_days_tracked`): the days of the
 READ_DAYS before the day, today excluded, on which the column has a record and its promotions were read, S0 without
 the product's own listing, so the most days any verdict on the store page rests on.
@@ -338,9 +340,14 @@ def passes_bar(pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], da
     return window(pair, column_days, day, RECENT_DAYS).days >= MIN_FRONT_DAYS
 
 
-def on_list(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> bool:
-    """Whether the product is on its store type's front list: a deal that passes the bar."""
+def counted_deal(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> bool:
+    """Whether the product is one the headline counts as a deal (N): a deal that passes the bar, listed or not."""
     return found.call == "deal" and passes_bar(pair, column_days, day)
+
+
+def on_list(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> bool:
+    """Whether the product is on its store type's front list: a counted deal whose `sold_at` is None."""
+    return found.sold_at is None and counted_deal(found, pair, column_days, day)
 
 
 def checked(found: Verdict, pair: Pair, column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> bool:

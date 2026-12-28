@@ -276,7 +276,7 @@ def test_the_golden_pages_windows_and_gaps(golden):
         assert '<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Universe: <b>NO DEAL</b>' in (
             _section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe")), code
     # Universe's store page on the last day: its deals passing the bar by saving, then barcode (U4 under the bar), and
-    # the headline counting the same set
+    # the headline counting them
     store = golden.page(DAYS, "store/shufersal-universe.html")
     assert [code for code, _ in _front_rows(store)] == [U2, U3, U8, U7]
     assert _lede(store) == (

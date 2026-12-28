@@ -248,7 +248,7 @@ def _row_cells(page: str, code: str) -> str:
 
 def test_every_number_on_each_store_page_is_in_the_site_day_file():
     """The design's "Data files": each store type's front block holds the numbers its page shows, the story's last
-    this low and how often aside: the headline's N (its deals, all of them), M (its checked) and its days of prices
+    this low and how often aside: the headline's N (its deals, listed or not), M (its checked) and its days of prices
     (the store type's days tracked, q78), whether it is ready, the promotions line's two (null on a day not read, when
     the page has no such line), and each row the page shows (the first 100, none on a hole or a promotion hole:
     `shopper.pages.shown_rows`) with today's price, the usual price, the saving, the days its reason rests on, per unit
@@ -285,6 +285,15 @@ def test_every_number_on_each_store_page_is_in_the_site_day_file():
     held = _site_day(fronts=many)["columns"]
     assert (held[SHELI]["front"]["deals"], len(held[SHELI]["front"]["rows"])) == (101, 100)
     assert (held[EXPRESS]["front"]["deals"], held[EXPRESS]["front"]["rows"]) == (1, [])
+
+
+def test_the_files_n_is_the_fronts_own_and_its_rows_those_shown():
+    """q99 (docs/few-stores.md): the file's `deals` is the front's own N, the headline's, never its rows' count: 3 over
+    the two rows Sheli's page shows."""
+    fronts = _fronts()
+    fronts[SHELI] = replace(fronts[SHELI], deals=3)
+    front = _site_day(fronts=fronts)["columns"][SHELI]["front"]
+    assert (front["deals"], [row["barcode"] for row in front["rows"]]) == (3, ["1", "2"])
 
 
 def test_every_number_on_the_front_page_is_in_the_site_day_file():

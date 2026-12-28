@@ -19,8 +19,8 @@ from shopper.deals import to_agora
 from shopper.history import READ_DAYS, ColumnDay, Pair, Point
 from shopper.measures import promotion_points
 from shopper.verdict import (CALLS, DEAL_MIN, FAILS_S9, NO_DEAL_CALLS, Day, DealRow, Verdict, before_this_sale,
-                             checked, column_days_tracked, counts_today, extremes, front_list, on_list, passes_bar,
-                             tracked, usual_price, verdict)
+                             checked, column_days_tracked, counted_deal, counts_today, extremes, front_list,
+                             on_list, passes_bar, tracked, usual_price, verdict)
 
 DAY = date(2026, 11, 20)
 COLUMN = "shufersal-deal"
@@ -381,7 +381,7 @@ def test_a_sale_that_takes_nothing_off_todays_price_is_not_judged(listed, deal, 
 def test_the_calls_s9_does_not_judge_keep_todays_price_and_nothing_else():
     """S9: few_stores and same_price keep today's price, the promotion judged, S6 and S7, as new does, and have no
     usual price and no saving; each is a NO DEAL like any other (the owner's ruling after the build, q79): checked (M)
-    once it passes the bar, and never listed (N)."""
+    once it passes the bar, never a counted deal (N) and never listed."""
     sales = [_sale(n, "4.50") for n in (3, 2, 1)]
     narrow = _judge([*_history(), *sales, _narrow(_today("5.00", _struct("4.50", restrictions=["club"])))])
     level = _judge([*_history(), *sales, _today("5.00", _struct("5.00", restrictions=["club"]))])
@@ -396,6 +396,7 @@ def test_the_calls_s9_does_not_judge_keep_todays_price_and_nothing_else():
         pair = _pair([*_history(), *sales, _today()])
         assert passes_bar(pair, _column_days(), DAY)
         assert checked(found, pair, _column_days(), DAY) and not on_list(found, pair, _column_days(), DAY)
+        assert not counted_deal(found, pair, _column_days(), DAY)
         short = _pair([*_history(10), *sales, _today()])                  # 10 days with records: under the bar
         assert not checked(found, short, _column_days(), DAY) and not on_list(found, short, _column_days(), DAY)
     assert FAILS_S9 == ("few_stores", "same_price") and NO_DEAL_CALLS == ("no_deal", *FAILS_S9)
@@ -586,6 +587,8 @@ def _verdict(call: str, saving: str | None, struct: dict | None = None) -> Verdi
 
 
 def test_the_front_list():
+    """`front_list`'s order; N (`counted_deal`), a deal that passes the bar, at however many stores; the list
+    (`on_list`), such a deal unless few stores sell it (`sold_at`); M (`checked`), a sale that passes the bar."""
     rows = [DealRow(COLUMN, code, f"מוצר {code}", _verdict("deal", saving, _struct()))
             for code, saving in (("10", "2.00"), ("8", "1.00"), ("9", "2.00"), ("7", "3.00"), ("11", "1.00"))]
     assert [row.code for row in front_list(rows)] == ["7", "9", "10", "8", "11"]
@@ -597,6 +600,10 @@ def test_the_front_list():
     assert (deal.call, no_deal.call) == ("deal", "no_deal")
     assert on_list(deal, passing, days, DAY) and not on_list(deal, failing, days, DAY)
     assert not on_list(no_deal, passing, days, DAY)
+    thin = replace(deal, sold_at=(1, 4))
+    assert counted_deal(deal, passing, days, DAY) and counted_deal(thin, passing, days, DAY)
+    assert on_list(deal, passing, days, DAY) and not on_list(thin, passing, days, DAY)
+    assert not counted_deal(deal, failing, days, DAY) and not counted_deal(no_deal, passing, days, DAY)
     assert checked(no_deal, passing, days, DAY) and checked(deal, passing, days, DAY)
     assert not checked(no_deal, failing, days, DAY)
     no_sale = _judge([*_history(20), _today()])

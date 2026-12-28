@@ -30,11 +30,12 @@ ALWAYS phrase, and `shopper.check` holds it to none.
 A store type's front page, `store/<key>.html` (`store_path`), one folder down (UP), with its main part marked
 `data-store` (`shopper.shell.page`), from which search.js sets the pick (docs/store-first.md, "What a visitor sees" 4
 and "The front page's list"; the store-first plan's Task 6). It is a function of the store type's front (`StoreFront`),
-which the build makes in its one pass: its deals, the verdicts that are Deal and pass the 20-day bar
-(`shopper.verdict.on_list`), every one, in `shopper.verdict.front_list`'s order (by saving, largest first, then by
-barcode as a number); how many products it checked (`shopper.verdict.checked`: a promotion counts today and the bar
-is passed, a sale that fails S9 among them, a NO DEAL); the days of prices its headline rests on, the store type's days
-tracked
+which the build makes in its one pass: its list's rows, the verdicts that are Deal, pass the 20-day bar and carry no
+`sold_at` (`shopper.verdict.on_list`), every one, in `shopper.verdict.front_list`'s order (by saving, largest first,
+then by barcode as a number); its deals, how many are Deal and pass the bar (`shopper.verdict.counted_deal`), a number
+of its own, never the rows' count (q99); how many products it checked (`shopper.verdict.checked`: a promotion counts
+today and the bar is passed, a sale that fails S9 among them, a NO DEAL); the days of prices its headline rests on,
+the store type's days tracked
 (`shopper.verdict.column_days_tracked`, q78); whether any product could pass the bar yet (`column_ready`); and its
 promotions line's two numbers. The page neither sorts nor filters by store type: it shows the first FRONT_LIMIT (100)
 rows, and none when today is a hole or a promotion hole there (`shown_rows`), whatever it is handed. Top to bottom, in
@@ -48,7 +49,7 @@ names (`english`: the release used has names on and is shown), one line of small
 no script; the lead line (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet"
 until `column_ready`,
 else the headline, "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.",
-whose N is every deal of the front, never only those shown, its two numbers, "533 of 2,340", in bold); the filters,
+whose N is the front's `deals`, listed or not, its two numbers, "533 of 2,340", in bold); the filters,
 CSS only: two checkboxes,
 the club-only one (hiding every restricted promotion, question K) and the minimum-spend one, each ruled by a `:checked`
 sibling selector over the rows' `data-club` and `data-spend`, read from the promotion each row's verdict judges; the
@@ -161,7 +162,7 @@ UP = "../"                  # a store type's front page, store/<key>.html, to th
 # in the fold-out
 CLUB_FILTER = "Hide club-only deals"
 SPEND_FILTER = "Hide deals with a minimum spend"
-NO_DEALS = "No deals to show."                 # the lead line above says why
+NO_DEALS = "No deals to show."                 # no row; the lead line above may still count deals (N, q99)
 FRONT_HEADS = ("Product", "Deal", "Price today", "Usually")
 RULES_TITLE = "How a deal passes"
 CLUB_NOTE = (f'"{CLUB_FILTER}" hides the deals the chains\' fields mark for club members, the chain\'s card holders or '
@@ -198,7 +199,8 @@ class StoreFront:
     """A store type's front page's facts, as the build's one pass makes them (the module's docstring)."""
     column: str
     ready: bool                 # column_ready
-    rows: tuple[DealRow, ...]   # front_list order, all N
+    rows: tuple[DealRow, ...]   # the list: shopper.verdict.on_list's deals, in front_list order
+    deals: int                  # N: shopper.verdict.counted_deal's count, never the rows' (q99)
     checked: int                # M
     days: int                   # the headline's days of prices: shopper.verdict.column_days_tracked (q78)
     promotions: int             # the column's wide promotions running today, distinct by id
@@ -392,8 +394,8 @@ def render_root(day: date, collected_by: str, fronts: Mapping[str, StoreFront],
 def _lead(front: StoreFront, today: ColumnDay) -> str:
     """The lead line, `store_lead`'s words; when it is the headline, its two numbers ("14 of 4,196") in bold."""
     said = text(store_lead(front, today))
-    if said == text(headline(front.column, len(front.rows), front.checked, front.days)):
-        numbers = f"{len(front.rows):,} of {front.checked:,}"
+    if said == text(headline(front.column, front.deals, front.checked, front.days)):
+        numbers = f"{front.deals:,} of {front.checked:,}"
         said = said.replace(numbers, f"<b>{numbers}</b>", 1)
     return said
 

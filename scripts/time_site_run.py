@@ -372,8 +372,8 @@ def main(argv: list[str] | None = None) -> int:
         pages = build._Pages(found, history, COLLECTED_BY, gates, {}, {}, staging)   # no errors, no names
         rows = forecasts(build._Watched(history, pages), DAY)
         pages.finish()
-        return (pages, rows), f"{len(rows):,} forecasts, {len(pages.written):,} product pages, {len(pages.rows):,} " \
-                             "deals"
+        return (pages, rows), f"{len(rows):,} forecasts, {len(pages.written):,} product pages, " \
+                             f"{sum(pages.deals.values()):,} deals"
 
     pages, rows = steps.run("the one pass", one_pass)
     steps.run("the forecasts file", lambda: (made_csv := forecasts_csv(rows, CODE_SHA), f"{len(made_csv):,} B"))

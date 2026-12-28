@@ -624,9 +624,10 @@ def _based(days: int) -> str:
 
 
 def headline(column: str, deals: int, checked: int, days: int) -> str:
-    """The headline over a store type's list (the module's docstring): N, the deals listed, of M, the products checked
-    (`shopper.verdict.checked`), "products on sale" (the owner's question 4, q78), then the days of prices it rests on,
-    the store type's days tracked (`shopper.verdict.column_days_tracked`)."""
+    """The headline over a store type's list (the module's docstring): N, the deals that pass the 20-day bar, listed or
+    not (`shopper.verdict.counted_deal`), of M, the products checked (`shopper.verdict.checked`), "products on sale"
+    (the owner's question 4, q78), then the days of prices it rests on, the store type's days tracked
+    (`shopper.verdict.column_days_tracked`)."""
     name = BY_KEY[column].name
     if not checked:
         return f"At {name} today: no products on sale to check."
@@ -636,15 +637,15 @@ def headline(column: str, deals: int, checked: int, days: int) -> str:
 
 def store_lead(front: "StoreFront", today: ColumnDay) -> str:
     """The lead line of a store type's front page (`shopper.pages.StoreFront`), the first that applies: a hole today,
-    a promotion hole, the store type not yet ready, else the headline over the front's rows, all of them, and its
-    days."""
+    a promotion hole, the store type not yet ready, else the headline over the front's deals (N, never its rows' count:
+    q99), its checked and its days."""
     if not today.record:
         return too_few(today.with_file, today.included)
     if today.promo_hole:
         return NOT_READ_TODAY
     if not front.ready:
         return NONE_YET
-    return headline(front.column, len(front.rows), front.checked, front.days)
+    return headline(front.column, front.deals, front.checked, front.days)
 
 
 def promotions_today(count: int) -> tuple[str, str]:

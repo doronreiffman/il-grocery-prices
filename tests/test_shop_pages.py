@@ -253,11 +253,14 @@ def _deal_row(column=SHELI, listed="10.00", price="7.00", code=CODE, title=TITLE
     return DealRow(column=column, code=code, title=title, verdict=verdict(pair, column, _days(), DAY, weighed=weighed))
 
 
-def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210, days=90) -> StoreFront:
-    """A store type's front as the build hands it in: its deals in `front_list`'s order, all of them; `checked` two more
-    than the rows by default; its days tracked those of `_days`, every one of the 90 before the day, by default."""
+def _front(column=SHELI, rows=None, checked=None, ready=True, promotions=1840, products=6210, days=90,
+           deals=None) -> StoreFront:
+    """A store type's front as the build hands it in: its list's rows in `front_list`'s order; `deals`, the headline's
+    N, as many as the rows by default; `checked` two more than the rows by default; its days tracked those of `_days`,
+    every one of the 90 before the day, by default."""
     rows = [_deal_row(column)] if rows is None else rows
     return StoreFront(column=column, ready=ready, rows=tuple(front_list(rows)),
+                      deals=len(rows) if deals is None else deals,
                       checked=len(rows) + 2 if checked is None else checked, days=days, promotions=promotions,
                       products=products)
 
@@ -373,7 +376,7 @@ def test_a_store_types_list_is_its_deals_passing_the_bar_by_saving():
         rows += [DealRow(SHELI, code, "T", found)] if on_list(found, pair, _days(), DAY) else []
         checked_ += checked(found, pair, _days(), DAY)
     assert {row.code: row.verdict.call for row in rows} == {"1000": "deal", "300": "deal", "200": "deal"}
-    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), checked_, 90, 4, 5))
+    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), len(rows), checked_, 90, 4, 5))
     assert _table_rows(page) == ["300", "200", "1000"]
     assert _lede(page) == (
         "At Shufersal Sheli today: 3 of 4 products on sale are actually deals. Based on 90 days of prices.")
@@ -384,7 +387,7 @@ def test_a_store_types_list_is_its_deals_passing_the_bar_by_saving():
 
 def test_the_list_shows_the_top_100():
     """The design's "top 100 shown, the rest reached through search and browse": 101 deals give 100 rows, the 101st
-    left out, and the headline counts all 101, the same set as the list (FRONT_LIMIT)."""
+    left out, and the headline counts all 101, shown or not (FRONT_LIMIT)."""
     assert FRONT_LIMIT == 100
     rows = [_deal_row(code=str(1000 + n)) for n in range(101)]
     page = _storepage(_front(rows=rows, checked=120))
@@ -395,10 +398,10 @@ def test_the_list_shows_the_top_100():
     assert shown_rows(_front(rows=rows), _days()[(SHELI, DAY)]) == _front(rows=rows).rows[:100]
 
 
-def test_the_headline_counts_the_same_set():
-    """The headline under the search box: N, the rows of the list, all of them, and M, the products with a promotion
-    that counts today passing the 20-day bar (`checked`), as the build hands them in, then the front's days of prices
-    (q78); the design's example, a singular verb for one deal, and "no products on sale to check" with M of none."""
+def test_the_headline_counts_the_deals_and_the_checked():
+    """The headline under the search box: N, the deals (`deals`), and M, the products with a promotion that counts today
+    passing the 20-day bar (`checked`), as the build hands them in, then the front's days of prices (q78); the design's
+    example, a singular verb for one deal, and "no products on sale to check" with M of none."""
     two = [_deal_row(code="1"), _deal_row(code="2", price="8.00")]
     assert _lede(_storepage(_front(rows=two, checked=5, days=37))) == headline(SHELI, 2, 5, 37) == (
         "At Shufersal Sheli today: 2 of 5 products on sale are actually deals. Based on 37 days of prices.")
@@ -408,6 +411,17 @@ def test_the_headline_counts_the_same_set():
         "At Shufersal Sheli today: 0 of 2 products on sale are actually deals. Based on 90 days of prices.")
     assert _lede(_storepage(_front(rows=[], checked=0))) == "At Shufersal Sheli today: no products on sale to check."
     assert _lede(_storepage(_front(MARKET, rows=[], checked=0))).startswith("At Carrefour Market today: ")
+
+
+def test_the_headlines_n_is_a_number_of_its_own():
+    """q99 (docs/few-stores.md): N is the front's `deals`, never its rows' count: 7 over a list of two, and 1 over a
+    list with none, whose table says so and whose fold-out tells no deal's story."""
+    two = [_deal_row(code="1"), _deal_row(code="2", price="8.00")]
+    page = _storepage(_front(rows=two, deals=7, checked=9))
+    assert "today: <b>7 of 9</b> products on sale are actually deals." in page and _table_rows(page) == ["1", "2"]
+    none = _storepage(_front(rows=[], deals=1, checked=3))
+    assert _lede(none).startswith("At Shufersal Sheli today: 1 of 3 products on sale is actually a deal.")
+    assert "No deals to show." in none and "One of today's deals" not in none
 
 
 def test_none_yet_until_the_store_type_has_20_days():

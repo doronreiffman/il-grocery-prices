@@ -58,7 +58,7 @@ In order:
 5. One pass over the pairs (`History.pairs`, the build's longest step) serves the forecasts (`shopper.forecast.forecasts`)
    and, beside them, every covered product's page (`render_product`) with a verdict (`shopper.verdict.verdict`) worked
    once for each column the page has a section for (`section_keys`; no pair, None, at a column the read holds none
-   of), each store type's front (`StoreFront`: the same verdicts' deals and checked, and the promotions line's
+   of), each store type's front (`StoreFront`: the same verdicts' rows, deals and checked, and the promotions line's
    numbers) and the chains whose files mark a restricted promotion. Each verdict carries its own store type's mark of
    today (q81: docs/weighed-prices.md, W5 and decision 3): whether the product is sold by weight at that store type,
    from today's items tables alone, read once as the pass starts (`History.weighed_today`), inside the pass's seconds.
@@ -102,13 +102,14 @@ In order:
     manifest's bytes as made (over the cap or not) and its nodes, and whether the manifest went in.
 
 Each store type's front (store first, q33: docs/store-first.md, "The front page's list"). Of the covered products'
-verdicts at a column with its pair, a deal passing the 20-day bar is a row of that store type's list
-(`shopper.verdict.on_list`, a `DealRow`), and a promotion counting today, with the bar passed, is one it checked
-(`shopper.verdict.checked`, the headline's M), a sale that fails S9 among them, a NO DEAL (q79): the same set, so
-the headline counts what the list shows.
+verdicts at a column with its pair, a deal passing the 20-day bar is one of that store type's deals
+(`shopper.verdict.counted_deal`, the headline's N), and a row of its list when its `sold_at` is None
+(`shopper.verdict.on_list`, a `DealRow`), so N is counted apart from the rows (q99: docs/few-stores.md); a promotion
+counting today, with the bar passed, is one it checked (`shopper.verdict.checked`, the headline's M), a sale that
+fails S9 among them, a NO DEAL (q79).
 The headline's days are the store type's days tracked, read from the column-days alone
 (`shopper.verdict.column_days_tracked`, q78), never a product's own.
-Each front holds its own column's rows alone, all of them, in `shopper.verdict.front_list`'s order; its page shows the
+Each front holds its own column's rows alone, every one, in `shopper.verdict.front_list`'s order; its page shows the
 first 100 (`shopper.pages.shown_rows`). Its promotions line's numbers: the promotions listed across the column today,
 distinct by promotion id, are those of the items table's structs that run today (P3), are listed across the column and
 have a kind, at a column with a record today and its promotions read; the products are their barcodes. Whether a product
@@ -180,7 +181,8 @@ from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_c
                            summary_path, window_history)
 from shopper.search import SCRIPT, browse_pages, pieces
 from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, write_site_day
-from shopper.verdict import DealRow, Verdict, checked, column_days_tracked, front_list, on_list, verdict
+from shopper.verdict import (DealRow, Verdict, checked, column_days_tracked, counted_deal, front_list, on_list,
+                             verdict)
 from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, Extra
 from shopper.wordindex import files as word_files
 
@@ -290,6 +292,7 @@ class _Pages:
         self.pairs: dict[str, Pair] = {}
         self.seen: set[str] = set()
         self.rows: list[DealRow] = []
+        self.deals: dict[str, int] = dict.fromkeys((column.key for column in COLUMNS), 0)
         self.checked: dict[str, int] = dict.fromkeys((column.key for column in COLUMNS), 0)
         self.promotions: dict[str, set[str]] = {column.key: set() for column in COLUMNS}
         self.products: dict[str, set[str]] = {column.key: set() for column in COLUMNS}
@@ -320,7 +323,7 @@ class _Pages:
             self.products[pair.column].add(pair.code)
 
     def _product(self) -> None:
-        """The product whose pairs are gathered: its page, and its deals and checked at each column with its pair."""
+        """The product whose pairs are gathered: its page; its deals, checked and rows at each column with a pair."""
         if self.code is None:
             return
         self.seen.add(self.code)
@@ -332,6 +335,7 @@ class _Pages:
             pair = self.pairs.get(key)
             if pair is None:
                 continue
+            self.deals[key] += counted_deal(judged, pair, self.column_days, self.day)
             self.checked[key] += checked(judged, pair, self.column_days, self.day)
             if on_list(judged, pair, self.column_days, self.day):
                 self.rows.append(DealRow(column=key, code=self.code, title=found.title, verdict=judged))
@@ -360,7 +364,8 @@ class _Pages:
         return {column.key: StoreFront(
                     column=column.key, ready=column_ready(self.column_days, column.key, self.day),
                     rows=tuple(front_list(row for row in self.rows if row.column == column.key)),
-                    checked=self.checked[column.key], days=column_days_tracked(self.column_days, column.key, self.day),
+                    deals=self.deals[column.key], checked=self.checked[column.key],
+                    days=column_days_tracked(self.column_days, column.key, self.day),
                     promotions=len(self.promotions[column.key]), products=len(self.products[column.key]))
                 for column in COLUMNS}
 
