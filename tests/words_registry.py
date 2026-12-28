@@ -150,7 +150,9 @@ def loose_searches(entries: list[list], seed: str) -> list[str]:
     rng = random.Random(seed)
     found = set()
     for entry in entries:
-        words = sorted({token for name in entry[4:] for token in tokens(name) if len(token) > 1})
+        # "cookies" is a token as "cooky" too, which stands in no name: were it drawn, the seed would give other searches
+        # than those tests/test_looser.py pins
+        words = sorted({token for name in entry[4:] for token in tokens(name) if len(token) > 1 and token in name})
         first, second, size = rng.choice(words), rng.choice(words), rng.choice(TYPED_SIZES)
         thing, other = rng.sample(THINGS, 2)
         made = (f"{first} של {second}", f"{first} ב{second}", f"{first} {size}", f"ללא {thing}", f"{first} בלי {thing}",

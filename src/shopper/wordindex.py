@@ -14,8 +14,10 @@ entry (`shopper.search`) is read in the same layout by `as_word_entry`, every na
 
 Tokens. Each space-separated word of a name is a token, and so is each longest run inside it of letters and digits
 (Unicode categories L and N, tested a character at a time, never with `\\w`): "דאו.דריי" gives itself, "דאו" and
-"דריי"; "3%" gives "3%" and "3". A product matches a search when every word of the search, of one character or more,
-starts some token of some name.
+"דריי"; "3%" gives "3%" and "3". And a token that ends in "ies", all letters a to z with two or more before it, is a
+token in its "y" form too: "strawberry" does not start "strawberries", so without it a search would find none of them.
+The name itself, and what is shown, stay as they are. A product matches a search when every word of the search, of one
+character or more, starts some token of some name.
 
 Nodes and files. Every start of two or more characters of any product's token is a node, holding the products with a
 token that starts with it. A node whose products' entries, in name order (normalised title, then barcode), make one
@@ -61,9 +63,10 @@ as typed that is asked, also when a looser match is ranked by other words (`shop
   - What the search asks for (`_asked`): the pack words and amounts at its end are set aside in the same way, and with
     no word left no name fits.
   - A name fits when its main phrase ends with the words left, each whole, the last of them perhaps in the plural, an
-    "s" or "es" after it ("lemon" fits "organic lemons", never "lemonade"), and each word set aside is a word of that
-    same name, a comma after it or not. So "milk 3%" asks for a milk whose name says 3%. A product goes by its name
-    with the fewest words before them, a tie to a published one.
+    "s" or "es" after it ("lemon" fits "organic lemons", never "lemonade") or a word in "ies" whose "y" form it is
+    ("Tokens": "cherry" fits "frozen cherries", "ty" no "ties"), and each word set aside is a word of that same name, a
+    comma after it or not. So "milk 3%" asks for a milk whose name says 3%. A product goes by its name with the fewest
+    words before them, a tie to a published one.
 
 The lookup. `today` is the list today's search shows (at most 50). When it holds 50, or no word has two characters,
 no word file is read and the list is `today` ranked. Otherwise the manifest is read; a manifest missing, unreadable or
@@ -115,6 +118,7 @@ PHRASE: dict[str, list[str]] = {
 }
 JOINING, PACK = frozenset(PHRASE["joining"]), frozenset(PHRASE["pack"])
 AMOUNT = re.compile(r"[0-9.,/%x*-]+[a-z]*")
+IES = re.compile("[a-z]{2,}ies")               # a word that has a "y" form
 LATIN, HEBREW = re.compile("[a-z]"), re.compile("[\u05d0-\u05ea]")
 
 
@@ -143,8 +147,9 @@ class Found:
 @dataclass(frozen=True)
 class _Asked:
     """What an English search asks of a name (the module's docstring, "An English search")."""
-    left: list[str]              # the words its main phrase must end with, one or more, the last in the plural or not
-    text: str                    # the same, as one text
+    left: list[str]              # the words its main phrase must end with, one or more
+    ends: list[str]              # the same as one text, and with the last word in each plural it may have
+    start: str                   # what each of those starts with, so a name without it cannot fit
     aside: list[str]             # the pack words and amounts it must hold too
 
 
@@ -163,6 +168,11 @@ def _letter_or_digit(char: str) -> bool:
     return unicodedata.category(char)[0] in "LN"
 
 
+def _y_form(word: str) -> str:
+    """A word in "ies" in its "y" form, "strawberries" as "strawberry"; any other word as it is."""
+    return f"{word[:-3]}y" if IES.fullmatch(word) else word
+
+
 def tokens(name: str) -> list[str]:
     """A normalised name's tokens, each once, in order of first sight (the module's docstring, "Tokens")."""
     return list(_tokens(name))
@@ -177,6 +187,7 @@ def _tokens(name: str) -> tuple[str, ...]:
             for kept, run in groupby(word, _letter_or_digit):
                 if kept:
                     found["".join(run)] = None
+    found |= {_y_form(token): None for token in found}
     return tuple(found)
 
 
@@ -242,16 +253,23 @@ def _asked(words: Sequence[str], english: bool) -> _Asked | None:
     """What the words a product is ranked by ask of a name; None when the search as typed is no English one, or when
     only pack words and amounts are left."""
     left = _trimmed(list(words)) if english else []
-    return _Asked(left, " ".join(left), list(words[len(left):])) if left else None
+    if not left:
+        return None
+    text = start = " ".join(left)
+    ends = [text, f"{text}s", f"{text}es"]
+    if _y_form(f"{left[-1][:-1]}ies") == left[-1]:       # "cherry", the "y" form of "cherries"
+        start = text[:-1]
+        ends.append(f"{start}ies")
+    return _Asked(left, ends, start, list(words[len(left):]))
 
 
 def _words_before(name: str, asked: _Asked) -> int | None:
     """How many words of a name's main phrase stand before those asked for, or None when the name does not fit."""
-    if asked.text not in name:           # a main phrase is a run of the name's words, and a plural starts with its word
+    if asked.start not in name:          # a main phrase is a run of the name's words: most names need no more
         return None
     phrase = main_phrase(name)
     before = len(phrase) - len(asked.left)
-    if before < 0 or " ".join(phrase[before:]) not in (asked.text, f"{asked.text}s", f"{asked.text}es"):
+    if before < 0 or " ".join(phrase[before:]) not in asked.ends:
         return None
     held = name.split(" ")
     return before if all(word in held or f"{word}," in held for word in asked.aside) else None

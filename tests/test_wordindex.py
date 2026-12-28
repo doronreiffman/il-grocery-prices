@@ -68,6 +68,19 @@ def _milk_and_chocolate(n):
 
 # tokens and size words
 
+IES_CASES = [                                      # a word in "ies" is a token in its "y" form too, after the others
+    ("frozen strawberries", ["frozen", "strawberries", "strawberry"]),
+    ("pies", ["pies"]), ("3ies", ["3ies"]), ("עוגיות", ["עוגיות"]),
+    ("blueberries-cherries", ["blueberries-cherries", "blueberries", "cherries", "blueberry", "cherry"]),
+    ("berry and berries", ["berry", "and", "berries"]),
+]
+
+
+def test_a_word_in_ies_is_a_token_in_its_y_form_too():
+    for name, expected in IES_CASES:
+        assert tokens(name) == expected, name
+
+
 def test_tokens():
     assert tokens("דאו.דריי") == ["דאו.דריי", "דאו", "דריי"]
     assert tokens("3% שומן") == ["3%", "3", "שומן"]
@@ -351,6 +364,11 @@ ENGLISH_CASES = [                                  # a search, a product's names
     ("lemon", ["pink lemonade"], 1, (6, 0, 0)), ("egg noodle", ["fresh eggs noodles"], 1, (6, 0, 0)),
     ("spaghetti no. 8", ["osem spaghetti no. 8"], 1, (2, 1, 0)),
     ("spaghetti no. 8", ["osem spaghetti no. 5"], 1, (8, 0, 1)),
+    ("strawberry", ["strawberries"], 1, (2, 0, 0)), ("cherry", ["frozen pitted cherries"], 1, (2, 2, 0)),
+    ("frozen cherry", ["frozen cherries"], 1, (2, 0, 0)), ("frozen cherry", ["frozen sour cherries"], 1, (5, 0, 0)),
+    ("strawberry jam", ["strawberries jam"], 1, (5, 0, 0)),
+    ("cook", ["butter cookies"], 1, (6, 0, 0)),    # "ies" is the plural of a word in "y" alone,
+    ("ty", ["typhoon ties"], 1, (3, 0, 0)),        # and of none so short
 ]
 
 
@@ -391,6 +409,26 @@ def test_the_order_changes_what_is_shown_only_past_50(monkeypatch, n, same):
     assert len(now) == len(before) == min(2 * n, SHOWN)
     assert set(now[:first]) <= set(fresh) and set(before[:first]) <= set(biscuits)
     assert (set(now) == set(before)) == same
+
+
+def cucumbers():
+    """60 products the model calls "Cucumbers salad <k>" and five "Green cucumbers <k>", their files cut at 2,000 bytes.
+    No name holds the word "cucumber" itself, so its node is a start, with its first 50 alone stored. The index, and
+    the five's barcodes."""
+    salads = {f"72900010{k:05d}": Extra("", (f"Cucumbers salad {k}",)) for k in range(60)}
+    green = {f"72900020{k:05d}": Extra("", (f"Green cucumbers {k}",)) for k in range(5)}
+    covered = _catalogue(*(_item(code, {"ramilevy": f"סלט {code[-2:]}"}) for code in salads),
+                         *(_item(code, {"ramilevy": f"מלפפון {code[-2:]}"}) for code in green))
+    return dict(files(covered, {**salads, **green}, 2000)), list(green)
+
+
+def test_a_start_s_stored_50_puts_the_thing_itself_first():
+    """As a whole word's files do: a word typed that every name has in the plural alone."""
+    built, green = cucumbers()
+    count, parts, whole = json.loads(built[MANIFEST])["nodes"]["cucumber"]
+    assert (count, whole) == (65, 0) and parts > 1
+    codes = _codes(lookup(built.get, "cucumber", []))
+    assert len(codes) == SHOWN and codes[:5] == green
 
 
 def test_only_a_whole_english_word_s_parts_and_full_lists_move(world, monkeypatch):
@@ -445,6 +483,23 @@ def test_every_shown_entry_is_in_the_word_layout():
     assert shown[b.code] == entry(b, extra[b.code])
     for item in found.shown:
         assert type(item[3]) is int and 1 <= item[3] <= len(item) - 4 and all(type(name) is str for name in item[4:])
+
+
+JAM, FRUIT = "7290000000130", "7290000000147"
+BERRY_SEARCHES = {"strawberry": [FRUIT, JAM], "strawberr": [JAM, FRUIT]}      # half typed, no plural: by title
+
+
+def berries():
+    """Two products only the model names in English, the jam first by title: the catalogue and the index."""
+    covered = _catalogue(_item(JAM, {"ramilevy": "ריבת תות"}), _item(FRUIT, {"ramilevy": "תותים קפואים"}))
+    return covered, dict(files(covered, {JAM: Extra("Strawberry jam", ("Strawberry jam",)),
+                                         FRUIT: Extra("Strawberries 500 g", ("Strawberries 500 g",))}))
+
+
+def test_a_word_in_y_finds_the_plural_in_ies():
+    _, built = berries()
+    for query, expected in BERRY_SEARCHES.items():
+        assert _codes(lookup(built.get, query, [])) == expected, query
 
 
 def test_another_manifest_version_reads_no_word_file():

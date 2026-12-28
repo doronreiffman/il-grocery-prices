@@ -670,6 +670,11 @@ HELD = _shelf({                                             # names held back fr
     "cookies": _product("עוגיות ללא סוכר", model=("Sugar cookies",)),
 })
 HELD_SEARCHES = {"lactose free milk": [], "חלב ללא לקטוז": [], "cookies without sugar": ["cookies"]}
+CANDIES = _shelf({                                          # each found by "candy", the "y" form of its word
+    "sugar free": _product("ממתקי מנטה", shown="Sugar free mint candies"),
+    "with sugar": _product("ממתקי תות", shown="Strawberry candies with sugar"),
+})
+CANDY_SEARCHES = {"candy without sugar": ["sugar free"]}
 INSIDE = _shelf({                                           # today's search finds "חלב" inside a word, the index none
     "sugar free": _product("חחלב ללא סוכר"),
     "sugar": _product("חחלב ללא סוכרזית", shown="Sugar free drink"),
@@ -731,6 +736,10 @@ def test_low_lactose_is_not_without():
 def test_a_held_name_finds_and_never_vouches():
     assert _found_today(HELD, "lactose free milk") == ["milk"]
     _is_shown(HELD, HELD_SEARCHES)
+
+
+def test_a_product_found_by_the_y_form_is_judged_by_its_label():
+    _is_shown(CANDIES, CANDY_SEARCHES)
 
 
 def test_a_part_no_product_holds_still_has_todays_judged():
@@ -1301,7 +1310,8 @@ def asked():
     cookies = (_cookies(50), _cookies(51))
     shelves = ((PANTRY, (*PANTRY_SEARCHES, *PANTRY_TODAYS)), (SNACKS, SNACK_SEARCHES), (CHOCOLATE, CHOCOLATE_SEARCHES),
                (JAMS, JAM_SEARCHES), (BREAD, BREAD_SEARCHES), (MILK, MILK_SEARCHES), (HELD, HELD_SEARCHES),
-               (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
+               (CANDIES, CANDY_SEARCHES), (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)),
+               (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
                (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),
                (NOODLES, (NOODLES_SEARCH,)), (TINS, (TINS_WITHOUT, TINS_FLAGGED)), (TREATS, TREAT_SEARCHES),
                (ICE_CREAMS, TUB_SEARCHES), (FEW_ICE_CREAMS, TUB_SEARCHES), (SWEETS, SWEET_SEARCHES),

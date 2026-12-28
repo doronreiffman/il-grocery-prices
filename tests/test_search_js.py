@@ -38,9 +38,10 @@ from shopper.search import SCRIPT, normalize, pieces, today_lookup
 from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, PHRASE, Extra, Node, as_word_entry, entry, files, lookup,
                                main_phrase, node_key, order_key, pick, step, tokens)
 from shopper.words import NEVER, not_sold
-from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, ENGLISH_CASES, NODES, PHRASE_CASES, STEP_CASES,
-                            STEP_QUERY, STEP_TIES, _ampersand, _catalogue, _item, _milk_and_chocolate, _searches,
-                            _today_entries, _word, full_today, pointed, wrong_shapes)
+from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, BERRY_SEARCHES, ENGLISH_CASES, FRUIT, IES_CASES, JAM,
+                            NODES, PHRASE_CASES, STEP_CASES, STEP_QUERY, STEP_TIES, _ampersand, _catalogue, _item,
+                            _milk_and_chocolate, _searches, _today_entries, _word, berries, cucumbers, full_today,
+                            pointed, wrong_shapes)
 from words_registry import extras, registry
 
 ROOT = Path(__file__).parent.parent
@@ -854,7 +855,7 @@ def _small_index():
 
 def test_tokens_agree_with_python():
     names = ["דאו.דריי", "3%", "½", "שָׁלוֹם", "a_b", "x2y", "٣", "a-b", "\U0001d400lpha.b", "a.b a b.a", "%", "",
-             "\U0001d400 \U0001d400\U0001d400.x"]
+             "\U0001d400 \U0001d400\U0001d400.x", *(name for name, _ in IES_CASES)]
     names += sorted({normalize(name) for item in registry(400, "q50-a").values() for name in item.names.values()})
     assert _run("tokensOf", names) == [tokens(name) for name in names]
     assert tokens("\U0001d400lpha.b") == ["\U0001d400lpha.b", "\U0001d400lpha", "b"]   # one character, not two
@@ -1043,6 +1044,24 @@ def test_a_search_with_fewer_than_50_today_reads_the_word_index():
         assert [r["url"] for r in page["requests"]] == ["search/pieces.json", MANIFEST, "search/05d7.json",
                                                         *expected["read"][1:]]
         assert _listed_codes(page["html"]) == expected["shown"], search
+
+
+def test_a_start_s_stored_50_puts_the_thing_itself_first_as_python_has_it():
+    built, green = cucumbers()
+    expected = _python(built, "cucumber", [])
+    assert expected["shown"][:5] == green
+    assert _words(built, [["cucumber", []]]) == [expected]
+
+
+def test_a_word_in_y_finds_the_plural_in_ies_as_python_does():
+    """And the page shows a product found only so with its English name, as any other the model's name found."""
+    covered, built = berries()
+    found = _words(built, [[query, []] for query in BERRY_SEARCHES])
+    assert found == [_python(built, query, []) for query in BERRY_SEARCHES]
+    assert [answer["shown"] for answer in found] == list(BERRY_SEARCHES.values())
+    html = _search(["strawberry"], _served(pieces(covered), built))["html"]
+    assert _rows(html) == {FRUIT: _row(FRUIT, "תותים קפואים", "Strawberries 500 g"),
+                           JAM: _row(JAM, "ריבת תות", "Strawberry jam")}
 
 
 def test_todays_own_list_puts_the_thing_itself_first_as_python_has_it():

@@ -67,9 +67,9 @@
    product once, ranked in eight steps, ties by the normalised title and then the barcode. The second step is for an
    English search alone (inEnglish, asked of the search as typed): a name whose main phrase (mainPhrase), what is left
    of it before a "with", a comma or a bracket and less its amounts and pack words, ends with the words typed, the last
-   perhaps in the plural ("lemon" and "lemons"), so that "ice cream" opens with vanilla ice cream and not with an ice
-   cream scoop (docs/search-order-and-typos.md, change 1).
-   Its words are the JSON between the two PHRASE markers below; a test reads it back. When the query's letters
+   perhaps in the plural ("lemon" and "lemons", "cherry" and "cherries"), so that "ice cream" opens with vanilla ice
+   cream and not with an ice cream scoop (docs/search-order-and-typos.md, change 1). Its words are the JSON between the
+   two PHRASE markers below; a test reads it back. When the query's letters
    have no piece, or the list of pieces or the piece cannot be read, the word step runs with none of today's. A word
    file that cannot be read leaves today's list, and when nothing is shown after a request failed, the failure message
    shows. The list is followed by the flagged sentence when only a node's first 50 were stored. A manifest is read
@@ -321,6 +321,7 @@ const WORD_MANIFEST = "search/w/manifest.json";
 const WORD_VERSION = 1;                      // the manifest's "v": any other is not read
 const WORD_TOP = 50;                         // what a part-typed start stores
 const AMOUNT = /^[0-9.,/%x*-]+[a-z]*$/;      // an amount in a name or a search: "82.5%", "6x330ml", "xl"
+const IES = /^[a-z]{2,}ies$/;                // a word that has a "y" form
 const KINDS = ["leaf", "whole", "start"];    // pickNode's preference, first to last
 const FLAGGED = "There may be more matches. Type more letters to find them.";   // a flagged list of 1 to 49
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
@@ -339,13 +340,20 @@ function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by co
   return Math.sign(a.length - b.length);
 }
 
-function tokensOf(name) {   // each space-separated word of a normalised name, and each run in it of letters and digits
+function yForm(word) {   // a word in "ies" in its "y" form, "strawberries" as "strawberry"; any other word as it is
+  return IES.test(word) ? word.slice(0, -3) + "y" : word;
+}
+
+// Each space-separated word of a normalised name, and each run in it of letters and digits; then the "y" forms of those
+// in "ies", so that "strawberry" finds strawberries.
+function tokensOf(name) {
   const found = new Set();
   for (const word of name.split(" ")) {
     if (word === "") continue;
     found.add(word);
     for (const run of word.match(/[\p{L}\p{N}]+/gu) || []) found.add(run);
   }
+  for (const token of Array.from(found)) found.add(yForm(token));
   return Array.from(found);
 }
 
@@ -381,18 +389,24 @@ function mainPhrase(name) {   // the words of a normalised name that say what th
 }
 
 // What the words a product is ranked by ask of a name: its main phrase to end with the words left, the last of them in
-// the plural or not, and the pack words and amounts set aside to stand in it too. Null when the search as typed is no
-// English one, or when no word is left.
+// the plural or not (ends; each starts with start), and the pack words and amounts set aside to stand in it too. Null
+// when the search as typed is no English one, or when no word is left.
 function askedOf(words, english) {
   const left = english ? trimmed(words) : [];
-  return left.length > 0 ? { left, text: left.join(" "), aside: words.slice(left.length) } : null;
+  if (left.length === 0) return null;
+  const text = left.join(" ");
+  const last = left[left.length - 1];
+  const inIes = yForm(last.slice(0, -1) + "ies") === last;   // "cherry", the "y" form of "cherries"
+  const start = inIes ? text.slice(0, -1) : text;
+  const ends = [text, text + "s", text + "es"].concat(inIes ? [start + "ies"] : []);
+  return { left, ends, start, aside: words.slice(left.length) };
 }
 
-function wordsBefore(name, { left, text, aside }) {   // the words of its main phrase before those left; null: no fit
-  if (!name.includes(text)) return null;   // a main phrase is a run of the name's words, a plural starts with its word
+function wordsBefore(name, { left, ends, start, aside }) {   // the words of its main phrase before those left, or null
+  if (!name.includes(start)) return null;   // a main phrase is a run of the name's words: most names need no more
   const phrase = mainPhrase(name);
   const before = phrase.length - left.length;
-  if (before < 0 || ![text, text + "s", text + "es"].includes(phrase.slice(before).join(" "))) return null;
+  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;
   const held = name.split(" ");
   return aside.every((word) => held.includes(word) || held.includes(word + ",")) ? before : null;
 }
