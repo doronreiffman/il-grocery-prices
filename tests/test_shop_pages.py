@@ -41,8 +41,8 @@ from shopper.shell import ADDRESS, SCRIPT_TAG, band, head
 from shopper.items import HORIZON
 from shopper.record import scorecard
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
-from shopper.verdict import (DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked, counted_deal, front_list,
-                             on_list, verdict)
+from shopper.verdict import (DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked,
+                             counted_deal, front_list, on_list, verdict)
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, CHAINS_LINE, CREDIT_START, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
                            FRONT_SUBTITLE, FRONT_TITLE, HIRING, NEVER, NO_VERDICT, NONE_YET, ROOT_LINE, ROOT_TITLE,
                            SEARCH_LABEL, SITE_NAME, STORE_RULES, badge, columns_tested, date_line, formats_note,
@@ -1123,25 +1123,23 @@ HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_tex
 RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 
 
-def _judged_note(day: str) -> str:
-    """The dated note (q79: docs/honest-verdicts.md, section 4, "The method page's dated note", as the owner's ruling
-    after reading the built pages changed it, section 6: a sale that fails a test is a No deal, in M and never in N, so
-    on the rule's first day only N changes), its day given."""
-    return (f"From {day}, a sale is a Deal only when at least half the store type's stores with a price file list the "
-            f"product that day and the sale price is below the listed price that day; otherwise it is No deal. Before "
-            f"{day}, N also counted the deals that fail either test, so N before and after that day is not like for "
-            "like.")
+def _judged_note(first: str, last: str, day: str) -> str:
+    """The dated note (q99: docs/few-stores.md, "Method page"): the price test from `first`, the test of the number of
+    stores from `first` to `last`, and `day`, the first page day without it; each day as the page writes one."""
+    return (f"From {first}, a sale is a Deal only when the sale price is below the listed price that day; otherwise it "
+            f"is No deal. From {first} to {last}, a sale was also No deal when fewer than half the store type's stores "
+            f"with a price file listed the product that day; before {first} neither test applied. M counts the same "
+            f"way throughout. So N is not like for like across {first}, or across {day}.")
 
 
 def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
-    """q79 (docs/honest-verdicts.md, sections 4 and 6): S4 names S9's two tests, the first that applies, after the
-    lines of no promotion counting and before "New today", each a No deal with no saving and its reason, in the
-    product page's words (the owner's, section 6); "The front page's list" counts them in M. The dated note is on the
-    page in full once, in "The front page's list", where N and M are defined, and S4 ends with its first sentence alone
-    (the owner's ruling of 8 December 2026, the design's section 6); it says that from the day only N changes; its day
-    is the code's one constant (`shopper.verdict.JUDGED_FROM`, the first page day built with the rule), so a moved day
-    moves the note in both places. S4's sentence on a No deal's reason in days or pennies says it is of one with a
-    saving (the NO DEAL review's M2), since a No deal of S9 has neither."""
+    """q79 and q99 (docs/few-stores.md, "Method page"): S4 gives a No deal with no saving for a sale that lowers no
+    price, in the product page's words, and no verdict's change for a product few stores sell: its part says how many
+    do, under its verdict or its line. The dated note is on the page in full once, in "The front page's list", where N
+    and M are defined, and S4 ends with its first sentence alone (the owner's ruling of 8 December 2026); its days are
+    the code's two constants (`shopper.verdict.JUDGED_FROM`, `FEW_JUDGED_FROM`) and the day before the second, so a
+    moved day moves the note in both places. S4's sentence on a No deal's reason in days or pennies says it is of one
+    with a saving (the NO DEAL review's M2), since a No deal of a sale that lowers no price has neither."""
     rules = _rules_of(_method())
     s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
     assert ("A No deal's reason, when it has a saving, says on how many days it was at today's price or less when that "
@@ -1149,25 +1147,32 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     few, same = "Only 20 of 74 Carrefour City stores sell it.", "The sale price is no lower than the regular price."
     assert f'"{few}"' in RULED and f'"{same}"' in RULED                               # the owner's words
     assert (few, same) == (words_module.sold_at("carrefour-city", 20, 74), words_module.NO_LOWER)
-    assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, No deal when fewer than half the column\'s stores '
-            f'with a price file list the product (P1), its reason how many do ("{few}"), else No deal when today\'s '
-            f'price is not below the listed price, both as shown ("{same}"); "{NO_VERDICT["new"]}" when') in s4
+    assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, No deal when today\'s price is not below the listed '
+            f'price, both as shown ("{same}"); "{NO_VERDICT["new"]}" when') in s4
+    said = (f'when no day tracked has a day price. With one counting, when fewer than half the column\'s stores with a '
+            f'price file list the product (P1), the part also says how many do, under its verdict or its line '
+            f'("{few}"); that changes no verdict. ')
+    assert said in s4
     assert "Sold at some stores only" not in _method() and "takes nothing off" not in _method()
-    note = _judged_note(f"{JUDGED_FROM:%-d %B %Y}")                # the day the code holds, as the page says a day
-    first, second = note.split(" Before ")
+    code = ("10 December 2026", "29 December 2026", "30 December 2026")
+    assert (f"{JUDGED_FROM:%-d %B %Y}", f"{FEW_JUDGED_FROM - timedelta(days=1):%-d %B %Y}",
+            f"{FEW_JUDGED_FROM:%-d %B %Y}") == code                # the days the code holds, as the page says a day
+    note = _judged_note(*code)
+    first = note.split(" From ")[0]
     assert first.endswith(" that day; otherwise it is No deal.")
-    assert second.startswith(f"{JUDGED_FROM:%-d %B %Y}, N also counted the deals that fail either test")
-    assert s4.endswith(f" {first}") and s4.count(first) == 1 and "N also" not in s4
+    assert s4.endswith(said + first) and s4.count(first) == 1 and "M counts" not in s4
     assert _method().count(note) == 1 and _method().count(first) == 2                  # in full once, under the list
     assert ("M every product with a promotion counting today (S3) that passes the same bar, a No deal with no saving "
             "among them (S4), and D ") in front                                          # D since q78
     assert "except those" not in front and "N and M also" not in _method()
     assert f" verdict on the page rests on. {note} On a day with too few files" in front
     monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
+    monkeypatch.setattr(pages_module, "FEW_JUDGED_FROM", date(2027, 2, 1))
     moved = _rules_of(_method())
-    assert _rule(moved, "S4 ").endswith(" " + _judged_note("3 January 2027").split(" Before ")[0])
-    assert _judged_note("3 January 2027") in _rule(moved, "The front page's list.")
-    assert f"{JUDGED_FROM:%-d %B %Y}" not in moved
+    later = _judged_note("3 January 2027", "31 January 2027", "1 February 2027")
+    assert _rule(moved, "S4 ").endswith(" " + later.split(" From ")[0])
+    assert later in _rule(moved, "The front page's list.")
+    assert not any(day in moved for day in code)
 
 
 # ---- the headline's words and basis, last this low before this sale, when the prices arrive (q78:
@@ -1178,9 +1183,13 @@ def test_the_method_page_quotes_the_headline_with_its_days():
     are: the store type's days tracked, S0 without the product's own listing, over READ_DAYS; no page quotes the old
     words."""
     front = _rule(_rules_of(_method()), "The front page's list.")
-    assert ('The headline counts the same set: in "At Carrefour Market today: N of M products on sale are actually '
-            'deals. Based on D days of prices.", N is every product listed, shown or not, M every product with a '
-            "promotion counting today (S3)") in front
+    assert ("A product is listed there when its verdict there is Deal (S4), it has a listed price there on at least "
+            f"{MIN_FRONT_DAYS} of the {RECENT_DAYS} days before the page's day, counting the days the column has a "
+            "record (P6), and at least half the column's stores with a price file list it that day (P1). ") in front
+    assert ('In the headline, "At Carrefour Market today: N of M products on sale are actually deals. Based on D days '
+            'of prices.", N is every product whose verdict there is Deal and that passes the same bar of days, listed '
+            "or not, M every product with a promotion counting today (S3) that passes the same bar") in front
+    assert "The headline counts the same set" not in _method()
     assert (f"(S4), and D the store type's days tracked: the days of the {READ_DAYS} before the page's day on which "
             "the column has a record and its promotions were read, S0 without the product's own listing, so the most "
             "days any verdict on the page rests on. ") in front

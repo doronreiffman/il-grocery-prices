@@ -68,11 +68,10 @@ the regular price." (NO_LOWER). A product few of the store type's stores sell ha
 whatever the verdict (q99: docs/few-stores.md), never a reason and never in a badge: "Only 20 of 74 Carrefour City
 stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file, as the
 fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"). The reason (`reason`, S8) of any verdict
-but S9's names the days it rests on, those
-with a day price: a deal "Usually ₪11.90, sales included (9 days tracked)."; a no deal with no saving or a negative one,
-the always-on form, "It's been ₪10.90 or
-less on 9 of the 9 days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00,
-the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one day is "1 day". The two counts (the owner,
+but S9's names the days it rests on, those with a day price: a deal "Usually ₪11.90, sales included (9 days
+tracked)."; a no deal with no saving or a negative one, the always-on form, "It's been ₪10.90 or less on 9 of the 9
+days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00, the small form,
+"Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one day is "1 day". The two counts (the owner,
 2026-11-15: site-look.md, "Word changes" 3): "days tracked" is always every tracked day, which "How often" counts, so
 the reason and "Lowest in the ..." say "days tracked" only when every tracked day has a day price, and name their own
 count when a sale day's price was not read: "Usually ₪22.90, sales included (83 days with a known price).", one day "1
@@ -267,8 +266,8 @@ STORY_HEADING = "One of today's deals"
 NONE_YET = f"None yet: a product needs {MIN_FRONT_DAYS} days of price history first."
 NOT_READ_TODAY = f"{NO_VERDICT['unread_today']}."                           # a promotion hole, as its own sentence
 # the fold-out's rules (provisional): `shopper.verdict`'s S0 to S4, S9 and the front list, in shopper words; the deal
-# rule names S9's two tests in the design's words (q79: docs/honest-verdicts.md, section 4), since a sale that fails
-# one is checked, a NO DEAL (section 6)
+# rule names S9's test on the price in the design's words (q79), since a sale that fails it is checked, a NO DEAL, and
+# the list rule says a deal at few stores counts and is left off (q99: docs/few-stores.md)
 STORE_RULES = (
     "A promotion is checked when at least half of the store type's stores that sent price files today carry it and its "
     "sale price could be read.",
@@ -276,13 +275,13 @@ STORE_RULES = (
     "What it usually costs is the middle of its day prices over the days tracked in the "
     f"{READ_DAYS} days before today: each day, the lower of its listed price and its sale price that day, so sales "
     "are included.",
-    "It is a deal when at least half of the store type's stores that sent price files today sell the product, its sale "
-    f"price is below its price without the sale, and today's price is at least ₪{DEAL_MIN} below what it usually "
-    f"costs; a promotion for club members or for buying 2 counts too, its condition {FROM_FIELDS} named beside it.",
+    f"It is a deal when its sale price is below its price without the sale and today's price is at least ₪{DEAL_MIN} "
+    "below what it usually costs; a promotion for club members or for buying 2 counts too, "
+    f"its condition {FROM_FIELDS} named beside it.",
     "A day is tracked when the store type's prices and promotions were both read that day; a day not read is left "
     "out, never filled in.",
-    f"Deals are listed by the shekels saved, biggest first; the top {FRONT_LIMIT} are shown, and every other product is "
-    "a search away.")
+    f"Deals are listed by the shekels saved, biggest first; the top {FRONT_LIMIT} are shown. A deal on a product that "
+    "fewer than half the stores sell still counts as a deal, but is left off the list. Every product is a search away.")
 
 
 def _day(day: date) -> str:

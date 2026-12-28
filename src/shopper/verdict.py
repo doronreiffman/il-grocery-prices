@@ -79,6 +79,8 @@ usual price moves. The rule switches on with the deploy (the owner, 2026-12-08):
 day; JUDGED_FROM, the first page day built with it, dates the method page's note (`shopper.pages`) and is the dbt
 layer's var `judged_from` (dbt/dbt_project.yml), from which day on its product_deals gives a row that fails it the
 verdict no deal.
+FEW_JUDGED_FROM, the first page day built without S9's other test, on the number of stores (below), dates the same
+note.
 
 The counts of a product few stores sell (q99: docs/few-stores.md, which took S9's other test, on the number of stores,
 away: price alone decides). When a promotion counts today and the product's own point is not wide (`Point.wide`, B6:
@@ -137,6 +139,7 @@ CALLS = ("deal", "no_deal", "too_few", "not_sold", "unread_today", "no_sale", "s
 FAILS_S9 = ("same_price",)           # S9: a sale that lowers no price: NO DEAL with its reason, in M, never in N
 NO_DEAL_CALLS = ("no_deal", *FAILS_S9)               # the calls the pages show as NO DEAL
 JUDGED_FROM = date(2026, 12, 10)  # S9's first page day (the owner, 2026-12-08: on with the deploy; moved if it moves)
+FEW_JUDGED_FROM = date(2026, 12, 30)  # q99's first page day, the number of stores no test from it; moved if it moves
 
 
 @dataclass(frozen=True)

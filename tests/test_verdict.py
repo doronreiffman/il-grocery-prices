@@ -643,7 +643,7 @@ def test_random_histories_keep_the_rules():
 
 # ---- q81: today's weighed mark, and W4's answer ----
 
-@pytest.mark.parametrize("call", [name for name in _cases() if name in CALLS])
+@pytest.mark.parametrize("call", _cases())
 def test_the_verdict_carries_todays_mark_on_every_call(call):
     """W5: the mark is today's rows', given on every call but not_sold, which has no row today."""
     points, days = _cases()[call]

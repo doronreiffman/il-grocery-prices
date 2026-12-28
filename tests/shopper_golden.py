@@ -36,8 +36,9 @@ The products (`PRODUCTS`, `listed`, `promotions`):
   (62), 8.60 (64), 7.90 (2), 8.10 (12), 8.30 (1); Rami Levy 7.40 and 7.60; Osher Ad 7.10 and 7.30; Yochananof 7.80 and
   8.00. Never on promotion.
 - U1 to U12 at Universe's three stores alone, and nothing else there, each at the same price in the three unless said
-  (`UNIVERSE`; the store-first design's "Building order" 1; U11 and U12, docs/honest-verdicts.md, section 4), each
-  promotion a fixed price (`RewardType` 3) unless said, listed in a promotion file on its days only:
+  (`UNIVERSE`; the store-first design's "Building order" 1; U11 and U12, docs/honest-verdicts.md, section 4, and U11's
+  rule as it is now, docs/few-stores.md, q99), each promotion a fixed price (`RewardType` 3) unless said, listed in a
+  promotion file on its days only:
   - U1, always on: 12.90 on days 92 to 120; 9.90 (promotion 60) on days 92 to 125.
   - U2, a monthly sale: 8.90 on days 92 to 120; 6.90 on days 95 to 101 (61) and on days 117 to 123 (62).
   - U3, on sale exactly half its days: 9.90 on days 93 to 120; 7.90 (63) on days 106 to 125.

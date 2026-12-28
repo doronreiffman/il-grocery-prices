@@ -582,14 +582,13 @@ def test_the_store_pages_words():
         "The product needs a listed price there on at least 20 of the 30 days before today.",
         "What it usually costs is the middle of its day prices over the days tracked in the 90 days before today: each "
         "day, the lower of its listed price and its sale price that day, so sales are included.",
-        "It is a deal when at least half of the store type's stores that sent price files today sell the product, its "
-        "sale price is below its price without the sale, and today's price is at least ₪1.00 below what it usually "
-        "costs; a promotion for club members or for buying 2 counts too, its condition from the chain's fields named "
-        "beside it.",
+        "It is a deal when its sale price is below its price without the sale and today's price is at least ₪1.00 "
+        "below what it usually costs; a promotion for club members or for buying 2 counts too, its condition from the "
+        "chain's fields named beside it.",
         "A day is tracked when the store type's prices and promotions were both read that day; a day not read is left "
         "out, never filled in.",
-        "Deals are listed by the shekels saved, biggest first; the top 100 are shown, and every other product is a "
-        "search away.")
+        "Deals are listed by the shekels saved, biggest first; the top 100 are shown. A deal on a product that fewer "
+        "than half the stores sell still counts as a deal, but is left off the list. Every product is a search away.")
 
 
 # The stricter deal row (q79: docs/honest-verdicts.md, section 4, "The fold-out's first rule", and section 6, the
@@ -642,16 +641,13 @@ def test_few_stores_is_a_line_of_its_own_never_a_reason_nor_in_a_badge():
     assert words.short_badge(new) == "Carrefour City · ₪8.90 · new today: no price history yet"
 
 
-def test_the_fold_outs_deal_rule_names_s9s_two_tests():
-    """The fold-out's rules (q79): S9's two tests in the design's shopper words, now in the rule for a deal, since a
-    sale that fails one is checked, a NO DEAL, and the rule for what is checked names neither."""
-    added = re.search(r'gains the two tests in shopper words: "… (.*?)"', HONEST).group(1)
-    assert added == ("at least half of those stores sell the product, and its sale price is below its price without "
-                     "the sale.")
-    deal = STORE_RULES[3]
-    assert deal.startswith("It is a deal when at least half of the store type's stores that sent price files today "
-                           "sell the product, its sale price is below its price without the sale, and today's price is "
-                           "at least ₪1.00 below what it usually costs;")
+def test_the_fold_outs_rules_are_the_designs():
+    """The fold-out's two rules q99 rewords are the design's (docs/few-stores.md, "The fold-out's rules"): the deal
+    rule, up to its semicolon, keeps the test of the price and no test of the number of stores; the list rule says a
+    deal at few stores counts and is left off. The rule for what is checked names neither."""
+    design = (ROOT / "docs" / "few-stores.md").read_text(encoding="utf-8")
+    assert f"{STORE_RULES[3].split(';')[0]};" in design
+    assert STORE_RULES[5] in design
     assert STORE_RULES[0] == ("A promotion is checked when at least half of the store type's stores that sent price "
                               "files today carry it and its sale price could be read.")
     assert "sell the product" not in STORE_RULES[0] and "without the sale" not in STORE_RULES[0]

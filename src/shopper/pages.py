@@ -136,7 +136,7 @@ from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, whole
 from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
 from shopper.shell import band, head, page, scan_block, scan_button, text
-from shopper.verdict import DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
+from shopper.verdict import DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
 from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, ENGLISH_NOTE, FINE_PRINT, FOLD_INTRO,
                            FROM_FIELDS, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST,
                            NAMES_FIRST_READ, NAMES_READ, NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
@@ -605,17 +605,20 @@ def _bands() -> str:
 
 
 def judged_note() -> tuple[str, str]:
-    """The dated note on when a sale can be a deal (q79: docs/honest-verdicts.md, section 4, "The method page's dated
-    note", as the owner's ruling after reading the built pages changed it, section 6: a sale that fails a test is a No
-    deal, counted in M and never in N, so on the rule's first day only N changes), its two sentences: "The front page's
-    list" gives both, where N and M are defined, and S4 the first alone (the owner, 2026-12-08: the design's section
-    6), so the page gives the note in full once. Its day is JUDGED_FROM, the first page day built with the rule
-    (`shopper.verdict`'s S9), read as the page is built and written as the page writes a day (`_day`)."""
+    """The dated note on when a sale can be a deal (q79 and q99: docs/few-stores.md, "Method page"), its first
+    sentence and the rest: "The front page's list" gives both, where N and M are defined, and S4 the first alone (the
+    owner, 2026-12-08: docs/honest-verdicts.md, section 6), so the page gives the note in full once. The price test
+    holds from JUDGED_FROM; the test of the number of stores held from JUDGED_FROM to the day before FEW_JUDGED_FROM,
+    the first page day built without it. Both days are read as the page is built and written as the page writes a day
+    (`_day`)."""
     day = _day(JUDGED_FROM)
-    return (f"From {day}, a sale is a Deal only when at least half the store type's stores with a price file list the "
-            "product that day and the sale price is below the listed price that day; otherwise it is No deal.",
-            f"Before {day}, N also counted the deals that fail either test, so N before and after that day is not like "
-            "for like.")
+    few = _day(FEW_JUDGED_FROM)
+    last = _day(FEW_JUDGED_FROM - timedelta(days=1))
+    return (f"From {day}, a sale is a Deal only when "
+            "the sale price is below the listed price that day; otherwise it is No deal.",
+            f"From {day} to {last}, a sale was also No deal when fewer than half the store type's stores with a price "
+            f"file listed the product that day; before {day} neither test applied. M counts the same way throughout. "
+            f"So N is not like for like across {day}, or across {few}.")
 
 
 def store_rules() -> tuple[tuple[str, str], ...]:
@@ -626,11 +629,12 @@ def store_rules() -> tuple[tuple[str, str], ...]:
     the run's start, that it takes a few minutes and RUN_LIMIT at most, and that until it ends a page may still show
     the day before: the owner, 2026-12-08, the design's section 6), in plain words. Built when the page is, from the
     code's constants as they stand (DEAL_MIN, SHADES, READ_DAYS, MIN_FRONT_DAYS, RECENT_DAYS, FRONT_LIMIT, JUDGED_FROM,
-    RUN_START, RUN_LIMIT) and the words the pages say (NO_VERDICT, NONE_YET, SCAN_BUTTON, ARRIVAL), so a changed
-    constant or word changes the page. `shopper.verdict`'s S9 is no rule of its own here: S4 states it, a No deal with
-    no saving and its reason (`shopper.words.sold_at` and NO_LOWER, the product page's words), in its place among the
-    plain lines, and "The front page's list" counts it in M; S4 gives the dated note's first sentence, "The front
-    page's list" the note in full (`judged_note`)."""
+    FEW_JUDGED_FROM, RUN_START, RUN_LIMIT) and the words the pages say (NO_VERDICT, NONE_YET, SCAN_BUTTON, ARRIVAL),
+    so a changed constant or word changes the page. `shopper.verdict`'s S9 is no rule of its own here: S4 states it, a
+    No deal with no saving and its reason (NO_LOWER, the product page's words), in its place among the plain lines, and
+    "The front page's list" counts it in M. A product few stores sell (q99) changes no verdict: S4 says its part names
+    how many do (`shopper.words.sold_at`), and "The front page's list" that it is left off the list and counted in N.
+    S4 gives the dated note's first sentence, "The front page's list" the note in full (`judged_note`)."""
     judged, before = judged_note()
     return (
         ("S0 Days tracked.",
@@ -677,12 +681,14 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "half its counted stores); with no promotion counting today, "
          f"\"{NO_VERDICT['price_unread']}\" when one listed across the column runs with its price not read, "
          f"\"{NO_VERDICT['some_stores']}\" when one runs at fewer than half the stores, else "
-         f"\"{NO_VERDICT['no_sale']}\"; with one counting, No deal when fewer than half the column's stores with a "
-         f"price file list the product (P1), its reason how many do (\"{sold_at('carrefour-city', 20, 74)}\"), else "
+         f"\"{NO_VERDICT['no_sale']}\"; with one counting, "
          f"No deal when today's price is not below the listed price, both as shown (\"{NO_LOWER}\"); "
          f"\"{NO_VERDICT['new']}\" when the column's files list the product on no "
          f"earlier day read; \"{NO_VERDICT['mostly_unknown']}\" when the sale days of unknown price are more than "
          f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price. "
+         "With one counting, when fewer than half the column's stores with a price file list the product (P1), the "
+         f"part also says how many do, under its verdict or its line (\"{sold_at('carrefour-city', 20, 74)}\"); that "
+         "changes no verdict. "
          f"{judged}"),
         ("S5 Shade.",
          f"A Deal's badge is a shade of green by its saving, one for each band: {_bands()}; a No deal's badge is "
@@ -717,11 +723,13 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "saving (S4) names the test its sale fails instead."),
         ("The front page's list.",
          "Each store type has a front page of its own, store/<key>.html. A product is listed there when its verdict "
-         f"there is Deal (S4) and it has a listed price there on at least {MIN_FRONT_DAYS} of the {RECENT_DAYS} days "
-         "before the page's day, counting the days the column has a record (P6). The list is sorted by the saving as "
+         f"there is Deal (S4), it has a listed price there on at least {MIN_FRONT_DAYS} of the {RECENT_DAYS} days "
+         "before the page's day, counting the days the column has a record (P6), and at least half the column's stores "
+         "with a price file list it that day (P1). The list is sorted by the saving as "
          f"shown, largest first, then by barcode as a number; the top {FRONT_LIMIT} are shown, and every other "
-         "product is a search away. The headline counts the same set: in \"At Carrefour Market today: N of M "
-         "products on sale are actually deals. Based on D days of prices.\", N is every product listed, shown or not, "
+         "product is a search away. In the headline, \"At Carrefour Market today: N of M "
+         "products on sale are actually deals. Based on D days of prices.\", N is every product whose verdict there is "
+         "Deal and that passes the same bar of days, listed or not, "
          "M every product with a "
          "promotion counting today (S3) that passes the same bar, a No deal with no saving among them "
          "(S4), and D the store type's days "
