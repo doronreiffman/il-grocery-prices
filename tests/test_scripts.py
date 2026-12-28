@@ -258,9 +258,12 @@ def test_the_runner_refuses_a_path_or_home_of_the_test_s_own(tmp_path, name):
 
 
 @pytest.mark.parametrize(("name", "value"), [
-    ("REAL_PYTHON", "/nowhere/python"),                  # the interpreter that runs, by its path
-    ("PYTHONHOME", "/nowhere"),                          # where that interpreter finds its modules
-    ("AWS_SHARED_CREDENTIALS_FILE", "/nowhere/keys"),    # AWS's own files, wherever HOME is
+    ("REAL_PYTHON", "/nowhere/python"),                  # the interpreter the stand-in python runs, by its path
+    ("PYTHON", "/nowhere/python"),                       # the python publish.sh runs, in the stand-in's place
+    ("PYTHONHOME", "/nowhere"),                          # where Python finds its own modules
+    ("PYTHONUSERBASE", "/nowhere"),                      # the user's own modules, read outside a venv (CI)
+    ("AWS_SHARED_CREDENTIALS_FILE", "/nowhere/keys"),    # AWS's keys, wherever HOME is
+    ("AWS_CONFIG_FILE", "/nowhere/config"),              # AWS's profiles, wherever HOME is
     ("HOME", None),                                      # left out, ~ would be the real home again
 ])
 def test_the_runner_refuses_a_variable_outside_its_list_before_the_script_runs(tmp_path, name, value):

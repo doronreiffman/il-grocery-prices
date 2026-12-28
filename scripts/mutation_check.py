@@ -8278,7 +8278,8 @@ MUTATIONS = {
         '{name for name, value in env.items() if value is not None} - TESTS_MAY_GIVE'),
     "a script started before its variables are checked (q58 scripts)": (
         RUNNER_LISTED, '    assert not refused, ',
-        '    subprocess.run(["/bin/sh", str(script)], env={})\n    assert not refused, '),
+        '    subprocess.run(["/bin/sh", str(script)], env={"HOME": str(tmp_path), "PATH": SYSTEM_PATH})\n'
+        '    assert not refused, '),
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
