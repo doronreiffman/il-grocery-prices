@@ -545,6 +545,9 @@ RUNNER_LINK = ("tests/test_scripts.py",
                [_R + "test_the_runner_refuses_a_path_that_leaves_the_test_s_folder_through_a_link"])
 RUNNER_MACHINE = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_system_folder_that_holds_an_aws"])
 RUNNER_GIVEN = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_path_or_home_of_the_test_s_own"])
+RUNNER_LISTED = ("tests/test_scripts.py",
+                 [_R + "test_the_runner_refuses_a_variable_outside_its_list_before_the_script_runs"])
+RUNNER_NONE = ("tests/test_scripts.py", [_R + "test_a_variable_a_test_gives_as_none_is_left_out"])
 _RUNNER_INSIDE = ('    assert path.resolve().is_relative_to(tmp_path.resolve()), '
                   'f"{path} is not a copy made in {tmp_path}"\n')
 _RUNNER_COPY = '    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)\n' + _RUNNER_INSIDE
@@ -4842,9 +4845,9 @@ MUTATIONS = {
         RUNNER_MACHINE,
         '    assert shutil.which("aws", path=SYSTEM_PATH) is None, f"{SYSTEM_PATH} holds an aws"\n', ''),
     "PATH taken from the test's own variables (q56 runner)": (
-        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"HOME"}'),
+        RUNNER_GIVEN, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() - TESTS_MAY_GIVE - {"PATH"}'),
     "HOME taken from the test's own variables (q56 runner)": (
-        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"PATH"}'),
+        RUNNER_GIVEN, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() - TESTS_MAY_GIVE - {"HOME"}'),
     # q57: the tests' run ids counted, not random; the basket and site build commands' clocks given to them
     "a test's run ids not counted from 0001, the per-test patch removed (q57 times)": (
         CONFTEST, '    monkeypatch.setattr(collector.run, "secrets", _Count(1))\n', "    pass\n"),
@@ -8309,6 +8312,19 @@ MUTATIONS = {
     "the low level said again the second morning (q83 alert)": (SHOP_HISTORY, '                stopped[column.key] = (today.weighed, found.weighed, seen)\n            break\n', '                stopped[column.key] = (today.weighed, found.weighed, seen)\n                break\n'),
     "a store type under half said to mark none (q83 alert)": (BASKET_HANDLER, 'in outcome.stopped.items() if count == 0]', 'in outcome.stopped.items()]'),
     "a store type under half left out of the line (q83 alert)": (BASKET_HANDLER, 'if none else []) + half))', 'if none else [])))'),
+    # The scripts' test runner takes from a test only the variables on its list (q58)
+    "a variable refused only when it is PATH or HOME (q58 scripts)": (
+        RUNNER_LISTED, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() & {"PATH", "HOME"}'),
+    "a refused variable let through as a None (q58 scripts)": (
+        RUNNER_LISTED, 'env.keys() - TESTS_MAY_GIVE',
+        '{name for name, value in env.items() if value is not None} - TESTS_MAY_GIVE'),
+    "a script started before its variables are checked (q58 scripts)": (
+        RUNNER_LISTED, '    assert not refused, ',
+        '    subprocess.run(["/bin/sh", str(script)], env={"HOME": str(tmp_path), "PATH": SYSTEM_PATH})\n'
+        '    assert not refused, '),
+    "a None handed on as an empty value (q58 scripts)": (
+        RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
+        '{key: value or "" for key, value in env.items()}'),
 }
 
 
