@@ -41,8 +41,8 @@ from shopper.shell import ADDRESS, SCRIPT_TAG, band, head
 from shopper.items import HORIZON
 from shopper.record import scorecard
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
-from shopper.verdict import (DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked, front_list, on_list,
-                             verdict)
+from shopper.verdict import (DEAL_MIN, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked, counted_deal, front_list,
+                             on_list, verdict)
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, CHAINS_LINE, CREDIT_START, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
                            FRONT_SUBTITLE, FRONT_TITLE, HIRING, NEVER, NO_VERDICT, NONE_YET, ROOT_LINE, ROOT_TITLE,
                            SEARCH_LABEL, SITE_NAME, STORE_RULES, badge, columns_tested, date_line, formats_note,
@@ -366,17 +366,19 @@ def test_a_store_types_list_is_its_deals_passing_the_bar_by_saving():
     """Goal 6 and "The front page's list": a product is listed when its verdict there is Deal and it has 20 days with
     records in the 30 before today; by the saving, largest first, then by barcode as a number (200 before 1000); a no
     deal and a deal under the bar are not listed, and the headline's M counts the no deal, not the one under the bar.
-    The rows are made as the build makes them (`on_list`, `checked`, `front_list`) and the page shows them as given."""
+    The rows and the two counts are made as the build makes them (`on_list`, `counted_deal`, `checked`, `front_list`)
+    and the page shows them as given."""
     made = {"1000": (_listed(), "8.50"), "300": (_listed(), "7.00"), "400": (_listed(), "9.50"),
             "500": (_listed("10.00", 0, 19), "5.00"), "200": (_listed(), "8.50")}
-    rows, checked_ = [], 0           # 1.50, 3.00, 0.50 (no deal), 5.00 over 19 days with records in the 30, 1.50
+    rows, deals, checked_ = [], 0, 0     # 1.50, 3.00, 0.50 (no deal), 5.00 over 19 days with records in the 30, 1.50
     for code, (listed, price) in made.items():
         pair = replace(_pair(SHELI, listed, promotions=[_struct(price)]), code=code)
         found = verdict(pair, SHELI, _days(), DAY)
         rows += [DealRow(SHELI, code, "T", found)] if on_list(found, pair, _days(), DAY) else []
+        deals += counted_deal(found, pair, _days(), DAY)
         checked_ += checked(found, pair, _days(), DAY)
     assert {row.code: row.verdict.call for row in rows} == {"1000": "deal", "300": "deal", "200": "deal"}
-    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), len(rows), checked_, 90, 4, 5))
+    page = _storepage(StoreFront(SHELI, True, tuple(front_list(rows)), deals, checked_, 90, 4, 5))
     assert _table_rows(page) == ["300", "200", "1000"]
     assert _lede(page) == (
         "At Shufersal Sheli today: 3 of 4 products on sale are actually deals. Based on 90 days of prices.")

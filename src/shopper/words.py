@@ -63,10 +63,12 @@ without a verdict as its line in lower case without its full stop, "Rami Levy ·
 few files today" ("not sold today"; `short_badge` over `short_parts`: the name, the price, the conditions, then
 `short_verdict`); no word ranks one store type against another. A sale that fails S9 (q79: docs/honest-verdicts.md,
 section 6, the owner's ruling after reading the built pages) is a NO DEAL like any other
-(`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason the test it fails, in the owner's words: "Only 20 of 74
-Carrefour City stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file,
-as the fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"), else "The sale price is no lower
-than the regular price." (NO_LOWER). The reason (`reason`, S8) of any other verdict names the days it rests on, those
+(`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason in the owner's words: "The sale price is no lower than
+the regular price." (NO_LOWER). A product few of the store type's stores sell has a line of its own under its verdict,
+whatever the verdict (q99: docs/few-stores.md), never a reason and never in a badge: "Only 20 of 74 Carrefour City
+stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file, as the
+fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"). The reason (`reason`, S8) of any verdict
+but S9's names the days it rests on, those
 with a day price: a deal "Usually ₪11.90, sales included (9 days tracked)."; a no deal with no saving or a negative one,
 the always-on form, "It's been ₪10.90 or
 less on 9 of the 9 days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00,
@@ -254,8 +256,7 @@ NO_VERDICT = {                                   # the design's six lines by cal
     "mostly_unknown": "On sale most days; earlier sale prices could not be read",
     "no_history": "No price history yet.",
 }
-# S9's second test failed, a NO DEAL's reason (q79: docs/honest-verdicts.md, section 6, the owner's words); its first
-# test's is `sold_at`'s
+# S9 failed, a NO DEAL's reason (q79: docs/honest-verdicts.md, section 6, the owner's words)
 NO_LOWER = "The sale price is no lower than the regular price."
 SHORT = {"too_few": "too few files today", "not_sold": "not sold today"}    # the badge row's, for the two other calls
 # A store type's front page (store first, q33; the module's docstring)
@@ -529,18 +530,17 @@ def short_badge(found: Verdict) -> str:
 
 
 def sold_at(column: str, listing: int, with_file: int) -> str:
-    """The reason of a NO DEAL whose product fewer than half the store type's stores with a price file list today (S9's
-    first test, the owner's words): "Only 20 of 74 Carrefour City stores sell it.", one store "sells"."""
+    """The line under the verdict of a product fewer than half the store type's stores with a price file list today
+    (q99, `Verdict.sold_at`'s counts; the owner's words): "Only 20 of 74 Carrefour City stores sell it.", one store
+    "sells"."""
     return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "
             f"{_plural(listing, 'sells', 'sell')} it.")
 
 
 def reason(found: Verdict) -> str | None:
-    """The reason beside a verdict: a NO DEAL by S9 the test it fails, `sold_at` with the verdict's counts, else
-    NO_LOWER; any other (S8: the days with a day price it rests on, `_counted`), the deal's, the always-on form when the
-    saving is ₪0.00 or less, else the small form; None without a verdict."""
-    if found.call == "few_stores":
-        return sold_at(found.column, *found.sold_at)
+    """The reason beside a verdict: a NO DEAL by S9, NO_LOWER; any other (S8: the days with a day price it rests on,
+    `_counted`), the deal's, the always-on form when the saving is ₪0.00 or less, else the small form; None without a
+    verdict. How few stores sell the product is no reason (`sold_at`, a line of its own)."""
     if found.call == "same_price":
         return NO_LOWER
     if found.call not in ("deal", "no_deal"):

@@ -49,8 +49,8 @@ The products (`PRODUCTS`, `listed`, `promotions`):
     days 120 to 126.
   - U9, at some stores only: 7.00 on days 92 to 120; 5.00 (69) at store 81 alone, on days 120 to 126.
   - U10, an unreadable price: 3.00 on days 92 to 120; 6.50 (70), twice the listed price or more, on days 120 to 126.
-  - U11, sold at some stores only (S9, q79): 5.00 at the three on days 92 to 119 and at store 81 alone on day 120;
-    4.00 (71) at all three stores on days 120 to 126.
+  - U11, sold at few stores (q99): 5.00 at the three on days 92 to 119 and at store 81 alone on day 120; 4.00 (71) at
+    all three stores on days 120 to 126.
   - U12, a sale at the listed price (S9, q79): 6.50 on days 92 to 120; 6.50 (72) on days 120 to 126.
 
 The marks (`WEIGHED`; q81, docs/weighed-prices.md, section 4): every item of every price file says `<bIsWeighted>`, 1
@@ -124,10 +124,11 @@ G3's day 60 as a 1 too: 6/248, p = 0.007976.)
 A = 0, w = 74/104, p = (30/104)(1/75) = 1/260 = 0.003846. Outcome 1, its first day 99 (9 April), promotion 50; Sheli's
 G5 that day: 0.
 
-The pages. A store type's front page lists its deals passing the bar (20 days with records in the 30 before the day),
-by saving, under a headline counting them of the products checked (a promotion counting today, the bar passed) and
-naming the days it rests on, the store type's days tracked (of the 90 before the day, those with a record and its
-promotions read: q78); its verdicts are worked under "The verdicts" below.
+The pages. A store type's front page lists its deals passing the bar (20 days with records in the 30 before the day)
+that at least half its stores with a price file sell, by saving, under a headline counting every deal passing the bar,
+listed or not (q99), of the products checked (a promotion counting today, the bar passed) and naming the days it rests
+on, the store type's days tracked (of the 90 before the day, those with a record and its promotions read: q78); its
+verdicts are worked under "The verdicts" below.
 - 16 March (day 75), G3 at Sheli: ₪3.00 off its usual 10.90, the one deal on any store page, the bar passed (days 45
   to 74, 30 days with records): "1 of 1 products on sale is actually a deal. Based on 74 days of prices." (Sheli's
   days 1 to 74, each a record with its promotions read), its story its reason over 74 days, "Lowest in the 74 days
@@ -220,23 +221,23 @@ prices (S2), and the figures are as shown, to the agora.
   - U10: 6.50 is not below twice 3.00 (6.00): not valid, on sale with its price unread, no verdict; no price today
     (the owner, 2026-11-11: an unread sale price is no price, never the listed 3.00), so no last this low and no
     today mark on its chart; on sale on 0 of 27 (its sale starts today), no last sale.
-  - U11 (S9, q79): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the
-    product today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide, so the sale fails S9's first
-    test: NO DEAL, "Only 1 of 3 Shufersal Universe stores sells it." (the owner's ruling after the build), no usual
-    price and no saving; today's price 4.00, below its 27 days at 5.00, every one before this
-    sale, which starts today: no last this low, the lowest in the 27 days before this sale (q78); on sale on 0
-    of 27, no last sale. Its listed price is store 81's 5.00, "1 of 3 list
-    it", last listed across Universe on day 119 (29 April).
+  - U11 (q99): its promotion 71 is carried by all three stores (wide) and counts, but store 81 alone lists the product
+    today, 1 of the 3 stores with a price file (1 x 2 < 3): its row is not wide. Its price alone decides: 27 days at
+    5.00, today 4.00: 1.00 off, deal-1, "Usually ₪5.00, sales included (27 days tracked).", and under its verdict "Only
+    1 of 3 Shufersal Universe stores sells it."; its sale starts today, so S6 looks at all 27 days, none at or below
+    4.00: the lowest in the 27 days before this sale (q78); on sale on 0 of 27, no last sale. Its listed price is store
+    81's 5.00, "1 of 3 list it", last listed across Universe on day 119 (29 April).
   - U12 (S9, q79): 27 days at 6.50; today its promotion 72 counts at 6.50, the listed price, which is not lower: NO
     DEAL, "The sale price is no lower than the regular price.", no usual price and no saving; today's price 6.50, last
     this low before this
     sale, which starts today, day 119 at 6.50 (q78); on sale on 0 of 27, no last sale.
-  The front list: the deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its
-  promotion hole a record; U3 27): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00); N = 4. Checked
+  The deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its promotion hole a
+  record; U3 27): U2, U3, U7, U8 and U11; N = 5. The front list: those that at least half the stores sell, so all but
+  U11 (q99): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00). Checked
   (a promotion counting today, the bar passed): U1, U2, U3, U6, U7, U8, U11 and U12; M = 8 (U4 and U5 under the bar;
-  U11 and U12 pass it, 28 days, each a NO DEAL by S9, in M and never in N). The promotions line counts every
+  U12 passes it, 28 days, a NO DEAL by S9, in M and never in N). The promotions line counts every
   promotion listed across Universe today on a product it lists: 60, 62 to 68 and 70 to 72, 11 on 11 products (69 at
-  store 81 alone is not across), "8 of those products are counted above". The headline: "4 of 8 products on sale are
+  store 81 alone is not across), "8 of those products are counted above". The headline: "5 of 8 products on sale are
   actually deals. Based on 27 days of prices." (q78): Universe's days tracked, 92 to 119 but its promotion hole of 110.
 
 The basket. Shufersal's G6 is the median of its five stores' 7.00, 7.20, 7.60, 8.00 and 8.20: 7.60, Yesh Chesed's own,
@@ -351,7 +352,7 @@ G4_PROMOTION = (85, 98)               # Rami Levy's G4: "2 for 100" stored as 1.
 G5_PROMOTION = {"21": (99, 106), "22": (100, 106)}   # Deal's G5 at 4.50: store 21 a day before store 22
 BASKET_ITEMS = (G1, G2, G6)
 # Universe's products: code: (its listed price, its first day listed), each to day 120 (U5 on day 120 alone), at
-# the three stores but U11 from U11_NARROW, at store 81 alone (S9, q79)
+# the three stores but U11 from U11_NARROW, at store 81 alone (q99)
 UNIVERSE_LISTED = {U1: ("12.90", 92), U2: ("8.90", 92), U3: ("9.90", 93), U4: ("4.50", 115), U5: ("6.00", 120),
                    U6: ("5.00", 92), U7: ("5.00", 92), U8: ("6.00", 92), U9: ("7.00", 92), U10: ("3.00", 92),
                    U11: ("5.00", 92), U12: ("6.50", 92)}

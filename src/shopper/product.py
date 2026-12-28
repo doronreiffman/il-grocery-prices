@@ -50,9 +50,11 @@ A section, in this order, on one line:
   yellow label; `none`, the plain label of a line that is not a verdict), in two parts:
   - the saying part, `<div class="say">`: the verdict, `<p class="verdict">`: a deal's or a no deal's `badge` words,
     which name the store type, its verdict in `<b>` ("At Carrefour Market: <b>DEAL · ₪1.90 off</b>"), then the reason
-    (`reason`, naming its days, S8; a sale that fails S9 is a NO DEAL whose reason is the test it fails, q79); any
-    other call, NO_VERDICT's line alone. Then the conditions of the promotion the
-    verdict judges (S3's), in shopper words (`conditions`), when it has any; then the coming sale (F2, Call 22: the
+    (`reason`, naming its days, S8; a sale that fails S9 is a NO DEAL whose reason is that its price is no lower, q79);
+    any other call, NO_VERDICT's line alone. Then the conditions of the promotion the
+    verdict judges (S3's), in shopper words (`conditions`), when it has any; then, when few of the store type's stores
+    sell the product (`Verdict.sold_at`, q99: docs/few-stores.md), a `<p>` saying how many do (`sold_at`), under a
+    verdict and a plain line alike and never in the badge row; then the coming sale (F2, Call 22: the
     items row lists a wide promotion starting in the next 14 days), `coming_sale`; never on a hole morning, whose few
     files cannot tell whether a promotion is listed across the column (deploy prep): a hole's part has no label;
   - the price part, `<div class="pay">`: today's price as on a shelf edge, `<p class="price">`, in `price_line`'s words
@@ -118,7 +120,7 @@ from shopper.words import (ALWAYS_SENTENCE, AT_SOME_STORES, BARCODE, BROWSE_LINK
                            FROM_FIELDS, KILOGRAM, METHOD_TITLE, MORNING, NO_VERDICT, PRICE_NOT_READ, RECORD_TITLE,
                            SITE_NAME, WORKED_OUT, as_listed, badge, buy, coming_sale, conditions, deal_price, how_often,
                            last_across, last_low, listed_price, minimum_spend, no_odds_yet, not_sold, price_line,
-                           reason, short_parts, stores_range, targets, unreadable, verdict_words)
+                           reason, short_parts, sold_at, stores_range, targets, unreadable, verdict_words)
 
 __all__ = ["CHAIN_SPAN", "MAX_PAGE", "badge_class", "field_conditions", "page_path", "render_product", "running_today",
            "section_keys"]
@@ -256,6 +258,8 @@ def _label(key: str, found: Verdict, today: ColumnDay, point: Point | None, cove
     named = [] if found.struct is None else conditions(found.struct)
     if named:
         say.append(f'<p class="conditions">{text("; ".join(named))}</p>')
+    if found.sold_at is not None:                            # whatever the call (q99)
+        say.append(f"<p>{text(sold_at(key, *found.sold_at))}</p>")
     if point is not None and point.next_start is not None:   # never on a hole: its few files judge no start (NO_LABEL)
         say.append(f"<p>{text(coming_sale(point.next_start))}</p>")
     pay = _price(found) + mark(covered.code)

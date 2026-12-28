@@ -235,7 +235,7 @@ def test_the_golden_pages_windows_and_gaps(golden):
                 U5: "New today: no price history yet.", U6: "Only ₪0.99 below its usual ₪5.00 (27 days tracked).",
                 U7: "DEAL · ₪1.00 off", U8: "When you buy 2", U9: "On sale at some stores only",
                 U10: "On sale, but the sale price could not be read",
-                U11: "Only 1 of 3 Shufersal Universe stores sells it.",
+                U11: "DEAL · ₪1.00 off",
                 U12: "The sale price is no lower than the regular price."}
     for code, said in universe.items():
         assert said in _text(_section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe")), (code, said)
@@ -262,26 +262,31 @@ def test_the_golden_pages_windows_and_gaps(golden):
             '</div><div class="pay"><div class="code" aria-hidden="true">'
             f'<small>{U10}</small></div></div></div>') in unread
     assert "Price today" not in unread
-    # S9 (q79, the owner's ruling after the build): a sale that fails a test is NO DEAL on the yellow label with its
-    # reason, its price today and the rest of its part kept; U11's fold-out says how few stores list it today, as its
-    # reason does, and when it was last listed across Universe
-    for code, price, said in ((U11, "4.00", ("Lowest in the 27 days before this sale.", "1 of 3 list it",
-                                              "last seen listed across Shufersal Universe on 29 April 2026")),
-                              (U12, "6.50", ("Last this low before this sale: 29 April, at ₪6.50.",
-                                             "3 of 3 list it"))):
-        part = _text(_section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe"))
+    # U11, sold at one store of three, is judged by its price (q99): a deal on the green label with its reason, and the
+    # line under it saying how few stores sell it, as its fold-out counts them, which says too when it was last listed
+    # across Universe; its badge names no store. U12 (S9, q79, the owner's ruling after the build): a sale at the listed
+    # price is NO DEAL on the yellow label with its reason, its price today and the rest of its part kept
+    sells = "<p>Only 1 of 3 Shufersal Universe stores sells it.</p>"
+    for code, shade, verdict_, reason, few, price, said in (
+            (U11, "deal-1", "DEAL · ₪1.00 off", "Usually ₪5.00, sales included (27 days tracked).", sells, "4.00",
+             ("Lowest in the 27 days before this sale.", "1 of 3 list it",
+              "last seen listed across Shufersal Universe on 29 April 2026")),
+            (U12, "no-deal", "NO DEAL", "The sale price is no lower than the regular price.", "", "6.50",
+             ("Last this low before this sale: 29 April, at ₪6.50.", "3 of 3 list it"))):
+        page = golden.page(DAYS, f"p/{code}.html")
+        section = _section(page, "shufersal-universe")
+        assert (f'<div class="tag {shade}"><div class="say"><p class="verdict">At Shufersal Universe: <b>{verdict_}</b>'
+                f'</p><p class="reason">{reason}</p>{few}</div>') in section, code
         for line in (f"Price today: ₪{price}", "On sale on 0 of the 27 days before today.", *said):
-            assert line in part, (code, line)
-        assert "NO DEAL" in part and "DEAL ·" not in part and "Usually" not in part, code
-        assert '<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Universe: <b>NO DEAL</b>' in (
-            _section(golden.page(DAYS, f"p/{code}.html"), "shufersal-universe")), code
-    # Universe's store page on the last day: its deals passing the bar by saving, then barcode (U4 under the bar), and
-    # the headline counting them
+            assert line in _text(section), (code, line)
+        assert page.count("stores sells it") == bool(few), code
+    # Universe's store page on the last day: its deals passing the bar by saving, then barcode (U4 under the bar, U11
+    # sold at one store of three), and the headline counting them and U11 (q99)
     store = golden.page(DAYS, "store/shufersal-universe.html")
     assert [code for code, _ in _front_rows(store)] == [U2, U3, U8, U7]
     assert _lede(store) == (
-        "At Shufersal Universe today: 4 of 8 products on sale are actually deals. Based on 27 days of prices.")
-    assert "today: <b>4 of 8</b> products on sale" in store       # q78: days 92 to 119 but 110, its promotion hole
+        "At Shufersal Universe today: 5 of 8 products on sale are actually deals. Based on 27 days of prices.")
+    assert "today: <b>5 of 8</b> products on sale" in store       # q78: days 92 to 119 but 110, its promotion hole
     # the promotions line counts every promotion listed across Universe today, U11's and U12's with the rest
     assert ("Today Shufersal Universe lists 11 promotions carried by at least half its stores, on 11 products. 8 of "
             "those products are counted above: the ones this page could check.") in (
@@ -324,9 +329,9 @@ def test_the_golden_root_is_the_picker(golden):
     type's front page the day's build wrote, and lists no deal; every page carries the one script. Each label carries
     the M of its store page's headline, the site-day file's `checked` (q40, the owner's word of 2026-11-22), and the
     name alone where the headline states none; on the last day Shufersal Universe's eight (U1, U2, U3, U6, U7, U8, U11
-    and U12: a promotion counting that day and a listed price on 27 or 28 of the 30 days before, U11's and U12's sales
-    each a NO DEAL by S9, q79, in M: U11 listed at one store of three, U12's at its listed price; U4 listed on 5 of
-    them and U5 on none, U9's promotion at one store of three, not wide, U10's ₪6.50, twice its ₪3.00 or more, not
+    and U12: a promotion counting that day and a listed price on 27 or 28 of the 30 days before, U11's a deal at one
+    store of three, off the list (q99), and U12's at its listed price a NO DEAL by S9, q79, both in M; U4 listed on 5
+    of them and U5 on none, U9's promotion at one store of three, not wide, U10's ₪6.50, twice its ₪3.00 or more, not
     read), Sheli's one (G3's), and Shufersal Express, a hole every day, its name alone; the label's words "on sale
     today", one and many alike (q79)."""
     for n in (*KEEP, DAYS):
@@ -369,7 +374,7 @@ def test_the_golden_verdicts(golden):
     """The verdicts worked by hand in tests/shopper_golden.py's docstring ("The verdicts"), each from its day's history
     as the build loads it."""
     # imported here, so that the module's other tests ran while shopper.verdict did not yet exist (the plan's Task 1)
-    from shopper.verdict import DealRow, checked, front_list, on_list, passes_bar, verdict
+    from shopper.verdict import DealRow, checked, counted_deal, front_list, on_list, passes_bar, verdict
     D, n = Decimal, day_of
     histories = {}
 
@@ -403,7 +408,7 @@ def test_the_golden_verdicts(golden):
         U8: ("deal", D("6.00"), D("1.50"), "deal-1", 27, 27, None, 0, None),
         U9: ("some_stores", None, None, None, 27, 27, (n(119), D("7.00")), 0, None),
         U10: ("price_unread", None, None, None, 27, 27, None, 0, None),          # no price today: no last this low
-        U11: ("few_stores", None, None, None, 27, 27, None, 0, None),            # S9: 1 of 3 stores list it today
+        U11: ("deal", D("5.00"), D("1.00"), "deal-1", 27, 27, None, 0, None),     # q99: 1 of 3 stores list it today
         U12: ("same_price", None, None, None, 27, 27, (n(119), D("6.50")), 0, None),   # S9: at its listed price
     }
     expected |= {(DAYS, "shufersal-universe", code): figures for code, figures in universe.items()}
@@ -431,20 +436,25 @@ def test_the_golden_verdicts(golden):
     assert {key: len(found[key].days_before_sale) for key in before} == before
     for key in ((50, "osherad", G1), (DAYS, "shufersal-universe", U2)):
         assert found[key].last_low == found[key].last_sale, key
-    # the front list at Universe on day 120: the deals passing the bar, by saving, then barcode; U4 fails the bar
-    rows, held = [], []
+    # the front list at Universe on day 120: the deals passing the bar, by saving, then barcode; U4 fails the bar, and
+    # U11, which one store of three lists, is counted and not listed (q99)
+    rows, counted, held = [], [], []
     for code in UNIVERSE_CODES:
         verdict_, pair, column_days = judged(DAYS, "shufersal-universe", code)
         if on_list(verdict_, pair, column_days, n(DAYS)):
             rows.append(DealRow("shufersal-universe", code, code, verdict_))
+        if counted_deal(verdict_, pair, column_days, n(DAYS)):
+            counted.append(code)
         if checked(verdict_, pair, column_days, n(DAYS)):
             held.append(code)
     assert not passes_bar(judged(DAYS, "shufersal-universe", U4)[1], judged(DAYS, "shufersal-universe", U4)[2], n(DAYS))
-    assert [row.code for row in front_list(rows)] == [U2, U3, U8, U7]           # N = 4
+    assert [row.code for row in front_list(rows)] == [U2, U3, U8, U7]
+    assert counted == [U2, U3, U7, U8, U11]                                    # N = 5
     assert held == [U1, U2, U3, U6, U7, U8, U11, U12]                          # M = 8
-    # U11 and U12 pass the bar: each a NO DEAL by S9, in M and never in N (q79, the owner's ruling after the build)
+    # U11 and U12 pass the bar: U12 a NO DEAL by S9, in M and never in N (q79, the owner's ruling after the build)
     assert all(passes_bar(*judged(DAYS, "shufersal-universe", code)[1:], n(DAYS)) for code in (U11, U12))
-    assert found[(DAYS, "shufersal-universe", U11)].sold_at == (1, 3)
+    assert {code: found[(DAYS, "shufersal-universe", code)].sold_at for code in universe} == {
+        code: (1, 3) if code == U11 else None for code in universe}
 
 
 # ---- the forecasts, the baselines and the scores, by hand ----
