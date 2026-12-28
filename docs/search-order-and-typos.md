@@ -2,7 +2,7 @@
 
 **Grade:** production, a live public portfolio site: test-first, a planted bug for every rule, a fresh review before anything ships.
 
-**Status:** approved by the owner on 28 December 2026, the three questions answered as recommended (the end of this document); measured the same day. Nothing is built yet; the order is built first, the typos after it.
+**Status:** approved by the owner on 28 December 2026, the three questions answered as recommended (the end of this document); measured the same day. The order is built and not yet live; the typos come after it.
 
 ## The problem, as a shopper meets it
 
@@ -82,7 +82,7 @@ The other eight (olive oil, orange juice, tomato sauce, tuna, shampoo, toilet pa
 
 ## Downloads and cost
 
-- **Order:** no new file and no more reading. The index is the same 4,813 files and 147,799,846 bytes on the practice registry, with the common English words' files in another order. Building it took 4.2 to 4.7 CPU s on the Mac against 3.0 to 3.4, in the trial's plain Python.
+- **Order:** no new file and no more reading. The index is the same 4,813 files and 147,799,846 bytes on the practice registry, with the common English words' files in another order. Building it took 4.2 to 4.7 CPU s on the Mac against 3.0 to 3.4, in the trial's plain Python; as built, 3.2 against 3.0 (the lowest of three runs each).
 - **Typos, the lists:** 48 files, 253 KB in all on the published index (4,929 files, 153 MB); the largest 25 KB, 6.1 KB compressed (gzip, standing in for the site's compression). About 1.2 CPU s to make.
 - **Typos, a search:** one that shows a list today reads nothing more. On the published index, of 2,830 misspelt searches: when a close-spelling list showed (1,274), 2 more files at the median, 4 at the 95th in 100, 6 at most; 7.0 KB compressed, 19.7 and 58.4. When the step found nothing (1,009): 2 files and 5.2 KB at the median, 6 files and 30.4 KB at most. "קטשופ הייץ": 2 files, 4.9 KB.
 - **The site run:** 334 to 421 s against its 750 and 2,382 to 2,486 MB against its 3,500 on 25 to 28 December. The two changes add about 2.5 CPU s on the Mac and no memory that shows (17,000 words). Lambda's own time is UNVERIFIED: its word step took 6.2 to 6.4 s on 23 and 24 December, about twice the Mac's, so about 5 s.
@@ -90,7 +90,7 @@ The other eight (olive oil, orange juice, tomato sauce, tuna, shampoo, toilet pa
 
 ## What changes where
 
-- **Order:** `_step` and `_order_key` in `src/shopper/wordindex.py`, `stepIn` and `inOrder` in `src/shopper/static/search.js`, the joining and pack words one table a test reads back from the script, as the looser table is. No key, layout or manifest changes: the build ranks the big words' files with the same function, so they come out in the new order. An old script beside new files, or the reverse, shows the same products in the other order.
+- **Order:** `_step` and `_order_key` in `src/shopper/wordindex.py`, `stepIn` and `inOrder` in `src/shopper/static/search.js`, the joining and pack words one table a test reads back from the script, as the looser table is. No key, layout or manifest changes: the build ranks the big words' files with the same function, so they come out in the new order. The step asks the search as typed, never the words a looser or near match goes by. A big word's count of files may change by one, which the script takes. An old script beside new files, or the reverse, shows the same products in the other order on 170 of 171 searches tried; for the minutes of the first morning's upload and five more of a browser's cache, a big word's files from two mornings can leave products out of a list, as on any morning ("cream cheese" lacked 12 of its 50 in one such mix). The products shown can differ from today's only where more fit than the list holds: 50, or ten near matches.
 - **Typos:** the lists made with the word index and uploaded with it, under names no word file has, known to `shopper.check`; the step in `search` (`src/shopper/looser.py`) and `looserFor` (the script), between the rules and near matches; the scorer's cause of a miss. An old script never asks for a list; a new one that finds none ends the step quietly.
 - **Tests:** each rule on made-up names in Python and in the script, by shared cases; a planted bug for every rule and bound; every search that shows a list today keeps it; the sweep above as a test; the practice half rescored. Then the owner's look on the phone.
 - **Docs:** product-names.md section 5, looser-search.md, operations.md "Sizing".
@@ -109,6 +109,7 @@ Apart, the order first. Neither needs the other; both change the script and its 
 - One-word English searches are better, not right: inside a kind the order is still the Hebrew titles'. "water" opens with rose water and coconut water, "sugar" with powdered sugar.
 - A name that ends in its package ("Tnuva milk 1% carton", "beer can") is not read as the thing. A half-typed last word ("ice crea") keeps today's order until it is whole.
 - "Osem spaghetti no. 8" (99 names end their main phrase in "no.") is not read as spaghetti, and the "in" of "3 in 1" ends a phrase (64 names).
+- A word of digits and letters, or one that starts with an x, is read as an amount: "7up" and "xylitol" keep today's order when typed alone.
 - A typo in the first letter or in a three-letter word, two typos, and a misspelling that is a real word's start. "nutela": rule 8 reads any word starting "nut" as a nut.
 
 ## The draft's calls

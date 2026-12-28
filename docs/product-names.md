@@ -47,7 +47,7 @@ A failure even if everything else works: a model's name shown as the chain's, or
 | 9 | The English name may add the kind of product from general knowledge ("Old Spice deodorant"), marked as written by AI. | Owner, 2026-11-23 |
 | 10 | Kind (category) is dropped as a field. | Owner, 2026-11-23 |
 | 11 | Search keeps today's pieces and lookup unchanged, with a word index beside them: a whole word keeps its full list, a part-typed start its first 50. Its files keep fixed names, as today's pieces do. | Owner, 2026-11-23 |
-| 12 | Every product today's search shows stays among the 50 shown, ranked by best match in section 5's seven steps. | Owner, 2026-11-23 |
+| 12 | Every product today's search shows stays among the 50 shown, ranked by best match in the steps of section 5. | Owner, 2026-11-23 |
 | 13 | Scoring: a frozen held-out half; today's search and a word index with no model as baselines; misses and cost printed; size as agreement, not truth. | Owner, 2026-11-18 |
 | 14 | No hand-written test searches. Source 2: 300 products, written once in Cursor by Grok 4.7. | Owner, 2026-11-23 |
 | 15 | The score: the product searched for is in the first 10 results. | Owner, 2026-11-23 |
@@ -168,12 +168,15 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 **The list shown.** Every product today's search shows, then the word index's best matches until there are 50, each product once, ordered by the first step that fits:
 
 1. a name equal to the search;
-2. the title (the longest name) starts with the search;
-3. another name starts with it;
-4. every word is a whole token of one name;
-5. every word starts a token of one name;
-6. the words are spread over several names;
-7. today's match only: the search sits inside a name.
+2. in an English search, a name whose main phrase ends with the words typed (added after 28 December 2026, below);
+3. the title (the longest name) starts with the search;
+4. another name starts with it;
+5. every word is a whole token of one name;
+6. every word starts a token of one name;
+7. the words are spread over several names;
+8. today's match only: the search sits inside a name.
+
+Step 2 is there because an English name usually ends with the thing itself ("vanilla ice cream"), where a Hebrew one opens with it: a search in Latin letters with no Hebrew letter asks for names whose main phrase, the words before "in", "with", "for" and the like, less the amounts at its end, ends with the words typed, the fewest words before them first. The rules and the figures are in [search-order-and-typos.md](search-order-and-typos.md). The measurements below were made with the seven steps before it, and name them by their old numbers.
 
 Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:228`; today's own list is ordered so in `byName`, `:137-140`). When today's search alone fills the 50 the word index is not used, so a better match outside them does not show (each key typed while that letter's piece is still on its way may fetch its own first word file early, before the 50 are known, and each goes unused). The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
 

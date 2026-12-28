@@ -222,6 +222,9 @@ Going back is a deploy of the commit before; the next day's run writes the old o
 
 ## Deviations
 
+- **28 December 2026, Task 1.** In the looser and near lists, what a search asks for is worked out once for each product, not once for each set of words: one short trim, and a cache would be more code than it saves. No answer changes.
+- **28 December 2026, Task 2, Step 4.** The table is made over the registry of 27 December with the names of release 2026-12-28.1, the pair the next site run uses.
+
 ## Questions for the owner
 
 None open. The design's three questions were answered on 28 December 2026; all three concern the typos. Two on the order, asked and answered the same evening:
