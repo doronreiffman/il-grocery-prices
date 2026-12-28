@@ -64,8 +64,8 @@ None. The two languages and the golden pin move together, and each later task re
 - **What follows from that, each held by a case:** the empty phrase ("1.5kg", "6 pack") never fits; a search that is all amounts and pack words ("6 pack"), or that holds a joining word after the first of the words it is ranked by, keeps today's order ("without sugar" is ranked by "sugar", so its list takes the step); two typed words apart in the phrase, a half-typed last word and a part of a hyphenated word do not fit; Hebrew words inside a Latin name count as words before.
 - **A word in "ies"** of a name, all letters a to z with two or more before the "ies", is a token in its "y" form too ("strawberries", also "strawberry"; not "pies"): it is filed under it, matched by it and counts as a whole word, in both languages. The name itself, and what is shown, do not change.
 - **The steps are eight:** 1 as now, the new one 2, today's 2 to 7 become 3 to 8. No key, entry or manifest layout changes.
-- **What is shown stays shown,** but in two places: a list of 50 that more than 50 products could fill, and a near list of ten that more than ten could. Today's search's own products always stay. A start that is no whole word ("choc") keeps the same stored 50, unless it is the singular of a word that ends some English phrase. (It could change only for a word with a mark inside and a comma after it, "coca-cola,", that no product has without the comma; no English main phrase in the practice registry ends in one.)
-- **`search.js` stays ASCII** and is edited by a script, never by retyping its backslash-u escapes (the project's working notes); the notes' check prints 0 after each edit.
+- **What is shown stays shown** by the order, but in two places (a search word in "y" also finds more, by the rule on words in "ies"): a list of 50 that more than 50 products could fill, and a near list of ten that more than ten could. Today's search's own products always stay. A start that is no whole word ("choc") keeps the same stored 50, unless it is the singular of a word that ends some English phrase. (It could change only for a word with a mark inside and a comma after it, "coca-cola,", that no product has without the comma; no English main phrase in the practice registry ends in one.)
+- **`search.js` stays ASCII** and is edited by a script, never by retyping its backslash-u escapes; a search of the file for any character outside ASCII finds none after each edit.
 - **Planted bugs:** a deliberate bug for every rule, named `"<the rule> (q100 order)"`, at the end of `MUTATIONS`. Older ones are given by their line of `scripts/mutation_check.py` at b16ad12. Before the commit the new ones and every older one listed run and are CAUGHT (names passed from Python, under `$LOCK`), and `tests/test_mutation_targets.py` passes.
 - **Heavy runs** (the golden, a group of planted bugs, a scoring) go one at a time through `$LOCK`. The full suite runs on CI, after the main session's push of this branch.
 - **The held-out half of the test searches is never opened.**
@@ -73,7 +73,7 @@ None. The two languages and the golden pin move together, and each later task re
 
 ## While old and new files mix
 
-The design says an old script beside new files, or the reverse, shows the same products in the other order. Checked on 171 searches in Latin letters over the practice registry, that is nearly so, and one pairing can lose a product:
+The design says an old script beside new files, or the reverse, shows the same products in the other order. Checked on 171 searches in Latin letters over the practice registry (28 December, before plurals and the words in "ies" were added), that is nearly so, and one pairing can lose a product:
 
 | Paired | When | What a visitor sees |
 |---|---|---|
