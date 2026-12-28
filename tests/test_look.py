@@ -1303,6 +1303,33 @@ def test_the_corner_turns_and_nothing_else_moves():
     assert heights == [("", CORNER, "height:2.5px")]
 
 
+def test_a_store_pages_fold_out_starts_at_its_lists_last_rule():
+    """A store page's list ends on a hairline: each row's bottom edge, a cell's on a desktop and the row's own on a
+    phone. A plain fold-out starts 24 pixels lower with a hairline of its own, so under the list "How a deal passes"
+    stood between two rules with an empty band above it, which read as an empty row (q41; measured in headless Chrome
+    159 on the golden pages, 2026-12-29: 24 pixels from rule to rule at 320 and 390 pixels, 24.5 at 1,280). On a store
+    page the fold-out takes neither the space nor the edge, so it starts at the list's last rule; a product page's
+    keeps its edge, under facts that are ruled above, not below; every other page's keeps both."""
+    plain = _declared("details")
+    assert (plain["margin-top"], plain["border-top"]) == ("1.5rem", "1px solid var(--line)")
+    assert _declared(".t-store details") == {"margin-top": "0", "border-top": "0"}
+    assert _declared("section[data-column]>details") == {"margin-top": "0"}
+    hairline = "1px solid var(--line)"
+    assert _declared("th,td")["border-bottom"] == hairline                    # a desktop's row: each cell's edge
+    (row,) = [rule for rule in _rules() if rule.media == PHONE and rule.selector == "table.front tr"]
+    assert dict(row.declarations)["border-bottom"] == hairline                 # a phone's row: its own edge
+    (cells,) = [rule for rule in _rules() if rule.media == PHONE and rule.selector == "table.front th,table.front td"]
+    assert dict(cells.declarations)["border"] == "0"                           # so a phone's row has the one rule
+    # no other rule whose subject is a `details` tag sets the space above it or its top edge, at any width
+    top = re.compile(r"margin(?:-(?:top|block|block-start))?"
+                     r"|border(?:-(?:top|block|block-start))?(?:-(?:style|width|color))?")
+    tops = [(rule.media, rule.selector) for rule in _unprefixed()
+            if any(top.fullmatch(name) for name, _ in rule.declarations)
+            and any(re.match(r"(?i:details)(?![\w-])", subject) and not PSEUDO_ELEMENT.search(_outside(subject))
+                    for subject in (_compounds(part)[-1] for part in split(rule.selector, ",")))]
+    assert tops == [("", "details"), ("", "section[data-column]>details"), ("", ".t-store details")]
+
+
 def test_the_seam_dresses_product_and_store_pages_alone():
     """The seam and the corner dress every fold-out of a product page ("How this is worked out", in each store's
     part) and of a store page ("How a deal passes"), and no other page's: the method page's fold-outs keep the plain

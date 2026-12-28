@@ -8358,6 +8358,22 @@ MUTATIONS = {
         LOOK, ".chart text.long{font-size:.8125rem}\n", "@media (max-width:47.99rem){.chart text.long{font-size:.8125rem}}\n"),
     "a long price in the second ink (q41 look)": (
         LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.8125rem;fill:var(--ink-2)}"),
+    # ... and a store page's fold-out starts at its list's last rule: no empty band between two rules
+    "a store page's fold-out a row below its list (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", ".t-store details{border-top:0}"),
+    "a store page's fold-out under a second rule (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", ".t-store details{margin-top:0}"),
+    "every page's fold-out without its top rule (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", "details{margin-top:0;border-top:0}"),
+    "a product page's fold-out without its top rule (q41 look)": (
+        LOOK, "section[data-column]>details{margin-top:0}", "section[data-column]>details{margin-top:0;border-top:0}"),
+    "a phone's store list without its last rule (q41 look)": (
+        LOOK, "align-items:start;padding:.9rem 0;border-bottom:1px solid var(--line)}", "align-items:start;padding:.9rem 0}"),
+    "a table's rows without their rule (q41 look)": (
+        LOOK, "th,td{padding:.7rem 1rem .7rem 0;border-bottom:1px solid var(--line);", "th,td{padding:.7rem 1rem .7rem 0;"),
+    "a store page's fold-out given its space back on a phone (q41 look)": (
+        LOOK, "@media (max-width:47.99rem){\n.chart .near{display:none}\n",
+        "@media (max-width:47.99rem){\n.chart .near{display:none}\n.t-store details{margin-top:1.5rem}\n"),
 }
 
 

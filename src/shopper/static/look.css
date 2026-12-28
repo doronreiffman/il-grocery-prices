@@ -188,6 +188,7 @@ section .not-sold{margin-top:.5rem}
 .stats small{margin-top:.15rem;font:500 .78125rem/1.2 var(--text)}
 .fact{max-width:none;padding:.7rem 0;border-top:1px solid var(--line)}
 section[data-column]>details{margin-top:0}
+.t-store details{margin-top:0;border-top:0}
 .today small,ul.deals small{display:block}
 .elsewhere{margin-top:2.5rem;padding-top:.7rem;border-top:var(--rule)}
 nav.badges{display:grid;margin-top:1.5rem;border-top:1px solid var(--line)}

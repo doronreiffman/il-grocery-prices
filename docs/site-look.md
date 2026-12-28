@@ -198,6 +198,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 - **On a desktop** the table has four columns: the product's name in bold with its barcode under it; the small green label, in its shade, with the condition under it; the price today in bold, right-aligned; the usual price in the second ink, right-aligned.
 - **On a phone** each row is a block: the name and barcode; under them the label at the left with its condition, and at the right the price today in bold over "Usually ₪26.80". Nothing scrolls sideways. The table keeps its table roles for screen readers.
 - With no row to show, the line the page already has ("None yet: a product needs 20 days of price history first.") stands as the headline and the table says "No deals to show."
+- **Under the table** the fold-out "How a deal passes" starts at the table's last rule, with no space above it and no top rule of its own. A plain fold-out's 24 pixels and its hairline stood there until 29 December 2026, and the band between the two rules read as an empty row.
 
 **A product page.** The name; the names as each chain lists it, and after them, when the page shows one, the English name written by AI ("The English name"); the barcode and size line, and right after it the "Scan a barcode" button, hidden until the script runs. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
 
@@ -766,6 +767,7 @@ section .not-sold{margin-top:.5rem}
 .stats small{margin-top:.15rem;font:500 .78125rem/1.2 var(--text)}
 .fact{max-width:none;padding:.7rem 0;border-top:1px solid var(--line)}
 section[data-column]>details{margin-top:0}
+.t-store details{margin-top:0;border-top:0}
 .today small,ul.deals small{display:block}
 .elsewhere{margin-top:2.5rem;padding-top:.7rem;border-top:var(--rule)}
 nav.badges{display:grid;margin-top:1.5rem;border-top:1px solid var(--line)}
