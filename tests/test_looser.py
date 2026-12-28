@@ -16,7 +16,8 @@ from shopper.history import Covered
 from shopper.looser import WORDS, Answer, fits_without, parse, search, takes_near
 from shopper.search import PIECE_MAX, PIECES, normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, SHOWN, TOP, Extra, as_word_entry, entry, files, lookup, node_key, tokens
-from test_wordindex import _encode, _item, _milk_and_chocolate, _searches, _today_entries, wrong_shapes
+from test_wordindex import (HEBREW, _digest, _encode, _item, _milk_and_chocolate, _searches, _today_entries,
+                            wrong_shapes)
 from words_registry import (brute_looser, brute_near, extras, loose_registry, loose_searches, near_searches,
                             registry)
 
@@ -1245,6 +1246,16 @@ def test_near_matches_are_brute_force():
             seen["full"] += len(codes) == 10
             seen["groups"] += len(set(answer.matched.values())) > 1
     assert {"rules", "near", "none", "full", "groups"} <= set(+seen), seen
+
+
+def test_a_hebrew_or_mixed_search_keeps_its_order():
+    """The English order (q100) moves no search that holds a Hebrew letter, a looser match's or a near one's: their
+    lists, pinned on the code before it."""
+    for (_, built, searches), pinned in ((_loose_world(), "9e0b627acbca0175"), (_near_world(), "b64372918a986698")):
+        kept = [[typed, today] for typed, today in searches if HEBREW.search(typed)]
+        lists = [[typed, [item[0] for item in search(read.get, typed, today).shown]]
+                 for read in built for typed, today in kept]
+        assert _digest(lists) == pinned
 
 
 def asked():

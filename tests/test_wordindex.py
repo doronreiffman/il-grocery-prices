@@ -1,7 +1,9 @@
 """The word index and its Python lookup (`shopper.wordindex`; the product-names plan's Task 1): tokens, size words, the
 word entry, the node files and their manifest, `pick`, the seven-step ranking, and `lookup`, checked against a brute-force
 answer over a seeded synthetic registry (`tests/words_registry.py`). Names and barcodes are synthetic."""
+import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
@@ -16,6 +18,8 @@ from shopper.wordindex import (EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, S
 from words_registry import brute, extras, matches, registry
 
 DAY = date(2026, 10, 1)
+HEBREW = re.compile("[\u05d0-\u05ea]")
+LATIN = re.compile("[a-zA-Z]")
 
 
 def _item(code, names, size=None):
@@ -30,6 +34,11 @@ def _catalogue(*items):
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _digest(value):
+    """The first 16 hex digits of the SHA-256 of a value's JSON."""
+    return hashlib.sha256(_encode(value)).hexdigest()[:16]
 
 
 def _today_entries(covered):
@@ -561,3 +570,15 @@ def test_lookup_is_brute_force(world):
             if number % 50 == 0:
                 assert found.shown == sorted(found.shown, key=lambda item: order_key(query, item)), query
     assert {"today full", "flagged", "added", "none added", "leaf", "whole", "start", "no node"} <= set(seen), seen
+
+
+def test_a_hebrew_or_mixed_search_keeps_its_order(world):
+    """The English order (q100) moves no search that holds a Hebrew letter, and no file of a word that starts with one:
+    their lists and files, pinned on the code before it."""
+    covered, extra, entries, built = world
+    read, todays = dict(built[600]), pieces(covered)
+    searches = [query for query in _searches(covered, extra, entries) if HEBREW.search(query)]
+    lists = [[query, _codes(lookup(read.get, query, today_lookup(todays.get, query)))] for query in searches]
+    hebrew_files = [[key, body.decode()] for key, body in built[600] if key.startswith("search/w/05")]
+    assert (len(searches), sum(bool(LATIN.search(query)) for query in searches), len(hebrew_files)) == (5822, 2645, 790)
+    assert (_digest(lists), _digest(hebrew_files)) == ("ca0783f35ac1b1d4", "78897d08808169f5")
