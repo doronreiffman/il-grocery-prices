@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are built, reviewed and merged, with the owner's rulings after the build (section 6), and not yet live; section 1 has not started. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are live since the site run of 10 December 2026, with the owner's rulings after the build (section 6); section 1 has not started. On 28 December 2026 the owner took back the first test of section 4 and its ruling in section 6: how many stores sell a product no longer decides its verdict ([few-stores.md](few-stores.md)). Their text below stays as it was decided on 8 December. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -136,6 +136,8 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 **The golden pin's moved names:** every HTML page (the date line is in every header), every `site/site-days/<day>.json` (the new count) and every `day/<day>` line.
 
 ## 4. The stricter deal row (q79)
+
+Test 1 below ended with the change in [few-stores.md](few-stores.md); test 2 stands.
 
 **The rule, S9: a sale that is judged.** A promotion that counts today (S3: verdict.py:158-161, :216-225) is judged only when both hold.
 1. **Most stores sell the product.** The product's own row is wide today: at least half the store type's stores with a price file list it. That is `Point.wide` (history.py:147), rule B6 (items.py:21-22; basket/rules.py:249-251, `listing * 2 >= with_file`). It is the half the site uses everywhere, and exactly half is enough.
