@@ -40,7 +40,7 @@ from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, PHRASE, Extra, Node, as
 from shopper.words import NEVER, not_sold
 from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, ENGLISH_CASES, NODES, PHRASE_CASES, STEP_CASES,
                             STEP_QUERY, STEP_TIES, _ampersand, _catalogue, _item, _milk_and_chocolate, _searches,
-                            _today_entries, _word, pointed, wrong_shapes)
+                            _today_entries, _word, full_today, pointed, wrong_shapes)
 from words_registry import extras, registry
 
 ROOT = Path(__file__).parent.parent
@@ -1043,6 +1043,13 @@ def test_a_search_with_fewer_than_50_today_reads_the_word_index():
         assert [r["url"] for r in page["requests"]] == ["search/pieces.json", MANIFEST, "search/05d7.json",
                                                         *expected["read"][1:]]
         assert _listed_codes(page["html"]) == expected["shown"], search
+
+
+def test_todays_own_list_puts_the_thing_itself_first_as_python_has_it():
+    built, today = full_today()
+    expected = _python(built, "milk", today)
+    assert expected["read"] == [] and expected["shown"] != [item[0] for item in today]
+    assert _words(built, [["milk", today]]) == [expected]
 
 
 def test_a_search_with_50_today_reads_no_word_file():

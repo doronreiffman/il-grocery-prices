@@ -60,7 +60,8 @@ as typed that is asked, also when a looser match is ranked by other words (`shop
     word of digits 0 to 9 and the marks .,/%x*- with or without letters after them: "82.5%", "6x330ml".
   - What the search asks for (`_asked`): the pack words and amounts at its end are set aside in the same way, and with
     no word left no name fits.
-  - A name fits when its main phrase ends with the words left, each whole, and each word set aside is a word of that
+  - A name fits when its main phrase ends with the words left, each whole, the last of them perhaps in the plural, an
+    "s" or "es" after it ("lemon" fits "organic lemons", never "lemonade"), and each word set aside is a word of that
     same name, a comma after it or not. So "milk 3%" asks for a milk whose name says 3%. A product goes by its name
     with the fewest words before them, a tie to a published one.
 
@@ -110,7 +111,7 @@ THOUSAND = Decimal(1000)
 PHRASE: dict[str, list[str]] = {
     "joining": ["in", "with", "for", "of", "from", "on", "by", "without", "no"],
     "pack": ["g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters",
-             "metre", "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x"],
+             "metre", "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no."],
 }
 JOINING, PACK = frozenset(PHRASE["joining"]), frozenset(PHRASE["pack"])
 AMOUNT = re.compile(r"[0-9.,/%x*-]+[a-z]*")
@@ -142,7 +143,7 @@ class Found:
 @dataclass(frozen=True)
 class _Asked:
     """What an English search asks of a name (the module's docstring, "An English search")."""
-    left: list[str]              # the words its main phrase must end with, one or more
+    left: list[str]              # the words its main phrase must end with, one or more, the last in the plural or not
     text: str                    # the same, as one text
     aside: list[str]             # the pack words and amounts it must hold too
 
@@ -246,11 +247,11 @@ def _asked(words: Sequence[str], english: bool) -> _Asked | None:
 
 def _words_before(name: str, asked: _Asked) -> int | None:
     """How many words of a name's main phrase stand before those asked for, or None when the name does not fit."""
-    if asked.text not in name:           # a main phrase is a run of the name's words: most names need no more
+    if asked.text not in name:           # a main phrase is a run of the name's words, and a plural starts with its word
         return None
     phrase = main_phrase(name)
     before = len(phrase) - len(asked.left)
-    if before < 0 or phrase[before:] != asked.left:
+    if before < 0 or " ".join(phrase[before:]) not in (asked.text, f"{asked.text}s", f"{asked.text}es"):
         return None
     held = name.split(" ")
     return before if all(word in held or f"{word}," in held for word in asked.aside) else None

@@ -66,8 +66,9 @@
    node, reads its file or its parts, and adds the products every word of which starts a token of some name, each
    product once, ranked in eight steps, ties by the normalised title and then the barcode. The second step is for an
    English search alone (inEnglish, asked of the search as typed): a name whose main phrase (mainPhrase), what is left
-   of it before a "with", a comma or a bracket and less its amounts and pack words, ends with the words typed, so that
-   "ice cream" opens with vanilla ice cream and not with an ice cream scoop (docs/search-order-and-typos.md, change 1).
+   of it before a "with", a comma or a bracket and less its amounts and pack words, ends with the words typed, the last
+   perhaps in the plural ("lemon" and "lemons"), so that "ice cream" opens with vanilla ice cream and not with an ice
+   cream scoop (docs/search-order-and-typos.md, change 1).
    Its words are the JSON between the two PHRASE markers below; a test reads it back. When the query's letters
    have no piece, or the list of pieces or the piece cannot be read, the word step runs with none of today's. A word
    file that cannot be read leaves today's list, and when nothing is shown after a request failed, the failure message
@@ -144,7 +145,7 @@ const PHRASE = /*PHRASE*/{
   "joining": ["in", "with", "for", "of", "from", "on", "by", "without", "no"],
   "pack": [
     "g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
-    "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x"
+    "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no."
   ]
 }/*PHRASE*/;   // what ends an English name's main phrase: shopper/wordindex.py's PHRASE
 const LOOSER = /*LOOSER*/{
@@ -379,18 +380,19 @@ function mainPhrase(name) {   // the words of a normalised name that say what th
   return trimmed(kept);
 }
 
-// What the words a product is ranked by ask of a name: its main phrase to end with the words left, and the pack words
-// and amounts set aside to stand in it too. Null when the search as typed is no English one, or when no word is left.
+// What the words a product is ranked by ask of a name: its main phrase to end with the words left, the last of them in
+// the plural or not, and the pack words and amounts set aside to stand in it too. Null when the search as typed is no
+// English one, or when no word is left.
 function askedOf(words, english) {
   const left = english ? trimmed(words) : [];
   return left.length > 0 ? { left, text: left.join(" "), aside: words.slice(left.length) } : null;
 }
 
 function wordsBefore(name, { left, text, aside }) {   // the words of its main phrase before those left; null: no fit
-  if (!name.includes(text)) return null;   // a main phrase is a run of the name's words: most names need no more
+  if (!name.includes(text)) return null;   // a main phrase is a run of the name's words, a plural starts with its word
   const phrase = mainPhrase(name);
   const before = phrase.length - left.length;
-  if (before < 0 || !left.every((word, i) => word === phrase[before + i])) return null;
+  if (before < 0 || ![text, text + "s", text + "es"].includes(phrase.slice(before).join(" "))) return null;
   const held = name.split(" ");
   return aside.every((word) => held.includes(word) || held.includes(word + ",")) ? before : null;
 }

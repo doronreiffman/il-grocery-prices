@@ -313,7 +313,7 @@ def test_steps():
 
 JOINING = ("in", "with", "for", "of", "from", "on", "by", "without", "no")
 PACKS = ("g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
-         "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x")
+         "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no.")
 PHRASE_CASES = [                                   # a name, its main phrase
     ("mascarpone ice cream with cookies and milk chocolate", "mascarpone ice cream"),
     ("cheese and spinach bourekas", "cheese and spinach bourekas"), ("mac & cheese 500 g", "mac & cheese"),
@@ -324,6 +324,8 @@ PHRASE_CASES = [                                   # a name, its main phrase
     ("socks xl", "socks"), ("gum 3d-mix", "gum 3d-mix"), ("tnuva milk 1% carton", "tnuva milk 1% carton"),
     ("milk \u0663", "milk \u0663"), ("no frost freezer", "no frost freezer"), ("1.5kg", ""), ("6 pack", ""),
     ("of tov chicken hot dogs", "of tov chicken hot dogs"), ("milk , fresh", "milk"), ("tea with, lemon", "tea with"),
+    ("osem spaghetti no. 8", "osem spaghetti"), ("no. 5 perfume", "no. 5 perfume"),
+    ("coconut cream 17-19%", "coconut cream"), ("bolt 1/2", "bolt"), ("wipes 5*100", "wipes"), ("cola 1,5", "cola"),
     *[(f"iced tea {word} lemon", "iced tea") for word in JOINING],
     *[(f"iced tea 2 {word}", "iced tea") for word in PACKS],
 ]
@@ -344,6 +346,11 @@ ENGLISH_CASES = [                                  # a search, a product's names
     ("milk 3%", ["חלב 3%", "fresh milk"], 1, (7, 0, 1)), ("gloves m", ["medium nitrile gloves 80 pack"], 1, (6, 0, 0)),
     ("eggs m", ["medium eggs m, 12 pack"], 1, (2, 1, 0)), ("beer 6 pack", ["goldstar beer 6 pack"], 1, (2, 1, 0)),
     ("6 pack", ["beer 6 pack"], 1, (5, 0, 0)), ("7 up", ["diet 7 up"], 1, (2, 1, 0)),
+    ("lemon", ["lemons"], 1, (2, 0, 0)), ("lemon", ["organic lemons"], 1, (2, 1, 0)),
+    ("cherry tomato", ["cherry tomatoes"], 1, (2, 0, 0)), ("egg 12", ["large eggs 12 pack"], 1, (2, 1, 0)),
+    ("lemon", ["pink lemonade"], 1, (6, 0, 0)), ("egg noodle", ["fresh eggs noodles"], 1, (6, 0, 0)),
+    ("spaghetti no. 8", ["osem spaghetti no. 8"], 1, (2, 1, 0)),
+    ("spaghetti no. 8", ["osem spaghetti no. 5"], 1, (8, 0, 1)),
 ]
 
 
@@ -604,6 +611,24 @@ def test_one_character_words_and_a_full_today_read_no_file():
     for query, today in (("2 מ", today_entries[:3]), ("ח ש", []), ("", []), ("  ", today_entries[:1]),
                          ("חלב", today_entries[:SHOWN]), ("חלב שוק", today_entries[:SHOWN])):
         assert lookup(read, query, today) == Found(_ranked(query, today), False, [])
+
+
+def full_today():
+    """25 products a chain calls "Milk biscuit <n>" and 25 "Mountain milk <n>": their word index, and today's list for
+    "milk", which holds all 50, the biscuits first by name."""
+    covered = _catalogue(*(_item(f"72900010{n:05d}", {"ramilevy": f"Milk biscuit {n}"}) for n in range(25)),
+                         *(_item(f"72900020{n:05d}", {"ramilevy": f"Mountain milk {n}"}) for n in range(25)))
+    today = today_lookup(pieces(covered).get, "milk")
+    assert len(today) == SHOWN and today[0][1] == "Milk biscuit 0"
+    return dict(files(covered)), today
+
+
+def test_todays_own_list_puts_the_thing_itself_first():
+    """Today's list is full, so no word file is read, and it is ranked by the same steps (q100)."""
+    built, today = full_today()
+    found = lookup(built.get, "milk", today)
+    assert found.read == [] and sorted(_codes(found)) == sorted(item[0] for item in today)
+    assert [item[1].split(" ")[0] for item in found.shown] == ["Mountain"] * 25 + ["Milk"] * 25
 
 
 # "&" in a model's Hebrew name (the owner, 15 December 2026, after the tuning passes)
