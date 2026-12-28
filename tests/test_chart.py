@@ -495,8 +495,8 @@ def test_a_price_of_a_thousand_shekels_or_more_is_written_smaller(today, call, c
     after the column: 68 pixels for the price. At the price's 15 pixels "₪999.90" is 63.4 pixels wide and "₪4990.00"
     72.4, so it ended 4.4 pixels past the screen's edge and was cut there (measured in Chrome 159 at 320 and 390
     pixels, 2026-12-29). A price of LONG (₪1,000) or more carries the class `long` after its colour's, which the
-    stylesheet sets at 13 pixels (tests/test_look.py pins the size), 62.8 pixels wide; a price under it is written
-    as before. The dot, the price's height and "today" under it do not move."""
+    stylesheet sets at 13 pixels on a phone (tests/test_look.py pins the size and the widths), 62.8 pixels wide; a
+    price under it is written as before. The dot, the price's height and "today" under it do not move."""
     assert chart.LONG == 1000
     usual = "5250.00" if call == "deal" else None
     found = _verdict([_shelf(n, "5250.00") for n in range(9, 0, -1)], today=today, usual=usual, call=call)

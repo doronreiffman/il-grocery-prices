@@ -172,7 +172,6 @@ section .not-sold{margin-top:.5rem}
 .chart circle.paid{fill:var(--ink)}
 .chart circle.sale{fill:var(--sale)}
 .chart text.paid,.chart text.sale{font-size:.9375rem}
-.chart text.long{font-size:.8125rem}
 .chart text.paid{fill:var(--ink)}
 .chart text.sale{fill:var(--sale)}
 .chart .now,.chart text.end{font-weight:700}
@@ -258,6 +257,7 @@ svg.calibration circle{fill:var(--ink)}
 @media (max-width:22.49rem){.stats td{font-size:1.25rem}}
 @media (max-width:47.99rem){
 .chart .near{display:none}
+.chart text.long{font-size:.8125rem}
 table.front thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 table.front,table.front tbody{display:block}
 table.front tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;align-items:start;padding:.9rem 0;border-bottom:1px solid var(--line)}

@@ -60,12 +60,13 @@ Four SVGs in a row, and only one of them scales, so no word ever shrinks:
   colour there (the sale's green when a promotion counts, `class="sale"`, else ink, `class="paid"`), and "today"
   (TODAY_WORD) WORD_DROP pixels under the price; when the part is by the kilogram (W4, `Verdict.by_kilogram`),
   "a kilogram" (KILOGRAM) WORD_DROP under the price and "today" another WORD_DROP under that. A price of LONG
-  shekels or more also carries `class="long"`, which the stylesheet sets at 13 pixels where every other price is at
-  15: the column is 64 pixels wide, the price starts NOW_X in and a phone's screen ends 16 pixels after the column,
-  so a price has 68 pixels, and "₪4990.00" at 15 pixels is 72.4 wide (cut 4.4 pixels at the screen's edge; at 13 it
-  is 62.8, as "₪999.90" is 63.4 at 15; measured in Chrome 159, 2026-12-29). A price of ₪10,000 or more would still
-  pass the edge, by 2.5 pixels; no store type has listed one (the highest listed price in the tables of 1 November
-  to 27 December 2026 is ₪5250.00). With none (price_unread, unread_today, not_sold, too_few): the line ends at its
+  shekels or more also carries `class="long"`, which the stylesheet sets at 13 pixels on a phone, where every other
+  price is at 15: the column is 64 pixels wide, the price starts NOW_X in and a phone's screen ends 16 pixels after
+  the column, so a price has 68 pixels, and "₪4990.00" at 15 pixels is 72.4 wide (cut 4.4 pixels at the screen's
+  edge; at 13 it is 62.8, as "₪999.90" is 63.4 at 15; measured in Chrome 159, 2026-12-29). From 48rem the page's side
+  is 32 pixels, the price was never cut and stays at 15. On a phone a price of ₪10,000 or more would still pass the
+  edge, by 2.5 pixels; no store type has listed one (the highest listed price in the tables of 1 November to
+  27 December 2026 is ₪5250.00). With none (price_unread, unread_today, not_sold, too_few): the line ends at its
   last day with a price and "today" stands alone on the dates' line (the owner, 2026-11-11 and 2026-11-16: no price
   at today on an unread sale price or on a day whose sale prices were not read); on price_unread the tick under
   today marks a sale whose price could not be read.
@@ -101,7 +102,7 @@ from shopper.words import (CHART_KEY, KILOGRAM, STATS_HEADS, TODAY_WORD, chart_l
 
 PLOT = 200                       # the plot's height in pixels; the SVGs beside it are 224 high with the dates
 AXIS_X, NOW_X = 40, 12           # the axis column's anchor (46 wide, less 6), the today column's text start (64 wide)
-LONG = 1000                      # today's price from this many shekels is written smaller (`long`): eight characters
+LONG = 1000                      # today's price from this many shekels is smaller on a phone (`long`): 8 characters
 NEAR = (Fraction(22, 100), Fraction(84, 100))    # a date outside this share of the span is hidden on a phone
 # A date's name outside this share of the span is not written at all, its mark kept. Measured in headless Chrome under
 # look.css and its fonts (2026-11-16): the narrowest plot that shows every name is 516.7 pixels (a 1,024-pixel window,
@@ -292,7 +293,7 @@ def render_chart(found: Verdict, day: date) -> str:
     if found.today_price is not None:               # one dot, its price, and "today" under the price
         mark = "sale" if found.counting else "paid"
         height = up(found.today_price)
-        long = " long" if found.today_price >= LONG else ""     # smaller, so it ends inside a phone's screen
+        long = " long" if found.today_price >= LONG else ""     # smaller on a phone, so it ends inside the screen
         unit = (f'<text x="{NOW_X}" y="{height + 5 + WORD_DROP}">{text(KILOGRAM)}</text>'
                 if found.by_kilogram else "")                                   # W4: under the price, then "today"
         now = (f'<circle class="{mark}" cy="{height}" r="4.5"/>'

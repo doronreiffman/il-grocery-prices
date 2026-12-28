@@ -8335,7 +8335,7 @@ MUTATIONS = {
     "an odd week's mark hidden on a phone (q41 chart)": (
         SHOP_CHART, 'if share < NEAR[0] else ""',
         'if share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2) else ""'),
-    # ... and today's price of ₪1,000 or more is written smaller, so it ends inside a phone's screen
+    # ... and today's price of ₪1,000 or more is written smaller on a phone, so it ends inside the screen
     "a price of a thousand shekels at every other price's size (q41 chart)": (
         SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = ""'),
     "a thousand shekels itself at every other price's size (q41 chart)": (
@@ -8351,11 +8351,16 @@ MUTATIONS = {
         LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.875rem}"),
     "a long price under the chart's smallest words (q41 look)": (
         LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.6875rem}"),
-    "a long price's rule before the price's own (q41 look)": (
-        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}\n.chart text.long{font-size:.8125rem}\n",
-        ".chart text.long{font-size:.8125rem}\n.chart text.paid,.chart text.sale{font-size:.9375rem}\n"),
-    "a long price smaller on a phone alone (q41 look)": (
-        LOOK, ".chart text.long{font-size:.8125rem}\n", "@media (max-width:47.99rem){.chart text.long{font-size:.8125rem}}\n"),
+    "the price's rule given more weight than a long price's (q41 look)": (
+        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}",
+        ".chart svg text.paid,.chart svg text.sale{font-size:.9375rem}"),
+    "a long price smaller at every width (q41 look)": (
+        LOOK, ".chart .near{display:none}\n.chart text.long{font-size:.8125rem}\n",
+        ".chart .near{display:none}\n}\n.chart text.long{font-size:.8125rem}\n@media (max-width:47.99rem){\n"),
+    "a long price smaller on a desktop too (q41 look)": (
+        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}\n",
+        ".chart text.paid,.chart text.sale{font-size:.9375rem}\n"
+        "@media (min-width:48rem){.chart text.long{font-size:.8125rem}}\n"),
     "a long price in the second ink (q41 look)": (
         LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.8125rem;fill:var(--ink-2)}"),
     # ... and a store page's fold-out starts at its list's last rule: no empty band between two rules

@@ -277,25 +277,30 @@ SEVEN_AT_15, EIGHT_AT_15 = 63.42, 72.39
 
 def test_a_long_price_is_no_wider_than_the_widest_ordinary_one():
     """The chart's today column (q41): a price has the column's 64 pixels, less its start (`chart.NOW_X`), and main's
-    16 pixels at a phone's edge after them: 68 pixels, in which "₪999.90" ends 4.58 pixels inside the screen and
-    "₪4990.00" ended 4.39 past it, cut. `.chart text.long`, the class a price of ₪1,000 or more carries
-    (tests/test_chart.py), sets a size not under the chart's 12 pixels at which eight characters are no wider than
-    seven at the price's own 15. It sets nothing else, so the price keeps its colour and weight; it comes after the
-    price's rule, of the same weight, so it wins; and it is the one rule for the class, at every width."""
+    side after them. On a phone that side is 16 pixels: 68 in all, in which "₪999.90" ends 4.58 pixels inside the
+    screen and "₪4990.00" ended 4.39 past it, cut. There `.chart text.long`, the class a price of ₪1,000 or more
+    carries (tests/test_chart.py), sets a size not under the chart's 12 pixels at which eight characters are no wider
+    than seven at the price's own 15. From 48rem main's side is 32 pixels, 84 in all, the price was never cut and it
+    keeps its 15 pixels: the rule is the phone's alone, the one rule for the class. It sets nothing else, so the price
+    keeps its colour and weight; it comes after the price's rule, of the same weight, so on a phone it wins."""
     from shopper import chart
 
     price, long = ".chart text.paid,.chart text.sale", ".chart text.long"
     assert _declared(price) == {"font-size": ".9375rem"} and _pixels(".9375rem") == 15
-    assert list(_declared(long)) == ["font-size"]
-    size = _pixels(_declared(long)["font-size"])
+    named = [rule for rule in _rules() if re.search(r"\.long(?![\w-])", rule.selector)]
+    assert [(rule.media, rule.selector) for rule in named] == [(PHONE, long)]
+    assert [name for name, _ in named[0].declarations] == ["font-size"]
+    size = _pixels(dict(named[0].declarations)["font-size"])
     assert 12 <= size < 15
+    column = _pixels(_declared(".chart .now")["width"]) - chart.NOW_X
     side = _pixels(_declared(".wrap,main")["padding"].split()[1])
-    room = _pixels(_declared(".chart .now")["width"]) - chart.NOW_X + side
-    assert (side, room) == (16, 68) and SEVEN_AT_15 < room < EIGHT_AT_15
+    assert (side, column + side) == (16, 68) and SEVEN_AT_15 < column + side < EIGHT_AT_15
     assert EIGHT_AT_15 * size / 15 <= SEVEN_AT_15
-    selectors = [rule.selector for rule in _rules() if rule.media == ""]
-    assert selectors.index(price) < selectors.index(long)
-    assert [rule.media for rule in _rules() if re.search(r"\.long(?![\w-])", rule.selector)] == [""]
+    (wide,) = [rule for rule in _rules() if rule.media == TABLET and rule.selector == ".wrap,main"]
+    assert dict(wide.declarations) == {"padding-left": "2rem", "padding-right": "2rem"}
+    assert column + _pixels("2rem") == 84 > EIGHT_AT_15
+    order = [(rule.media, rule.selector) for rule in _rules()]
+    assert order.index(("", price)) < order.index((PHONE, long))
 
 
 def test_the_date_line_is_quiet_and_the_dotted_stretch_is_not_the_usual_price():
