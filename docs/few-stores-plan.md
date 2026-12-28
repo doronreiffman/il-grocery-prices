@@ -271,6 +271,9 @@ Nothing here is committed. `$SCRATCH` is a new folder outside the repository; th
 
 ## Deviations
 
+- **28 December 2026, Task 2:** four older planted bugs beyond the task's list, 6779 to 6782, were re-anchored, names kept: their text held the comment "S9, 2:", and S9 has one test now. All four caught.
+- **28 December 2026, Task 2:** the test of a weighed product's mark took the calls of `_cases()` that are in `CALLS`, so renaming a case dropped it without a word (found by the task's review). Task 3 makes it read every case.
+
 ## Questions for the owner
 
 None open. Both of the design's questions were answered on 28 December 2026.
