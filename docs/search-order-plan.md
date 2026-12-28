@@ -18,7 +18,7 @@
 
 | Premise | Result | Source |
 |---|---|---|
-| The design's figures | reproduced by the prototype through the project's own scorer: the place of each of the 945 practice searches is the one recorded with the design | a scoring kept outside `data/`, against the record `design/order_main.json` |
+| The design's figures | reproduced by the prototype through the project's own scorer: the place of each of the 945 practice searches is the one recorded with the design | a scoring kept apart, against the design's own record |
 | Chain's name first, or fewer words before first? The design's text says fewer words; its trial sorted the chain's name first | the same lists for all 960 searches tried, either way. This plan follows the text | three runs |
 | The site run's time | the index takes 2.9 to 3.0 CPU s on the Mac against 2.6 to 2.8 today (the trial's code: 3.7), so no cache and nothing worked out beforehand | three builds each, the practice registry |
 | The script's time | no slower: 1.8 to 5.6 ms a search in Node, 1.8 to 6.2 today | five searches, 15 runs each |
@@ -30,8 +30,9 @@
 | Older planted bugs whose text moves | 8, listed in Task 1; the list holds 5,898 | the prototype against `scripts/mutation_check.py` at b16ad12 |
 | `PY` runs the search tests in the worktree | yes, but not `tests/test_names_score.py`, which needs the `anthropic` package: that one runs with `NPY` | both run |
 | The docs branch `q76-counted-apart` | one commit on main b16ad12, `docs/honest-verdicts.md` alone, merges with no conflict | `git merge-tree` |
-| The owner's two answers of 28 December, after the plan was written (at the end) | with both, the practice half still reads 34, 67, 96 and 112 of 150; one place of the 945 moves (`7290006708014-english`, 6th to 7th) and two lists change ("turkey shawarma", "italian salami"). The record a build must meet is `answers/order_final.json`, not `order_main.json` | `answers/final_rule2.py all`, beside the design's record |
+| The owner's two answers of 28 December, after the plan was written (at the end) | with both, the practice half still reads 34, 67, 96 and 112 of 150; one place of the 945 moves (`7290006708014-english`, 6th to 7th) and two lists change ("turkey shawarma", "italian salami"). The record a build must meet was made again with them | a trial over the same half |
 | The plan, reviewed by a fresh agent, 28 December 2026 | ready after fixes, folded in the same day: it built the plan in a copy of its own, met the figures, the digests and the 48 files, caught the first 52 planted bugs, and found no difference between the two languages in 80,000 made-up inputs | the review's report; its main claims run again |
+| The owner's two answers after the whole-branch review (plurals, "no."; at the end) | the practice half reads 35, 67, 96 and 112 of 150; against the build before them three places move (2nd to 1st, 4th to 9th, 17th to 19th); the twelve searches of Task 2's table open the same | the built code with the two changes tried on it, the record made again |
 | Lambda's own time for the index | UNVERIFIED: 6.2 and 6.4 s on 24 and 23 December, so under a second more by the same ratio | the first morning, Task 3 |
 
 ## Owner-run steps
@@ -53,16 +54,16 @@ None. The two languages and the golden pin move together, and each later task re
 ## Global Constraints
 
 - **Worktree:** `../il-grocery-prices-q100`, branch `q100-english-order`, cut from main b16ad12. `PY` is `../il-grocery-prices/.venv/bin/python`, `NPY` `../il-grocery-prices-q50-names/.venv/bin/python`. `$LOCK` is the lock script the brief names: `$LOCK <limit in seconds> <command>`.
-- **An English search** has a letter a to z and no Hebrew letter (U+05D0 to U+05EA), normalised. It is always the search **as typed** that is asked, never the words a looser or near match goes by.
+- **An English search** has a letter a to z and no Hebrew letter (U+05D0 to U+05EA), normalised. Whether a search is English is always asked of it **as typed**, never of the words a looser or near match goes by; the words compared with the names are those the list is ranked by.
 - **A name's main phrase:** its words, split at spaces, up to the first joining word that has a word before it, or the first word that opens with "(", neither kept, or through the first word that ends in a comma, kept without the comma, or not kept when the comma is all of it. A joining word that opens a name is a word like any other ("of tov chicken hot dogs"). Then every pack word and amount at its end goes, one after another. An amount is a whole word of the shape `[0-9.,/%x*-]+[a-z]*`: digits 0 to 9 only, so both languages agree. By that shape "xl" is one too.
 - **The table,** one for both languages:
   - joining: in, with, for, of, from, on, by, without, no
-  - pack: g, gr, kg, ml, l, liter, liters, litre, litres, cm, mm, m, meter, meters, metre, metres, pack, packs, multipack, units, unit, pieces, pcs, x
+  - pack: g, gr, kg, ml, l, liter, liters, litre, litres, cm, mm, m, meter, meters, metre, metres, pack, packs, multipack, units, unit, pieces, pcs, x, no.
 - **What a search asks for:** once a search, the pack words and amounts at its end are set aside, one after another. With nothing left, no name fits.
-- **The step:** a name fits when its main phrase ends with the words left, in their order, each equal to the name's word, and every word set aside, pack words too, stands in that same name as a whole word, with or without a comma after it. So "milk 3%" opens with fresh milk 3%, "milk 1" does not open with it, and "gloves m" puts first only gloves whose name holds the M. A product takes its name with the fewest words before them, a tie going to a chain's name. So a product's place is: the step, the words before, a chain's name before the model's, the title, the barcode.
+- **The step:** a name fits when its main phrase ends with the words left, in their order, each equal to the name's word, but that the phrase's last word may be the last of them with "s" or "es" after it ("lemon" and "organic lemons", never "lemonade"), and every word set aside, pack words too, stands in that same name as a whole word, with or without a comma after it. So "milk 3%" opens with fresh milk 3%, "milk 1" does not open with it, and "gloves m" puts first only gloves whose name holds the M. A product takes its name with the fewest words before them, a tie going to a chain's name. So a product's place is: the step, the words before, a chain's name before the model's, the title, the barcode.
 - **What follows from that, each held by a case:** the empty phrase ("1.5kg", "6 pack") never fits; a search that is all amounts and pack words ("6 pack"), or that holds a joining word after the first of the words it is ranked by, keeps today's order ("without sugar" is ranked by "sugar", so its list takes the step); two typed words apart in the phrase, a half-typed last word and a part of a hyphenated word do not fit; Hebrew words inside a Latin name count as words before.
 - **The steps are eight:** 1 as now, the new one 2, today's 2 to 7 become 3 to 8. No key, entry or manifest layout changes.
-- **What is shown stays shown,** but in two places: a list of 50 that more than 50 products could fill, and a near list of ten that more than ten could. Today's search's own products always stay. A start that is no whole word ("choc") keeps the same stored 50. (It could change only for a word with a mark inside and a comma after it, "coca-cola,", that no product has without the comma; no English main phrase in the practice registry ends in one.)
+- **What is shown stays shown,** but in two places: a list of 50 that more than 50 products could fill, and a near list of ten that more than ten could. Today's search's own products always stay. A start that is no whole word ("choc") keeps the same stored 50, unless it is the singular of a word that ends some English phrase. (It could change only for a word with a mark inside and a comma after it, "coca-cola,", that no product has without the comma; no English main phrase in the practice registry ends in one.)
 - **`search.js` stays ASCII** and is edited by a script, never by retyping its backslash-u escapes (the project's working notes); the notes' check prints 0 after each edit.
 - **Planted bugs:** a deliberate bug for every rule, named `"<the rule> (q100 order)"`, at the end of `MUTATIONS`. Older ones are given by their line of `scripts/mutation_check.py` at b16ad12. Before the commit the new ones and every older one listed run and are CAUGHT (names passed from Python, under `$LOCK`), and `tests/test_mutation_targets.py` passes.
 - **Heavy runs** (the golden, a group of planted bugs, a scoring) go one at a time through `$LOCK`. The full suite runs on CI, after the main session's push of this branch.
@@ -199,12 +200,12 @@ $LOCK 600 env PYTHONPATH=src:offline $NPY -m names --data ../il-grocery-prices/d
   --release ../il-grocery-prices/data/names/releases/2026-12-24.1.json --checkout <row A's checkout>
 ```
 
-  Expected, of the searches pooled: English first 34, first 3 67, first 10 96, in the 50 112, of 150; everyday 69 and 119 (first 10, in the 50); brand or variant 113 and 117; another chain's name 491 and 494 of 495. The scoring's `places` equal those of the record `answers/order_final.json`, search by search. **Any other figure stops the task.** The release is the design's, not the newest.
-- [ ] **Step 3: The index's time:** the design record's `build_time.py now` (the folder named in it set to the record's), over main's `src` and then the branch's, three runs each, alternating: the lowest of the branch's is at most 0.5 CPU s above main's (0.3 on the prototype, 0.4 on the reviewer's copy with the owner's two answers in it, one run each). More stops the task.
+  Expected, of the searches pooled: English first 35, first 3 67, first 10 96, in the 50 112, of 150; everyday 69 and 119 (first 10, in the 50); brand or variant 113 and 117; another chain's name 491 and 494 of 495. The scoring's `places` equal those of the record made again with the owner's four answers, search by search. **Any other figure stops the task.** The release is the design's, not the newest.
+- [ ] **Step 3: The index's time:** the time of `shopper.wordindex.files` over the practice registry, with main's `src` and then the branch's, three runs each, alternating: the lowest of the branch's is at most 0.5 CPU s above main's (0.3 on the prototype, 0.4 on the reviewer's copy with the owner's two answers in it, one run each). More stops the task.
 - [ ] **Step 4 (owner): the table.** The first three products of twelve searches, by main's code and by the branch's, over the newest registry on the Mac: ice cream, milk, butter, bread, cheese, coffee, chocolate milk, dish soap, peanut butter, ice cream tub, milk 3%, gloves m. Asked: is any of the twelve worse than today?
 - [ ] **Step 5: Docs.**
   - `product-names.md`, section 5: the list of steps, eight, with the main phrase and the English search in two sentences and a pointer to the design; decision 12's "seven steps" becomes "the steps of section 5".
-  - `looser-search.md`, rules 3 and 7: in an English search these lists take that order; a mixed one keeps its own.
+  - `looser-search.md`, rule 7: in an English search the lists of all the rules take that order; a mixed one keeps its own.
   - `operations.md`, "Sizing": Step 3's figures.
   - `search-order-and-typos.md`: its status; what mixes (the section above, in place of its sentence); the count of files that may change by one; near lists of ten beside lists of 50; that the search as typed is asked.
   - `docs/README.md`: the design and this plan. `README.md`: the counts in two places and the comment in `mutations.yml`, from CI's run; and under the table of 24 December, that the order of English searches has changed since and the set-aside searches were not scored again.
@@ -223,7 +224,8 @@ Going back is a deploy of the commit before; the next day's run writes the old o
 ## Deviations
 
 - **28 December 2026, Task 1.** In the looser and near lists, what a search asks for is worked out once for each product, not once for each set of words: one short trim, and a cache would be more code than it saves. No answer changes.
-- **28 December 2026, Task 2, Step 4.** The table is made over the registry of 27 December with the names of release 2026-12-28.1, the pair the next site run uses.
+- **28 December 2026, after the whole-branch review.** The review tried words nobody had listed: "onion", "peach", "banana" and "lemon" opened with flavoured products and cleaners, worse than before the change, since the produce itself is named in the plural. The owner's answer: a plural counts as the word. With it "no." joins the pack words, so "Osem spaghetti no. 8" is spaghetti. The review also found that today's own list, shown when the word index is not read, had no test of the new order, and that four marks of an amount had no case: both added. The planted bugs grow from 73 to 91, the list to 5,989.
+- **28 December 2026, Task 2, Step 4.** The table is made over the registry of 27 December with the names of release 2026-12-28.1, the newest of each on the Mac.
 
 ## Questions for the owner
 
@@ -231,3 +233,8 @@ None open. The design's three questions were answered on 28 December 2026; all t
 
 1. **Does a joining word that opens a name, as in the brand Of Tov, count as an ordinary word?** "Yes, ordinary word": "hot dogs" then lists Of Tov's chicken hot dogs, 46th to 48th of 50, where the plan as first written showed none. It touches 65 names, 63 opening with "of" (39 of them Of Tov) and 2 with "no".
 2. **Does a search that ends in a number, "milk 3%", take the new order?** "Yes, if the name has it." The review found that a size letter needs the same guard ("gloves m" opened with gloves of no size), so every word set aside must stand in the name, pack words too: this plan's reading of the answer.
+
+Two more, after the whole-branch review:
+
+3. **Does a plural count as the word?** "Yes, count plurals": "lemon" opens with lemons, not with toilet gel, "onion" with onions, "egg" with eggs.
+4. **Is "no." set aside at a name's end, as in "Osem spaghetti no. 8"?** "Yes, ignore it": 99 names.

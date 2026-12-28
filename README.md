@@ -66,7 +66,7 @@ Most products on the site have an English name written by an AI. Search uses tho
 | English | 150 | 0% | 0% | **63%** (55 to 71) |
 | Another chain's name for the product | 477 | 58% | 100% | 100% |
 
-The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none. The order of English searches has changed since (a search for "milk" now opens with milk, not with chocolate-coated hazelnuts), and the set-aside searches were not scored again, so the English row is the older order's.
+The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none. The order of English searches was changed after this scoring, so that "milk" opens with milk and not with chocolate-coated hazelnuts. The set-aside searches were not scored again: the English row is the older order's.
 
 - **Where it falls short:** almost half of the everyday-word searches still miss, and the AI names cost 8 searches that the new search found without them. [Every miss](docs/product-names-misses.md) is listed with its reason.
 - **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.

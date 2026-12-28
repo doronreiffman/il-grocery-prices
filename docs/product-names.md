@@ -168,7 +168,7 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 **The list shown.** Every product today's search shows, then the word index's best matches until there are 50, each product once, ordered by the first step that fits:
 
 1. a name equal to the search;
-2. in an English search, a name whose main phrase ends with the words typed (added after 28 December 2026, below);
+2. in an English search, a name whose main phrase ends with the words typed (added on 28 December 2026, below);
 3. the title (the longest name) starts with the search;
 4. another name starts with it;
 5. every word is a whole token of one name;

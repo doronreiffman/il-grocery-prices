@@ -11,7 +11,7 @@
 
 ## Change 1: in English, the thing itself first
 
-For a search in Latin letters with no Hebrew letter. A name's **main phrase** is its words up to the first "in", "with", "for", "of", "from", "on", "by", "without" or "no", a comma or a bracket, less the amounts and pack words at its end ("5%", "500g", "6 pack"). One of those joining words that opens a name is a word like any other: Of Tov is a brand. A name whose main phrase ends with the words typed, each whole, ranks right after a name equal to the search and ahead of every name that only starts with the words. Amounts and pack words at the end of the search are set aside first, and must each stand in the same name: "milk 3%" opens with fresh milk 3%, and "gloves m" with gloves whose name says M. Among those, the fewer words stand before the typed ones the earlier: "Peanut butter", then "Crunchy peanut butter". The rest is today's: a chain's name before the model's, then the title, then the barcode. Near matches and the looser rules' lists take the same order. A Hebrew search, or one mixing the two, is untouched: in Hebrew the thing comes first, which today's order already rewards.
+For a search in Latin letters with no Hebrew letter. A name's **main phrase** is its words up to the first "in", "with", "for", "of", "from", "on", "by", "without" or "no", a comma or a bracket, less the amounts and pack words at its end ("5%", "500g", "6 pack"). "No." is set aside as a pack word is ("spaghetti no. 8"). One of those joining words that opens a name is a word like any other: Of Tov is a brand. A name whose main phrase ends with the words typed, each whole, the last of them perhaps in the plural, ranks right after a name equal to the search and ahead of every name that only starts with the words. Amounts and pack words at the end of the search are set aside first, and must each stand in the same name: "milk 3%" opens with fresh milk 3%, and "gloves m" with gloves whose name says M. Among those, the fewer words stand before the typed ones the earlier: "Peanut butter", then "Crunchy peanut butter". The rest is today's: a chain's name before the model's, then the title, then the barcode. Near matches and the looser rules' lists take the same order. A Hebrew search, or one mixing the two, is untouched: in Hebrew the thing comes first, which today's order already rewards.
 
 ## Change 2: one letter off
 
@@ -31,12 +31,12 @@ On the practice half only (945 searches; the held-out half is spent and was not 
 
 | The order | Today | Proposed |
 |---|---|---|
-| English (150): first, first 3, first 10, in the 50 | 35, 63, 91, 110 | 34, 67, 96, 112 |
+| English (150): first, first 3, first 10, in the 50 | 35, 63, 91, 110 | 35, 67, 96, 112 |
 | Everyday Hebrew (150): first 10, in the 50 | 69, 119 | 69, 119 |
 | Brand or variant, Hebrew (150) | 113, 117 | 113, 117 |
 | Another chain's name (495) | 491, 494 | 491, 494 |
 
-Of the English searches 30 moved up and 15 down, 7 into the first ten and 2 out; no other search moved. That is inside the test's noise (a share of 150 is good to about 8 points, product-names.md section 8), and the test asks for one product where "hummus" has dozens. The eye is the better judge here.
+The proposed column is the order as built, with the owner's four answers. Of the English searches 30 moved up and 15 down, 7 into the first ten and 2 out; no other search moved. That is inside the test's noise (a share of 150 is good to about 8 points, product-names.md section 8), and the test asks for one product where "hummus" has dozens. The eye is the better judge here.
 
 For typos, every practice search was misspelt by rule, never by hand: one word drawn evenly from its words of three letters or more, one place in it drawn evenly, by a seed of the search's id; a letter dropped, a letter of the same alphabet put in, two neighbours swapped (2,830 searches), and a letter replaced (944). Below, the three kinds the owner named, for searches whose product is in the first 10 when spelt right:
 
@@ -90,7 +90,7 @@ The other eight (olive oil, orange juice, tomato sauce, tuna, shampoo, toilet pa
 
 ## What changes where
 
-- **Order:** `_step` and `_order_key` in `src/shopper/wordindex.py`, `stepIn` and `inOrder` in `src/shopper/static/search.js`, the joining and pack words one table a test reads back from the script, as the looser table is. No key, layout or manifest changes: the build ranks the big words' files with the same function, so they come out in the new order. The step asks the search as typed, never the words a looser or near match goes by. A big word's count of files may change by one, which the script takes. An old script beside new files, or the reverse, shows the same products in the other order on 170 of 171 searches tried; for the minutes of the first morning's upload and five more of a browser's cache, a big word's files from two mornings can leave products out of a list, as on any morning ("cream cheese" lacked 12 of its 50 in one such mix). The products shown can differ from today's only where more fit than the list holds: 50, or ten near matches.
+- **Order:** `_step` and `_order_key` in `src/shopper/wordindex.py`, `stepIn` and `inOrder` in `src/shopper/static/search.js`, the joining and pack words one table a test reads back from the script, as the looser table is. No key, layout or manifest changes: the build ranks the big words' files with the same function, so they come out in the new order. Whether a search is English is asked of it as typed, never of the words a looser or near match goes by. A big word's count of files may change by one, which the script takes. An old script beside new files, or the reverse, shows the same products in the other order on 170 of 171 searches tried; for the minutes of the first morning's upload and five more of a browser's cache, a big word's files from two mornings can leave products out of a list, as on any morning ("cream cheese" lacked 12 of its 50 in one such mix). The products shown can differ from today's only where more fit than the list holds: 50, or ten near matches.
 - **Typos:** the lists made with the word index and uploaded with it, under names no word file has, known to `shopper.check`; the step in `search` (`src/shopper/looser.py`) and `looserFor` (the script), between the rules and near matches; the scorer's cause of a miss. An old script never asks for a list; a new one that finds none ends the step quietly.
 - **Tests:** each rule on made-up names in Python and in the script, by shared cases; a planted bug for every rule and bound; every search that shows a list today keeps it; the sweep above as a test; the practice half rescored. Then the owner's look on the phone.
 - **Docs:** product-names.md section 5, looser-search.md, operations.md "Sizing".
@@ -106,9 +106,10 @@ Apart, the order first. Neither needs the other; both change the script and its 
 
 ## Left as it is
 
+- **The plural goes one way.** "Lemon" finds "Lemons"; "strawberry" still does not find "Strawberries", which no word of the search starts.
 - One-word English searches are better, not right: inside a kind the order is still the Hebrew titles'. "water" opens with rose water and coconut water, "sugar" with powdered sugar.
 - A name that ends in its package ("Tnuva milk 1% carton", "beer can") is not read as the thing. A half-typed last word ("ice crea") keeps today's order until it is whole.
-- "Osem spaghetti no. 8" (99 names end their main phrase in "no.") is not read as spaghetti, and the "in" of "3 in 1" ends a phrase (64 names).
+- The "in" of "3 in 1" ends a phrase (64 names).
 - A word of digits and letters, or one that starts with an x, is read as an amount: "7up" and "xylitol" keep today's order when typed alone.
 - A typo in the first letter or in a three-letter word, two typos, and a misspelling that is a real word's start. "nutela": rule 8 reads any word starting "nut" as a nut.
 
@@ -123,7 +124,9 @@ Apart, the order first. Neither needs the other; both change the script and its 
 
 ## The owner's answers
 
-Two more on the order, the same evening: a joining word that opens a name counts as an ordinary word ("Yes, ordinary word"), and a search that ends in a number takes the new order when the product's own name holds the number ("Yes, if the name has it"); a size letter is held to the same (the plan's review). With both, the practice half's figures above stand: one product moves one place.
+Two more on the order, the same evening: a joining word that opens a name counts as an ordinary word ("Yes, ordinary word"), and a search that ends in a number takes the new order when the product's own name holds the number ("Yes, if the name has it"); a size letter is held to the same (the plan's review).
+
+And two after the final review, which found "onion", "peach", "banana" and "lemon" opening with flavoured products and cleaners, since the produce itself is named in the plural: a plural counts as the word ("Yes, count plurals"), and "no." is set aside at a name's end ("Yes, ignore it"). "Lemon" then opens with lemons, "orange" with oranges, "potato" with potatoes, "egg" with eggs; the practice half reads as in the table above.
 
 Asked and answered on 28 December 2026 ("approved, go with your three picks"): no typo help for a search that names a food on the avoid list; a wrong letter is forgiven too, in words of five letters or more; the line is "Nothing is spelled like that. These are one letter off." The questions as put:
 
