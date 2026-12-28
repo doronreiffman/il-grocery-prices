@@ -188,7 +188,8 @@ def brute_looser(entries: list[list], query: str, today: list[list]) -> tuple[li
         if None not in forms and fits(code):
             matched[code] = tuple(word for form in forms for word in form)
     kept = [code for code in first if fits(code)]
-    others = sorted(matched.keys() - set(first), key=lambda code: order_key(" ".join(matched[code]), by_code[code]))
+    others = sorted(matched.keys() - set(first),
+                    key=lambda code: order_key(" ".join(matched[code]), by_code[code], query))
     shown = (kept + others if parsed.adds else kept)[:SHOWN]
     return shown, {code: matched[code] for code in shown if code not in kept}
 
@@ -224,7 +225,7 @@ def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tu
             if [number for number, forms in enumerate(held) if not forms] == [place]:
                 matched[entry[0]] = tuple(word for forms in held if forms for word in forms[0])
                 group.append(entry)
-        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry))
+        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry, query))
         groups.append((not lacked.size, len(group), place, [entry[0] for entry in group]))
     shown = [code for *_, codes in sorted(groups) for code in codes][:NEAR]
     return shown, {code: matched[code] for code in shown}

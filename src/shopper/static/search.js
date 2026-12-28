@@ -64,7 +64,11 @@
    code point, as Python orders them (`<` goes by UTF-16 unit). After today's lookup, a search whose list holds fewer
    than 50 and has a word of two characters reads the manifest (search/w/manifest.json, version 1 only), picks one
    node, reads its file or its parts, and adds the products every word of which starts a token of some name, each
-   product once, ranked in seven steps, ties by the normalised title and then the barcode. When the query's letters
+   product once, ranked in eight steps, ties by the normalised title and then the barcode. The second step is for an
+   English search alone (inEnglish, asked of the search as typed): a name whose main phrase (mainPhrase), what is left
+   of it before a "with", a comma or a bracket and less its amounts and pack words, ends with the words typed, so that
+   "ice cream" opens with vanilla ice cream and not with an ice cream scoop (docs/search-order-and-typos.md, change 1).
+   Its words are the JSON between the two PHRASE markers below; a test reads it back. When the query's letters
    have no piece, or the list of pieces or the piece cannot be read, the word step runs with none of today's. A word
    file that cannot be read leaves today's list, and when nothing is shown after a request failed, the failure message
    shows. The list is followed by the flagged sentence when only a node's first 50 were stored. A manifest is read
@@ -107,9 +111,9 @@
    answer that arrives after the query changed is not shown. Results are written as text the script has escaped; they
    go in a box it adds after the search box, or after the scan button where the page has one. It exports normalize,
    pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and FAILED, the
-   word index's tokensOf, asWordEntry, stepOf, pickNode, wordsFor and firstWordKey, the looser search's partsOf,
-   fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when `module` exists, for
-   tests/search_harness.js. */
+   word index's tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor and firstWordKey, the looser search's
+   partsOf, fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when `module` exists,
+   for tests/search_harness.js. */
 "use strict";
 
 const NORMALIZE = /*NORMALIZE*/{
@@ -136,6 +140,13 @@ const YOURS = "Your store";          // the root's shortcut to the picked store 
 const ENGLISH = /*ENGLISH*/{
   "span": "<span class=\"by-ai\" lang=\"en\">{}</span>"
 }/*ENGLISH*/;
+const PHRASE = /*PHRASE*/{
+  "joining": ["in", "with", "for", "of", "from", "on", "by", "without", "no"],
+  "pack": [
+    "g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
+    "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x"
+  ]
+}/*PHRASE*/;   // what ends an English name's main phrase: shopper/wordindex.py's PHRASE
 const LOOSER = /*LOOSER*/{
   "small": ["\u05e9\u05dc", "\u05e2\u05de"],
   "attached": ["\u05d1", "\u05d5", "\u05dc", "\u05de"],
@@ -308,6 +319,7 @@ function pageFor(root, code) {   // whether the site has the barcode's page: a 2
 const WORD_MANIFEST = "search/w/manifest.json";
 const WORD_VERSION = 1;                      // the manifest's "v": any other is not read
 const WORD_TOP = 50;                         // what a part-typed start stores
+const AMOUNT = /^[0-9.,/%x*-]+[a-z]*$/;      // an amount in a name or a search: "82.5%", "6x330ml", "xl"
 const KINDS = ["leaf", "whole", "start"];    // pickNode's preference, first to last
 const FLAGGED = "There may be more matches. Type more letters to find them.";   // a flagged list of 1 to 49
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
@@ -344,12 +356,60 @@ function startsOne(word, tokens) {
   return tokens.some((token) => token.startsWith(word));
 }
 
-function stepIn(query, words, entry) {   // [the first step, 1 to 7, that fits; 1 when only a model's name fits it]
+function inEnglish(query) {   // whether a normalised search is an English one: a Latin letter and no Hebrew one
+  return /[a-z]/.test(query) && !/[\u05d0-\u05ea]/.test(query);
+}
+
+function trimmed(words) {   // the words less the pack words and amounts at their end, one after another
+  let end = words.length;
+  while (end > 0 && (PHRASE.pack.includes(words[end - 1]) || AMOUNT.test(words[end - 1]))) end -= 1;
+  return words.slice(0, end);
+}
+
+function mainPhrase(name) {   // the words of a normalised name that say what the thing is
+  const kept = [];
+  for (const [place, word] of name.split(" ").entries()) {
+    if ((place > 0 && PHRASE.joining.includes(word)) || word.startsWith("(")) break;
+    if (word.endsWith(",")) {
+      if (word !== ",") kept.push(word.slice(0, -1));
+      break;
+    }
+    kept.push(word);
+  }
+  return trimmed(kept);
+}
+
+// What the words a product is ranked by ask of a name: its main phrase to end with the words left, and the pack words
+// and amounts set aside to stand in it too. Null when the search as typed is no English one, or when no word is left.
+function askedOf(words, english) {
+  const left = english ? trimmed(words) : [];
+  return left.length > 0 ? { left, text: left.join(" "), aside: words.slice(left.length) } : null;
+}
+
+function wordsBefore(name, { left, text, aside }) {   // the words of its main phrase before those left; null: no fit
+  if (!name.includes(text)) return null;   // a main phrase is a run of the name's words: most names need no more
+  const phrase = mainPhrase(name);
+  const before = phrase.length - left.length;
+  if (before < 0 || !left.every((word, i) => word === phrase[before + i])) return null;
+  const held = name.split(" ");
+  return aside.every((word) => held.includes(word) || held.includes(word + ",")) ? before : null;
+}
+
+// [the first step, 1 to 8, that fits; in step 2 the words before those asked for, else 0; 1 when only a model's name
+// fits it]
+function stepIn(query, words, entry, asked) {
   const names = entry.slice(4);
   const published = entry[3];
+  const equal = names.indexOf(query);
+  if (equal !== -1) return [1, 0, equal >= published ? 1 : 0];
+  if (asked !== null) {
+    const fitting = names.map((name, i) => [wordsBefore(name, asked), i >= published ? 1 : 0])
+      .filter(([before]) => before !== null)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (fitting.length > 0) return [2, ...fitting[0]];
+  }
   const tokens = names.map(tokensOf);
   const fits = [
-    (name) => name === query,
     (name, i) => i === 0 && name.startsWith(query),
     (name, i) => i > 0 && name.startsWith(query),
     (name, i) => words.every((word) => tokens[i].includes(word)),
@@ -357,26 +417,28 @@ function stepIn(query, words, entry) {   // [the first step, 1 to 7, that fits; 
   ];
   for (let step = 0; step < fits.length; step++) {
     const first = names.findIndex(fits[step]);
-    if (first !== -1) return [step + 1, first >= published ? 1 : 0];
+    if (first !== -1) return [step + 3, 0, first >= published ? 1 : 0];
   }
   const firsts = words.map((word) => tokens.findIndex((held) => startsOne(word, held)));
-  if (!firsts.includes(-1)) return [6, Math.max(...firsts) >= published ? 1 : 0];
-  return [7, names.slice(0, published).some((name) => name.includes(query)) ? 0 : 1];
+  if (!firsts.includes(-1)) return [7, 0, Math.max(...firsts) >= published ? 1 : 0];
+  return [8, 0, names.slice(0, published).some((name) => name.includes(query)) ? 0 : 1];
 }
 
 function stepOf(query, entry) {
   const wanted = normalize(query);
-  return stepIn(wanted, wanted.split(" "), entry);
+  const words = wanted.split(" ");
+  return stepIn(wanted, words, entry, askedOf(words, inEnglish(wanted)));
 }
 
 function inOrder(stepped) {   // each [its step, the entry]: by step, then the normalised title, then the barcode
   return stepped
-    .sort(([a, x], [b, y]) => a[0] - b[0] || a[1] - b[1] || textOrder(x[4], y[4]) || textOrder(x[0], y[0]))
+    .sort(([a, x], [b, y]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] ||
+      textOrder(x[4], y[4]) || textOrder(x[0], y[0]))
     .map(([, entry]) => entry);
 }
 
-function ranked(query, words, entries) {
-  return inOrder(entries.map((entry) => [stepIn(query, words, entry), entry]));
+function ranked(query, words, asked, entries) {
+  return inOrder(entries.map((entry) => [stepIn(query, words, entry, asked), entry]));
 }
 
 function holdsWords(words, entry) {   // every word starts a token of some name
@@ -444,6 +506,7 @@ function firstWordKey(manifest, query) {   // the word file wordsFor reads first
 async function wordsFor(get, query, today) {   // today's list and the word index's best matches, ranked
   const wanted = normalize(query);
   const words = wanted.split(" ");
+  const asked = askedOf(words, inEnglish(wanted));
   const read = [];
   async function load(key) {   // the key's JSON, or null when it cannot be read
     read.push(key);
@@ -453,7 +516,7 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
       return null;
     }
   }
-  const todays = () => ({ shown: ranked(wanted, words, today.map(asWordEntry)), flagged: false, read });
+  const todays = () => ({ shown: ranked(wanted, words, asked, today.map(asWordEntry)), flagged: false, read });
   if (today.length >= MAX_SHOWN || !hasWordOfTwo(words)) return todays();
   const node = nodeFor(await load(WORD_MANIFEST), words);
   if (node === null) return todays();
@@ -472,10 +535,10 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
     }
     if (words.length === 1 && added.length >= room) break;
   }
-  added = ranked(wanted, words, added).slice(0, room);
+  added = ranked(wanted, words, asked, added).slice(0, room);
   const shown = today.map((entry) => held.get(entry[0]) || asWordEntry(entry));
   const flagged = node.kind === "start" && words.length > 1 && node.count > WORD_TOP;
-  return { shown: ranked(wanted, words, shown.concat(added)).slice(0, MAX_SHOWN), flagged, read };
+  return { shown: ranked(wanted, words, asked, shown.concat(added)).slice(0, MAX_SHOWN), flagged, read };
 }
 
 // a looser search: its parts, who may say "without", and what it shows (shopper/looser.py's twin, rule by rule)
@@ -742,8 +805,9 @@ async function entriesOf(load, nodes) {   // the products the nodes' files hold,
 }
 
 // The near matches in order, each [its entry, the words of the parts it holds]: the products that hold every part but
-// one, a word held only as a whole token. None when a file cannot be read.
-async function nearOf(load, manifest, parts) {
+// one, a word held only as a whole token. None when a file cannot be read. english: whether the search as typed is an
+// English one.
+async function nearOf(load, manifest, parts, english) {
   const nodes = parts.map((part) => nodesOf(manifest, part, true));
   const nowhere = nodes.filter((held) => held === null).length;
   const wanted = nowhere > 0 ? 1 : 2;   // a product that lacks one part holds one of any two
@@ -759,7 +823,7 @@ async function nearOf(load, manifest, parts) {
     if (forms.filter((form) => form === undefined).length !== 1) continue;
     const words = forms.flatMap((form) => form || []);
     matched.set(entry, words);
-    groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry), entry]);
+    groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);
   }
   const places = Array.from(parts.keys()).sort((a, b) =>   // those that lack a size, then the smallest group
     parts[b].size - parts[a].size || groups[a].length - groups[b].length);   // a tie: the search's order
@@ -772,6 +836,7 @@ async function nearOf(load, manifest, parts) {
 async function looserFor(get, quietGet, query, today, todayRead) {
   const found = await wordsFor(get, query, today);
   const typed = normalize(query).split(" ");
+  const english = inEnglish(normalize(query));   // of the search as typed, whatever words a product is ranked by
   const { parts, adds } = partsOf(typed);
   const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);
   const read = new Set(found.read);
@@ -807,10 +872,10 @@ async function looserFor(get, quietGet, query, today, todayRead) {
     if (listed.has(entry[0]) || forms.includes(undefined) || !fits(entry)) continue;
     const words = forms.flat();
     matched.set(entry[0], words);
-    others.push([stepIn(words.join(" "), words, entry), entry]);
+    others.push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);
   }
   if (matched.size === 0 && !firstOnly && todayRead && parts.length >= NEAR_PARTS && takesNear(typed)) {
-    const near = await nearOf(load, manifest, parts);
+    const near = await nearOf(load, manifest, parts, english);
     return answer(near.map(([entry]) => entry), false,
       Object.fromEntries(near.map(([[code], words]) => [code, words])), near.length > 0);
   }
@@ -1146,7 +1211,8 @@ function start() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
-    tokensOf, asWordEntry, stepOf, pickNode, wordsFor, firstWordKey, partsOf, fitsWithout, takesNear, looserFor,
+    tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor, firstWordKey,
+    partsOf, fitsWithout, takesNear, looserFor,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }

@@ -71,7 +71,9 @@ the index files. Else the looser step reads more of the same files, the manifest
     place in the search. A part with a form of one-character words alone picks no file, but products must hold it too;
     when every part is such a one ("2 ג x"), the lookup's answer stands.
   - Matches. The products in those files that hold every part and, by `fits_without`, are without each thing named. They
-    are ranked as the word index ranks, by the words of the first form each holds of each part.
+    are ranked as the word index ranks, by the words of the first form each holds of each part. Whether the search is
+    an English one ("An English search" in `shopper.wordindex`) is asked of it as typed: "without sugar" is, and puts
+    "Cola zero sugar" before "Sugar free sweets"; "snack של" is not, though "snack" alone ranks what it finds.
   - The list. Without a "without", the matches. With one, the lookup's products that fit, in their order, each judged by
     its entry in the files read, else by the one the lookup showed; then, when `adds`, the other matches. With a part
     held by nobody there are no matches, and no file is read.
@@ -93,7 +95,8 @@ part but one are shown, the first `NEAR` of them.
     or of the best one when a part is held by nobody, which is then the part lacked. None are, and nothing is shown,
     when two parts are held by nobody, or when fewer parts than that can be looked up.
   - The order. Products that lack the same part stand together: those that lack a size first, then the smallest group,
-    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold.
+    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold,
+    and by the search as typed whether it is an English one.
 """
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -103,8 +106,9 @@ from itertools import groupby
 
 from basket.units import plain
 from shopper.search import normalize
-from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _is_entry, _is_node, _letter_or_digit, _load,
-                               _matches, _name_tokens, _order_key, lookup, node_key, pick)
+from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _asked, _is_entry, _is_node,
+                               _letter_or_digit, _load, _matches, _name_tokens, _order_key, in_english, lookup,
+                               node_key, pick)
 
 WORDS: dict = {
     "small": ["של", "עמ"],
@@ -429,7 +433,8 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read:
     then there is no near match."""
     found = lookup(read, query, today)
-    words = normalize(query).split(" ")
+    typed = normalize(query)
+    words, english = typed.split(" "), in_english(typed)
     parsed, keys = parse(words), list(found.read)
     parts = parsed.parts
     things = [part.forms[0][0] for part in parts if part.without]
@@ -473,12 +478,13 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         if None not in forms and _fits(item, things):
             matched[code] = tuple(word for form in forms for word in form)
     if not matched and not first_only and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
-        near = _near(read, manifest, parts, keys)
+        near = _near(read, manifest, parts, english, keys)
         return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
     kept = judged(held)
 
     def place(code: str) -> tuple:
-        return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code])
+        asked = _asked(matched[code], english)
+        return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code], asked)
 
     others = matched.keys() - {item[0] for item in found.shown} if parsed.adds else ()
     brought = sorted(others, key=place)[:SHOWN - len(kept)]
@@ -486,10 +492,10 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
                   {code: matched[code] for code in brought})
 
 
-def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part],
+def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part], english: bool,
           keys: list[str]) -> list[tuple[list, tuple[str, ...]]]:
     """The near matches in order, each with the words of the parts it holds (the module's docstring, "Near matches");
-    none when a file cannot be read."""
+    none when a file cannot be read. `english` is whether the search as typed is an English one."""
     nodes = [_nodes(manifest, part, whole=True) for part in parts]
     nowhere = nodes.count(None)
     wanted = 1 if nowhere else 2
@@ -506,7 +512,8 @@ def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequenc
         forms = [next((form for form in part.forms if whole.issuperset(form)), None) for part in parts]
         if forms.count(None) == 1:
             by = tuple(word for form in forms if form for word in form)
-            groups[forms.index(None)].append((_order_key(" ".join(by), by, item, toks), item, by))
+            place = _order_key(" ".join(by), by, item, toks, _asked(by, english))
+            groups[forms.index(None)].append((place, item, by))
     places = sorted(range(len(parts)), key=lambda place: (not parts[place].size, len(groups[place]), place))
     return [(item, by) for place in places for _, item, by in sorted(groups[place])][:NEAR]
 

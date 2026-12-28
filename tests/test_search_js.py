@@ -12,10 +12,10 @@ The fake page (the harness's `page`) is a small DOM, a search box (`#q`) alone u
 location and a fetch that records its requests; the answers are the results box's HTML, the page's HTML after the
 script, what the storage holds and where `location.replace` was sent (nowhere, now, on any page).
 
-The word index (the product-names plan's Tasks 2 and 9): the script's tokens, word entries, steps, `pickNode` and
-`wordsFor` are held to their Python twins in `shopper.wordindex`, each name walked by code point, a manifest or word file
-of another shape included, and every search of a name reads the word index after today's lookup, whatever the page's
-address holds (the switch, `?words=on`, retired in Task 9).
+The word index (the product-names plan's Tasks 2 and 9): the script's tokens, word entries, main phrases (q100), steps,
+`pickNode` and `wordsFor` are held to their Python twins in `shopper.wordindex`, each name walked by code point, a
+manifest or word file of another shape included, and every search of a name reads the word index after today's lookup,
+whatever the page's address holds (the switch, `?words=on`, retired in Task 9).
 
 The scan button (the barcode scanner, q35): the script shows it, asks for nothing of the scanner before a tap, asks for
 the scanner's file once, on the first tap, hands scan.js typed search's barcode rule and page lookup, and writes each
@@ -34,12 +34,13 @@ from basket.check import PRONOUNS, flatten
 from shopper import words as shop_words
 from shopper.columns import COLUMNS
 from shopper.readings import MODEL_SPAN
-from shopper.search import normalize, pieces, today_lookup
-from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, Extra, Node, as_word_entry, entry, files, lookup, node_key,
-                               order_key, pick, step, tokens)
+from shopper.search import SCRIPT, normalize, pieces, today_lookup
+from shopper.wordindex import (EMPTY_MANIFEST, MANIFEST, PHRASE, Extra, Node, as_word_entry, entry, files, lookup,
+                               main_phrase, node_key, order_key, pick, step, tokens)
 from shopper.words import NEVER, not_sold
-from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, NODES, STEP_CASES, STEP_QUERY, STEP_TIES, _ampersand,
-                            _catalogue, _item, _milk_and_chocolate, _searches, _today_entries, pointed, wrong_shapes)
+from test_wordindex import (AMPERSAND_LIMITS, AMPERSAND_QUERIES, ENGLISH_CASES, NODES, PHRASE_CASES, STEP_CASES,
+                            STEP_QUERY, STEP_TIES, _ampersand, _catalogue, _item, _milk_and_chocolate, _searches,
+                            _today_entries, _word, pointed, wrong_shapes)
 from words_registry import extras, registry
 
 ROOT = Path(__file__).parent.parent
@@ -879,6 +880,25 @@ def test_steps_agree_with_python():
     assert expected["shown"] == [item[0] for item in sorted(everything, key=lambda item: order_key(STEP_QUERY, item))
                                  if item[0] not in {"7290000000701", "7290000000702", "7290000000703"}]
     assert _words(leaf, [[STEP_QUERY, []]]) == [expected]
+
+
+def test_the_scripts_phrase_table_is_the_pythons():
+    parts = SCRIPT.read_text(encoding="utf-8").split("/*PHRASE*/")
+    assert len(parts) == 3, "search.js holds its table between two /*PHRASE*/ markers"
+    assert parts[1].isascii() and json.loads(parts[1]) == PHRASE
+
+
+def test_main_phrases_agree_with_python():
+    names = [name for name, _ in PHRASE_CASES]
+    made = extras(registry(400, "q50-a"), "q50-a")
+    names += sorted({normalize(name) for extra in made.values() for name in extra.names})
+    assert _run("mainPhrase", names) == [main_phrase(name) for name in names]
+
+
+def test_the_thing_itself_first_as_python_has_it():
+    products = [_word("7290000000999", names, published) for _, names, published, _ in ENGLISH_CASES]
+    calls = [[query, item] for query in dict.fromkeys(query for query, *_ in ENGLISH_CASES) for item in products]
+    assert _run("stepOf", calls) == [list(step(query, item)) for query, item in calls]
 
 
 def test_ties_go_by_title_then_barcode_in_code_point_order():

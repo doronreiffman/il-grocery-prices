@@ -1248,6 +1248,43 @@ def test_near_matches_are_brute_force():
     assert {"rules", "near", "none", "full", "groups"} <= set(+seen), seen
 
 
+# In English the thing itself first, by the search as typed (q100)
+
+def _ice_creams(n):
+    """`n` scoops and `n` vanilla ice creams, each named in English by the model alone."""
+    return _shelf({**{f"scoop {k}": _product(f"כף הגשה {k}", shown=f"Ice cream scoop {k}") for k in range(n)},
+                   **{f"vanilla {k}": _product(f"גלידת וניל {k}", shown=f"Vanilla ice cream {k}") for k in range(n)}})
+
+
+ICE_CREAMS, FEW_ICE_CREAMS = _ice_creams(6), _ice_creams(5)
+TUB_SEARCHES = {"ice cream tub": [*(f"vanilla {k}" for k in range(6)), *(f"scoop {k}" for k in range(4))],
+                "ice cream מגבת": [*(f"scoop {k}" for k in range(6)), *(f"vanilla {k}" for k in range(4))]}
+SWEETS = _shelf({
+    "sweets": _product("Sugar free sweets"),
+    "cola": _product("Cola zero sugar"),
+    "time": _product("Snack time"),
+    "salty": _product("Salty snack"),
+})
+SWEET_SEARCHES = {"without sugar": ["cola", "sweets"], "snack": ["salty", "time"], "snack של": ["time", "salty"]}
+
+
+def test_near_matches_put_the_thing_itself_first(monkeypatch):
+    """Not for a search that mixes the languages; and in a list that ten products or fewer could fill, only the order
+    moves."""
+    for typed, names in TUB_SEARCHES.items():
+        answer = ICE_CREAMS.ask(typed)
+        assert (ICE_CREAMS.shown(answer), answer.near) == (names, True), typed
+    now = FEW_ICE_CREAMS.shown(FEW_ICE_CREAMS.ask("ice cream tub"))
+    monkeypatch.setattr("shopper.looser.in_english", lambda query: False)
+    before = FEW_ICE_CREAMS.shown(FEW_ICE_CREAMS.ask("ice cream tub"))
+    assert len(now) == 10 and set(now) == set(before) and now != before
+
+
+def test_the_rules_take_the_order_of_the_search_as_typed():
+    """"snack של" is ranked by "snack", an English word, and is no English search."""
+    _is_shown(SWEETS, SWEET_SEARCHES)
+
+
 def test_a_hebrew_or_mixed_search_keeps_its_order():
     """The English order (q100) moves no search that holds a Hebrew letter, a looser match's or a near one's: their
     lists, pinned on the code before it."""
@@ -1267,6 +1304,7 @@ def asked():
                (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
                (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),
                (NOODLES, (NOODLES_SEARCH,)), (TINS, (TINS_WITHOUT, TINS_FLAGGED)), (TREATS, TREAT_SEARCHES),
+               (ICE_CREAMS, TUB_SEARCHES), (FEW_ICE_CREAMS, TUB_SEARCHES), (SWEETS, SWEET_SEARCHES),
                *((shelf, COOKIE_SEARCHES) for shelf in cookies))
     found = [(shelf.built, [[typed, shelf.today(typed)] for typed in searches]) for shelf, searches in shelves]
     found += [(shelf.built, [[typed, _some_today(shelf)] for typed in COOKIE_SEARCHES]) for shelf in cookies]
