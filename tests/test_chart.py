@@ -486,6 +486,29 @@ def test_a_unit_products_chart_is_unchanged():
     assert chart.WORD_DROP == 14 and "kilogram" not in html
 
 
+@pytest.mark.parametrize("today, call, classes", [
+    ("999.90", "no_sale", "paid"), ("999.99", "deal", "sale"),            # under ₪1,000: as every price was
+    ("1000.00", "no_sale", "paid long"), ("1000.00", "deal", "sale long"),   # the edge itself
+    ("4990.00", "deal", "sale long"), ("5249.90", "no_sale", "paid long"), ("12500.00", "no_sale", "paid long")])
+def test_a_price_of_a_thousand_shekels_or_more_is_written_smaller(today, call, classes):
+    """Today's column is 64 pixels wide, its price written from 12 pixels in, and a phone's screen ends 16 pixels
+    after the column: 68 pixels for the price. At the price's 15 pixels "₪999.90" is 63.4 pixels wide and "₪4990.00"
+    72.4, so it ended 4.4 pixels past the screen's edge and was cut there (measured in Chrome 159 at 320 and 390
+    pixels, 2026-12-29). A price of LONG (₪1,000) or more carries the class `long` after its colour's, which the
+    stylesheet sets at 13 pixels (tests/test_look.py pins the size), 62.8 pixels wide; a price under it is written
+    as before. The dot, the price's height and "today" under it do not move."""
+    assert chart.LONG == 1000
+    usual = "5250.00" if call == "deal" else None
+    found = _verdict([_shelf(n, "5250.00") for n in range(9, 0, -1)], today=today, usual=usual, call=call)
+    html = chart.render_chart(found, DAY)
+    dot, price, word = _now(_read(html)["now"])
+    mark = classes.split()[0]
+    assert dot == ("circle", mark, dot[2])
+    assert price == ("text", classes, dot[2] + 5, f"₪{today}") and word == ("text", "end", dot[2] + 19, "today")
+    assert f'<text class="{classes}" x="12" y="{dot[2] + 5}">₪{today}</text>' in html
+    assert html.count("long") == classes.count("long")       # on today's price alone: no other figure carries it
+
+
 @pytest.mark.parametrize("today", ["9.00", "9.50", "9.25", "8.60", "0.99", "9.05", "9.08"])
 def test_a_weighed_price_at_the_charts_foot_keeps_today_inside_the_column(today):
     """Review Focus 5: "today" still stands on or above the dates' line. The axis starts a step lower when the lowest

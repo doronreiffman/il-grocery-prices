@@ -8335,6 +8335,29 @@ MUTATIONS = {
     "an odd week's mark hidden on a phone (q41 chart)": (
         SHOP_CHART, 'if share < NEAR[0] else ""',
         'if share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2) else ""'),
+    # ... and today's price of ₪1,000 or more is written smaller, so it ends inside a phone's screen
+    "a price of a thousand shekels at every other price's size (q41 chart)": (
+        SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = ""'),
+    "a thousand shekels itself at every other price's size (q41 chart)": (
+        SHOP_CHART, 'if found.today_price >= LONG else ""', 'if found.today_price > LONG else ""'),
+    "every price written smaller (q41 chart)": (
+        SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = " long"'),
+    "a price written smaller from a hundred shekels (q41 chart)": (SHOP_CHART, "LONG = 1000 ", "LONG = 100 "),
+    "a long price in place of its colour's class (q41 chart)": (
+        SHOP_CHART, """class="{mark}{long}" x=""", """class="{long.strip() or mark}" x="""),
+    "a long price at the price's own size (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.9375rem}"),
+    "a long price a pixel too large for a phone (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.875rem}"),
+    "a long price under the chart's smallest words (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.6875rem}"),
+    "a long price's rule before the price's own (q41 look)": (
+        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}\n.chart text.long{font-size:.8125rem}\n",
+        ".chart text.long{font-size:.8125rem}\n.chart text.paid,.chart text.sale{font-size:.9375rem}\n"),
+    "a long price smaller on a phone alone (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}\n", "@media (max-width:47.99rem){.chart text.long{font-size:.8125rem}}\n"),
+    "a long price in the second ink (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.8125rem;fill:var(--ink-2)}"),
 }
 
 

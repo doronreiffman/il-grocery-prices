@@ -269,6 +269,35 @@ def _declared(selector: str) -> dict[str, str]:
     return dict(rule.declarations)
 
 
+# Measured in Chrome 159 at the price's 15 pixels, in the site's fonts (2026-12-29); the figures are tabular, so every
+# price of as many characters is as wide: "₪999.90", the widest price under ₪1,000, and "₪4990.00", any price from
+# ₪1,000 to ₪9,999.99.
+SEVEN_AT_15, EIGHT_AT_15 = 63.42, 72.39
+
+
+def test_a_long_price_is_no_wider_than_the_widest_ordinary_one():
+    """The chart's today column (q41): a price has the column's 64 pixels, less its start (`chart.NOW_X`), and main's
+    16 pixels at a phone's edge after them: 68 pixels, in which "₪999.90" ends 4.58 pixels inside the screen and
+    "₪4990.00" ended 4.39 past it, cut. `.chart text.long`, the class a price of ₪1,000 or more carries
+    (tests/test_chart.py), sets a size not under the chart's 12 pixels at which eight characters are no wider than
+    seven at the price's own 15. It sets nothing else, so the price keeps its colour and weight; it comes after the
+    price's rule, of the same weight, so it wins; and it is the one rule for the class, at every width."""
+    from shopper import chart
+
+    price, long = ".chart text.paid,.chart text.sale", ".chart text.long"
+    assert _declared(price) == {"font-size": ".9375rem"} and _pixels(".9375rem") == 15
+    assert list(_declared(long)) == ["font-size"]
+    size = _pixels(_declared(long)["font-size"])
+    assert 12 <= size < 15
+    side = _pixels(_declared(".wrap,main")["padding"].split()[1])
+    room = _pixels(_declared(".chart .now")["width"]) - chart.NOW_X + side
+    assert (side, room) == (16, 68) and SEVEN_AT_15 < room < EIGHT_AT_15
+    assert EIGHT_AT_15 * size / 15 <= SEVEN_AT_15
+    selectors = [rule.selector for rule in _rules() if rule.media == ""]
+    assert selectors.index(price) < selectors.index(long)
+    assert [rule.media for rule in _rules() if re.search(r"\.long(?![\w-])", rule.selector)] == [""]
+
+
 def test_the_date_line_is_quiet_and_the_dotted_stretch_is_not_the_usual_price():
     """The one line (docs/site-look.md, "The chart", the owner's of 2026-11-16): the date line and the dates' marks are
     1 pixel in the second ink, never the price line's colour or weight, so the date line never reads as a price; the

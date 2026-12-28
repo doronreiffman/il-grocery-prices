@@ -172,6 +172,7 @@ section .not-sold{margin-top:.5rem}
 .chart circle.paid{fill:var(--ink)}
 .chart circle.sale{fill:var(--sale)}
 .chart text.paid,.chart text.sale{font-size:.9375rem}
+.chart text.long{font-size:.8125rem}
 .chart text.paid{fill:var(--ink)}
 .chart text.sale{fill:var(--sale)}
 .chart .now,.chart text.end{font-weight:700}
