@@ -48,10 +48,12 @@ No code. One afternoon of the owner's time for the shelf check, on a phone; the 
 | Regular price matched | The tag's regular price equals the fold-out's listed price. Counted apart: not equal, but inside the stores' range. |
 | Verdict held | The part gives DEAL or NO DEAL, and the rule gives the same call with the tag's price in place of the page's: DEAL when the usual price less the tag's price is ₪1.00 or more (`DEAL_MIN`, verdict.py:96). |
 
+**Counted apart (the owner, 28 December 2026: "yes, count it separately").** A tag whose part says "On sale at some stores only" counts as product found and sale found, and in nothing after them. The part's "Price today" is then the listed price and its label names no condition, so price matched, conditions matched and verdict held leave the tag out. It is no kind of miss and no bar is set on it; the result says how many tags had it, and which. The other plain lines stay "no verdict" misses.
+
 Every miss is listed by its kind: not on the site; no sale on the page; another price; another condition; no verdict, with the plain line shown.
 
 **What the result means, fixed before the visit.**
-- Working: product found on 18 tags or more; of those, sale found on nine in ten; of those, price matched on nine in ten; verdict held on nine in ten of the tags with a verdict; and no kind of miss seen three times.
+- Working: product found on 18 tags or more; of those, sale found on nine in ten; of those, less the tags counted apart, price matched on nine in ten; verdict held on nine in ten of the tags with a verdict; and no kind of miss seen three times.
 - Not working: any of those under three in four, or one kind of miss on five tags or more. The kind of miss names what to fix.
 - In between: a second visit, to a branch of another chain, before anything is claimed.
 - Twenty tags are a spot check. 18 of 20 fits a true rate anywhere from 70% to 97% (a 95% interval, worked out). The published words give counts, never a rate.
@@ -69,7 +71,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 
 **Where the tally is published, and in what words.**
 - In this document under a "Results" heading, and in the README, where q80 places it: the date, the store type, the counts above and the misses by kind; for the sessions, the counts and each finding in one sentence. No branch, no product, no price, no name. A person's words only with their yes.
-- The words, with letters for the counts: "Checked on a shelf on <day>, at one <store type> branch: 20 sale tags against that day's pages. Product found: A. Sale found: B. Same price to the agora: C. Verdict held: D of the E with a verdict. Misses: <kinds and counts>. A spot check, not a measure of how often the site is right."
+- The words, with letters for the counts: "Checked on a shelf on <day>, at one <store type> branch: 20 sale tags against that day's pages. Product found: A. Sale found: B. Of those, on sale at some stores only, where the page judges no price: F. Same price to the agora: C of the other G. Verdict held: D of the E with a verdict. Misses: <kinds and counts>. A spot check, not a measure of how often the site is right."
 - On the site: one dated sentence on the record page, built once a first result exists. It needs a second edit. The method page says "Every number here is derived from those files" (`LAW`, pages.py:431-433), and a count made by hand in a store is not. Question 2.
 - The filled sheet and the photos stay private. Together they are one branch's prices.
 
