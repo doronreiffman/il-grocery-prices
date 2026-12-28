@@ -251,8 +251,8 @@ def test_no_price_sits_on_the_date_line():
 
 def test_the_axis_holds_the_prices_paid_today_included():
     """The axis runs over the prices drawn: each day's price, today's price and the usual price, so today's dot lies
-    on the plot; a sale day's listed price is drawn nowhere (a tracked day carries none). Its words at the left, ₪ and whole shekels, top to bottom at each step's height; a gridline at each step above the
-    bottom."""
+    on the plot; a sale day's listed price is drawn nowhere (a tracked day carries none). Its words at the left, ₪ and
+    whole shekels, top to bottom at each step's height; a gridline at each step above the bottom."""
     days = [*(_shelf(n) for n in range(9, 1, -1)), _sale(1, "4.00")]
     parts = _read(chart.render_chart(_verdict(days, today="2.00", usual="5.00"), DAY))
     # axis(2.00, 5.00) is (1, 5, 1): 50 pixels a shekel, ₪5 at 0, ₪4 at 50, ₪2 at 150
