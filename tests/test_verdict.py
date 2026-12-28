@@ -1,5 +1,6 @@
 """The verdict's rules, S0 to S9, and the front list (`shopper.verdict`; docs/store-first.md, "The rules"; the plan's
-Task 1 and its "Where the design leaves room"; S9, the stricter deal row, docs/honest-verdicts.md, section 4, q79).
+Task 1 and its "Where the design leaves room"; S9, the stricter deal row, docs/honest-verdicts.md, section 4, q79; a
+product few stores sell judged by its price, docs/few-stores.md, q99).
 
 The pairs and column-days are built by hand, as tests/test_measures.py builds them, with promotion structs as
 `shopper.items` writes them and `shopper.history` reads them back (dates and Decimals); the windows are
@@ -19,8 +20,8 @@ from shopper.deals import to_agora
 from shopper.history import READ_DAYS, ColumnDay, Pair, Point
 from shopper.measures import promotion_points
 from shopper.verdict import (CALLS, DEAL_MIN, FAILS_S9, NO_DEAL_CALLS, Day, DealRow, Verdict, before_this_sale,
-                             checked, column_days_tracked, counts_today, extremes, front_list, on_list, passes_bar,
-                             tracked, usual_price, verdict)
+                             checked, column_days_tracked, counted_deal, counts_today, extremes, front_list,
+                             on_list, passes_bar, tracked, usual_price, verdict)
 
 DAY = date(2026, 11, 20)
 COLUMN = "shufersal-deal"
@@ -249,7 +250,7 @@ def _cases():
         "no_sale": ([*_history(), _today()], {}),
         "some_stores": ([*_history(), _today("5.00", _struct("3.00", wide=False))], {}),
         "price_unread": ([*_history(), _today("5.00", _struct("13", valid=False))], {}),
-        "few_stores": ([*_history(), _narrow(_today("5.00", sale))], {}),
+        "few stores": ([*_history(), _narrow(_today("5.00", sale))], {}),
         "same_price": ([*_history(), _today("5.00", _struct("5.00"))], {}),
         "new": ([_today("5.00", sale)], {}),
         "no_history": ([*(_point(back(n), unread=True) for n in range(1, 6)), _today("5.00", sale)],
@@ -266,12 +267,12 @@ def _cases():
 @pytest.mark.parametrize("case, expected", [
     ("too_few", ("too_few", None)), ("not_sold", ("not_sold", None)), ("unread_today", ("unread_today", None)),
     ("no_sale", ("no_sale", None)), ("some_stores", ("some_stores", None)), ("price_unread", ("price_unread", None)),
-    ("few_stores", ("few_stores", None)), ("same_price", ("same_price", None)), ("new", ("new", None)),
+    ("few stores", ("deal", 30)), ("same_price", ("same_price", None)), ("new", ("new", None)),
     ("no_history", ("no_history", None)), ("mostly_unknown", ("mostly_unknown", None)),
     ("13 of 27", ("deal", 14)), ("13 of 26", ("deal", 13))])
 def test_each_no_verdict_call(case, expected):
     """Review Focus 2: today unreadable, or nothing to judge, gives no verdict; 13 unknown days of 27 or of 26 are not
-    more than half, so they are judged on the priced days."""
+    more than half, so they are judged on the priced days; and a product few stores sell is judged as any other (q99)."""
     points, days = _cases()[case]
     found = _judge(points, **days)
     assert found.call in CALLS
@@ -331,35 +332,31 @@ def test_a_wide_promotion_of_unknown_price_comes_before_one_at_some_stores():
     assert found.call == "price_unread"
 
 
-# ---- S9: a sale that is judged (q79) ----
+# ---- S9: a sale that is judged (q79), at however many stores (q99) ----
 
-def test_a_product_at_fewer_than_half_the_stores_is_not_judged():
-    """S9, test 1: a promotion counts today (wide, valid, running), but the product's own row is not wide, 1 of the 4
-    stores with a price file listing it: few_stores, a NO DEAL, never a deal, however much it takes off, carrying the
-    two counts its reason names (1 of 4). Exactly half, 2 of 4, is wide (B6), and judged by its saving."""
-    assert (covers(1, 4), covers(2, 4)) == (False, True)
-    narrow = _judge([*_history(), _narrow(_today("5.00", _struct("3.00")))])
-    assert (narrow.call, narrow.usual, narrow.saving, narrow.shade) == ("few_stores", None, None, None)
-    assert narrow.sold_at == (1, 4) and narrow.call in NO_DEAL_CALLS
-    half = _judge([*_history(), _narrow(_today("5.00", _struct("3.00")), listing=2)])
-    assert (half.call, half.usual, half.saving, half.sold_at) == ("deal", D("5.00"), D("2.00"), None)
-
-
-def test_the_few_stores_counts_are_the_points_listing_and_the_days_stores_with_a_file():
-    """S9's reason counts as the fold-out's "1 of 4 list it" does (q79, the owner's ruling): the stores listing the
-    product today (`Point.listing`), of the column's stores with a price file that day (`ColumnDay.with_file`), never
-    its included stores nor its counted ones, which differ here; no other call carries them."""
-    days = _column_days()
+@pytest.mark.parametrize("call", ["deal", "no_deal", "same_price", "new", "mostly_unknown", "no_history"])
+def test_a_product_at_few_stores_is_judged_by_its_price_and_carries_the_counts(call):
+    """q99 (docs/few-stores.md): the number of stores selling the product decides no call. Listed at 1 of the 4 stores
+    with a price file, its verdict is the one it has at all four, figure for figure, but for the two counts its page
+    names: the stores listing it today (`Point.listing`), of the column's stores with a price file that day
+    (`ColumnDay.with_file`), as the fold-out's "1 of 4 list it" counts them, never its included stores nor its counted
+    ones, which differ here. At exactly half, 2 of 4, it carries none."""
+    priced = {"deal": "3.00", "no_deal": "4.50"}
+    points, more = (([*_history(), _today("5.00", _struct(priced[call]))], {}) if call in priced else _cases()[call])
+    days = _column_days(**more)
     days[(COLUMN, DAY)] = replace(days[(COLUMN, DAY)], included=9, with_file=4, counted=3)
-    narrow = verdict(_pair([*_history(), _narrow(_today("5.00", _struct("3.00")))]), COLUMN, days, DAY)
-    assert (narrow.call, narrow.sold_at) == ("few_stores", (1, 4))
-    level = verdict(_pair([*_history(), _today("5.00", _struct("5.00"))]), COLUMN, days, DAY)
-    assert (level.call, level.sold_at) == ("same_price", None)
-    for call in ("deal", "no_deal", "no_sale", "new", "too_few", "not_sold"):
-        points, more = (_cases()[call] if call in _cases() else
-                        ([*_history(), _today("5.00", _struct("3.00" if call == "deal" else "4.50"))], {}))
-        found = _judge(points, **more)
-        assert (found.call, found.sold_at) == (call, None)
+    wide, half, few = (verdict(_pair([*points[:-1], _narrow(points[-1], listing=n)]), COLUMN, days, DAY) for n in (4, 2, 1))
+    assert (wide.call, wide.sold_at) == (call, None) and half == wide      # exactly half the stores is enough (B6)
+    assert few == replace(wide, sold_at=(1, 4))
+
+
+@pytest.mark.parametrize("call", ["too_few", "not_sold", "unread_today", "no_sale", "some_stores", "price_unread"])
+def test_no_store_count_without_a_counting_sale(call):
+    """q99: with no promotion counting today there is no sale to judge, so the call is as before and carries no counts,
+    however few stores list the product."""
+    points, days = _cases()[call]
+    found = _judge([*points[:-1], _narrow(points[-1])], **days)
+    assert (found.call, found.sold_at) == (call, None)
 
 
 @pytest.mark.parametrize("listed, deal, call", [
@@ -371,44 +368,42 @@ def test_the_few_stores_counts_are_the_points_listing_and_the_days_stores_with_a
     ("5.005", "5.00", "no_deal"),                      # the listed price shown ₪5.01, half up: ₪5.00 is lower
 ])
 def test_a_sale_that_takes_nothing_off_todays_price_is_not_judged(listed, deal, call):
-    """S9, test 2: today's price (S3's, as shown) must be below today's listed price as shown (`money`); equal is not
-    lower. The history is at the listed price as shown, so a judged sale here is no deal."""
+    """S9: today's price (S3's, as shown) must be below today's listed price as shown (`money`); equal is not lower. The
+    history is at the listed price as shown, so a judged sale here is no deal."""
     found = _judge([*_history(listed=money(D(listed))), _today(listed, _struct(deal))])
     assert found.call == call, (listed, deal)
     assert found.today_price == to_agora(Fraction(deal))
 
 
-def test_the_calls_s9_does_not_judge_keep_todays_price_and_nothing_else():
-    """S9: few_stores and same_price keep today's price, the promotion judged, S6 and S7, as new does, and have no
-    usual price and no saving; each is a NO DEAL like any other (the owner's ruling after the build, q79): checked (M)
-    once it passes the bar, and never listed (N)."""
+def test_a_sale_s9_does_not_judge_keeps_todays_price_and_nothing_else():
+    """S9: same_price keeps today's price, the promotion judged, S6 and S7, as new does, and has no usual price and no
+    saving; it is a NO DEAL like any other (the owner's ruling after the build, q79): checked (M) once it passes the
+    bar, never a counted deal (N) and never listed."""
     sales = [_sale(n, "4.50") for n in (3, 2, 1)]
-    narrow = _judge([*_history(), *sales, _narrow(_today("5.00", _struct("4.50", restrictions=["club"])))])
-    level = _judge([*_history(), *sales, _today("5.00", _struct("5.00", restrictions=["club"]))])
-    # last this low over the days before this sale (q78): none at or below ₪4.50 there, and 4 back at ₪5.00
-    for found, call, price, low in ((narrow, "few_stores", D("4.50"), None),
-                                    (level, "same_price", D("5.00"), Day(back(4), D("5.00"), False))):
-        assert (found.call, found.today_price, found.struct["restrictions"], found.counting) == (
-            call, price, ["club"], True)
-        assert (found.usual, found.saving, found.shade, found.on_sale_today) == (None, None, None, True)
-        assert found.last_low == low and len(found.days) == 30
-        assert found.last_sale is None                     # the run of 3 to 1 back runs into today: this sale
-        pair = _pair([*_history(), *sales, _today()])
-        assert passes_bar(pair, _column_days(), DAY)
-        assert checked(found, pair, _column_days(), DAY) and not on_list(found, pair, _column_days(), DAY)
-        short = _pair([*_history(10), *sales, _today()])                  # 10 days with records: under the bar
-        assert not checked(found, short, _column_days(), DAY) and not on_list(found, short, _column_days(), DAY)
-    assert FAILS_S9 == ("few_stores", "same_price") and NO_DEAL_CALLS == ("no_deal", *FAILS_S9)
+    found = _judge([*_history(), *sales, _today("5.00", _struct("5.00", restrictions=["club"]))])
+    assert (found.call, found.today_price, found.struct["restrictions"], found.counting) == (
+        "same_price", D("5.00"), ["club"], True)
+    assert (found.usual, found.saving, found.shade, found.on_sale_today) == (None, None, None, True)
+    # last this low over the days before this sale (q78): 4 back at ₪5.00
+    assert found.last_low == Day(back(4), D("5.00"), False) and len(found.days) == 30
+    assert found.last_sale is None                         # the run of 3 to 1 back runs into today: this sale
+    pair = _pair([*_history(), *sales, _today()])
+    assert passes_bar(pair, _column_days(), DAY)
+    assert checked(found, pair, _column_days(), DAY) and not on_list(found, pair, _column_days(), DAY)
+    assert not counted_deal(found, pair, _column_days(), DAY)
+    short = _pair([*_history(10), *sales, _today()])                      # 10 days with records: under the bar
+    assert not checked(found, short, _column_days(), DAY) and not on_list(found, short, _column_days(), DAY)
+    assert FAILS_S9 == ("same_price",) and NO_DEAL_CALLS == ("no_deal", *FAILS_S9)
 
 
 def test_s9_comes_before_new():
-    """S4's order: a product new today whose sale S9 does not judge gets S9's call, not new's; and S9's own order, its
-    first test before its second: a row both narrow and at the listed price is few_stores, new today or not."""
-    assert _judge([_narrow(_today("5.00", _struct("3.00")))]).call == "few_stores"
-    assert _judge([_today("5.00", _struct("5.00"))]).call == "same_price"
-    assert _judge([_today("5.00", _struct("3.00"))]).call == "new"
-    assert _judge([_narrow(_today("5.00", _struct("5.00")))]).call == "few_stores"
-    assert _judge([*_history(), _narrow(_today("5.00", _struct("5.00")))]).call == "few_stores"
+    """S4's order: a sale at the listed price is same_price, the product new today or not, at few stores or not; a
+    product new today on a lower sale is new; each at few stores with its two counts (q99)."""
+    level, lower = _today("5.00", _struct("5.00")), _today("5.00", _struct("3.00"))
+    for before, today, call in (([], level, "same_price"), (_history(), level, "same_price"), ([], lower, "new")):
+        for point, counts in ((today, None), (_narrow(today), (1, 4))):
+            found = _judge([*before, point])
+            assert (found.call, found.sold_at) == (call, counts), (len(before), call)
 
 
 def test_a_zero_link_promotion_is_not_a_sale():
@@ -586,6 +581,8 @@ def _verdict(call: str, saving: str | None, struct: dict | None = None) -> Verdi
 
 
 def test_the_front_list():
+    """`front_list`'s order; N (`counted_deal`), a deal that passes the bar, at however many stores; the list
+    (`on_list`), such a deal unless few stores sell it (`sold_at`); M (`checked`), a sale that passes the bar."""
     rows = [DealRow(COLUMN, code, f"מוצר {code}", _verdict("deal", saving, _struct()))
             for code, saving in (("10", "2.00"), ("8", "1.00"), ("9", "2.00"), ("7", "3.00"), ("11", "1.00"))]
     assert [row.code for row in front_list(rows)] == ["7", "9", "10", "8", "11"]
@@ -597,6 +594,10 @@ def test_the_front_list():
     assert (deal.call, no_deal.call) == ("deal", "no_deal")
     assert on_list(deal, passing, days, DAY) and not on_list(deal, failing, days, DAY)
     assert not on_list(no_deal, passing, days, DAY)
+    thin = replace(deal, sold_at=(1, 4))
+    assert counted_deal(deal, passing, days, DAY) and counted_deal(thin, passing, days, DAY)
+    assert on_list(deal, passing, days, DAY) and not on_list(thin, passing, days, DAY)
+    assert not counted_deal(deal, failing, days, DAY) and not counted_deal(no_deal, passing, days, DAY)
     assert checked(no_deal, passing, days, DAY) and checked(deal, passing, days, DAY)
     assert not checked(no_deal, failing, days, DAY)
     no_sale = _judge([*_history(20), _today()])
@@ -609,7 +610,7 @@ def test_random_histories_keep_the_rules():
     """Over tests/shopper_random.py's histories, today a record with its promotions read: the usual price is a priced
     price, the saving is usual minus today's, every Day is one promotion_points reads, a deal exactly from ₪1.00."""
     rng = random.Random(33)
-    calls = set()
+    calls, at_few = set(), set()
     for n in range(400):
         column_days = shopper_random.column_days(rng, COLUMN, "shufersal", back(READ_DAYS + 5), back(1))
         column_days[(COLUMN, DAY)] = _column_days()[(COLUMN, DAY)]
@@ -627,20 +628,22 @@ def test_random_histories_keep_the_rules():
             assert found.counting
         else:
             assert (found.usual, found.saving) == (None, None)
-        if found.counting:                       # S9: judged exactly when wide and lower than the listed price
-            judged = point.wide and found.today_price < D(money(point.listed))
-            assert (found.call not in FAILS_S9) == judged, found.call
-            assert found.call == ("same_price" if point.wide else "few_stores") or judged
-            # a NO DEAL that fails S9 is in M with the rest, its counts the fold-out's
+        if found.counting:                       # S9: same_price exactly when the sale takes nothing off, as shown
+            assert (found.call == "same_price") == (found.today_price >= D(money(point.listed))), found.call
+            # a NO DEAL that fails S9 is in M with the rest
             assert checked(found, pair, column_days, DAY) == passes_bar(pair, column_days, DAY)
-            assert found.sold_at == ((point.listing, column_days[(COLUMN, DAY)].with_file)
-                                     if found.call == "few_stores" else None)
-    assert calls >= {"deal", "no_deal", "no_sale", "not_sold", *FAILS_S9}, calls
+            # q99: the fold-out's two counts exactly when the row is not wide, whatever the call
+            assert found.sold_at == (None if point.wide else (point.listing, column_days[(COLUMN, DAY)].with_file))
+            at_few |= set() if point.wide else {found.call}
+        else:
+            assert found.sold_at is None
+    assert calls >= {"deal", "no_deal", "no_sale", "not_sold", "same_price"}, calls
+    assert at_few >= {"deal", "no_deal", "same_price"}, at_few
 
 
 # ---- q81: today's weighed mark, and W4's answer ----
 
-@pytest.mark.parametrize("call", [name for name in _cases() if name in CALLS])
+@pytest.mark.parametrize("call", _cases())
 def test_the_verdict_carries_todays_mark_on_every_call(call):
     """W5: the mark is today's rows', given on every call but not_sold, which has no row today."""
     points, days = _cases()[call]

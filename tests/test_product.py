@@ -477,68 +477,86 @@ def test_each_line_that_is_not_a_verdict_is_a_plain_label(call):
         assert known or "<circle" not in body, call
 
 
-@pytest.mark.parametrize("call, deal, last_low, said", [
-    ("few_stores", "7.90", "Lowest in the 90 days before this sale.", "Only 5 of 20 Shufersal Deal stores sell it."),
-    ("same_price", "10.00", "Last this low before this sale: 19 November, at ₪10.00.",
-     "The sale price is no lower than the regular price.")])
-def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part(call, deal, last_low, said):
+def test_a_sale_s9_does_not_judge_keeps_the_rest_of_its_part():
     """S9 (q79: docs/honest-verdicts.md, section 4, and section 6, the owner's ruling after reading the built pages):
-    the part's verdict NO DEAL, on the yellow label, its reason under it the test the sale fails ("Only 5 of 20 ..."
-    counting as the fold-out's "5 of 20 list it" does), and the rest as beside a verdict: the conditions of the
-    promotion it judges, "Price today", the chart ending at today's price, "Last this low" (before this sale: today is
-    on promotion, as the items table marks a day its counting promotion runs), "How often on sale", and the fold-out
-    with the listed price, how many stores list it, and the promotion's deal price; under "Elsewhere today", NO DEAL,
-    its badge like any NO DEAL's (q77: section 2): the name, the part's own "Price today", the conditions that price
-    needs, then NO DEAL."""
-    sale = _struct(deal, restrictions=["club"])
-    pair = _pair(DEAL, _listed("10.00"), promotions=[sale], on=[DAY])
-    pairs = {DEAL: _narrow(pair) if call == "few_stores" else pair, RAMI: _pair(RAMI, _listed("11.50"))}
+    the part's verdict NO DEAL, on the yellow label, its reason under it why ("The sale price is no lower than the
+    regular price."), and the rest as beside a verdict: the conditions of the promotion it judges, "Price today", the
+    chart ending at today's price, "Last this low" (before this sale: today is on promotion, as the items table marks a
+    day its counting promotion runs), "How often on sale", and the fold-out with the listed price, how many stores list
+    it, and the promotion's deal price; under "Elsewhere today", NO DEAL, its badge like any NO DEAL's (q77: section
+    2): the name, the part's own "Price today", the conditions that price needs, then NO DEAL."""
+    pairs = {DEAL: _pair(DEAL, _listed("10.00"), promotions=[_struct("10.00", restrictions=["club"])], on=[DAY]),
+             RAMI: _pair(RAMI, _listed("11.50"))}
     covered = _covered({DEAL: "שם", RAMI: "שם"}, last_wide={DEAL: back(1), RAMI: DAY})
     found = _verdicts(pairs, _days())[DEAL]
-    assert (found.call, str(found.today_price), found.usual, found.saving) == (call, deal, None, None)
+    assert (found.call, str(found.today_price), found.usual, found.saving) == ("same_price", "10.00", None, None)
     page = _render(covered, pairs)
     body = _sections(page)[DEAL]
-    shekels, agorot = deal.split(".")
-    assert (f'<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Deal: <b>NO DEAL</b></p>'
-            f'<p class="reason">{said}</p>'
-            f'<p class="conditions">Club members only</p></div><div class="pay"><p class="price">Price today: '
-            f"<b><i>₪</i>{shekels}<sup>.{agorot}</sup></b></p>{mark(CODE)}</div></div>") in body
-    assert said == words.reason(found) and _label(body)[0] == "no-deal" and body.count('<div class="tag') == 1
+    assert ('<div class="tag no-deal"><div class="say"><p class="verdict">At Shufersal Deal: <b>NO DEAL</b></p>'
+            '<p class="reason">The sale price is no lower than the regular price.</p>'
+            '<p class="conditions">Club members only</p></div><div class="pay"><p class="price">Price today: '
+            f"<b><i>₪</i>10<sup>.00</sup></b></p>{mark(CODE)}</div></div>") in body
+    assert words.reason(found) == words.NO_LOWER == "The sale price is no lower than the regular price."
+    assert _label(body)[0] == "no-deal" and body.count('<div class="tag') == 1
     assert "DEAL ·" not in body and "Usually ₪" not in body and "It's been" not in body and "Only ₪" not in body
-    assert _history(body) == render_chart(found, DAY) and f"today ₪{deal}" in body
-    assert f'<p class="fact">{last_low}</p><p class="fact">On sale on 0 of the 90 days before today.</p>' in body
+    assert _history(body) == render_chart(found, DAY) and "today ₪10.00" in body
+    assert ('<p class="fact">Last this low before this sale: 19 November, at ₪10.00.</p>'
+            '<p class="fact">On sale on 0 of the 90 days before today.</p>') in body
     fold = _fold(body)
-    assert "Listed price ₪10.00, before promotions" in fold and f"Deal price ₪{deal} per unit" in fold
-    narrow = call == "few_stores"
-    assert ("5 of 20 list it" in fold, "18 of 20 list it" in fold) == (narrow, not narrow)
-    assert (last_across(DEAL, back(1)) in fold) is narrow       # listed but not across the column today
+    assert "Listed price ₪10.00, before promotions" in fold and "Deal price ₪10.00 per unit" in fold
+    assert "18 of 20 list it" in fold and last_across(DEAL, back(1)) not in fold
     (row,) = NAV.findall(page)
     assert (f'<a data-column="{DEAL}" href="#c-{DEAL}" class="badge no-deal">Shufersal Deal<i> · </i>'
-            f'<span class="cost"><strong>₪{deal}</strong><i> · </i><small>Club members only</small></span>'
+            '<span class="cost"><strong>₪10.00</strong><i> · </i><small>Club members only</small></span>'
             "<i> · </i><b>NO DEAL</b></a>") in row
     shown = _badge_of(page, DEAL)
-    assert _prices(shown) == [_price_today(body)] == [f"₪{deal}"]
-    assert _read(shown) == words.short_badge(found) == f"Shufersal Deal · ₪{deal} · Club members only · NO DEAL"
+    assert _prices(shown) == [_price_today(body)] == ["₪10.00"]
+    assert _read(shown) == words.short_badge(found) == "Shufersal Deal · ₪10.00 · Club members only · NO DEAL"
+
+
+@pytest.mark.parametrize("price, known, shade, said, why", [
+    ("7.00", 1, "deal-2", "At Shufersal Deal: <b>DEAL · ₪3.00 off</b>", "Usually ₪10.00, sales included (90 days tracked)."),
+    ("9.50", 1, "no-deal", "At Shufersal Deal: <b>NO DEAL</b>", "Only ₪0.50 below its usual ₪10.00 (90 days tracked)."),
+    ("10.00", 1, "no-deal", "At Shufersal Deal: <b>NO DEAL</b>", words.NO_LOWER),
+    ("7.00", 0, "none", "New today: no price history yet.", None)])
+def test_a_product_at_few_stores_says_so_under_its_verdict(price, known, shade, said, why):
+    """q99 (docs/few-stores.md, "The words on the page"): a product fewer than half the store type's stores list today,
+    5 of 20, has the label its price gives it, a deal's, a no deal's or a plain line's, and one line more, after the
+    reason and the conditions and before the coming sale: how many of the stores sell it. The same product at most
+    stores has the same label without the line."""
+    pair = _pair(DEAL, _listed("10.00") if known else {DAY: "10.00"}, on=[DAY], next_start=DAY + timedelta(days=9),
+                 promotions=[_struct(price, restrictions=["club"])])
+    head = f'<p class="verdict">{said}</p>' + (f'<p class="reason">{why}</p>' if why else "")
+    line, coming = "<p>Only 5 of 20 Shufersal Deal stores sell it.</p>", "<p>A sale starts on 29 November</p>"
+    for found, middle in ((_narrow(pair), line), (pair, "")):
+        page = _render(_covered({DEAL: "שם"}), {DEAL: found})
+        assert _label(_sections(page)[DEAL])[:2] == (shade, f'{head}<p class="conditions">Club members only</p>{middle}{coming}')
+        assert page.count("stores sell it") == bool(middle)            # once in the part, never in the badge row
 
 
 def test_a_no_deal_that_fails_s9_sits_after_the_savings_and_before_the_lines():
     """The badge row's order (q79): a NO DEAL of a sale that fails S9 has no saving, so it follows every deal and no
     deal ranked by its saving, the lowest included, and goes before every badge without a verdict, whatever their
     COLUMNS order: here no sale at Carrefour City and a sale at some stores at Shufersal Sheli about Shufersal Deal's
-    product at 5 of its 20 stores, after Rami Levy's no deal of a saving below ₪0.00."""
+    product on sale at its listed price, after Rami Levy's no deal of a saving below ₪0.00. A deal at few stores stands
+    by its saving like any other (q99): Osher Ad's ₪3.00 at 5 of its 20 stores, before Carrefour Market's ₪2.00 at
+    most of its own."""
     pairs = {CITY: _pair(CITY, _listed("9.00")),
+             MARKET: _pair(MARKET, _listed("10.00"), promotions=[_struct("8.00")]),
+             OSHER: _narrow(_pair(OSHER, _listed("10.00"), promotions=[_struct("7.00")], on=[DAY])),
              RAMI: _pair(RAMI, _listed("10.00"), promotions=[_struct("10.50")]),
-             DEAL: _narrow(_pair(DEAL, _listed("10.00"), promotions=[_struct("7.00")], on=[DAY])),
+             DEAL: _pair(DEAL, _listed("10.00"), promotions=[_struct("10.00")], on=[DAY]),
              SHELI: _pair(SHELI, _listed("9.00"), promotions=[_struct("7.00", wide=False)])}
     pairs[RAMI] = replace(pairs[RAMI], points={**pairs[RAMI].points, DAY: replace(pairs[RAMI].points[DAY],
                                                                                     listed=Decimal("11.00"))})
     verdicts = _verdicts(pairs, _days())
-    assert [verdicts[key].call for key in (RAMI, DEAL, CITY, SHELI)] == ["no_deal", "few_stores", "no_sale",
-                                                                      "some_stores"]
-    assert verdicts[RAMI].saving < 0
+    assert [verdicts[key].call for key in (OSHER, MARKET, RAMI, DEAL, CITY, SHELI)] == [
+        "deal", "deal", "no_deal", "same_price", "no_sale", "some_stores"]
+    assert [verdicts[key].sold_at for key in (OSHER, MARKET, DEAL)] == [(5, 20), None, None]
+    assert [str(verdicts[key].saving) for key in (OSHER, MARKET)] == ["3.00", "2.00"] and verdicts[RAMI].saving < 0
     (row,) = NAV.findall(_render(_covered({column: "שם" for column in pairs}), pairs))
     assert [(key, shade) for key, _, shade, _ in BADGE.findall(row)] == [
-        (RAMI, "no-deal"), (DEAL, "no-deal"), (CITY, "none"), (SHELI, "none")]
+        (OSHER, "deal-2"), (MARKET, "deal-1"), (RAMI, "no-deal"), (DEAL, "no-deal"), (CITY, "none"), (SHELI, "none")]
 
 
 @pytest.mark.parametrize("call", ["too_few", "not_sold"])
@@ -1189,8 +1207,8 @@ def test_p7_p8_and_p9_are_gone():
 # The badge's class
 
 def test_the_badge_class():
-    """S5's shade of a deal, no deal's class, a sale that fails S9 too (q79), and none for every call without a
-    verdict."""
+    """S5's shade of a deal, at few stores too (q99), no deal's class, a sale that fails S9 too (q79), and none for
+    every call without a verdict."""
     days = _days()
     shades = {}
     for usual, price in (("5.00", "4.00"), ("5.00", "2.01"), ("5.00", "2.00"), ("10.00", "5.00"), ("5.00", "4.01")):
@@ -1203,9 +1221,9 @@ def test_the_badge_class():
         assert product.badge_class(_verdicts(pairs, column_days)[DEAL]) == "none"
     narrow = _narrow(_pair(DEAL, _listed("10.00"), promotions=[_struct("7.00")]))
     level = _pair(DEAL, _listed("10.00"), promotions=[_struct("10.00")])
-    for pair, call in ((narrow, "few_stores"), (level, "same_price")):
+    for pair, call, shade in ((narrow, "deal", "deal-2"), (level, "same_price", "no-deal")):
         found = _verdicts({DEAL: pair}, days)[DEAL]
-        assert (found.call, product.badge_class(found)) == (call, "no-deal")
+        assert (found.call, product.badge_class(found)) == (call, shade)
 
 
 # The shell

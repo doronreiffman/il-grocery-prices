@@ -105,20 +105,21 @@ and the summary: each chain whose promotions could not be read, by the extractio
 (a)); each stored scores file whose rows differ from this run's, kept and published as the record, with both SHA-256s;
 the days that went out of the read's reach this morning (Task 19's ruling); a word manifest over its cap, the empty one
 published in its place ("words: the manifest is 151,204 bytes, over 150,000: today's search only", the product-names
-plan's call 28); the store types whose count of weighed products fell to none today after the latest earlier day of
-the read with a record and a count had one or more, in one line, each with that count and its day ("weighed: none
-marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08", q81 W6: docs/weighed-prices.md); Rami
-Levy's store copies of promotions left out for a RewardType 6 link, the first morning they pass 5, with the latest
-earlier count and its day ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 (1
-on 2026-12-25): a deal may be leaving its pages", q92: `shopper.history.gifts_passed`); the model's names' alerts, each
-a line (`shopper.release`: a release not used and why, the archive's names/ not read, the products without an English
-name passing 1,000, those with one falling); and a line for each chain whose latest store list is 8 days before
-the day, the first morning it is more than a week old, naming the list's day and the day the site stops updating if no
-newer one is stored (q96: `_old_store_lists`). When anything fails it pings `/fail` with the error's name and text,
-MorningNotChecked included. A /fail body is cut to its first 100,000 bytes of UTF-8, since healthchecks.io keeps the
-first 100 kB of a body; a character the cut would split is dropped. An event refused as bad (ValueError) sends no ping.
-A ping that fails is logged as a warning naming its kind (start, success or fail) and the run goes on: its outcome
-never hangs on healthchecks.io. The ping URL is a secret: no part of it reaches the log, the error's text included.
+plan's call 28); the store types whose count of weighed products fell to none today, or to under half (q83), from the
+latest earlier day of the read with a record and a count, in one line, those at none first, each with that count and
+its day, and today's count too when under half ("weighed: none marked today at Osher Ad, 98 on 2026-12-07; 30 marked
+today at Rami Levy, under half the 412 on 2026-12-08", q81 W6: docs/weighed-prices.md); Rami Levy's store copies of
+promotions left out for a RewardType 6 link, the first morning they pass 5, with the latest earlier count and its day
+("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 (1 on 2026-12-25): a deal may
+be leaving its pages", q92: `shopper.history.gifts_passed`); the model's names' alerts, each a line (`shopper.release`:
+a release not used and why, the archive's names/ not read, the products without an English name passing 1,000, those
+with one falling); and a line for each chain whose latest store list is 8 days before the day, the first morning it is
+more than a week old, naming the list's day and the day the site stops updating if no newer one is stored (q96:
+`_old_store_lists`). When anything fails it pings `/fail` with the error's name and text, MorningNotChecked included. A
+/fail body is cut to its first 100,000 bytes of UTF-8, since healthchecks.io keeps the first 100 kB of a body; a
+character the cut would split is dropped. An event refused as bad (ValueError) sends no ping. A ping that fails is
+logged as a warning naming its kind (start, success or fail) and the run goes on: its outcome never hangs on
+healthchecks.io. The ping URL is a secret: no part of it reaches the log, the error's text included.
 
 The extract mode never pings. A chain whose prices extraction failed, or whose run Lambda killed (memory over the
 function's, or the timeout: then nothing goes up), shows in the site run as a missing table, unless an earlier run of
@@ -472,8 +473,11 @@ def _alerts(outcome) -> list[str]:
         alerts.append(f"words: the manifest is {outcome.words.manifest:,} bytes, over {MANIFEST_MAX:,}: today's search "
                       "only")
     if outcome.stopped:
-        alerts.append("weighed: none marked today at " + "; ".join(
-            f"{BY_KEY[key].name}, {count} on {seen.isoformat()}" for key, (count, seen) in outcome.stopped.items()))
+        none = [f"{BY_KEY[key].name}, {before} on {seen.isoformat()}"
+                for key, (count, before, seen) in outcome.stopped.items() if count == 0]
+        half = [f"{count} marked today at {BY_KEY[key].name}, under half the {before} on {seen.isoformat()}"   # q83
+                for key, (count, before, seen) in outcome.stopped.items() if count > 0]
+        alerts.append("weighed: " + "; ".join((["none marked today at " + "; ".join(none)] if none else []) + half))
     for slug, (count, before) in outcome.gifts_passed.items():
         earlier = "no earlier count" if before is None else f"{before[0]} on {before[1].isoformat()}"
         alerts.append(f"gifts: {slug}: {count} store copies of promotions left out for RewardType 6 today, over "

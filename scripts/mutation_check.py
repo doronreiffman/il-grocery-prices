@@ -545,6 +545,9 @@ RUNNER_LINK = ("tests/test_scripts.py",
                [_R + "test_the_runner_refuses_a_path_that_leaves_the_test_s_folder_through_a_link"])
 RUNNER_MACHINE = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_system_folder_that_holds_an_aws"])
 RUNNER_GIVEN = ("tests/test_scripts.py", [_R + "test_the_runner_refuses_a_path_or_home_of_the_test_s_own"])
+RUNNER_LISTED = ("tests/test_scripts.py",
+                 [_R + "test_the_runner_refuses_a_variable_outside_its_list_before_the_script_runs"])
+RUNNER_NONE = ("tests/test_scripts.py", [_R + "test_a_variable_a_test_gives_as_none_is_left_out"])
 _RUNNER_INSIDE = ('    assert path.resolve().is_relative_to(tmp_path.resolve()), '
                   'f"{path} is not a copy made in {tmp_path}"\n')
 _RUNNER_COPY = '    path = script if isinstance(script, Path) else _copy(tmp_path, script, None)\n' + _RUNNER_INSIDE
@@ -803,13 +806,14 @@ _SYNC_ARCHIVE_COMMENT = ("# The archive bucket from the collector stack's output
                          "# site stack's: a read that fails, or a name that is not the stack's archive bucket's, stops the sync.\n")
 
 # The stricter deal row (q79: docs/honest-verdicts.md, sections 4 and 6): the store pages' count must catch a sale
-# that fails S9 left out of M; the golden dbt build must catch the first day's wide test lost on its U11 row; the
-# product pages must catch a sale at the listed price shown as a plain line.
+# that fails S9 left out of M; the golden dbt build, both first days at its first page day, must catch the test on the
+# number of stores kept past its last day on its U11 row (q99), and a row that fails S9 dropped; the product pages
+# must catch a sale at the listed price shown as a plain line.
 VERDICT_FOR_SHOP_BUILD = ("src/shopper/verdict.py", ["tests/test_shop_build.py"])
 VERDICT_FOR_SHOP_PRODUCT = ("src/shopper/verdict.py", ["tests/test_product.py"])
 DBT_PRODUCT_DEALS_FOR_GOLDEN = ("dbt/models/marts/product_deals.sql", ["tests/test_dbt_golden.py"])
 # The fix wave of q79 and q78 (the whole-branch review's deferred minor 1): exactly half the stores is enough, B6's
-# `>=` where it lives, as S9's first test reads it.
+# `>=` where it lives, as the counts of a product few stores sell read it (q99).
 RULES_FOR_SHOP_VERDICT = ("src/basket/rules.py", ["tests/test_verdict.py"])
 
 # A kilogram's price says so (q81: docs/weighed-prices.md)
@@ -3601,11 +3605,11 @@ MUTATIONS = {
     "a store page listing another store type's rows (q33 front)": (SHOP_BUILD, 'if row.column == column.key)),', 'if row.column.split("-")[0] == column.key.split("-")[0])),'),
     'the list cut at 10 (q33 front)': (SHOP_PAGES, '    return front.rows[:FRONT_LIMIT]\n', '    return front.rows[:10]\n'),
     'a promotion-hole day listing deals (q33 front)': (SHOP_PAGES, '    if not today.record or today.promo_hole:\n        return ()', '    if not today.record:\n        return ()'),
-    "the headline's N from the shown rows (q33 front)": (SHOP_PAGES, '{_lead(front, today)}', '{_lead(StoreFront(column, front.ready, shown, front.checked, front.days, front.promotions, front.products), today)}'),
+    "the headline's N from the shown rows (q33 front)": (SHOP_PAGES, '{_lead(front, today)}', '{_lead(StoreFront(column, front.ready, shown, len(shown), front.checked, front.days, front.promotions, front.products), today)}'),
     'the fold-out without the ALWAYS note (q33 front)': (SHOP_PAGES, '            f\'<p class="note">{text(ALWAYS_SENTENCE)}</p>\'\n', ''),
     'the fold-out naming every chain marking none (q33 front)': (SHOP_PAGES, 'marked_none([found for found in marking_none if found == slug])', 'marked_none(marking_none)'),
     'checked counted below the bar (q33 front)': (SHOP_BUILD, '            self.checked[key] += checked(judged, pair, self.column_days, self.day)\n', '            self.checked[key] += judged.counting\n'),
-    'a no deal counted in N (q33 front)': (SHOP_BUILD, '            if on_list(judged, pair, self.column_days, self.day):\n', '            if checked(judged, pair, self.column_days, self.day):\n'),
+    'a no deal counted in N (q33 front)': (SHOP_BUILD, '            self.deals[key] += counted_deal(judged, pair, self.column_days, self.day)\n', '            self.deals[key] += checked(judged, pair, self.column_days, self.day)\n'),
     "a store type's promotion counted once a product (q33 front)": (SHOP_BUILD, '{struct["promotion_id"] for struct in listed}', '{(pair.code, struct["promotion_id"]) for struct in listed}'),
     'the fold-out without where the conditions come from (q33 front)': (SHOP_PAGES, '<p>{text(SPEND_NOTE)}</p><p>{text(CONDITIONS_NOTE)}</p>{story}', '<p>{text(SPEND_NOTE)}</p>{story}'),
     "the fold-out not saying the conditions are the chain's fields (q33 front)": (SHOP_PAGES, 'CONDITIONS_NOTE = f"The conditions beside each deal are {FROM_FIELDS}; {FINE_PRINT}."', 'CONDITIONS_NOTE = f"The conditions beside each deal are {FINE_PRINT}."'),
@@ -3635,11 +3639,11 @@ MUTATIONS = {
     'the hiring links with dots (q36 front)': (SHOP_PAGES, '    links = " ".join(f\'<a href="{escape(href)}">{text(label)}</a>\' for label, href in HIRING)\n', '    links = " · ".join(f\'<a href="{escape(href)}">{text(label)}</a>\' for label, href in HIRING)\n'),
     "the store title's last word off the label (q36 front)": (SHOP_PAGES, '{text(asked)} <span class="yes">{text(last)}</span></h1>', '{text(asked)} {text(last)}</h1>'),
     "the headline's numbers not bold (q36 front)": (SHOP_PAGES, '        said = said.replace(numbers, f"<b>{numbers}</b>", 1)\n', ''),
-    "a hole's figures set in bold as the headline's (q36 front)": (SHOP_PAGES, '    if said == text(headline(front.column, len(front.rows), front.checked, front.days)):\n', '    if True:\n'),
+    "a hole's figures set in bold as the headline's (q36 front)": (SHOP_PAGES, '    if said == text(headline(front.column, front.deals, front.checked, front.days)):\n', '    if True:\n'),
     'a row badge naming its store type (q36 front)': (SHOP_PAGES, '{text(verdict_words(found))}</span>{said}</td>', '{text(badge(found))}</span>{said}</td>'),
     'a table row without its role (q36 front)': (SHOP_PAGES, '<tr data-column="{row.column}"{marks} role="row">', '<tr data-column="{row.column}"{marks}>'),
     'a cell without its role (q36 front)': (SHOP_PAGES, '            f\'<td role="cell">{text(price_text(found, found.usual))}</td></tr>\')\n', '            f\'<td>{text(price_text(found, found.usual))}</td></tr>\')\n'),
-    'the root without the fronts (q36 front)': (SHOP_BUILD, '"index.html": render_root(day, shown_by, fronts, history.column_days),', '"index.html": render_root(day, shown_by, {key: StoreFront(key, False, (), 0, 0, 0, 0) for key in fronts}, history.column_days),'),
+    'the root without the fronts (q36 front)': (SHOP_BUILD, '"index.html": render_root(day, shown_by, fronts, history.column_days),', '"index.html": render_root(day, shown_by, {key: StoreFront(key, False, (), 0, 0, 0, 0, 0) for key in fronts}, history.column_days),'),
     "the site-day rows not the page's (q33 siteday)": (SHOP_SITEDAY, '"rows": [_row(row) for row in shown_rows(front, today)]}}', '"rows": [_row(row) for row in front.rows]}}'),
     "a revision dropping a column's numbers (q33 siteday)": (SHOP_SITEDAY, 'for key, block in previous["columns"].items()}}', 'for key, block in previous["columns"].items() if block["front"]["deals"]}}'),
     'a revision of a day published before the store pages keeping nothing (q33 siteday)': (SHOP_SITEDAY, '        return {"counts": previous["counts"]}\n', '        return {}\n'),
@@ -4841,9 +4845,9 @@ MUTATIONS = {
         RUNNER_MACHINE,
         '    assert shutil.which("aws", path=SYSTEM_PATH) is None, f"{SYSTEM_PATH} holds an aws"\n', ''),
     "PATH taken from the test's own variables (q56 runner)": (
-        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"HOME"}'),
+        RUNNER_GIVEN, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() - TESTS_MAY_GIVE - {"PATH"}'),
     "HOME taken from the test's own variables (q56 runner)": (
-        RUNNER_GIVEN, 'env.keys() & {"PATH", "HOME"}', 'env.keys() & {"PATH"}'),
+        RUNNER_GIVEN, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() - TESTS_MAY_GIVE - {"HOME"}'),
     # q57: the tests' run ids counted, not random; the basket and site build commands' clocks given to them
     "a test's run ids not counted from 0001, the per-test patch removed (q57 times)": (
         CONFTEST, '    monkeypatch.setattr(collector.run, "secrets", _Count(1))\n', "    pass\n"),
@@ -6771,29 +6775,26 @@ MUTATIONS = {
     "the fold-out's marker taken away by its list style (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{list-style:none;padding:.85rem 0;"),
     "the fold-out's heading made a block, so its marker goes (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary{display:block;padding:.85rem 0;"),
     "the fold-out's focus ring taken off (q62 seam)": (LOOK, "summary{padding:.85rem 0;", "summary:focus-visible{outline:0}\nsummary{padding:.85rem 0;"),
-    # The stricter deal row (q79: docs/honest-verdicts.md, section 4): S9's two tests, their order, their calls and M;
+    # The stricter deal row (q79: docs/honest-verdicts.md, section 4): S9's price test, its order and its call (its
+    # other test, on the number of stores, went with q99: the (q99 verdicts) entries at the end), and M;
     # the two lines and the fold-out's rule; S4, the front page's list and the dated note; and the dbt layer's two
     # tests from the first day, which the code's constant names
-    'a product at fewer than half the stores judged (q79 verdicts)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n', ''),
     'exactly half the stores not enough (q79 verdicts)': (RULES_FOR_SHOP_VERDICT, '    return listing * 2 >= with_file', '    return listing * 2 > with_file'),
-    'a sale at the listed price judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price > Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n'),
-    'a sale one agora under the listed price not judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price >= Decimal(money(point.listed)) - Decimal("0.01"):                 # S9, 2: equal is not lower, as shown\n'),
-    'the price test on the exact price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n'),
-    'the price test on the exact listed price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n', '    if today_price >= point.listed:                 # S9, 2: equal is not lower, as shown\n'),
-    'new today said before sold at some stores only (q79 verdicts)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n', '    if not any(seen < day for seen in pair.points):\n        return _judged("new", column, days, today_price, best, on_sale_today)\n    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n'),
-    'a product not judged given a usual price (q79 verdicts)': (SHOP_VERDICT, '        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n', '        return _judged("few_stores", column, days, today_price, best, on_sale_today, today_price, Decimal("0.00"),\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n'),
-    'a sale at the listed price given a usual price (q79 verdicts)': (SHOP_VERDICT, '        return _judged("same_price", column, days, today_price, best, on_sale_today)\n', '        return _judged("same_price", column, days, today_price, best, on_sale_today, today_price, Decimal("0.00"))\n'),
-    'a product at fewer than half the stores judged, in the golden (q79 verdicts)': (VERDICT_FOR_SHOP_GOLDEN, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n', ''),
-    'S4 without the two lines (q79 verdicts)': (SHOP_PAGES, '         f"\\"{NO_VERDICT[\'no_sale\']}\\"; with one counting, No deal when fewer than half the column\'s stores with a "\n         f"price file list the product (P1), its reason how many do (\\"{sold_at(\'carrefour-city\', 20, 74)}\\"), else "\n         f"No deal when today\'s price is not below the listed price, both as shown (\\"{NO_LOWER}\\"); "\n', '         f"\\"{NO_VERDICT[\'no_sale\']}\\"; "\n'),
-    'S4 without the dated note (q79 verdicts)': (SHOP_PAGES, '         f"half the days tracked; \\"{NO_VERDICT[\'no_history\']}\\" when no day tracked has a day price. "\n         f"{judged}"),\n', '         f"half the days tracked; \\"{NO_VERDICT[\'no_history\']}\\" when no day tracked has a day price."),\n'),
+    'a sale at the listed price judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if today_price > Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n'),
+    'a sale one agora under the listed price not judged (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if today_price >= Decimal(money(point.listed)) - Decimal("0.01"):                 # S9: equal is not lower, as shown\n'),
+    'the price test on the exact price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n'),
+    'the price test on the exact listed price, not the figure shown (q79 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if today_price >= point.listed:                 # S9: equal is not lower, as shown\n'),
+    'a sale at the listed price given a usual price (q79 verdicts)': (SHOP_VERDICT, '        return _judged("same_price", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n', '        return _judged("same_price", column, days, today_price, best, on_sale_today, today_price, Decimal("0.00"), sold_at)\n'),
+    'S4 without its line on the stores (q99 words)': (SHOP_PAGES, '         "When a promotion counts today and fewer than half the column\'s stores with a price file list the product "\n         "(P1), the product page also says how many do, under the verdict or the plain line "\n         f"(\\"{sold_at(\'carrefour-city\', 20, 74)}\\"); that changes no verdict. "\n', ''),
+    'S4 without the dated note (q79 verdicts)': (SHOP_PAGES, 'that changes no verdict. "\n         f"{judged}"),\n', 'that changes no verdict."),\n'),
     "the front page's list without the dated note (q79 verdicts)": (SHOP_PAGES, '         f"rests on. {judged} {before} On a day with too "\n', '         f"rests on. On a day with too "\n'),
     "the method page's note without its day (q79 verdicts)": (SHOP_PAGES, '    return (f"From {day}, a sale is a Deal', '    return (f"A sale is a Deal'),
     "the method page's note dated by hand, not by the constant (q79 verdicts)": (SHOP_PAGES, '    day = _day(JUDGED_FROM)\n', '    day = "10 December 2026"\n'),
-    'a product at fewer than half the stores counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown) as judged\n"),
-    'a sale at the listed price counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price <= d.listed_shown) as judged\n"),
-    'the stricter rule applied before its first day (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", '        (d.wide and d.sale_price < d.listed_shown) as judged\n'),
-    'the stricter rule from the day after its first (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day <= date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n"),
-    'a product at fewer than half the stores counted, in the golden (q79 verdicts)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown) as judged\n"),
+    'a product at fewer than half the stores counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or (d.sale_price < d.listed_shown) as judged\n"),
+    'a sale at the listed price counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price <= d.listed_shown) as judged\n"),
+    'the stricter rule applied before its first day (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    'the stricter rule from the day after its first (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day <= date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    'the old test kept past its last day, in the golden (q99 dbt)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or (d.wide and d.sale_price < d.listed_shown) as judged\n"),
     "the first day not the code's (q79 verdicts)": (DBT_PROJECT, 'judged_from: "2026-12-10"', 'judged_from: "2026-12-11"'),
     # The headline's words and basis (q78: docs/honest-verdicts.md, section 3): "products on sale" and its days, the
     # store type's days tracked; the root's label and the fold-out's count line; S6 before this sale, S7's, in the
@@ -6802,7 +6803,7 @@ MUTATIONS = {
     'the headline without its days (q78 headline)': (SHOP_WORDS, '{verb}. {_based(days)}"', '{verb}."'),
     'one product on sale said as many (q78 headline)': (SHOP_WORDS, 'verb = "is actually a deal" if deals == 1 else', 'verb = "is actually a deal" if checked == 1 else'),
     'one day of prices said as many (q78 headline)': (SHOP_WORDS, 'return f"Based on {days:,} {_plural(days, \'day\', \'days\')} of prices."', 'return f"Based on {days:,} days of prices."'),
-    "the lead line's days not the front's (q78 headline)": (SHOP_WORDS, '    return headline(front.column, len(front.rows), front.checked, front.days)', '    return headline(front.column, len(front.rows), front.checked, front.checked)'),
+    "the lead line's days not the front's (q78 headline)": (SHOP_WORDS, '    return headline(front.column, front.deals, front.checked, front.days)', '    return headline(front.column, front.deals, front.checked, front.checked)'),
     'a day with promotions unread counted (q78 headline)': (SHOP_VERDICT, '               and found.record and not found.promo_hole)', '               and found.record)'),
     'today counted (q78 headline)': (SHOP_VERDICT, 'for back in range(1, READ_DAYS + 1)', 'for back in range(0, READ_DAYS + 1)'),
     'a day past the 90 counted (q78 headline)': (SHOP_VERDICT, 'for back in range(1, READ_DAYS + 1)', 'for back in range(1, READ_DAYS + 2)'),
@@ -6811,7 +6812,7 @@ MUTATIONS = {
     "the root label's noun left as promotions (q78 headline)": (SHOP_WORDS, 'return f"{count:,}", "on sale today"', 'return f"{count:,}", "promotions today"'),
     "the fold-out's count line without M (q78 headline)": (SHOP_WORDS, '    return (f"{said} {checked:,} of those products', '    return said or (f"{said} {checked:,} of those products'),
     "the fold-out's M on a page whose headline states none (q78 headline)": (SHOP_PAGES, 'front.products, checked_shown(front, today)))', 'front.products, front.checked))'),
-    "the method page's headline in the old words (q78 headline)": (SHOP_PAGES, '"products on sale are actually deals. Based on D days of prices.\\", N is every product listed, shown or not, "', '"promotions are actually deals.\\", N is every product listed, shown or not, "'),
+    "the method page's headline in the old words (q78 headline)": (SHOP_PAGES, '"products on sale are actually deals. Based on D days of prices.\\", N is every product whose verdict there is "', '"promotions are actually deals.\\", N is every product whose verdict there is "'),
     'last this low inside this sale (q78 headline)': (SHOP_VERDICT, 'else [found for found in before if found.price is not None and found.price <= today_price])', 'else [found for found in days if found.price is not None and found.price <= today_price])'),
     'this sale cut at a day not tracked (q78 headline)': (SHOP_VERDICT, '        while start and days[start - 1].on_sale:\n', '        while start and days[start - 1].on_sale and (start == len(days) or days[start].day - days[start - 1].day == timedelta(days=1)):\n'),
     'the days before a sale used with no sale today (q78 headline)': (SHOP_VERDICT, '    if on_sale_today:\n', '    if True:\n'),
@@ -6830,11 +6831,10 @@ MUTATIONS = {
     "the method page's start time not the code's (q78 headline)": (SHOP_PAGES, 'starts at {RUN_START} Israel time', 'starts at 12:33 Israel time'),
     "the method page's arrival line not the header's (q78 headline)": (SHOP_PAGES, 'page\'s header says when the new prices come: \\"{ARRIVAL}\\""),', 'page\'s header says when the new prices come: \\"New prices every day around 12:45.\\""),'),
     # The fix wave of q79 and q78 (the whole-branch review, with the owner's rulings of 8 December 2026): the S6 line
-    # before this sale never says "tracked"; S9's own order; the dated note in full once; a page may still show the
+    # before this sale never says "tracked"; the dated note in full once; a page may still show the
     # day before; and the four rules the review found with a test and no planted bug
     'the before-this-sale line calling its days tracked (q79 fix)': (SHOP_WORDS, 'equal = _days if found.on_sale_today else _tracked', 'equal = _tracked'),
     'one day before this sale said as days (q79 fix)': (SHOP_WORDS, '    return f"{count} {_plural(count, \'day\', \'days\')}"\n', '    return f"{count} days"\n'),
-    'the same-price line before sold at some stores only (q79 fix)': (SHOP_VERDICT, '    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n        return _judged("same_price", column, days, today_price, best, on_sale_today)\n', '    if today_price >= Decimal(money(point.listed)):                 # S9, 2: equal is not lower, as shown\n        return _judged("same_price", column, days, today_price, best, on_sale_today)\n    if not point.wide:                                              # S9, 1: fewer than half the stores list it\n        return _judged("few_stores", column, days, today_price, best, on_sale_today,\n                       sold_at=(point.listing, today.with_file))      # as the fold-out counts them\n'),
     'the dated note in full in S4 again (q79 fix)': (SHOP_PAGES, '         f"{judged}"),\n', '         f"{judged} {before}"),\n'),
     'the method page saying every page shows the day before (q79 fix)': (SHOP_PAGES, 'Until it ends, a page may still show the day before,', 'Until it ends, every page shows the day before,'),
     "a day with too few files counted in the headline's days (q79 fix)": (SHOP_VERDICT, '               and found.record and not found.promo_hole)', '               and not found.promo_hole)'),
@@ -6842,36 +6842,36 @@ MUTATIONS = {
     'what D is on the method page left as any days (q79 fix)': (SHOP_PAGES, "(S4), and D the store type's days ", '(S4), and D the days '),
     "the method page's limit written by hand (q79 fix)": (SHOP_PAGES, 'f"{RUN_LIMIT} at most.', 'f"15 at most.'),
     # A sale that fails S9 is a NO DEAL with its reason (q79: docs/honest-verdicts.md, section 6, the owner's ruling
-    # after reading the built pages): in M and never in N; the reason's counts and the owner's words; NO DEAL in every
+    # after reading the built pages): in M and never in N; the owner's words, and the few-stores counts and words, a
+    # line of its own since q99 and no longer a reason; NO DEAL in every
     # badge and on the yellow label, after the savings in the badge row; the front page's label "3,659 on sale
     # today"; the fold-out's rules, the method page's S4, M and dated note; and the dbt layer's no deal row
     'a sale that fails S9 left out of M (q79 no deal)': (SHOP_VERDICT, '    return found.counting and passes_bar(pair, column_days, day)\n', '    return found.counting and found.call not in FAILS_S9 and passes_bar(pair, column_days, day)\n'),
     'a sale that fails S9 left out of M on the store page (q79 no deal)': (VERDICT_FOR_SHOP_BUILD, '    return found.counting and passes_bar(pair, column_days, day)\n', '    return found.counting and found.call not in FAILS_S9 and passes_bar(pair, column_days, day)\n'),
     'a sale that fails S9 left out of M, in the golden (q79 no deal)': (VERDICT_FOR_SHOP_GOLDEN, '    return found.counting and passes_bar(pair, column_days, day)\n', '    return found.counting and found.call not in FAILS_S9 and passes_bar(pair, column_days, day)\n'),
     'a sale that fails S9 listed (q79 no deal)': (SHOP_VERDICT, '    return found.call == "deal" and passes_bar(pair, column_days, day)\n', '    return found.call in ("deal", *FAILS_S9) and passes_bar(pair, column_days, day)\n'),
-    'the few-stores reason counting the included stores (q79 no deal)': (SHOP_VERDICT, 'sold_at=(point.listing, today.with_file))', 'sold_at=(point.listing, today.included))'),
-    'the few-stores reason counting the counted stores (q79 no deal)': (SHOP_VERDICT, 'sold_at=(point.listing, today.with_file))', 'sold_at=(point.listing, today.counted))'),
-    'the few-stores reason counting the stores carrying the promotion (q79 no deal)': (SHOP_VERDICT, 'sold_at=(point.listing, today.with_file))', 'sold_at=(best["stores"], today.with_file))'),
-    'a sale at the listed price shown as a plain line (q79 no deal)': (VERDICT_FOR_SHOP_PRODUCT, 'NO_DEAL_CALLS = ("no_deal", *FAILS_S9)', 'NO_DEAL_CALLS = ("no_deal", "few_stores")'),
+    'the few-stores reason counting the included stores (q79 no deal)': (SHOP_VERDICT, 'sold_at = None if point.wide else (point.listing, today.with_file)', 'sold_at = None if point.wide else (point.listing, today.included)'),
+    'the few-stores reason counting the counted stores (q79 no deal)': (SHOP_VERDICT, 'sold_at = None if point.wide else (point.listing, today.with_file)', 'sold_at = None if point.wide else (point.listing, today.counted)'),
+    'the few-stores reason counting the stores carrying the promotion (q79 no deal)': (SHOP_VERDICT, 'sold_at = None if point.wide else (point.listing, today.with_file)', 'sold_at = None if point.wide else (best["stores"], today.with_file)'),
+    'a sale at the listed price shown as a plain line (q79 no deal)': (VERDICT_FOR_SHOP_PRODUCT, 'NO_DEAL_CALLS = ("no_deal", *FAILS_S9)', 'NO_DEAL_CALLS = ("no_deal",)'),
     'a sale that fails S9 given no verdict words (q79 no deal)': (SHOP_WORDS, '    if found.call in NO_DEAL_CALLS:\n        return "NO DEAL"\n', '    if found.call == "no_deal":\n        return "NO DEAL"\n'),
     'a sale that fails S9 said as a plain line in the badge row (q79 no deal)': (SHOP_WORDS, '    if found.call in ("deal", *NO_DEAL_CALLS):\n        return verdict_words(found)\n', '    if found.call in ("deal", "no_deal"):\n        return verdict_words(found)\n'),
     "the few-stores reason not the owner's words (q79 no deal)": (SHOP_WORDS, 'return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "', 'return (f"{listing:,} of {with_file:,} {BY_KEY[column].name} stores "'),
     "the few-stores reason without the store type's name (q79 no deal)": (SHOP_WORDS, 'return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "', 'return (f"Only {listing:,} of {with_file:,} stores "'),
     'one store said as many in the few-stores reason (q79 no deal)': (SHOP_WORDS, 'f"{_plural(listing, \'sells\', \'sell\')} it.")', 'f"sell it.")'),
     "the same-price reason not the owner's words (q79 no deal)": (SHOP_WORDS, 'NO_LOWER = "The sale price is no lower than the regular price."', 'NO_LOWER = "The sale takes nothing off today\'s price."'),
-    'the two reasons swapped (q79 no deal)': (SHOP_WORDS, '    if found.call == "few_stores":\n        return sold_at(found.column, *found.sold_at)\n    if found.call == "same_price":\n        return NO_LOWER\n', '    if found.call == "same_price":\n        return sold_at(found.column, *found.sold_at)\n    if found.call == "few_stores":\n        return NO_LOWER\n'),
     'the root label said as products again (q79 no deal)': (SHOP_WORDS, 'return f"{count:,}", "on sale today"', 'return f"{count:,}", _plural(count, "product on sale today", "products on sale today")'),
-    "the fold-out's deal rule without the two tests (q79 no deal)": (SHOP_WORDS, '    "It is a deal when at least half of the store type\'s stores that sent price files today sell the product, its sale "\n    f"price is below its price without the sale, and today\'s price is at least ₪{DEAL_MIN} below what it usually "\n    f"costs; a promotion for club members or for buying 2 counts too, its condition {FROM_FIELDS} named beside it.",\n', '    f"It is a deal when today\'s price is at least ₪{DEAL_MIN} below what it usually costs; a promotion for club "\n    f"members or for buying 2 counts too, its condition {FROM_FIELDS} named beside it.",\n'),
+    "the fold-out's deal rule without its test (q99 words)": (SHOP_WORDS, "when its sale price is below its price without the sale and today's price", "when today's price"),
     "the fold-out's checked rule naming the two tests again (q79 no deal)": (SHOP_WORDS, '    "A promotion is checked when at least half of the store type\'s stores that sent price files today carry it and its "\n    "sale price could be read.",\n', '    "A promotion is checked when at least half of the store type\'s stores that sent price files today carry it, its "\n    "sale price could be read, at least half of those stores sell the product, and its sale price is below its price "\n    "without the sale.",\n'),
     'a sale that fails S9 on the plain label (q79 no deal)': (SHOP_PRODUCT, '    if found.call in NO_DEAL_CALLS:\n        return "no-deal"\n', '    if found.call == "no_deal":\n        return "no-deal"\n'),
     'a sale that fails S9 ranked with the lines in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (2, 0, place)\n'),
     'a sale that fails S9 ranked before the savings in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (0, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n'),
-    'the dated note saying M changed too (q79 no deal)': (SHOP_PAGES, 'f"Before {day}, N also counted', 'f"Before {day}, N and M also counted'),
+    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' M counts the same way throughout. ', ' '),
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
-    'a row that fails S9 dropped (q79 no deal)': (DBT_PRODUCT_DEALS, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n"),
-    'a row that fails S9 dropped, in the golden (q79 no deal)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n"),
+    'a row that fails S9 dropped (q79 no deal)': (DBT_PRODUCT_DEALS, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown))\n"),
+    'a row that fails S9 dropped, in the golden (q79 no deal)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown))\n"),
     'a row that fails S9 judged by its saving (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n", ''),
     'a row that fails S9 given a usual price (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price end as usual_price", "case when verdict <> 'no verdict' then middle_price end as usual_price"),
     'a row that fails S9 given a saving (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price - today_price end as saving", "case when verdict <> 'no verdict' then middle_price - today_price end as saving"),
@@ -6902,9 +6902,9 @@ MUTATIONS = {
     "a badge's price and conditions run together (q77 badges)": (SHOP_PRODUCT, '<span class="cost">{"<i> · </i>".join(line)}</span>', '<span class="cost">{"".join(line)}</span>'),
     "an empty price line on a badge with no price (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if True:\n'),
     "a badge's parts read as one, its hidden separators without their dots (q77 badges)": (SHOP_PRODUCT, '{"<i> · </i>".join(parts)}</a>', '{"<i> </i>".join(parts)}</a>'),
-    "a badge of a sale that fails S9 without its price (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else', 'price = None if found.today_price is None or found.call in ("few_stores", "same_price") else'),
-    "a badge of a sale that fails S9 without its conditions (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else', 'named = "" if found.struct is None or found.call in ("few_stores", "same_price") else'),
-    "a badge of a sale that fails S9 without its price's line (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if line and found.call not in ("few_stores", "same_price"):\n'),
+    "a badge of a sale that fails S9 without its price (q77 badges)": (SHOP_WORDS, 'price = None if found.today_price is None else', 'price = None if found.today_price is None or found.call == "same_price" else'),
+    "a badge of a sale that fails S9 without its conditions (q77 badges)": (SHOP_WORDS, 'named = "" if found.struct is None else', 'named = "" if found.struct is None or found.call == "same_price" else'),
+    "a badge of a sale that fails S9 without its price's line (q77 badges)": (SHOP_PRODUCT, '    if line:\n', '    if line and found.call != "same_price":\n'),
     "the method page's badge without its price (q77 badges)": (SHOP_PAGES, r'needs, if any: \"Rami Levy · ₪7.00 · DEAL · ₪1.90 off\")', r'needs, if any: \"Rami Levy · DEAL · ₪1.90 off\")'),
     # ... and the stylesheet's badge (look.css): the prices in one column at the row's right edge, points in line
     "a badge's price at the left of its line (q77 badges)": (LOOK, 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row-reverse;', 'nav .cost{grid-column:1/-1;display:flex;flex-direction:row;'),
@@ -6980,9 +6980,9 @@ MUTATIONS = {
     # none after the latest earlier day with a count had some (q81 alert)
     "an old report's missing count read as zero (q81 alert)": (SHOP_HISTORY, 'weighed=found.get("weighed"))', 'weighed=found.get("weighed", 0))'),
     "no alert when a count falls to none (q81 alert)": (SHOP_HISTORY, '            break\n    return stopped\n', '            break\n    return {}\n'),
-    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if found.weighed >= 1:', 'if found.weighed >= 0:'),
+    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed < found.weighed or today.weighed == found.weighed == 0:'),
     "the day before read through a hole (q81 alert)": (SHOP_HISTORY, 'if found is None or not found.record or found.weighed is None:', 'if found is None or found.weighed is None:'),
-    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed != 0:', 'if today is None or today.weighed != 0:'),
+    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed is None:', 'if today is None or today.weighed is None:'),
     "the outcome's counts read from the day before (q81 alert)": (SHOP_BUILD, 'history.column_days[(column.key, day)].weighed', 'history.column_days[(column.key, day - timedelta(days=1))].weighed'),
     "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day), ', 'stopped={}, '),
     "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
@@ -6993,7 +6993,7 @@ MUTATIONS = {
     "any one store enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
     "the method page without the weighed rule (q81 method)": (SHOP_PAGES, '    ("Sold by weight.",                                     # q81: docs/weighed-prices.md, section 3\n     "A product is sold by weight at a column when more than half the column\'s stores listing it that day mark it "\n     "weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there are then a "\n     "kilogram\'s and say so. The mark alone is read, never the unit beside it. Shufersal\'s, Rami Levy\'s and "\n     "Yochananof\'s files name a kilogram on such rows. Osher Ad\'s name a unit and some Carrefour stores\' a litre or a "\n     "metre: there, that the price is a kilogram\'s is this site\'s reading, checked against the other chains\' "\n     "kilogram prices on 3 December 2026."),\n', ''),
     # W6's alert: a report written today before the count, and the store types' order (q81 alert)
-    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, 'today.weighed != 0:', 'today.weighed:'),
+    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, ' or today.weighed is None:\n            continue\n', ':\n            continue\n        today = ColumnDay(**{**vars(today), "weighed": today.weighed or 0})\n'),
     "the store types out of the site's order (q81 alert)": (SHOP_HISTORY, 'for column in COLUMNS:', 'for column in reversed(COLUMNS):'),
     # The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count (W2, W3); the
     # sources and the staging views over tables of both layouts and of the old alone (Review Focus 2)
@@ -8267,6 +8267,64 @@ MUTATIONS = {
     'the newest run read first, an older reading over it (q90 release)': (NAMES_RELEASE, '    for ref in refs:\n        path', '    for ref in reversed(refs):\n        path'),
     "a released run's missing readings file a traceback (q90 release)": (NAMES_RELEASE, '        if not path.is_file():\n', '        if False:\n'),
     "a released run's changed readings file read (q90 release)": (NAMES_RELEASE, '        if _sha256(body) != ref.sha256:\n            raise ReleaseRefused(f"{path}: its', '        if False:\n            raise ReleaseRefused(f"{path}: its'),
+    # A sale at few stores is judged by its price (q99): N a number of its own, and the list's rows
+    'a deal at few stores listed (q99 list)': (SHOP_VERDICT, '    return found.sold_at is None and counted_deal(found, pair, column_days, day)\n', '    return counted_deal(found, pair, column_days, day)\n'),
+    'a deal at few stores left out of N (q99 list)': (SHOP_VERDICT, '    return found.call == "deal" and passes_bar(pair, column_days, day)\n', '    return found.call == "deal" and found.sold_at is None and passes_bar(pair, column_days, day)\n'),
+    "the headline's N read from the rows (q99 list)": (SHOP_WORDS, '    return headline(front.column, front.deals, front.checked, front.days)', '    return headline(front.column, len(front.rows), front.checked, front.days)'),
+    "the bold numbers' N read from the rows (q99 list)": (SHOP_PAGES, '        numbers = f"{front.deals:,} of {front.checked:,}"\n', '        numbers = f"{len(front.rows):,} of {front.checked:,}"\n'),
+    "the site-day file's N read from the rows (q99 list)": (SHOP_SITEDAY, '"deals": front.deals, ', '"deals": len(front.rows), '),
+    'a no deal listed (q99 list)': (SHOP_BUILD, '            if on_list(judged, pair, self.column_days, self.day):\n', '            if checked(judged, pair, self.column_days, self.day):\n'),
+    # ... the verdict by the price alone, with the two counts of a product few stores sell on each of the calls that
+    # judge a sale; and the page's line of them, under the verdict, never its reason nor in a badge
+    'the old test put back (q99 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if not point.wide or today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n'),
+    'the old test put back, in the golden (q99 verdicts)': (VERDICT_FOR_SHOP_GOLDEN, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if not point.wide or today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n'),
+    'new today said before a sale that takes nothing off (q99 verdicts)': (SHOP_VERDICT, '    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n', '    if not any(seen < day for seen in pair.points):\n        return _judged("new", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n    if today_price >= Decimal(money(point.listed)):                 # S9: equal is not lower, as shown\n'),
+    'the counts dropped on a sale that takes nothing off (q99 verdicts)': (SHOP_VERDICT, '        return _judged("same_price", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n', '        return _judged("same_price", column, days, today_price, best, on_sale_today)\n'),
+    'the counts dropped on a product new today (q99 verdicts)': (SHOP_VERDICT, '        return _judged("new", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n', '        return _judged("new", column, days, today_price, best, on_sale_today)\n'),
+    'the counts dropped on sale prices mostly unread (q99 verdicts)': (SHOP_VERDICT, '        return _judged("mostly_unknown", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n', '        return _judged("mostly_unknown", column, days, today_price, best, on_sale_today)\n'),
+    'the counts dropped on a product with no day price (q99 verdicts)': (SHOP_VERDICT, '        return _judged("no_history", column, days, today_price, best, on_sale_today, sold_at=sold_at)\n', '        return _judged("no_history", column, days, today_price, best, on_sale_today)\n'),
+    'the counts dropped on a deal and a no deal (q99 verdicts)': (SHOP_VERDICT, '    return _judged(call, column, days, today_price, best, on_sale_today, usual, saving, sold_at)\n', '    return _judged(call, column, days, today_price, best, on_sale_today, usual, saving)\n'),
+    'the counts on a product most stores sell (q99 verdicts)': (SHOP_VERDICT, 'sold_at = None if point.wide else (point.listing, today.with_file)', 'sold_at = (point.listing, today.with_file)'),
+    'a sale that takes nothing off given no reason (q99 label)': (SHOP_WORDS, '    if found.call == "same_price":\n        return NO_LOWER\n', ''),
+    "a deal's reason giving the store count (q99 label)": (SHOP_WORDS, '    if found.call == "deal":\n        return f"Usually ₪', '    if found.call == "deal":\n        if found.sold_at is not None:\n            return sold_at(found.column, *found.sold_at)\n        return f"Usually ₪'),
+    'a badge naming the store count (q99 label)': (SHOP_WORDS, '    named = "" if found.struct is None else "; ".join(conditions(found.struct))\n', '    named = "" if found.struct is None else "; ".join(conditions(found.struct))\n    if found.sold_at is not None:\n        named = "; ".join([sold_at(found.column, *found.sold_at), *([named] if named else [])])\n'),
+    'the few-stores line missing on a deal (q99 label)': (SHOP_PRODUCT, '    if found.sold_at is not None:                            # whatever the call (q99)\n', '    if found.sold_at is not None and found.call != "deal":                            # whatever the call (q99)\n'),
+    'the few-stores line missing on a no deal (q99 label)': (SHOP_PRODUCT, '    if found.sold_at is not None:                            # whatever the call (q99)\n', '    if found.sold_at is not None and found.call != "no_deal":                            # whatever the call (q99)\n'),
+    'the few-stores line missing under a plain line (q99 label)': (SHOP_PRODUCT, '    if found.sold_at is not None:                            # whatever the call (q99)\n', '    if found.sold_at is not None and found.call in ("deal", *NO_DEAL_CALLS):                            # whatever the call (q99)\n'),
+    'the few-stores line before the conditions (q99 label)': (SHOP_PRODUCT, '    if named:\n        say.append(f\'<p class="conditions">{text("; ".join(named))}</p>\')\n    if found.sold_at is not None:                            # whatever the call (q99)\n        say.append(f"<p>{text(sold_at(key, *found.sold_at))}</p>")\n', '    if found.sold_at is not None:                            # whatever the call (q99)\n        say.append(f"<p>{text(sold_at(key, *found.sold_at))}</p>")\n    if named:\n        say.append(f\'<p class="conditions">{text("; ".join(named))}</p>\')\n'),
+    'the few-stores line after the coming sale (q99 label)': (SHOP_PRODUCT, '    if found.sold_at is not None:                            # whatever the call (q99)\n        say.append(f"<p>{text(sold_at(key, *found.sold_at))}</p>")\n    if point is not None and point.next_start is not None:   # never on a hole: its few files judge no start (NO_LABEL)\n        say.append(f"<p>{text(coming_sale(point.next_start))}</p>")\n', '    if point is not None and point.next_start is not None:   # never on a hole: its few files judge no start (NO_LABEL)\n        say.append(f"<p>{text(coming_sale(point.next_start))}</p>")\n    if found.sold_at is not None:                            # whatever the call (q99)\n        say.append(f"<p>{text(sold_at(key, *found.sold_at))}</p>")\n'),
+    "the build's N read from its rows (q99 label)": (SHOP_BUILD, 'deals=self.deals[column.key]', 'deals=sum(row.column == column.key for row in self.rows)'),
+    # A sale at few stores is judged by its price (q99): the words on the store pages and the method page
+    'the list rule without the deals left off (q99 words)': (SHOP_WORDS, 'are shown. A deal on a product that "\n    "fewer than half the stores sell still counts as a deal, but is left off the list. Every', 'are shown. Every'),
+    "the list's entry without its half of the stores (q99 words)": (SHOP_PAGES, ' (P6), and at least half the column\'s stores "\n         "with a price file list it that day (P1). ', ' (P6). "\n         "'),
+    'N said to be the products listed (q99 words)': (SHOP_PAGES, 'N is every product whose verdict there is "\n         "Deal and that passes the same bar of days, listed or not, "', 'N is every product listed, shown or not, "'),
+    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}.', 'across {day}.'),
+    "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
+    'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
+    # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
+    'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
+    'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
+    # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
+    "no alert when a count falls to under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed == 0 and found.weighed >= 1:'),
+    "exactly half taken for under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed <= found.weighed and found.weighed >= 1:'),
+    "half an odd count rounded down (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed < found.weighed // 2 or today.weighed == 0 < found.weighed:'),
+    "the low level said again the second morning (q83 alert)": (SHOP_HISTORY, '                stopped[column.key] = (today.weighed, found.weighed, seen)\n            break\n', '                stopped[column.key] = (today.weighed, found.weighed, seen)\n                break\n'),
+    "a store type under half said to mark none (q83 alert)": (BASKET_HANDLER, 'in outcome.stopped.items() if count == 0]', 'in outcome.stopped.items()]'),
+    "a store type under half left out of the line (q83 alert)": (BASKET_HANDLER, 'if none else []) + half))', 'if none else [])))'),
+    # The scripts' test runner takes from a test only the variables on its list (q58)
+    "a variable refused only when it is PATH or HOME (q58 scripts)": (
+        RUNNER_LISTED, 'env.keys() - TESTS_MAY_GIVE', 'env.keys() & {"PATH", "HOME"}'),
+    "a refused variable let through as a None (q58 scripts)": (
+        RUNNER_LISTED, 'env.keys() - TESTS_MAY_GIVE',
+        '{name for name, value in env.items() if value is not None} - TESTS_MAY_GIVE'),
+    "a script started before its variables are checked (q58 scripts)": (
+        RUNNER_LISTED, '    assert not refused, ',
+        '    subprocess.run(["/bin/sh", str(script)], env={"HOME": str(tmp_path), "PATH": SYSTEM_PATH})\n'
+        '    assert not refused, '),
+    "a None handed on as an empty value (q58 scripts)": (
+        RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
+        '{key: value or "" for key, value in env.items()}'),
 }
 
 

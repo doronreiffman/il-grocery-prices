@@ -5,9 +5,11 @@ models:
       promotion counts (rule S3) on a tracked day (rule S0), for a product covered by that day (rule P1: wide at some
       store type, on a day with no hole there, that day or before it), judged as src/shopper/verdict.py judges it.
       From the day the var judged_from names on (the first page day built with rule S9, the stricter deal row, q79),
-      a row is judged by its saving only when the product's own row is wide that day (rule B6) and the sale price is
-      below listed_shown, equal not lower; one that fails either is no deal, with no usual price and no saving, before
-      any other verdict, as the site shows it NO DEAL and counts it in M, never in N.
+      a row is judged by its saving only when the sale price is below listed_shown, equal not lower; and from that day
+      until the day before the var few_judged_from names (q99), only when the product's own row was wide that day too
+      (rule B6). One that fails is no deal, with no usual price and no saving, before any other verdict, as the site
+      shows it NO DEAL and counts it in M, never in N. From few_judged_from on, a sale at few stores is judged by its
+      price like any other.
       The history of a row is the same store type's and product's rows on the read_days (90) days before its day, the
       day itself left out. The usual price (rule S2) is the middle of the day prices of the history's tracked days,
       sorted, the higher middle of an even count, so a product on sale on exactly half its days keeps its shelf price
@@ -52,8 +54,9 @@ models:
           min_front_days (20).
       - name: verdict
         description: >-
-          deal, no deal or no verdict (rule S4). No deal covers the site's calls few_stores and same_price, from
-          judged_from on (rule S9); no verdict covers its calls new, mostly unknown and no history.
+          deal, no deal or no verdict (rule S4). No deal covers the site's calls no_deal and same_price, the latter
+          from judged_from on (rule S9), and, from judged_from until the day before few_judged_from, a sale at few
+          stores; no verdict covers its calls new, mostly unknown and no history.
 
 unit_tests:
   - name: always_on_is_no_deal
@@ -391,14 +394,16 @@ unit_tests:
     expect:
       rows: []
 
-  # The stricter deal row (S9, q79: docs/honest-verdicts.md, sections 4 and 6), its first day set here to the tests'
-  # day, so these hold whatever day the project's var judged_from names: a row that fails a test is no deal, with no
-  # usual price and no saving.
+  # The stricter deal row (S9, q79: docs/honest-verdicts.md, sections 4 and 6) and the end of its test on the number
+  # of stores (q99: docs/few-stores.md), their first days set here to the tests' days, so these hold whatever days the
+  # project's vars judged_from and few_judged_from name: a row that fails a test is no deal, with no usual price and no
+  # saving.
   - name: a_product_fewer_than_half_the_stores_list_is_no_deal
     model: product_deals
     overrides:
       vars:
         judged_from: "2026-04-30"
+        few_judged_from: "2026-05-01"
     given:
       - input: ref('int_day_prices')
         format: sql
@@ -430,6 +435,7 @@ unit_tests:
     overrides:
       vars:
         judged_from: "2026-04-30"
+        few_judged_from: "2026-05-01"
     given:
       - input: ref('int_day_prices')
         format: sql
@@ -467,6 +473,7 @@ unit_tests:
     overrides:
       vars:
         judged_from: "2026-04-30"
+        few_judged_from: "2026-05-01"
     given:
       - input: ref('int_day_prices')
         format: sql
@@ -505,6 +512,7 @@ unit_tests:
     overrides:
       vars:
         judged_from: "2026-04-30"
+        few_judged_from: "2026-05-01"
     given:
       - input: ref('int_day_prices')
         format: sql
@@ -530,3 +538,42 @@ unit_tests:
         - {store_type: shufersal-universe, barcode: "2000000000230", day: "2026-04-30", today_price: 4.00,
            usual_price: null, saving: null, days_tracked: 0, days_priced: 0, days_on_sale: 0, days_unknown: 0,
            days_recorded: 0, checked: false, verdict: no deal}
+
+  - name: a_product_at_few_stores_is_judged_by_its_price_from_its_first_day
+    model: product_deals
+    overrides:
+      vars:
+        judged_from: "2026-04-28"
+        few_judged_from: "2026-04-30"
+    given:
+      - input: ref('int_day_prices')
+        format: sql
+        rows: |
+          -- Each wide and listed at 5.00 with no sale on 28 April; on 29 and 30 April neither is wide, and
+          -- 2000000000231 is on sale at 4.00, 2000000000232 at its listed 5.00. On 29 April, a day of the test on the
+          -- number of stores, each is no deal; on 30 April, the first day without it, 231 is judged by its saving.
+          select 'shufersal-universe' as store_type, barcode, date '2026-04-28' as day, true as wide,
+              false as hole, false as promo_hole, true as tracked, false as on_sale,
+              cast(null as decimal(12,2)) as sale_price, cast(5.00 as decimal(13,2)) as day_price,
+              cast(5.00 as decimal(13,2)) as listed_shown
+          from (values ('2000000000231'), ('2000000000232')) as products(barcode)
+          union all
+          select 'shufersal-universe', '2000000000231', day, false, false, false, true, true, 4.00, 4.00, 5.00
+          from (values (date '2026-04-29'), (date '2026-04-30')) as days(day)
+          union all
+          select 'shufersal-universe', '2000000000232', day, false, false, false, true, true, 5.00, 5.00, 5.00
+          from (values (date '2026-04-29'), (date '2026-04-30')) as days(day)
+    expect:
+      rows:
+        - {store_type: shufersal-universe, barcode: "2000000000231", day: "2026-04-29", today_price: 4.00,
+           usual_price: null, saving: null, days_tracked: 1, days_priced: 1, days_on_sale: 0, days_unknown: 0,
+           days_recorded: 1, checked: false, verdict: no deal}
+        - {store_type: shufersal-universe, barcode: "2000000000232", day: "2026-04-29", today_price: 5.00,
+           usual_price: null, saving: null, days_tracked: 1, days_priced: 1, days_on_sale: 0, days_unknown: 0,
+           days_recorded: 1, checked: false, verdict: no deal}
+        - {store_type: shufersal-universe, barcode: "2000000000231", day: "2026-04-30", today_price: 4.00,
+           usual_price: 5.00, saving: 1.00, days_tracked: 2, days_priced: 2, days_on_sale: 1, days_unknown: 0,
+           days_recorded: 2, checked: false, verdict: deal}
+        - {store_type: shufersal-universe, barcode: "2000000000232", day: "2026-04-30", today_price: 5.00,
+           usual_price: null, saving: null, days_tracked: 2, days_priced: 2, days_on_sale: 1, days_unknown: 0,
+           days_recorded: 2, checked: false, verdict: no deal}

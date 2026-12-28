@@ -63,14 +63,15 @@ without a verdict as its line in lower case without its full stop, "Rami Levy ·
 few files today" ("not sold today"; `short_badge` over `short_parts`: the name, the price, the conditions, then
 `short_verdict`); no word ranks one store type against another. A sale that fails S9 (q79: docs/honest-verdicts.md,
 section 6, the owner's ruling after reading the built pages) is a NO DEAL like any other
-(`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason the test it fails, in the owner's words: "Only 20 of 74
-Carrefour City stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file,
-as the fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"), else "The sale price is no lower
-than the regular price." (NO_LOWER). The reason (`reason`, S8) of any other verdict names the days it rests on, those
-with a day price: a deal "Usually ₪11.90, sales included (9 days tracked)."; a no deal with no saving or a negative one,
-the always-on form, "It's been ₪10.90 or
-less on 9 of the 9 days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00,
-the small form, "Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one day is "1 day". The two counts (the owner,
+(`shopper.verdict.NO_DEAL_CALLS`), in every badge, its reason in the owner's words: "The sale price is no lower than
+the regular price." (NO_LOWER). A product few of the store type's stores sell has a line of its own under its verdict,
+whatever the verdict (q99: docs/few-stores.md), never a reason and never in a badge: "Only 20 of 74 Carrefour City
+stores sell it." (`sold_at`: the stores listing it today, of the store type's stores with a price file, as the
+fold-out's "20 of 74 list it" counts them; one store "1 of 74 ... sells it"). The reason (`reason`, S8) of any verdict
+but S9's names the days it rests on, those with a day price: a deal "Usually ₪11.90, sales included (9 days
+tracked)."; a no deal with no saving or a negative one, the always-on form, "It's been ₪10.90 or less on 9 of the 9
+days tracked." (today's price, and the days at or below it); a saving above ₪0.00 and below ₪1.00, the small form,
+"Only ₪0.40 below its usual ₪3.20 (12 days tracked)."; one day is "1 day". The two counts (the owner,
 2026-11-15: site-look.md, "Word changes" 3): "days tracked" is always every tracked day, which "How often" counts, so
 the reason and "Lowest in the ..." say "days tracked" only when every tracked day has a day price, and name their own
 count when a sale day's price was not read: "Usually ₪22.90, sales included (83 days with a known price).", one day "1
@@ -254,8 +255,7 @@ NO_VERDICT = {                                   # the design's six lines by cal
     "mostly_unknown": "On sale most days; earlier sale prices could not be read",
     "no_history": "No price history yet.",
 }
-# S9's second test failed, a NO DEAL's reason (q79: docs/honest-verdicts.md, section 6, the owner's words); its first
-# test's is `sold_at`'s
+# S9 failed, a NO DEAL's reason (q79: docs/honest-verdicts.md, section 6, the owner's words)
 NO_LOWER = "The sale price is no lower than the regular price."
 SHORT = {"too_few": "too few files today", "not_sold": "not sold today"}    # the badge row's, for the two other calls
 # A store type's front page (store first, q33; the module's docstring)
@@ -266,8 +266,8 @@ STORY_HEADING = "One of today's deals"
 NONE_YET = f"None yet: a product needs {MIN_FRONT_DAYS} days of price history first."
 NOT_READ_TODAY = f"{NO_VERDICT['unread_today']}."                           # a promotion hole, as its own sentence
 # the fold-out's rules (provisional): `shopper.verdict`'s S0 to S4, S9 and the front list, in shopper words; the deal
-# rule names S9's two tests in the design's words (q79: docs/honest-verdicts.md, section 4), since a sale that fails
-# one is checked, a NO DEAL (section 6)
+# rule names S9's test on the price in the design's words (q79), since a sale that fails it is checked, a NO DEAL, and
+# the list rule says a deal at few stores counts and is left off (q99: docs/few-stores.md)
 STORE_RULES = (
     "A promotion is checked when at least half of the store type's stores that sent price files today carry it and its "
     "sale price could be read.",
@@ -275,13 +275,13 @@ STORE_RULES = (
     "What it usually costs is the middle of its day prices over the days tracked in the "
     f"{READ_DAYS} days before today: each day, the lower of its listed price and its sale price that day, so sales "
     "are included.",
-    "It is a deal when at least half of the store type's stores that sent price files today sell the product, its sale "
-    f"price is below its price without the sale, and today's price is at least ₪{DEAL_MIN} below what it usually "
-    f"costs; a promotion for club members or for buying 2 counts too, its condition {FROM_FIELDS} named beside it.",
+    f"It is a deal when its sale price is below its price without the sale and today's price is at least ₪{DEAL_MIN} "
+    "below what it usually costs; a promotion for club members or for buying 2 counts too, "
+    f"its condition {FROM_FIELDS} named beside it.",
     "A day is tracked when the store type's prices and promotions were both read that day; a day not read is left "
     "out, never filled in.",
-    f"Deals are listed by the shekels saved, biggest first; the top {FRONT_LIMIT} are shown, and every other product is "
-    "a search away.")
+    f"Deals are listed by the shekels saved, biggest first; the top {FRONT_LIMIT} are shown. A deal on a product that "
+    "fewer than half the stores sell still counts as a deal, but is left off the list. Every product is a search away.")
 
 
 def _day(day: date) -> str:
@@ -529,18 +529,17 @@ def short_badge(found: Verdict) -> str:
 
 
 def sold_at(column: str, listing: int, with_file: int) -> str:
-    """The reason of a NO DEAL whose product fewer than half the store type's stores with a price file list today (S9's
-    first test, the owner's words): "Only 20 of 74 Carrefour City stores sell it.", one store "sells"."""
+    """The line under the verdict of a product fewer than half the store type's stores with a price file list today
+    (q99, `Verdict.sold_at`'s counts; the owner's words): "Only 20 of 74 Carrefour City stores sell it.", one store
+    "sells"."""
     return (f"Only {listing:,} of {with_file:,} {BY_KEY[column].name} stores "
             f"{_plural(listing, 'sells', 'sell')} it.")
 
 
 def reason(found: Verdict) -> str | None:
-    """The reason beside a verdict: a NO DEAL by S9 the test it fails, `sold_at` with the verdict's counts, else
-    NO_LOWER; any other (S8: the days with a day price it rests on, `_counted`), the deal's, the always-on form when the
-    saving is ₪0.00 or less, else the small form; None without a verdict."""
-    if found.call == "few_stores":
-        return sold_at(found.column, *found.sold_at)
+    """The reason beside a verdict: a NO DEAL by S9, NO_LOWER; any other (S8: the days with a day price it rests on,
+    `_counted`), the deal's, the always-on form when the saving is ₪0.00 or less, else the small form; None without a
+    verdict. How few stores sell the product is no reason (`sold_at`, a line of its own)."""
     if found.call == "same_price":
         return NO_LOWER
     if found.call not in ("deal", "no_deal"):
@@ -624,9 +623,10 @@ def _based(days: int) -> str:
 
 
 def headline(column: str, deals: int, checked: int, days: int) -> str:
-    """The headline over a store type's list (the module's docstring): N, the deals listed, of M, the products checked
-    (`shopper.verdict.checked`), "products on sale" (the owner's question 4, q78), then the days of prices it rests on,
-    the store type's days tracked (`shopper.verdict.column_days_tracked`)."""
+    """The headline over a store type's list (the module's docstring): N, the deals that pass the 20-day bar, listed or
+    not (`shopper.verdict.counted_deal`), of M, the products checked (`shopper.verdict.checked`), "products on sale"
+    (the owner's question 4, q78), then the days of prices it rests on, the store type's days tracked
+    (`shopper.verdict.column_days_tracked`)."""
     name = BY_KEY[column].name
     if not checked:
         return f"At {name} today: no products on sale to check."
@@ -636,15 +636,15 @@ def headline(column: str, deals: int, checked: int, days: int) -> str:
 
 def store_lead(front: "StoreFront", today: ColumnDay) -> str:
     """The lead line of a store type's front page (`shopper.pages.StoreFront`), the first that applies: a hole today,
-    a promotion hole, the store type not yet ready, else the headline over the front's rows, all of them, and its
-    days."""
+    a promotion hole, the store type not yet ready, else the headline over the front's deals (N, never its rows' count:
+    q99), its checked and its days."""
     if not today.record:
         return too_few(today.with_file, today.included)
     if today.promo_hole:
         return NOT_READ_TODAY
     if not front.ready:
         return NONE_YET
-    return headline(front.column, len(front.rows), front.checked, front.days)
+    return headline(front.column, front.deals, front.checked, front.days)
 
 
 def promotions_today(count: int) -> tuple[str, str]:
