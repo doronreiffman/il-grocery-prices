@@ -9,7 +9,7 @@ models:
       - name: day
         description: The site-day file's day.
       - name: deals
-        description: N, the deals on the store type's front list.
+        description: N, every deal that passes the front list's bar, on the list or not.
       - name: checked
         description: M, the promotions the front list checked.
       - name: promotions

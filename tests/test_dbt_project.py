@@ -17,7 +17,7 @@ from shopper.columns import COLUMNS
 from shopper.history import READ_DAYS
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
 from shopper.promotions import KINDS
-from shopper.verdict import DEAL_MIN, JUDGED_FROM
+from shopper.verdict import DEAL_MIN, FEW_JUDGED_FROM, JUDGED_FROM
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "dbt"
@@ -194,6 +194,9 @@ def test_the_rule_constants_are_the_python_s():
     # S9's first day (q79; the owner, 2026-12-08: the rule switches on with the deploy): the code's one constant, as
     # text, so dbt reads the day as written and YAML never makes it a date of its own
     assert found["judged_from"] == JUDGED_FROM.isoformat()
+    # q99's first day, from which the number of stores is no test: the code's constant too, after the first
+    assert found["few_judged_from"] == FEW_JUDGED_FROM.isoformat()
+    assert found["judged_from"] < found["few_judged_from"]
 
 
 def test_the_store_types_are_the_nine():

@@ -15,10 +15,12 @@ covered as (
 
 today as (
     -- A row for each tracked day of a covered product on which a promotion counts (S0, S3). From the stricter deal
-    -- row's first day (the var judged_from: S9, q79), its sale is judged by its saving only when the product's own row
-    -- is wide and the sale price is below the listed price as shown, equal not lower; one that fails either is no deal.
+    -- row's first day (the var judged_from: S9, q79), its sale is judged by its saving only when the sale price is
+    -- below the listed price as shown, equal not lower; and until the day before the var few_judged_from (q99), only
+    -- when the product's own row was wide too. A sale that fails is no deal.
     select d.store_type, d.barcode, d.day, d.sale_price as today_price,
-        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged
+        d.day < date '{{ var('judged_from') }}'
+            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged
     from days as d
     join covered as c on c.barcode = d.barcode and c.since <= d.day
     where d.tracked and d.sale_price is not null

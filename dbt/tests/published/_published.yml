@@ -3,8 +3,9 @@
 data_tests:
   - name: store_type_deals_match_published
     description: >-
-      store_type_deals gives each published store page's N, the deals on its front list, and M, the products with a
-      promotion that counts that day and passing the front list's bar (docs/store-first.md, "The front page's list").
+      store_type_deals gives each published store page's N, every deal that passes the front list's bar, on the list
+      or not, and M, the products with a promotion that counts that day and passing the front list's bar
+      (docs/store-first.md, "The front page's list").
       A store page known_differences lists is skipped. Fails with one row for each published store-type day whose N or
       M is not the model's, or that store_type_deals has no row for.
   - name: product_deals_match_published_rows

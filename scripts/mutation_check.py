@@ -803,8 +803,9 @@ _SYNC_ARCHIVE_COMMENT = ("# The archive bucket from the collector stack's output
                          "# site stack's: a read that fails, or a name that is not the stack's archive bucket's, stops the sync.\n")
 
 # The stricter deal row (q79: docs/honest-verdicts.md, sections 4 and 6): the store pages' count must catch a sale
-# that fails S9 left out of M; the golden dbt build must catch the first day's wide test lost on its U11 row; the
-# product pages must catch a sale at the listed price shown as a plain line.
+# that fails S9 left out of M; the golden dbt build, both first days at its first page day, must catch the test on the
+# number of stores kept past its last day on its U11 row (q99), and a row that fails S9 dropped; the product pages
+# must catch a sale at the listed price shown as a plain line.
 VERDICT_FOR_SHOP_BUILD = ("src/shopper/verdict.py", ["tests/test_shop_build.py"])
 VERDICT_FOR_SHOP_PRODUCT = ("src/shopper/verdict.py", ["tests/test_product.py"])
 DBT_PRODUCT_DEALS_FOR_GOLDEN = ("dbt/models/marts/product_deals.sql", ["tests/test_dbt_golden.py"])
@@ -6786,11 +6787,11 @@ MUTATIONS = {
     "the front page's list without the dated note (q79 verdicts)": (SHOP_PAGES, '         f"rests on. {judged} {before} On a day with too "\n', '         f"rests on. On a day with too "\n'),
     "the method page's note without its day (q79 verdicts)": (SHOP_PAGES, '    return (f"From {day}, a sale is a Deal', '    return (f"A sale is a Deal'),
     "the method page's note dated by hand, not by the constant (q79 verdicts)": (SHOP_PAGES, '    day = _day(JUDGED_FROM)\n', '    day = "10 December 2026"\n'),
-    'a product at fewer than half the stores counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown) as judged\n"),
-    'a sale at the listed price counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price <= d.listed_shown) as judged\n"),
-    'the stricter rule applied before its first day (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", '        (d.wide and d.sale_price < d.listed_shown) as judged\n'),
-    'the stricter rule from the day after its first (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day <= date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n"),
-    'a product at fewer than half the stores counted, in the golden (q79 verdicts)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, "        d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}' or (d.sale_price < d.listed_shown) as judged\n"),
+    'a product at fewer than half the stores counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or (d.sale_price < d.listed_shown) as judged\n"),
+    'a sale at the listed price counted (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price <= d.listed_shown) as judged\n"),
+    'the stricter rule applied before its first day (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    'the stricter rule from the day after its first (q79 verdicts)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day <= date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    'the old test kept past its last day, in the golden (q99 dbt)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or (d.wide and d.sale_price < d.listed_shown) as judged\n"),
     "the first day not the code's (q79 verdicts)": (DBT_PROJECT, 'judged_from: "2026-12-10"', 'judged_from: "2026-12-11"'),
     # The headline's words and basis (q78: docs/honest-verdicts.md, section 3): "products on sale" and its days, the
     # store type's days tracked; the root's label and the fold-out's count line; S6 before this sale, S7's, in the
@@ -6866,8 +6867,8 @@ MUTATIONS = {
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
-    'a row that fails S9 dropped (q79 no deal)': (DBT_PRODUCT_DEALS, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n"),
-    'a row that fails S9 dropped, in the golden (q79 no deal)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or (d.wide and d.sale_price < d.listed_shown))\n"),
+    'a row that fails S9 dropped (q79 no deal)': (DBT_PRODUCT_DEALS, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown))\n"),
+    'a row that fails S9 dropped, in the golden (q79 no deal)': (DBT_PRODUCT_DEALS_FOR_GOLDEN, '    where d.tracked and d.sale_price is not null\n', "    where d.tracked and d.sale_price is not null\n        and (d.day < date '{{ var('judged_from') }}' or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown))\n"),
     'a row that fails S9 judged by its saving (q79 no deal)': (DBT_PRODUCT_DEALS, "            when not judged then 'no deal'\n", ''),
     'a row that fails S9 given a usual price (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price end as usual_price", "case when verdict <> 'no verdict' then middle_price end as usual_price"),
     'a row that fails S9 given a saving (q79 no deal)': (DBT_PRODUCT_DEALS, "case when judged and verdict <> 'no verdict' then middle_price - today_price end as saving", "case when verdict <> 'no verdict' then middle_price - today_price end as saving"),
@@ -8297,6 +8298,10 @@ MUTATIONS = {
     'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}.', 'across {day}.'),
     "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
     'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
+    # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
+    'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
+    'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
+    "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
 }
 
 
