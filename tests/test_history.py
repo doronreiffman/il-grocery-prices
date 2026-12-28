@@ -709,7 +709,7 @@ def test_the_view_names_its_columns_and_never_reads_the_flag(tmp_path):
     assert names == ["day", *(name for name, _ in ITEM_COLUMNS[:-1])]
 
 
-# Each store type's count of weighed products, and the store types that stopped marking (q81 W6)
+# Each store type's count of weighed products, and the store types that stopped marking (q81 W6, q83)
 
 def test_a_column_days_count_is_its_reports(tmp_path):
     _table(tmp_path, SHUF, DAY, [_row(SHELI, A, weighed=True), _row(SHELI, B, weighed=True), _row(SHELI, C),
@@ -735,15 +735,27 @@ def _marking(today, before=(), hole_today=False, hole_before=False, earlier=(), 
 
 
 def test_stopped_marking():
-    assert stopped_marking(_marking(today=0, before=[5]), DAY) == {SHELI: (5, back(1))}
+    assert stopped_marking(_marking(today=0, before=[5]), DAY) == {SHELI: (0, 5, back(1))}
     assert stopped_marking(_marking(today=0, before=[0, 5]), DAY) == {}                   # none the day before too
-    assert stopped_marking(_marking(today=0, before=[None, 5]), DAY) == {SHELI: (5, back(2))}   # an old report skipped
-    assert stopped_marking(_marking(today=0, before=[0], hole_before=True, earlier=[5]), DAY) == {SHELI: (5, back(2))}
+    assert stopped_marking(_marking(today=0, before=[None, 5]), DAY) == {SHELI: (0, 5, back(2))}   # an old report skipped
+    assert stopped_marking(_marking(today=0, before=[0], hole_before=True, earlier=[5]), DAY) == {SHELI: (0, 5, back(2))}
     assert stopped_marking(_marking(today=0, hole_today=True, before=[5]), DAY) == {}      # a hole today
     assert stopped_marking(_marking(today=3, before=[5]), DAY) == {}
     assert stopped_marking(_marking(today=None, before=[5]), DAY) == {}                    # today's report before it
     both = {**_marking(today=0, before=[5]), **_marking(today=0, before=[None, 1], column=DEAL)}
-    assert list(stopped_marking(both, DAY).items()) == [(DEAL, (1, back(2))), (SHELI, (5, back(1)))]  # the site's order
+    assert list(stopped_marking(both, DAY).items()) == [(DEAL, (0, 1, back(2))), (SHELI, (0, 5, back(1)))]  # in order
+
+
+def test_a_count_under_half_the_latest_earlier_one_has_stopped_marking_too():
+    """q83: the fall to under half, on the day it comes and against the latest earlier day with a record and a count
+    alone: exactly half is none, the second morning at the low level is none, and a drift that never halves in one step
+    is none, however far it has gone."""
+    assert stopped_marking(_marking(today=4, before=[9]), DAY) == {SHELI: (4, 9, back(1))}      # half of 9 is 4.5
+    assert stopped_marking(_marking(today=5, before=[10]), DAY) == {}                           # exactly half
+    assert stopped_marking(_marking(today=4, before=[None, 10]), DAY) == {SHELI: (4, 10, back(2))}   # an old report
+    assert stopped_marking(_marking(today=4, before=[4, 10]), DAY) == {}                        # the second morning
+    assert stopped_marking(_marking(today=1, before=[4, 10]), DAY) == {SHELI: (1, 4, back(1))}  # halved again
+    assert stopped_marking(_marking(today=4, before=[6, 10]), DAY) == {}                        # a slow drift
 
 
 # Each chain's count of store copies dropped for a RewardType 6 link, and the chains whose count passed its limit (q92)

@@ -226,12 +226,12 @@ class SiteOutcome:
     word index, and the memory read as each of those five steps ended (`shopper.memory.Reading`'s four figures by step,
     q85); the word index's figures; each store type's count of weighed products today, from its items report, in
     COLUMNS order (None for a report written before the count), and the store types that stopped marking them
-    (`shopper.history.stopped_marking`: by column, the latest earlier count and its day), for the site run's summary
-    and its alert (q81 W6); the chains whose promotions dropped for a RewardType 6 link passed their limit today
-    (`shopper.history.gifts_passed`: by chain, today's count, and the latest earlier one with its day), for its alert
-    alone (q92: no page and no published file gives them); and the model's names: the release file tried first and the
-    one used, by key, and the cause, this run's own (`shopper.release.Names`; never the site-day file's, R15), and their
-    alerts."""
+    (`shopper.history.stopped_marking`: by column, today's count, the latest earlier one and its day), for the site
+    run's summary and its alert (q81 W6, q83); the chains whose promotions dropped for a RewardType 6 link passed their
+    limit today (`shopper.history.gifts_passed`: by chain, today's count, and the latest earlier one with its day), for
+    its alert alone (q92: no page and no published file gives them); and the model's names: the release file tried first
+    and the one used, by key, and the cause, this run's own (`shopper.release.Names`; never the site-day file's, R15),
+    and their alerts."""
     day: date
     run_id: str
     unchanged: bool
@@ -252,7 +252,7 @@ class SiteOutcome:
     memory: dict[str, dict[str, int | None]]
     words: WordFigures
     weighed: dict[str, int | None]
-    stopped: dict[str, tuple[int, date]]
+    stopped: dict[str, tuple[int, int, date]]
     gifts_passed: dict[str, tuple[int, tuple[int, date] | None]]
     names_tried: str | None
     names_used: str | None

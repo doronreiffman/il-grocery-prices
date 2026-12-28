@@ -23,7 +23,8 @@ and a promotion hole too: nothing is known of its promotions, which is not the s
 apart from `basket.rules.ChainDay` (the first pre-flight's N13).
 A column-day also carries its report's count of the products weighed there that day (q81 W6, `weighed`): None from a
 report written before the count, or for a day with no table. `stopped_marking` gives the columns whose count fell to
-none today after the latest earlier day of the read with a record and a count had one or more: the site run's alert.
+none today, or to under half (q83), from the latest earlier day of the read with a record and a count: the site run's
+alert.
 
 Gifts (q92). `History.gifts` holds, by chain and day, the store copies of promotions the day's report counts as dropped
 for a `RewardType` 6 link (`gifts`, in its promotions block). It is a chain's count, so no column carries it. A day
@@ -359,22 +360,25 @@ def load(tables_dir: Path, day: date, slugs: Sequence[str]) -> History:
                    gifts)
 
 
-def stopped_marking(column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> dict[str, tuple[int, date]]:
-    """The columns that stopped marking their weighed products (q81 W6), in COLUMNS order: a column with a record on
-    `day` and a count of 0, whose latest earlier day of the read with a record and a count had 1 or more; by column,
-    that count and that day. A hole, a missing table or a report written before the count is passed over."""
-    stopped: dict[str, tuple[int, date]] = {}
+def stopped_marking(column_days: Mapping[tuple[str, date], ColumnDay], day: date) -> dict[str, tuple[int, int, date]]:
+    """The columns that stopped marking their weighed products, all of them (q81 W6) or more than half (q83), in
+    COLUMNS order: a column with a record on `day` and a count under half that of the latest earlier day of the read
+    with a record and a count, so none after 1 or more, and never none after none; by column, the count on `day`, the
+    earlier one and its day. Exactly half is not under it. A hole, a missing table or a report written before the count
+    is passed over. The next morning at the low level is compared with this one, so a fall is given on its first day
+    alone, and a slow drift that never halves from one day to the next is never given before it reaches none."""
+    stopped: dict[str, tuple[int, int, date]] = {}
     for column in COLUMNS:
         today = column_days.get((column.key, day))
-        if today is None or not today.record or today.weighed != 0:
+        if today is None or not today.record or today.weighed is None:
             continue
         for back in range(1, READ_DAYS + 1):
             seen = day - timedelta(days=back)
             found = column_days.get((column.key, seen))
             if found is None or not found.record or found.weighed is None:
                 continue
-            if found.weighed >= 1:
-                stopped[column.key] = (found.weighed, seen)
+            if 2 * today.weighed < found.weighed:
+                stopped[column.key] = (today.weighed, found.weighed, seen)
             break
     return stopped
 
