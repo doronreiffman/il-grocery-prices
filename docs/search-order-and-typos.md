@@ -106,7 +106,7 @@ Apart, the order first. Neither needs the other; both change the script and its 
 
 ## Left as it is
 
-- **The plural goes one way.** "Lemon" finds "Lemons"; "strawberry" still does not find "Strawberries", which no word of the search starts.
+- **The plural goes one way.** "Lemon" finds "Lemons"; "lemons" does not find a product named only "Lemon", as before.
 - One-word English searches are better, not right: inside a kind the order is still the Hebrew titles'. "water" opens with rose water and coconut water, "sugar" with powdered sugar.
 - A name that ends in its package ("Tnuva milk 1% carton", "beer can") is not read as the thing. A half-typed last word ("ice crea") keeps today's order until it is whole.
 - The "in" of "3 in 1" ends a phrase (64 names).
@@ -127,6 +127,8 @@ Apart, the order first. Neither needs the other; both change the script and its 
 Two more on the order, the same evening: a joining word that opens a name counts as an ordinary word ("Yes, ordinary word"), and a search that ends in a number takes the new order when the product's own name holds the number ("Yes, if the name has it"); a size letter is held to the same (the plan's review).
 
 And two after the final review, which found "onion", "peach", "banana" and "lemon" opening with flavoured products and cleaners, since the produce itself is named in the plural: a plural counts as the word ("Yes, count plurals"), and "no." is set aside at a name's end ("Yes, ignore it"). "Lemon" then opens with lemons, "orange" with oranges, "potato" with potatoes, "egg" with eggs; the practice half reads as in the table above.
+
+And one the same evening ("do the strawberry fix now"): **a word in "y" finds its plural in "ies".** A search word must start a word of a name, and "strawberry" does not start "strawberries", so it found none, before this change or with it. A word of a name with two letters or more before its "ies" is now filed and matched under its "y" form too, and counts as the plural in the order above. On the registry of 27 December "strawberry" opens with strawberries, "battery" finds 39 products where it found 3, "patty" 20 where it found 1, "frozen cherry" opens with frozen cherries where it found nothing. 35 such words stand in the names; a few give a form nobody types ("cookies", "cooky"), which does no harm. No practice search's product moves; the index keeps its count of files and grows by 0.16 MB of 156.
 
 Asked and answered on 28 December 2026 ("approved, go with your three picks"): no typo help for a search that names a food on the avoid list; a wrong letter is forgiven too, in words of five letters or more; the line is "Nothing is spelled like that. These are one letter off." The questions as put:
 
