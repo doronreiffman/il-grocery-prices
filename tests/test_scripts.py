@@ -95,6 +95,10 @@ exec "$REAL_PYTHON" "$@"
 """
 # The system's folders a script run here may find a command in, besides the stand-ins': no `aws` is in either.
 SYSTEM_PATH = os.pathsep.join(("/usr/bin", "/bin"))
+# The variables a test may give a script, and no other: what the stand-ins answer by, publish.sh's SITE_DIR and the
+# user expected. None says which program runs, or where it finds its modules or its AWS keys.
+TESTS_MAY_GIVE = {"SITE_BUCKET", "SITE_DIR", "ARCHIVE_BUCKET", "FAIL_READ", "FAIL_SYNC", "CHECK_EXIT", "P_KEYS",
+                  "IDENTITY", "DISTRIBUTION", "GROCERY_AWS_ARN"}
 
 
 def _stand_ins(tmp_path: Path) -> Path:
@@ -112,12 +116,12 @@ def _run(tmp_path: Path, script: str | Path, *args: str,
     """Run a copy of `scripts/<script>` made in `tmp_path` (or the copy, or a script of the test's own, at the path
     given, which must lead into `tmp_path`) from an empty environment: HOME a fresh folder, `tmp_path / "home"`, PATH
     of the stand-ins' folder then /usr/bin and /bin, the stand-ins' own variables, and `env` added, a None leaving
-    that variable out; `env` never gives PATH or HOME. So a command the test did not stand in is not found, the real
-    `aws` among them, no `~/.aws` (a profile, a key) is found, and nothing of the environment the tests run in reaches
-    the script. The stand-in python runs the real one, `REAL_PYTHON`, given by its path. The run and each call's
-    arguments."""
-    given = sorted(env.keys() & {"PATH", "HOME"})
-    assert not given, f"a test may not give {', '.join(given)}: the runner gives it"
+    that variable out; a name in `env` outside `TESTS_MAY_GIVE` is refused before anything runs. So a command the test
+    did not stand in is not found, the real `aws` among them, no `~/.aws` (a profile, a key) is found, and nothing of
+    the environment the tests run in reaches the script. The stand-in python runs the real one, `REAL_PYTHON`, given
+    by its path. The run and each call's arguments."""
+    refused = sorted(env.keys() - TESTS_MAY_GIVE)
+    assert not refused, f"a test may not give {', '.join(refused)}: TESTS_MAY_GIVE holds the names it may"
     assert shutil.which("aws", path=SYSTEM_PATH) is None, f"{SYSTEM_PATH} holds an aws"
     path = script if isinstance(script, Path) else _copy(tmp_path, script, None)
     assert path.resolve().is_relative_to(tmp_path.resolve()), f"{path} is not a copy made in {tmp_path}"
@@ -251,6 +255,29 @@ def test_the_runner_refuses_a_path_or_home_of_the_test_s_own(tmp_path, name):
     """The runner gives PATH and HOME itself; a test's own (the tests' PATH, say) would undo the rule unseen."""
     with pytest.raises(AssertionError, match=f"a test may not give {name}"):
         _run(tmp_path, _probe(tmp_path, "true\n"), **{name: os.environ[name]})
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("REAL_PYTHON", "/nowhere/python"),                  # the interpreter that runs, by its path
+    ("PYTHONHOME", "/nowhere"),                          # where that interpreter finds its modules
+    ("AWS_SHARED_CREDENTIALS_FILE", "/nowhere/keys"),    # AWS's own files, wherever HOME is
+    ("HOME", None),                                      # left out, ~ would be the real home again
+])
+def test_the_runner_refuses_a_variable_outside_its_list_before_the_script_runs(tmp_path, name, value):
+    """A test's own variables are those of TESTS_MAY_GIVE and no other: any other, a None included, is refused by its
+    name, and the script never starts."""
+    ran = tmp_path / "ran"
+    with pytest.raises(AssertionError, match=f"a test may not give {name}:"):
+        _run(tmp_path, _probe(tmp_path, f": > '{ran}'\n"), **{name: value})
+    assert not ran.exists()
+
+
+def test_a_variable_a_test_gives_as_none_is_left_out(tmp_path):
+    """None leaves out a variable the runner would give; the script does not see it empty."""
+    run, calls = _run(tmp_path, _probe(tmp_path, "env -0\n"), GROCERY_AWS_ARN=None)
+    assert run.returncode == 0, run.stderr
+    names = {variable.split("=", 1)[0] for variable in run.stdout.split("\0") if variable}
+    assert names - SHELL_OWN == RUNNER_OWN - {"GROCERY_AWS_ARN"}
 
 
 # ---- sync.sh ----
