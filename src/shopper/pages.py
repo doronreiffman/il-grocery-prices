@@ -686,9 +686,9 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          f"\"{NO_VERDICT['new']}\" when the column's files list the product on no "
          f"earlier day read; \"{NO_VERDICT['mostly_unknown']}\" when the sale days of unknown price are more than "
          f"half the days tracked; \"{NO_VERDICT['no_history']}\" when no day tracked has a day price. "
-         "With one counting, when fewer than half the column's stores with a price file list the product (P1), the "
-         f"part also says how many do, under its verdict or its line (\"{sold_at('carrefour-city', 20, 74)}\"); that "
-         "changes no verdict. "
+         "When a promotion counts today and fewer than half the column's stores with a price file list the product "
+         "(P1), the product page also says how many do, under the verdict or the plain line "
+         f"(\"{sold_at('carrefour-city', 20, 74)}\"); that changes no verdict. "
          f"{judged}"),
         ("S5 Shade.",
          f"A Deal's badge is a shade of green by its saving, one for each band: {_bands()}; a No deal's badge is "

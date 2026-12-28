@@ -1149,9 +1149,9 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     assert (few, same) == (words_module.sold_at("carrefour-city", 20, 74), words_module.NO_LOWER)
     assert (f'else "{NO_VERDICT["no_sale"]}"; with one counting, No deal when today\'s price is not below the listed '
             f'price, both as shown ("{same}"); "{NO_VERDICT["new"]}" when') in s4
-    said = (f'when no day tracked has a day price. With one counting, when fewer than half the column\'s stores with a '
-            f'price file list the product (P1), the part also says how many do, under its verdict or its line '
-            f'("{few}"); that changes no verdict. ')
+    said = (f'when no day tracked has a day price. When a promotion counts today and fewer than half the column\'s '
+            f'stores with a price file list the product (P1), the product page also says how many do, under the verdict '
+            f'or the plain line ("{few}"); that changes no verdict. ')
     assert said in s4
     assert "Sold at some stores only" not in _method() and "takes nothing off" not in _method()
     code = ("10 December 2026", "29 December 2026", "30 December 2026")
