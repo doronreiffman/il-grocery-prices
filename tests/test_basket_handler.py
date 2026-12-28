@@ -1671,10 +1671,24 @@ def test_a_store_type_that_stops_marking_raises_one_alert():
     count had one or more, in one alert line: each by its name on the site, with that count and that day."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
                               words=SimpleNamespace(published=True, manifest=0),
-                              stopped={"osherad": (98, date(2026, 12, 7)), "ramilevy": (412, date(2026, 12, 8))},
+                              stopped={"osherad": (0, 98, date(2026, 12, 7)), "ramilevy": (0, 412, date(2026, 12, 8))},
                               gifts_passed={}, names_alerts=[])
     assert handler_module._alerts(outcome) == [
         "weighed: none marked today at Osher Ad, 98 on 2026-12-07; Rami Levy, 412 on 2026-12-08"]
+
+
+def test_a_store_type_under_half_its_marks_is_in_the_same_alert():
+    """q83: a store type whose count fell to under half says so in the weighed line, with today's count, the earlier one
+    and its day: alone, or after the store types at none, whose words stay as they were."""
+    half = {"ramilevy": (30, 1675, date(2026, 12, 8)), "yochananof": (300, 651, date(2026, 12, 7))}
+    outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
+                              words=SimpleNamespace(published=True, manifest=0), stopped=half, gifts_passed={},
+                              names_alerts=[])
+    words = ("30 marked today at Rami Levy, under half the 1675 on 2026-12-08; "
+             "300 marked today at Yochananof, under half the 651 on 2026-12-07")
+    assert handler_module._alerts(outcome) == [f"weighed: {words}"]
+    outcome.stopped = {**half, "osherad": (0, 98, date(2026, 12, 7))}
+    assert handler_module._alerts(outcome) == [f"weighed: none marked today at Osher Ad, 98 on 2026-12-07; {words}"]
 
 
 def test_rami_levys_gifts_passing_their_limit_raise_one_alert():
@@ -1683,7 +1697,7 @@ def test_rami_levys_gifts_passing_their_limit_raise_one_alert():
     or that there is none."""
     outcome = SimpleNamespace(promotions_errors={}, scores_differ=[], newly_out_of_reach=[],
                               words=SimpleNamespace(published=True, manifest=0),
-                              stopped={"osherad": (98, date(2026, 12, 7))},
+                              stopped={"osherad": (0, 98, date(2026, 12, 7))},
                               gifts_passed={"ramilevy": (14, (1, date(2026, 12, 25)))},
                               names_alerts=["names: PLACEHOLDER"])
     alert = ("gifts: ramilevy: 14 store copies of promotions left out for RewardType 6 today, over 5 ({}): a deal may "

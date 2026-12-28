@@ -930,14 +930,14 @@ def test_the_outcome_gives_each_store_types_count_today(tmp_path):
 
 
 def test_a_store_type_that_stops_marking_is_in_the_outcome(tmp_path):
-    """W6: Osher Ad marks milk weighed the day before DAY and nothing on DAY; the outcome names it, with the day
-    before's count and that day. The other store types, with no earlier day of records or none marked, are not named."""
+    """W6: Osher Ad marks milk weighed the day before DAY and nothing on DAY; the outcome names it, with DAY's count,
+    the day before's and that day. The other store types, with no earlier day of records or none marked, are not named."""
     data, site = tree(tmp_path), tmp_path / "site"
     _table(data / "tables", OSHER, DAY - timedelta(days=1),
            rows=[_row(OSHER, MILK, "6.15", weighed=True), _row(OSHER, PASTA, "4.90"), _row(OSHER, EGGS, "11.60"),
                  _row(OSHER, B, "9.90"), _row(OSHER, C, "2.50", wide=False)])
     outcome = _build(data, site)
-    assert outcome.stopped == {OSHER: (1, DAY - timedelta(days=1))}
+    assert outcome.stopped == {OSHER: (0, 1, DAY - timedelta(days=1))}
 
 
 def test_rami_levys_gifts_passing_their_limit_are_in_the_outcome_alone(tmp_path, monkeypatch):

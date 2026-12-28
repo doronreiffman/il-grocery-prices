@@ -6977,9 +6977,9 @@ MUTATIONS = {
     # none after the latest earlier day with a count had some (q81 alert)
     "an old report's missing count read as zero (q81 alert)": (SHOP_HISTORY, 'weighed=found.get("weighed"))', 'weighed=found.get("weighed", 0))'),
     "no alert when a count falls to none (q81 alert)": (SHOP_HISTORY, '            break\n    return stopped\n', '            break\n    return {}\n'),
-    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if found.weighed >= 1:', 'if found.weighed >= 0:'),
+    "an alert when the day before's count was none too (q81 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed < found.weighed or today.weighed == found.weighed == 0:'),
     "the day before read through a hole (q81 alert)": (SHOP_HISTORY, 'if found is None or not found.record or found.weighed is None:', 'if found is None or found.weighed is None:'),
-    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed != 0:', 'if today is None or today.weighed != 0:'),
+    "a hole today taken for a store type that stopped marking (q81 alert)": (SHOP_HISTORY, 'if today is None or not today.record or today.weighed is None:', 'if today is None or today.weighed is None:'),
     "the outcome's counts read from the day before (q81 alert)": (SHOP_BUILD, 'history.column_days[(column.key, day)].weighed', 'history.column_days[(column.key, day - timedelta(days=1))].weighed'),
     "a store type that stops marking left out of the outcome (q81 alert)": (SHOP_BUILD, 'stopped=stopped_marking(history.column_days, day), ', 'stopped={}, '),
     "a store type's weighed count left out of the summary (q81 alert)": (BASKET_HANDLER, '"weighed": dict(outcome.weighed), ', ''),
@@ -6990,7 +6990,7 @@ MUTATIONS = {
     "any one store enough (q81 golden)": (ITEMS_FOR_SHOP_GOLDEN, '2 * count(*) FILTER (WHERE marks) > count(*)', 'count(*) FILTER (WHERE marks) >= 1'),
     "the method page without the weighed rule (q81 method)": (SHOP_PAGES, '    ("Sold by weight.",                                     # q81: docs/weighed-prices.md, section 3\n     "A product is sold by weight at a column when more than half the column\'s stores listing it that day mark it "\n     "weighed in their price files (bIsWeighted 1); exactly half is not enough. Its prices there are then a "\n     "kilogram\'s and say so. The mark alone is read, never the unit beside it. Shufersal\'s, Rami Levy\'s and "\n     "Yochananof\'s files name a kilogram on such rows. Osher Ad\'s name a unit and some Carrefour stores\' a litre or a "\n     "metre: there, that the price is a kilogram\'s is this site\'s reading, checked against the other chains\' "\n     "kilogram prices on 3 December 2026."),\n', ''),
     # W6's alert: a report written today before the count, and the store types' order (q81 alert)
-    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, 'today.weighed != 0:', 'today.weighed:'),
+    "a report written before the count taken for none marked (q81 alert)": (SHOP_HISTORY, ' or today.weighed is None:\n            continue\n', ':\n            continue\n        today = ColumnDay(**{**vars(today), "weighed": today.weighed or 0})\n'),
     "the store types out of the site's order (q81 alert)": (SHOP_HISTORY, 'for column in COLUMNS:', 'for column in reversed(COLUMNS):'),
     # The dbt check (q81 dbt): the items tables' weighed worked again from the prices rows that count (W2, W3); the
     # sources and the staging views over tables of both layouts and of the old alone (Review Focus 2)
@@ -8302,6 +8302,13 @@ MUTATIONS = {
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
     'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
     "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
+    # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
+    "no alert when a count falls to under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed == 0 and found.weighed >= 1:'),
+    "exactly half taken for under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed <= found.weighed and found.weighed >= 1:'),
+    "half an odd count rounded down (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed < found.weighed // 2 or today.weighed == 0 < found.weighed:'),
+    "the low level said again the second morning (q83 alert)": (SHOP_HISTORY, '                stopped[column.key] = (today.weighed, found.weighed, seen)\n            break\n', '                stopped[column.key] = (today.weighed, found.weighed, seen)\n                break\n'),
+    "a store type under half said to mark none (q83 alert)": (BASKET_HANDLER, 'in outcome.stopped.items() if count == 0]', 'in outcome.stopped.items()]'),
+    "a store type under half left out of the line (q83 alert)": (BASKET_HANDLER, 'if none else []) + half))', 'if none else [])))'),
 }
 
 
