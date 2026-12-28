@@ -146,8 +146,9 @@ const PHRASE = /*PHRASE*/{
   "pack": [
     "g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
     "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no."
-  ]
-}/*PHRASE*/;   // what ends an English name's main phrase: shopper/wordindex.py's PHRASE
+  ],
+  "es": ["s", "x", "z", "ch", "sh", "o"]
+}/*PHRASE*/;   // what ends a main phrase, and the endings of a word whose plural is in "es": wordindex.py's PHRASE
 const LOOSER = /*LOOSER*/{
   "small": ["\u05e9\u05dc", "\u05e2\u05de"],
   "attached": ["\u05d1", "\u05d5", "\u05dc", "\u05de"],
@@ -398,7 +399,9 @@ function askedOf(words, english) {
   const last = left[left.length - 1];
   const inIes = yForm(last.slice(0, -1) + "ies") === last;   // "cherry", the "y" form of "cherries"
   const start = inIes ? text.slice(0, -1) : text;
-  const ends = [text, text + "s", text + "es"].concat(inIes ? [start + "ies"] : []);
+  const ends = [text, text + "s"];
+  if (PHRASE.es.some((ending) => text.endsWith(ending))) ends.push(text + "es");
+  if (inIes) ends.push(start + "ies");
   return { left, ends, start, aside: words.slice(left.length) };
 }
 

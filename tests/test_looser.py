@@ -675,6 +675,8 @@ CANDIES = _shelf({                                          # each found by "can
     "with sugar": _product("ממתקי תות", shown="Strawberry candies with sugar"),
 })
 CANDY_SEARCHES = {"candy without sugar": ["sugar free"]}
+CHERRIES = _shelf({"cherries": _product("דובדבנים", shown="Frozen cherries")})
+CHERRY_SEARCH = "frozen cherry bowl"
 INSIDE = _shelf({                                           # today's search finds "חלב" inside a word, the index none
     "sugar free": _product("חחלב ללא סוכר"),
     "sugar": _product("חחלב ללא סוכרזית", shown="Sugar free drink"),
@@ -1104,6 +1106,12 @@ def test_two_words_get_none():
         _has_none(BAGS, typed)
 
 
+def test_a_near_word_may_be_the_y_form():
+    answer = CHERRIES.ask(CHERRY_SEARCH)
+    assert (CHERRIES.shown(answer), answer.near) == (["cherries"], True)
+    assert answer.matched == {CHERRIES.codes["cherries"]: ("frozen", "cherry")}
+
+
 def test_a_search_for_a_diet_gets_none():
     """And reads nothing for it; a "without" search is one."""
     for typed in BAGS_DIET:
@@ -1310,8 +1318,8 @@ def asked():
     cookies = (_cookies(50), _cookies(51))
     shelves = ((PANTRY, (*PANTRY_SEARCHES, *PANTRY_TODAYS)), (SNACKS, SNACK_SEARCHES), (CHOCOLATE, CHOCOLATE_SEARCHES),
                (JAMS, JAM_SEARCHES), (BREAD, BREAD_SEARCHES), (MILK, MILK_SEARCHES), (HELD, HELD_SEARCHES),
-               (CANDIES, CANDY_SEARCHES), (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)),
-               (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
+               (CANDIES, CANDY_SEARCHES), (CHERRIES, (CHERRY_SEARCH,)), (INSIDE, INSIDE_SEARCHES),
+               (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
                (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),
                (NOODLES, (NOODLES_SEARCH,)), (TINS, (TINS_WITHOUT, TINS_FLAGGED)), (TREATS, TREAT_SEARCHES),
                (ICE_CREAMS, TUB_SEARCHES), (FEW_ICE_CREAMS, TUB_SEARCHES), (SWEETS, SWEET_SEARCHES),

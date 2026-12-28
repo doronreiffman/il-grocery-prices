@@ -73,6 +73,7 @@ IES_CASES = [                                      # a word in "ies" is a token 
     ("pies", ["pies"]), ("3ies", ["3ies"]), ("עוגיות", ["עוגיות"]),
     ("blueberries-cherries", ["blueberries-cherries", "blueberries", "cherries", "blueberry", "cherry"]),
     ("berry and berries", ["berry", "and", "berries"]),
+    ("ab3ies", ["ab3ies"]), ("\u05ea\u05d5\u05eaies", ["\u05ea\u05d5\u05eaies"]),      # letters a to z alone before it
 ]
 
 
@@ -327,6 +328,7 @@ def test_steps():
 JOINING = ("in", "with", "for", "of", "from", "on", "by", "without", "no")
 PACKS = ("g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
          "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no.")
+ES = ("s", "x", "z", "ch", "sh", "o")              # a word that ends so takes "es" for its plural
 PHRASE_CASES = [                                   # a name, its main phrase
     ("mascarpone ice cream with cookies and milk chocolate", "mascarpone ice cream"),
     ("cheese and spinach bourekas", "cheese and spinach bourekas"), ("mac & cheese 500 g", "mac & cheese"),
@@ -369,11 +371,16 @@ ENGLISH_CASES = [                                  # a search, a product's names
     ("strawberry jam", ["strawberries jam"], 1, (5, 0, 0)),
     ("cook", ["butter cookies"], 1, (6, 0, 0)),    # "ies" is the plural of a word in "y" alone,
     ("ty", ["typhoon ties"], 1, (3, 0, 0)),        # and of none so short
+    ("tub", ["glue tubes"], 1, (6, 0, 0)), ("noodl", ["rice noodles"], 1, (6, 0, 0)),
+    ("glass", ["wine glasses"], 1, (2, 1, 0)), ("box", ["lunch boxes"], 1, (2, 1, 0)),
+    ("waltz", ["two waltzes"], 1, (2, 1, 0)), ("peach", ["dried peaches"], 1, (2, 1, 0)),
+    ("dish", ["glass dishes"], 1, (2, 1, 0)),
+    ("lemons", ["lemons and lemon"], 1, (3, 0, 0)),      # a plural typed takes no singular
 ]
 
 
 def test_the_main_phrase():
-    assert PHRASE == {"joining": list(JOINING), "pack": list(PACKS)}
+    assert PHRASE == {"joining": list(JOINING), "pack": list(PACKS), "es": list(ES)}
     for name, phrase in PHRASE_CASES:
         assert " ".join(main_phrase(name)) == phrase, name
 

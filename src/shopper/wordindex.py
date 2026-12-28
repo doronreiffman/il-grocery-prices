@@ -62,11 +62,12 @@ as typed that is asked, also when a looser match is ranked by other words (`shop
     word of digits 0 to 9 and the marks .,/%x*- with or without letters after them: "82.5%", "6x330ml".
   - What the search asks for (`_asked`): the pack words and amounts at its end are set aside in the same way, and with
     no word left no name fits.
-  - A name fits when its main phrase ends with the words left, each whole, the last of them perhaps in the plural, an
-    "s" or "es" after it ("lemon" fits "organic lemons", never "lemonade") or a word in "ies" whose "y" form it is
-    ("Tokens": "cherry" fits "frozen cherries", "ty" no "ties"), and each word set aside is a word of that same name, a
-    comma after it or not. So "milk 3%" asks for a milk whose name says 3%. A product goes by its name with the fewest
-    words before them, a tie to a published one.
+  - A name fits when its main phrase ends with the words left, each whole, the last of them perhaps in the plural: an
+    "s" after it ("lemon" fits "organic lemons", never "lemonade"), an "es" after one of `PHRASE`'s endings ("dish" fits
+    "glass dishes", "tub" no "tubes"), or a word in "ies" whose "y" form it is ("Tokens": "cherry" fits "frozen
+    cherries", "ty" no "ties"). And each word set aside is a word of that same name, a comma after it or not. So "milk
+    3%" asks for a milk whose name says 3%. A product goes by its name with the fewest words before them, a tie to a
+    published one.
 
 The lookup. `today` is the list today's search shows (at most 50). When it holds 50, or no word has two characters,
 no word file is read and the list is `today` ranked. Otherwise the manifest is read; a manifest missing, unreadable or
@@ -110,13 +111,15 @@ MANIFEST_MAX = PIECE_MAX                       # the manifest's own cap (call 9)
 EMPTY_MANIFEST = b'{"v":1,"nodes":{}}'         # written in place of a manifest over its cap (Task 3, call 28)
 KINDS = ("leaf", "whole", "start")             # pick's preference, first to last
 THOUSAND = Decimal(1000)
-# What ends an English name's main phrase; search.js holds the same JSON between two markers, and a test reads it back.
+# What ends an English name's main phrase, and the endings of a word whose plural is in "es"; search.js holds the same
+# JSON between two markers, and a test reads it back.
 PHRASE: dict[str, list[str]] = {
     "joining": ["in", "with", "for", "of", "from", "on", "by", "without", "no"],
     "pack": ["g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters",
              "metre", "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no."],
+    "es": ["s", "x", "z", "ch", "sh", "o"],
 }
-JOINING, PACK = frozenset(PHRASE["joining"]), frozenset(PHRASE["pack"])
+JOINING, PACK, ES = frozenset(PHRASE["joining"]), frozenset(PHRASE["pack"]), tuple(PHRASE["es"])
 AMOUNT = re.compile(r"[0-9.,/%x*-]+[a-z]*")
 IES = re.compile("[a-z]{2,}ies")               # a word that has a "y" form
 LATIN, HEBREW = re.compile("[a-z]"), re.compile("[\u05d0-\u05ea]")
@@ -256,7 +259,9 @@ def _asked(words: Sequence[str], english: bool) -> _Asked | None:
     if not left:
         return None
     text = start = " ".join(left)
-    ends = [text, f"{text}s", f"{text}es"]
+    ends = [text, f"{text}s"]
+    if text.endswith(ES):
+        ends.append(f"{text}es")
     if _y_form(f"{left[-1][:-1]}ies") == left[-1]:       # "cherry", the "y" form of "cherries"
         start = text[:-1]
         ends.append(f"{start}ies")
