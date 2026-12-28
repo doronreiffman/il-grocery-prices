@@ -11,7 +11,7 @@
 
 ## Change 1: in English, the thing itself first
 
-For a search in Latin letters with no Hebrew letter. A name's **main phrase** is its words up to the first "in", "with", "for", "of", "from", "on", "by", "without" or "no", a comma or a bracket, less the amounts and pack words at its end ("5%", "500g", "6 pack"). A name whose main phrase ends with the words typed, each whole, ranks right after a name equal to the search and ahead of every name that only starts with the words. Among those, the fewer words stand before the typed ones the earlier: "Peanut butter", then "Crunchy peanut butter". The rest is today's: a chain's name before the model's, then the title, then the barcode. Near matches and the looser rules' lists take the same order. A Hebrew search, or one mixing the two, is untouched: in Hebrew the thing comes first, which today's order already rewards.
+For a search in Latin letters with no Hebrew letter. A name's **main phrase** is its words up to the first "in", "with", "for", "of", "from", "on", "by", "without" or "no", a comma or a bracket, less the amounts and pack words at its end ("5%", "500g", "6 pack"). One of those joining words that opens a name is a word like any other: Of Tov is a brand. A name whose main phrase ends with the words typed, each whole, ranks right after a name equal to the search and ahead of every name that only starts with the words. Amounts and pack words at the end of the search are set aside first, and must each stand in the same name: "milk 3%" opens with fresh milk 3%, and "gloves m" with gloves whose name says M. Among those, the fewer words stand before the typed ones the earlier: "Peanut butter", then "Crunchy peanut butter". The rest is today's: a chain's name before the model's, then the title, then the barcode. Near matches and the looser rules' lists take the same order. A Hebrew search, or one mixing the two, is untouched: in Hebrew the thing comes first, which today's order already rewards.
 
 ## Change 2: one letter off
 
@@ -108,6 +108,7 @@ Apart, the order first. Neither needs the other; both change the script and its 
 
 - One-word English searches are better, not right: inside a kind the order is still the Hebrew titles'. "water" opens with rose water and coconut water, "sugar" with powdered sugar.
 - A name that ends in its package ("Tnuva milk 1% carton", "beer can") is not read as the thing. A half-typed last word ("ice crea") keeps today's order until it is whole.
+- "Osem spaghetti no. 8" (99 names end their main phrase in "no.") is not read as spaghetti, and the "in" of "3 in 1" ends a phrase (64 names).
 - A typo in the first letter or in a three-letter word, two typos, and a misspelling that is a real word's start. "nutela": rule 8 reads any word starting "nut" as a nut.
 
 ## The draft's calls
@@ -120,6 +121,8 @@ Apart, the order first. Neither needs the other; both change the script and its 
 6. For the order, typed words whole.
 
 ## The owner's answers
+
+Two more on the order, the same evening: a joining word that opens a name counts as an ordinary word ("Yes, ordinary word"), and a search that ends in a number takes the new order when the product's own name holds the number ("Yes, if the name has it"); a size letter is held to the same (the plan's review). With both, the practice half's figures above stand: one product moves one place.
 
 Asked and answered on 28 December 2026 ("approved, go with your three picks"): no typo help for a search that names a food on the avoid list; a wrong letter is forgiven too, in words of five letters or more; the line is "Nothing is spelled like that. These are one letter off." The questions as put:
 
