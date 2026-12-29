@@ -166,9 +166,9 @@ def _argv(step):
 
 
 def test_the_steps_airflow_starts_are_there():
-    assert {step: STEPS[step].options for step in ("fetch", "read", "clear", "stored", "compare")} == {
+    assert {step: STEPS[step].options for step in STEPS} == {
         "fetch": ("--day", "--run-type"), "read": ("--day", "--chain"), "clear": ("--day",), "stored": (),
-        "compare": ()}
+        "compare": (), "deals": (), "report": ()}
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -198,23 +198,28 @@ def test_a_link_to_a_file_is_found_too(tmp_path, capsys):
 
 def test_no_step_writes_outside_data_rebuild(tmp_path):
     """The extraction's DuckDB is told where to put what does not fit in memory, by default `.tmp` in the project's own
-    folder: the setting is looked at itself, since a day this small never needs it."""
+    folder: the setting is looked at itself, since a day this small never needs it. dbt is the real one, whose own places
+    are data/dbt.duckdb, dbt/target and dbt/logs."""
     project = Project(tmp_path, source=True)
+    (project.root / ".venv-dbt").symlink_to(REPO / ".venv-dbt")
+    shutil.copytree(REPO / "dbt", project.root / "dbt", ignore=shutil.ignore_patterns("target", "logs"))
     for folder in ("tables", "raw"):   # what the hand build of the same day left on the Mac
         fill(project.root / "data" / folder)
     shutil.copytree(project.archive, project.root / "data" / "raw", dirs_exist_ok=True)
     fill(project.root / "site")
-    outside = [project.root / "data" / "tables", project.root / "data" / "raw", project.root / "site", project.archive]
+    outside = [project.root / "data" / "tables", project.root / "data" / "raw", project.root / "site",
+               project.root / "dbt", project.archive]
     before = [tree(folder) for folder in outside]
     assert project.fetch(DAY2) == 0
     assert [project.read(slug, DAY2) for slug in SLUGS] == [0] * 5
     assert project.clear(DAY2) == 0
     shutil.copytree(project.home / "tables" / "items", project.items)   # the archive's: what the same code made
     outside, before = [*outside, project.items], [*before, tree(project.items)]
-    assert project.step("stored") == project.step("compare") == 0
+    assert [project.step(step) for step in ("stored", "compare", "deals", "report")] == [0] * 4
     changes = json.loads((project.home / "compare.json").read_text())["changes"][str(DAY2)]
     assert len(changes) == 9 and sum(counts["products"] for counts in changes.values()) > 0
     assert all(sum(counts.values()) == counts["products"] for counts in changes.values())   # every other count is 0
+    assert "9 of the 9 store-type days read came out the same" in (project.home / "report.md").read_text()
     assert [tree(folder) for folder in outside] == before
     assert [given for call, given in zip(project.calls, project.settings) if "shopper.extract" in call] == [
         {"PYTHONPATH": "src", "DUCKDB_TEMP_DIRECTORY": str(project.spill(slug, DAY2))} for slug in SLUGS]
@@ -222,7 +227,8 @@ def test_no_step_writes_outside_data_rebuild(tmp_path):
     assert sorted(project.home.glob("tmp/*")) == sorted(project.spill(slug, DAY2).parent for slug in SLUGS)
     assert list(project.home.glob("tmp/*/*")) == []
     assert sorted(path.name for path in (project.root / "data").iterdir()) == ["raw", "rebuild", "tables"]
-    assert sorted(path.name for path in project.root.iterdir()) == [".git", ".gitignore", "data", "site", "src"]
+    assert sorted(path.name for path in project.root.iterdir()) == [
+        ".git", ".gitignore", ".venv-dbt", "data", "dbt", "site", "src"]
 
 
 def test_a_refusal_is_one_plain_line_and_exit_1(tmp_path, capsys):

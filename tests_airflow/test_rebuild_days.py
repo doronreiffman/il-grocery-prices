@@ -40,7 +40,7 @@ def run(project, job):
 
 def test_the_file_loads(bag):
     assert bag.import_errors == {}
-    assert list(bag.dags) == ["rebuild_days"]
+    assert sorted(bag.dags) == ["rebuild_days", "rebuild_report"]
 
 
 def test_every_step_is_one_of_the_project_s_commands(project, job):

@@ -5,6 +5,8 @@
     PYTHONPATH=src:offline python -m rebuild clear --day 2026-12-22
     PYTHONPATH=src:offline python -m rebuild stored
     PYTHONPATH=src:offline python -m rebuild compare
+    PYTHONPATH=src:offline python -m rebuild deals
+    PYTHONPATH=src:offline python -m rebuild report
 
 A step exits 0 when it is done, 1 with one line on standard error when it is refused or fails, and 99, which Airflow
 shows as skipped, when a chain has no files that day. Everything is written under data/rebuild/, so no step starts while
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from basket.chains import SLUGS
-from rebuild import clear, commands, compare, fetch, read
+from rebuild import clear, commands, compare, deals, fetch, read, report
 from rebuild.guard import ISRAEL, Refused
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +66,18 @@ def _compare(given: argparse.Namespace) -> int:
     return 0
 
 
+def _deals(given: argparse.Namespace) -> int:
+    counted = deals.deals(given.root, given.home, given.run)
+    print(f"deals counted from {counted['first']} to {counted['last']}, from the stored tables and with the rebuilt "
+          "days in their place")
+    return 0
+
+
+def _report(given: argparse.Namespace) -> int:
+    print(report.report(given.home), end="")
+    return 0
+
+
 class Step(NamedTuple):
     """What a step does, given the options, and the options it takes, every one needed."""
     act: Callable[[argparse.Namespace], int]
@@ -75,7 +89,8 @@ OPTIONS = {"--day": {"type": date.fromisoformat, "metavar": "YYYY-MM-DD"},
            "--chain": {"choices": SLUGS}}
 # Every step there is: the tests that hold for each one read this list.
 STEPS = {"fetch": Step(_fetch, ("--day", "--run-type")), "read": Step(_read, ("--day", "--chain")),
-         "clear": Step(_clear, ("--day",)), "stored": Step(_stored, ()), "compare": Step(_compare, ())}
+         "clear": Step(_clear, ("--day",)), "stored": Step(_stored, ()), "compare": Step(_compare, ()),
+         "deals": Step(_deals, ()), "report": Step(_report, ())}
 
 
 def _refuse_links(home: Path) -> None:
