@@ -280,6 +280,23 @@ Both sources are drawn by seed from one recorded registry day. The trial's 50 pr
 
 **Also on the scorecard:** the searches only one of two rows found; the read of 200, names that add a kind counted apart; the brand counts, the review list's size and the size table; readings dropped, refused, cut off; the full runs' measured cost, Opus's and Sonnet's as the second reader, and Haiku's, projected and labelled so; the model that wrote source 2; that all three models are one vendor's. Every miss goes in a document in this repository. The README's copy is updated by hand at each release.
 
+### The scorecard of 24 December 2026
+
+927 test searches were set aside while the names and the search were tuned, then scored once. A search counts as a hit when the product it was written for is among the first 10 results. The [README](../README.md#does-the-ai-help-people-find-a-product) shows the same table.
+
+| What is typed | Searches | Old search | New search, no AI | New search with the AI names |
+|---|---|---|---|---|
+| Everyday Hebrew words | 150 | 20% | 30% | **52%** (44 to 60) |
+| Brand or variant | 150 | 4% | 55% | **79%** (73 to 86) |
+| English | 150 | 0% | 0% | **63%** (55 to 71) |
+| Another chain's name for the product | 477 | 58% | 100% | 100% |
+
+The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none.
+
+- **Where it falls short:** almost half of the everyday-word searches still miss, and the AI names cost 8 searches that the new search found without them. [Every miss](product-names-misses.md) is listed with its reason.
+- **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.
+- **Are the names right?** Two other AI models read 200 names, and a person judged those either called wrong, plus 20 picked at random. At least 6 were wrong, over the limit of 4 set beforehand, so none were published. After a check held back the doubtful ones, a fresh 200, read the same way, had 2 wrong.
+
 ## 9. The key and the spending cap
 
 - **A workspace of the project's own** in the Claude Console, with its own monthly limit and API key [S4] [S5], set up by the owner on 2026-11-23. An organisation limit would cap every workspace of the account (agent's call).
