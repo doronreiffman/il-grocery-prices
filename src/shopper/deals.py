@@ -40,6 +40,12 @@ kilogram. By the link's kind (`shopper.promotions.kind`):
   November 138 of the 2,045 agreed with the chain's median listed price, Rami Levy being one column. Yochananof's 162
   links at rates of 3 to 6% agreed with neither price. The links that disagree show "price not read" until the
   reader, rather than a price a few agorot off.
+  A percent-off link by the unit that asks for more than one (`MinQty` above 1) has no price: its `DiscountedPrice` is
+  what a further item costs, never one item's (q101; docs/two-sided-deals.md, "The rule (step one)", its second test).
+  Rami Levy writes "the second at half" so on two products, with no condition side (8410376044393, promotion
+  0001424319; 4014400923711, promotion 0001430496); every other judged percent-off link of the 25 days read asked for
+  1 or, by weight, 0.01. The rule's first test, a promotion whose condition side names a product, needs the
+  promotion's other links, so `shopper.items` holds it and takes the price away with `needs_more`.
 - A `RewardType` 0 link has no kind and no deal (S2).
 
 Then, for every kind, the deal is valid only when its price is above ₪0.01 and below twice the listed price (both
@@ -52,7 +58,7 @@ items table takes its price from the fraction's text (`deal_from_row`, the pre-f
 """
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Any
@@ -65,6 +71,7 @@ _ONE = Decimal(1)
 _AGORA = Fraction(AGREE)        # a weighed link's kilogram figure agrees with a price within this
 _NO_PRICE = "no price in the fields"
 _DISAGREE = "the price and its kilogram price disagree"
+_NEEDS_MORE = "needs more than one item"
 
 
 @dataclass(frozen=True)
@@ -149,6 +156,9 @@ def deal(slug: str, item: Mapping[str, str], listed: Decimal | None, stores: Sto
         return Deal(None, per, _ONE, None, None, False, "no kind link")
     amount = number(item["DiscountedPrice"])
     if found == "percent_off":
+        asked = number(item["MinQty"])
+        if per == "unit" and asked is not None and asked > 1:
+            return Deal(None, per, _ONE, None, None, False, _NEEDS_MORE)
         if stores is None and amount is not None:
             stores = StorePrices(amount, amount, amount)
         if stores is None:
@@ -166,6 +176,12 @@ def deal(slug: str, item: Mapping[str, str], listed: Decimal | None, stores: Sto
     if per == "kg":   # a weighed fixed price or "N for ₪M": the percent off and the kind-less returned above
         return _weighed(item, amount, listed)
     return _checked(Fraction(amount) / Fraction(quantity), per, quantity, None, None, listed, False)
+
+
+def needs_more(found: Deal) -> Deal:
+    """The deal of a link whose promotion needs another item for its price (q101; `shopper.items`): no price, no range,
+    not valid; what it is for (`per`) and its quantity (`buy`) kept."""
+    return replace(found, price=None, low=None, high=None, valid=False, why=_NEEDS_MORE)
 
 
 def to_agora(price: Fraction) -> Decimal:

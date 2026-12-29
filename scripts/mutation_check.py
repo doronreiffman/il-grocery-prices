@@ -883,6 +883,14 @@ _HISTORY_REGISTRY = (
 _HISTORY_END = ('    seconds["history"] = time.perf_counter() - started\n'
                 '    log.info(STEP_LINE, "history", seconds["history"])\n    take(readings, "history", memory, log)\n')
 
+# A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+# The forecasts' target stays when the price goes: the runner stops at a target's first failing test (-x), and other
+# tests of the file fail first under this break, so this target names the one test its entry proves.
+ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
+    "tests/test_items.py::test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule"])
+# The day its price is first not read is the method page's, in shopper.verdict beside the note's other two.
+VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -2081,7 +2089,7 @@ MUTATIONS = {
     'store prices from another view than the one named (q22 promotions table)': (RULES_FOR_SHOP_PROMOS, 'count(*) AS codes FROM {rows}{where}', 'count(*) AS codes FROM rows{where}'),
     # shopper: the day's items table, a row per column and product, and the reader's input (q22 items, P1, P2)
     'internal codes get a row (q22 P1)': (SHOP_ITEMS, '        WHERE r.gs1\n', '        WHERE true\n'),
-    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
+    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, more, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, more, counts)'),
     'wide at a third (q22 P1)': (RULES_FOR_SHOP_ITEMS, '    return listing * 2 >= with_file', '    return listing * 3 >= with_file'),
     "the median over the chain's stores, not the column's (q22 P2)": (SHOP_ITEMS, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     'placeholders kept in the median (q22 P2)': (RULES_FOR_SHOP_ITEMS, 'p.price > 0.01', 'p.price >= 0.01'),
@@ -6866,7 +6874,6 @@ MUTATIONS = {
     'a sale that fails S9 on the plain label (q79 no deal)': (SHOP_PRODUCT, '    if found.call in NO_DEAL_CALLS:\n        return "no-deal"\n', '    if found.call == "no_deal":\n        return "no-deal"\n'),
     'a sale that fails S9 ranked with the lines in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (2, 0, place)\n'),
     'a sale that fails S9 ranked before the savings in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (0, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n'),
-    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' M counts the same way throughout. ', ' '),
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
@@ -7591,7 +7598,7 @@ MUTATIONS = {
     "\"added\" taken for the thing (q88 parts)": (SHOP_LOOSER, 'thing = at + 2 if words[at + 1] in WORDS["added"] and at + 2 < len(words) else at + 1', "thing = at + 1"),
     "\"added\" with nothing after it skipped (q88 parts)": (SHOP_LOOSER, 'words[at + 1] in WORDS["added"] and at + 2 < len(words) else', 'words[at + 1] in WORDS["added"] else'),
     "a part about a thing not marked (q88 parts)": (SHOP_LOOSER, "parts.append(Part(((words[thing],),), without=True))", "parts.append(Part(((words[thing],),)))"),
-    "a second thing never seen (q88 parts)": (SHOP_LOOSER, "    return Parsed(tuple(parts), not second)\n", "    return Parsed(tuple(parts), True)\n"),
+    "a second thing never seen (q88 parts)": (SHOP_LOOSER, '    return Parsed(tuple(parts), not second, ', '    return Parsed(tuple(parts), True, '),
     "a word before the thing taken for a second one (q88 parts)": (SHOP_LOOSER, "            since = min(since, thing + 1)\n", "            since = 0\n"),
     "a second thing looked for after the last \"without\" only (q88 parts)": (SHOP_LOOSER, "            since = min(since, thing + 1)\n", "            since = thing + 1\n"),
     "a thing with its own \"without\" taken for a second one (q88 parts)": (SHOP_LOOSER, "_several(word) if place in things else place >= since and _second(word)", "place >= since and _second(word)"),
@@ -7647,7 +7654,7 @@ MUTATIONS = {
     "\"added\" taken for the thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "const thing = LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ? at + 2 : at + 1;", "const thing = at + 1;"),
     "\"added\" with nothing after it skipped in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ?", "LOOSER.added.includes(words[at + 1]) ?"),
     "a part about a thing not marked in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "{ forms: [[word]], without: true, size: false }", "{ forms: [[word]], without: false, size: false }"),
-    "a second thing never seen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "  return { parts, adds: !second };\n", "  return { parts, adds: true };\n"),
+    "a second thing never seen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '  return { parts, adds: !second, ', '  return { parts, adds: true, '),
     "a word before the thing taken for a second one in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "      since = Math.min(since, thing + 1);\n", "      since = 0;\n"),
     "a second thing looked for after the last \"without\" only in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "      since = Math.min(since, thing + 1);\n", "      since = thing + 1;\n"),
     "a thing with its own \"without\" taken for a second one in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "(things.has(place) ? isSeveral(word) : place >= since && isSecond(word))", "(place >= since && isSecond(word))"),
@@ -7720,10 +7727,10 @@ MUTATIONS = {
     "a short form with a point in it unread after digits (q88 without)": (SHOP_LOOSER, "(lamed and run + after in thing.short)", '(lamed and (before == "" or before.isalpha()) and run + after in thing.short)'),
     "a thing after another's short form unread (q88 without)": (SHOP_LOOSER, "        if run in SHORT_LAMED and joined(at + 1):\n", "        if run in thing.short and joined(at + 1):\n"),
     "a thing after a short form with no lamed read (q88 without)": (SHOP_LOOSER, 'for word in row["short"] if word.startswith(WORDS["lamed"]))', 'for word in row["short"])'),
-    "\"free\" in a name unread (q88 without)": (SHOP_LOOSER, "        if run == \"free\" and thing.named(before, False) and after not in WORDS[\"free_otherwise\"]:\n", "        if False:\n"),
-    "\"free\" before the thing read (q88 without)": (SHOP_LOOSER, "        if run == \"free\" and thing.named(before, False) and after not in WORDS[\"free_otherwise\"]:\n", "        if run == \"free\" and thing.named(after, False):\n"),
+    "\"free\" in a name unread (q88 without)": (SHOP_LOOSER, '        if run == "free" and ENGLISH.fullmatch(before) and thing.named(before, False) and (\n                after not in WORDS["free_otherwise"]):\n', '        if False:\n'),
+    "\"free\" before the thing read (q88 without)": (SHOP_LOOSER, '        if run == "free" and ENGLISH.fullmatch(before) and thing.named(before, False) and (\n                after not in WORDS["free_otherwise"]):\n', '        if run == "free" and thing.named(after, False):\n'),
     "\"free\" first in a name read with its last word (q88 without)": (SHOP_LOOSER, 'runs[at - 1] if at else "", _at(', "runs[at - 1], _at("),
-    "\"free range\" and \"free from\" in a name read (q88 without)": (SHOP_LOOSER, " and after not in WORDS[\"free_otherwise\"]:\n", ":\n"),
+    "\"free range\" and \"free from\" in a name read (q88 without)": (SHOP_LOOSER, ' and (\n                after not in WORDS["free_otherwise"]):\n', ':\n'),
     "\"non\" in a name unread (q88 without)": (SHOP_LOOSER, 'SAID = CUT | BEFORE | frozenset(WORDS["said"]["en"])', "SAID = CUT | BEFORE"),
     "a \"without\" word in a name unread (q88 without)": (SHOP_LOOSER, "SAID = CUT | BEFORE | frozenset(", "SAID = frozenset("),
     "a shortened \"without added\" unread (q88 without)": (SHOP_LOOSER, 'CUT = frozenset(WORDS["before"]["he"] + WORDS["said"]["he"])', 'CUT = frozenset(WORDS["before"]["he"])'),
@@ -7800,9 +7807,9 @@ MUTATIONS = {
     "a short form with a point in it unread after digits in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "(lamed && thing.short.includes(run + after))", r"(lamed && !/^\p{N}/u.test(before) && thing.short.includes(run + after))"),
     "a thing after another's short form unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "if (SHORT_LAMED.includes(run) &&", "if (thing.short.includes(run) &&"),
     "a thing after a short form with no lamed read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "SHORT.filter((word) => word.startsWith(LOOSER.lamed));", "SHORT;"),
-    "\"free\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "    if (run === \"free\" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;\n", ""),
-    "\"free\" before the thing read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, 'if (run === "free" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;', 'if (run === "free" && named(after, thing, false)) return true;'),
-    "\"free range\" and \"free from\" in a name read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, " && !LOOSER.free_otherwise.includes(after)) return true;", ") return true;"),
+    "\"free\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, '    if (run === "free" && /^[a-z]+$/.test(before) && named(before, thing, false) &&\n        !LOOSER.free_otherwise.includes(after)) return true;\n', ''),
+    "\"free\" before the thing read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, '    if (run === "free" && /^[a-z]+$/.test(before) && named(before, thing, false) &&\n        !LOOSER.free_otherwise.includes(after)) return true;\n', '    if (run === "free" && named(after, thing, false)) return true;\n'),
+    "\"free range\" and \"free from\" in a name read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, ' &&\n        !LOOSER.free_otherwise.includes(after)) return true;', ') return true;'),
     "\"non\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = BEFORE.concat(LOOSER.said.he);"),
     "a \"without\" word in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = LOOSER.said.he.concat(LOOSER.said.en);"),
     "a shortened \"without added\" unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = BEFORE.concat(LOOSER.said.en);"),
@@ -8110,12 +8117,12 @@ MUTATIONS = {
     "the release's checks before the held-out refusal (q88 score)": (NAMES_MAIN_FOR_SCORE, '    if args.half is None or args.checkout is None:\n        raise Stop("score: give --half', '    if args.release is not None and args.extras is None:\n        raise Stop("score: --release")\n    if args.half is None or args.checkout is None:\n        raise Stop("score: give --half'),
     # the fix wave after the whole-branch review (q88): a thing to avoid gets no near match, what "and" carries in a name,
     # short forms at a name's end, the millilitre, a start's first 50, and the words added to the table
-    'a thing to avoid given near matches (q88 wave)': (SHOP_LOOSER, '            if any(_begins(form, AVOIDED) and not form.startswith(OTHERS) for form in forms):\n                return False\n', ''),
-    'a thing to avoid given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'forms.some(isAvoided) || ', ''),
+    'a thing to avoid given near matches (q88 wave)': (SHOP_LOOSER, '        if _foods(word):\n            return False\n', ''),
+    'a thing to avoid given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '    foodsIn(word).length > 0 || ', '    '),
     'a thing to avoid read whole only (q88 wave)': (SHOP_LOOSER, '_begins(form, AVOIDED)', 'form in AVOIDED'),
     'a thing to avoid read whole only in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, AVOIDED)', 'AVOIDED.includes(form)'),
-    'protein and halva refused near matches, as milk is (q88 wave)': (SHOP_LOOSER, ' and not form.startswith(OTHERS) for', ' for'),
-    'protein and halva refused near matches, as milk is in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, ' && !startsWithOne(form, LOOSER.others);', ';'),
+    'protein and halva refused near matches, as milk is (q88 wave)': (SHOP_LOOSER, '(_begins(form, AVOIDED) and not form.startswith(OTHERS))', '_begins(form, AVOIDED)'),
+    'protein and halva refused near matches, as milk is in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, ' && !startsWithOne(form, LOOSER.others)));', '));'),
     'sesame given near matches (q88 wave)': (SHOP_LOOSER, ', *WORDS["diet_things"])', ',)'),
     'sesame given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '.concat(LOOSER.diet_things);', ';'),
     'the plural "without" words unread (q88 wave)': (SHOP_LOOSER, ' "נטולות", "נטולה", "נטולימ",', ''),
@@ -8298,8 +8305,8 @@ MUTATIONS = {
     'the list rule without the deals left off (q99 words)': (SHOP_WORDS, 'are shown. A deal on a product that "\n    "fewer than half the stores sell still counts as a deal, but is left off the list. Every', 'are shown. Every'),
     "the list's entry without its half of the stores (q99 words)": (SHOP_PAGES, ' (P6), and at least half the column\'s stores "\n         "with a price file list it that day (P1). ', ' (P6). "\n         "'),
     'N said to be the products listed (q99 words)': (SHOP_PAGES, 'N is every product whose verdict there is "\n         "Deal and that passes the same bar of days, listed or not, "', 'N is every product listed, shown or not, "'),
-    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}.', 'across {day}.'),
-    "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
+    'the note without its second day (q99 words)': (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, TWO_SIDED'),
+    "the note's second day written by hand (q99 words)": (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, date(2026, 12, 30), TWO_SIDED'),
     'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
     # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
@@ -8325,6 +8332,172 @@ MUTATIONS = {
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
+    # A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+    "a deal of two sides read as the price of one (q101 rule)": (
+        SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a deal of two sides read as the price of one, in the golden (q101 golden)": (
+        ITEMS_FOR_SHOP_GOLDEN, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a condition held only when it names the same product (q101 rule)": (
+        SHOP_ITEMS, 'structs = [_struct(slug, link, listed, more) for link in shown]',
+        'structs = [_struct(slug, link, listed, more if any(\n'
+        '        other["kind"] is None for other in by_promotion[link["promotion_id"]]) else frozenset()) for link in shown]'),
+    "the all-zero code taken for a product (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE reward_type = '0'\n"),
+    "a condition under 1 taken as one (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 0'),
+    "a condition that asks for exactly 1 let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 1'),
+    "a condition whose quantity does not read let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1',
+        '(asked := number(quantity)) is not None and asked >= 1'),
+    "a condition under a chain's own code never seen (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE gs1 AND reward_type = '0' AND ltrim(code, '0') <> ''\n"),
+    "a priced link taken for a condition (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE ltrim(code, '0') <> ''\n"),
+    "a condition at one store type held at every other (q101 rule)": (
+        SHOP_ITEMS, '(link["column"], link["promotion_id"]) in more', 'link["promotion_id"] in {pair[1] for pair in more}'),
+    "a two-sided deal at some stores read as the price of one (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]',
+        '    if link["wide"] and link["kind"] is not None and (link["column"]'),
+    "a condition counted only when half the stores write it (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE reward_type = '0' AND wide AND ltrim(code, '0') <> ''\n"),
+    "a two-sided deal off sale with its price (q101 rule)": (
+        SHOP_ITEMS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal off sale moves the forecasts (q101 rule)": (
+        ITEMS_FOR_TWO_SIDED_FORECASTS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal's kind dropped with its price (q101 rule)": (
+        SHOP_ITEMS, '"kind": link["kind"],\n',
+        '"kind": None if (link["column"], link["promotion_id"]) in more else link["kind"],\n'),
+    "the condition side's own item given the reason (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]', '    if (link["column"]'),
+    "a two-sided deal left valid (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'high=None, valid=False, why=', 'high=None, why='),
+    "a two-sided deal's price kept (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, low'),
+    "a two-sided deal's range kept (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'price=None, low=None, high=None, valid=False', 'price=None, valid=False'),
+    "a two-sided deal's quantity dropped with its price (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, buy=_ONE, price=None, low'),
+    "a percent off that asks for two read as the price of one (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if False:'),
+    "a percent off that asks for one not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and asked is not None and asked >= 1:'),
+    "a weighed percent off held to one kilogram (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if asked is not None and asked > 1:'),
+    "a percent off whose quantity does not read not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and (asked is None or asked > 1):'),
+    "P4 without a deal of two sides (q101 words)": (
+        SHOP_PAGES, 'A deal on a further item (\\"the second at "\n     "half price\\", \\"3 + 1 free\\") is not the price of '
+        'one, so its price is not read. Every', 'Every'),
+    "the note without a deal of two sides (q101 words)": (
+        SHOP_PAGES, '            f"From {unread}, a sale that needs a second item (\\"the second at half price\\", \\"3 + 1 '
+        'free\\") is no "\n            f"longer read as the price of one. Charts', '            f"Charts'),
+    "the note without the old prices still in the charts (q101 words)": (
+        SHOP_PAGES, ' Charts may show such prices from earlier days until {read_until}. "\n', ' "\n'),
+    "a second item's price said to leave the charts a day early (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS - 2)'),
+    "a second item's price said to stay a day longer (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS)'),
+    "the last day a second item's price can be shown written by hand (q101 words)": (
+        SHOP_PAGES, '_day(TWO_SIDED_UNREAD_FROM + timedelta(days=READ_DAYS - 1))', '"29 March 2027"'),
+    "one day named twice in the note (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})',
+        'sorted([JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM])'),
+    "N said to be like for like across the day a second item's price is not read (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})', 'sorted({JUDGED_FROM, FEW_JUDGED_FROM})'),
+    "the first day of a deal of two sides written by hand (q101 words)": (
+        SHOP_PAGES, '    unread = _day(TWO_SIDED_UNREAD_FROM)\n', '    unread = "30 December 2026"\n'),
+    "the first day of a deal of two sides moved alone (q101 words)": (
+        VERDICT_FOR_SHOP_PAGES, 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 30)', 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 31)'),
+    # What a "without" search rules out besides its first thing, "free" after a Hebrew word, and fish in the singular
+    # (q104): each rule in Python, then in the script
+    '"free" after a Hebrew word in a name read (q104 without)': (SHOP_LOOSER, ' and ENGLISH.fullmatch(before)', ''),
+    '"free" after a Hebrew word in a name read in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' && /^[a-z]+$/.test(before)', ''),
+    '"free" after a number in a name read (q104 without)': (SHOP_LOOSER, 'ENGLISH = re.compile(r"[a-z]+")', 'ENGLISH = re.compile(r"[a-z0-9]+")'),
+    '"free" after a number in a name read in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '/^[a-z]+$/', '/^[a-z0-9]+$/'),
+    'a list judged by its first thing alone (q104 without)': (SHOP_LOOSER, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parts if part.without]\n'),
+    'a list judged by its first thing alone in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  const { parts, adds, things } = partsOf(typed);\n', '  const { parts, adds } = partsOf(typed);\n  const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);\n'),
+    'the word after "or" let through (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[at - 1]] if at else []'),
+    'the word after "or" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', 'at > 0 ? [row[at - 1]] : []'),
+    'the word before "or" let through (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[after]]'),
+    'the word before "or" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', '[row[after]]'),
+    'the last word taken for one before the first (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[at - 1], row[after]]'),
+    'the last word taken for one before the first in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', '[row.at(at - 1), row[after]]'),
+    '"or" read as "and" (q104 without)': (SHOP_LOOSER, '2 if piece in EITHER else 1', '1'),
+    '"or" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'EITHER.includes(piece) ? 2 : 1', '1'),
+    '"and" read as "or" (q104 without)': (SHOP_LOOSER, '2 if piece in EITHER else 1', '2'),
+    '"and" read as "or" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'EITHER.includes(piece) ? 2 : 1', '2'),
+    'a word with a "without" of its own ruled out twice (q104 without)': (SHOP_LOOSER, ' if how == 2 and not its_own]', ' if how == 2]'),
+    'a word with a "without" of its own ruled out twice in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '.filter(([, itsOwn]) => !itsOwn)', ''),
+    '"added" after "or" taken for the thing (q104 without)': (SHOP_LOOSER, 'after = at + 1 if word in WORDS["added"] and at + 1 < len(row) else at', 'after = at'),
+    '"added" after "or" taken for the thing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'const after = LOOSER.added.includes(word) && at + 1 < row.length ? at + 1 : at;', 'const after = at;'),
+    '"added" after "or" with nothing after it skipped (q104 without)': (SHOP_LOOSER, 'word in WORDS["added"] and at + 1 < len(row) else', 'word in WORDS["added"] else'),
+    '"added" after "or" with nothing after it skipped in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.added.includes(word) && at + 1 < row.length ?', 'LOOSER.added.includes(word) ?'),
+    'a food after "and" let through (q104 without)': (SHOP_LOOSER, 'if own or listed for food', 'if own for food'),
+    'a food after "and" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'own || listed)', 'own)'),
+    'a food nothing joins to the thing ruled out (q104 without)': (SHOP_LOOSER, 'if own or listed for food', 'for food'),
+    'a food nothing joins to the thing ruled out in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '.filter(([, own]) => own || listed)', ''),
+    "a food in the thing's own word let through (q104 without)": (SHOP_LOOSER, 'if own or listed for food', 'if listed for food'),
+    "a food in the thing's own word let through in the script (q104 without)": (SEARCH_JS_FOR_LOOSER, 'own || listed)', 'listed)'),
+    'two things, each with its "without", read as a list (q104 without)': (SHOP_LOOSER, '        if how and not (own and (at == 0 or row[at - 1][1])):\n', '        if how:\n'),
+    'two things, each with its "without", read as a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (how === 0 || (own && (at === 0 || row[at - 1][1]))) return;\n', '    if (how === 0) return;\n'),
+    'a joining word before the first word joining it to the last (q104 without)': (SHOP_LOOSER, '(at == 0 or row[at - 1][1])', 'row[at - 1][1]'),
+    'a joining word before the first word joining it to the last in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(at === 0 || row[at - 1][1])', 'row.at(at - 1)[1]'),
+    'a word with its "without" before the joining word never listed (q104 without)': (SHOP_LOOSER, 'not (own and (at == 0 or row[at - 1][1]))', 'not own'),
+    'a word with its "without" before the joining word never listed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(own && (at === 0 || row[at - 1][1]))', 'own'),
+    '"and" attached to a word joining nothing (q104 without)': (SHOP_LOOSER, '        joined = max(joined, _attached(words[place]))\n', ''),
+    '"and" attached to a word joining nothing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (isAttached(word)) joined = Math.max(joined, 1);\n', ''),
+    'a comma or a slash joining nothing (q104 without)': (SHOP_LOOSER, 'joined = max(joined, number > 0)', 'joined = max(joined, False)'),
+    'a comma or a slash joining nothing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (number > 0) joined', 'if (number < 0) joined'),
+    'a lone vav taken for a word (q104 without)': (SHOP_LOOSER, ' or piece == WORDS["vav"] or piece in BEFORE', ' or piece in BEFORE'),
+    'a lone vav taken for a word in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' || piece === LOOSER.vav || BEFORE', ' || BEFORE'),
+    'a second "without" with nothing after it shown a list (q104 without)': (SHOP_LOOSER, ' or piece in BEFORE):', '):'),
+    'a second "without" with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' || BEFORE.includes(piece))) {', ')) {'),
+    'a thing named by its "without" read as a joining word (q104 without)': (SHOP_LOOSER, '            if not own and (piece', '            if (piece'),
+    'a thing named by its "without" read as a joining word in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '      if (!own && (LOOSER.also', '      if ((LOOSER.also'),
+    "two things in a thing's word read as one (q104 without)": (SHOP_LOOSER, 'list(filter(None, MARK.split(thing))) or [thing]]', '[thing]]'),
+    "two things in a thing's word read as one in the script (q104 without)": (SEARCH_JS_FOR_LOOSER, '(parts.length > 0 ? parts : [thing])', '[thing]'),
+    'a thing of a mark alone lost (q104 without)': (SHOP_LOOSER, 'list(filter(None, MARK.split(thing))) or [thing]]', 'filter(None, MARK.split(thing))]'),
+    'a thing of a mark alone lost in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(parts.length > 0 ? parts : [thing])', 'parts'),
+    'what stands before the first "without" read as its list (q104 without)': (SHOP_LOOSER, 'range(max(since - 1, 0), len(words))', 'range(len(words))'),
+    'what stands before the first "without" read as its list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (place < since - 1) return;\n', ''),
+    'a joining word with nothing after it shown a list (q104 without)': (SHOP_LOOSER, 'row[-1] if not joined else ("", False, joined)', 'row[-1]'),
+    'a joining word with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'joined === 0 ? end : ["", false, joined];', 'end;'),
+    'a second thing half typed shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if own and several:\n'),
+    'a second thing half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'own && several'),
+    'a second thing half typed after its own "without" shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if how:\n'),
+    'a second thing half typed after its own "without" shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'how > 0'),
+    'the first thing half typed emptying the list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if how or own:\n'),
+    'the first thing half typed emptying the list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'how > 0 || own'),
+    'a last word nothing joins read as half typed (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if True:\n'),
+    'a last word nothing joins read as half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (how > 0 || (own && several)) found', 'if (true) found'),
+    '"and" left on a word half typed (q104 without)': (SHOP_LOOSER, '    if len(runs) == 1 and _attached(word):\n        typed = typed[1:]\n', ''),
+    '"and" left on a word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (runs.length === 1 && isAttached(word)) typed = typed.slice(1);\n', ''),
+    'a letter taken off a word after its vav and a hyphen (q104 without)': (SHOP_LOOSER, 'if len(runs) == 1 and _attached(word):', 'if _attached(word):'),
+    'a letter taken off a word after its vav and a hyphen in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (runs.length === 1 && isAttached(word))', 'if (isAttached(word))'),
+    '"added" half typed shown a list (q104 without)': (SHOP_LOOSER, '    if any(added.startswith(typed) for added in WORDS["added"]):\n        typed = ""\n', ''),
+    '"added" half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.added.some((added) => added.startsWith(typed))) typed = "";\n', ''),
+    'a thing ruled out twice over (q104 without)': (SHOP_LOOSER, '    return tuple(dict.fromkeys(found))\n', '    return tuple(found)\n'),
+    'a thing ruled out twice over in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  return Array.from(new Set(found));\n', '  return found;\n'),
+    'fish in the singular given near matches (q104 without)': (SHOP_LOOSER, 'form in WORDS["things_whole"]\n            or (', '('),
+    'fish in the singular given near matches in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.things_whole.includes(form) ||\n    (', '('),
+    'fish found at the start of cereals (q104 without)': (SHOP_LOOSER, 'form in WORDS["things_whole"]\n', 'form.startswith(tuple(WORDS["things_whole"]))\n'),
+    'fish found at the start of cereals in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.things_whole.includes(form) ||\n', 'startsWithOne(form, LOOSER.things_whole) ||\n'),
+    'a label without cereals read as without fish (q104 without)': (SHOP_LOOSER, '    if word in WORDS["things_whole"]:\n', '    if False:\n'),
+    'a label without cereals read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.things_whole.includes(word)) {\n', '  if (false) {\n'),
+    'a label cut at "without fi" read as without fish (q104 without)': (SHOP_LOOSER, 'return run in self.starts and not last', 'return run in self.starts'),
+    'a label cut at "without fi" read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (whole) return starts.includes(run) && !last;', 'if (whole) return starts.includes(run);'),
+    'a joining word half typed shown a list (q104 without)': (SHOP_LOOSER, '        joined = 1                       # a', '        pass                             # a'),
+    'a joining word half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'startsWith(end[0]))) joined = 1;', 'startsWith(end[0]))) joined += 0;'),
+    'a letter further on read as a joining word half typed (q104 without)': (SHOP_LOOSER, 'len(row) > 1 and row[-2][1] and not', 'len(row) > 1 and not'),
+    'a letter further on read as a joining word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (before?.[1] && !end[1]', 'if (before && !end[1]'),
+    "a miss judged by the search's first thing alone (q104 without)": (NAMES_SCORE, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parsed.parts if part.without]\n'),
+    '"nor" read as "and" (q104 without)': (SHOP_LOOSER, 'frozenset(WORDS["also"]) - {"and"}', 'frozenset(WORDS["also"]) - {"and", "nor"}'),
+    '"nor" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'also.filter((word) => word !== "and")', 'also.filter((word) => word !== "and" && word !== "nor")'),
 }
 
 
