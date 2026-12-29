@@ -466,6 +466,8 @@ Empty when written.
 
 ## Questions for the owner
 
+Both answered on 29 December 2026, as recommended.
+
 1. **A misspelt food from the avoid list, typed with no word of avoiding** ("וטנים", "חטיף וטנים"). The design says such a search stays "Nothing found". Its rules refuse to read the word as a food *the list knows*; they cannot refuse a label's own other spelling of it, which the list does not hold.
    - *As approved and measured, and as this plan builds it:* of 1,932 such searches tried on the names of 27 December, 126 show a list. Most are another word ("אגזים" shows pears). In 33 the food itself comes back: "שמושום" shows a schnitzel labelled "שמשום", "וטנים" a bar labelled "ובטנים", "לקוטז" milk labelled "נטול לקטז", and "שביולת" oats, which 14 labels spell "שבולת" where the avoid list has "שיבולת". None of 13,920 searches that say they avoid a food in whole words showed a list. The list holds every word typed, but for "של" and "עם" and a first letter that attaches, as in any search today.
    - *Or, as its own change after this one:* add those label spellings to the avoid list. Those 33 then stay "Nothing found". It also closes the same gap in near matches, which is there before this change: on the names of 27 December, "חטיף נגד ובטנים" shows that bar under "These have all but one". It changes the table the "without" lists and near matches rest on, so it wants its own tests and review.
