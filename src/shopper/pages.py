@@ -136,7 +136,8 @@ from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, whole
 from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
 from shopper.shell import band, head, page, scan_block, scan_button, text
-from shopper.verdict import DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow
+from shopper.verdict import (DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, TWO_SIDED_UNREAD_FROM,
+                             DealRow)
 from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, ENGLISH_NOTE, FINE_PRINT, FOLD_INTRO,
                            FROM_FIELDS, FRONT_SUBTITLE, FRONT_TITLE, HIRING, METHOD_TITLE, NAMES_COST,
                            NAMES_FIRST_READ, NAMES_READ, NAMES_TITLE, NEVER, NO_LOWER, NO_VERDICT, NONE_YET,
@@ -504,7 +505,12 @@ RULES = (
      "that figure is within ₪0.01 of DiscountedPrice ÷ MinQty, MinQty kilograms, read as \"N for ₪M\"; if neither, "
      "the price is not read); percent off (2) is the median of the counted stores' own "
      "DiscountedPrice, its lowest and highest shown, and it must agree with the rate: within ₪0.01 of the column's "
-     "listed price × (1 − DiscountRate ÷ 100), rounded to agorot. Every deal must be above ₪0.01 and below twice "
+     "listed price × (1 − DiscountRate ÷ 100), rounded to agorot. A deal that needs another item is not the price of "
+     "one (\"the second at half price\", \"3 + 1 free\"): when a promotion's condition side in the column's files, its "
+     "links of RewardType 0, names a product and asks for 1 or more, none of the promotion's prices is read there; nor "
+     "is the price of a percent-off link, by the unit, that asks for more than one. A link of RewardType 0 whose code "
+     "is all zeros is a minimum spend (P5), and one that asks for under 1 is the chains' mark for any weight: neither "
+     "takes a price away. Every deal must be above ₪0.01 and below twice "
      "the listed price. A deal that fails a check, "
      "or whose fields give no price, is shown as \"price not read\" and never ranked. A deal price is kept exactly, as "
      "a fraction; the pages show it to the agora, and every comparison a page states is worked on the figures it "
@@ -605,20 +611,26 @@ def _bands() -> str:
 
 
 def judged_note() -> tuple[str, str]:
-    """The dated note on when a sale can be a deal (q79 and q99: docs/few-stores.md, "Method page"), its first
-    sentence and the rest: "The front page's list" gives both, where N and M are defined, and S4 the first alone (the
-    owner, 2026-12-08: docs/honest-verdicts.md, section 6), so the page gives the note in full once. The price test
-    holds from JUDGED_FROM; the test of the number of stores held from JUDGED_FROM to the day before FEW_JUDGED_FROM,
-    the first page day built without it. Both days are read as the page is built and written as the page writes a day
-    (`_day`)."""
+    """The dated note on when a sale can be a deal (q79 and q99: docs/few-stores.md, "Method page"; q101:
+    docs/two-sided-deals.md, "What moves"), its first sentence and the rest: "The front page's list" gives both, where
+    N and M are defined, and S4 the first alone (the owner, 2026-12-08: docs/honest-verdicts.md, section 6), so the
+    page gives the note in full once. The price test holds from JUDGED_FROM; the test of the number of stores held from
+    JUDGED_FROM to the day before FEW_JUDGED_FROM, the first page day built without it; a sale that needs a second item
+    was in N and M until the day before TWO_SIDED_UNREAD_FROM. The days are read as the page is built and written as
+    the page writes a day (`_day`)."""
     day = _day(JUDGED_FROM)
     few = _day(FEW_JUDGED_FROM)
     last = _day(FEW_JUDGED_FROM - timedelta(days=1))
+    unread = _day(TWO_SIDED_UNREAD_FROM)
+    until = _day(TWO_SIDED_UNREAD_FROM - timedelta(days=1))
     return (f"From {day}, a sale is a Deal only when "
             "the sale price is below the listed price that day; otherwise it is No deal.",
             f"From {day} to {last}, a sale was also No deal when fewer than half the store type's stores with a price "
-            f"file listed the product that day; before {day} neither test applied. M counts the same way throughout. "
-            f"So N is not like for like across {day}, or across {few}.")
+            f"file listed the product that day; before {day} neither test applied. Neither test moves M. "
+            f"Until {until}, a sale that needs a second item for its price (\"the second at half price\", \"3 + 1 "
+            f"free\") was read as one item's price and counted in N and M; from {unread} its price is not read, so it "
+            f"is in neither. So N is not like for like across {day}, or across {few}, and neither N nor M is across "
+            f"{unread}.")
 
 
 def store_rules() -> tuple[tuple[str, str], ...]:

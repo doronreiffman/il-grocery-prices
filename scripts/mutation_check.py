@@ -888,6 +888,8 @@ _HISTORY_END = ('    seconds["history"] = time.perf_counter() - started\n'
 # tests of the file fail first under this break, so this target names the one test its entry proves.
 ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
     "tests/test_items.py::test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule"])
+# The day its price is first not read is the method page's, in shopper.verdict beside the note's other two.
+VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"])
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -6872,7 +6874,7 @@ MUTATIONS = {
     'a sale that fails S9 on the plain label (q79 no deal)': (SHOP_PRODUCT, '    if found.call in NO_DEAL_CALLS:\n        return "no-deal"\n', '    if found.call == "no_deal":\n        return "no-deal"\n'),
     'a sale that fails S9 ranked with the lines in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (2, 0, place)\n'),
     'a sale that fails S9 ranked before the savings in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (0, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n'),
-    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' M counts the same way throughout. ', ' '),
+    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' Neither test moves M. ', ' '),
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
@@ -8304,7 +8306,7 @@ MUTATIONS = {
     'the list rule without the deals left off (q99 words)': (SHOP_WORDS, 'are shown. A deal on a product that "\n    "fewer than half the stores sell still counts as a deal, but is left off the list. Every', 'are shown. Every'),
     "the list's entry without its half of the stores (q99 words)": (SHOP_PAGES, ' (P6), and at least half the column\'s stores "\n         "with a price file list it that day (P1). ', ' (P6). "\n         "'),
     'N said to be the products listed (q99 words)': (SHOP_PAGES, 'N is every product whose verdict there is "\n         "Deal and that passes the same bar of days, listed or not, "', 'N is every product listed, shown or not, "'),
-    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}.', 'across {day}.'),
+    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}, and', 'across {day}, and'),
     "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
     'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
     # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
@@ -8334,6 +8336,8 @@ MUTATIONS = {
     # A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
     "a deal of two sides read as the price of one (q101 rule)": (
         SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a deal of two sides read as the price of one, in the golden (q101 golden)": (
+        ITEMS_FOR_SHOP_GOLDEN, 'more = _needing_more(con, linked)', 'more = frozenset()'),
     "a condition held only when it names the same product (q101 rule)": (
         SHOP_ITEMS, 'structs = [_struct(slug, link, listed, more) for link in shown]',
         'structs = [_struct(slug, link, listed, more if any(\n'
@@ -8381,6 +8385,24 @@ MUTATIONS = {
     "a percent off whose quantity does not read not read (q101 rule)": (
         SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
         'if per == "unit" and (asked is None or asked > 1):'),
+    "P4 without a deal of two sides (q101 words)": (
+        SHOP_PAGES, 'A deal that needs another item is not the price of "\n'
+        '     "one (\\"the second at half price\\", \\"3 + 1 free\\"): when a promotion\'s', 'When a promotion\'s'),
+    "P4 taking a minimum spend for a condition (q101 words)": (
+        SHOP_PAGES, ' A link of RewardType 0 whose code "\n     "is all zeros is a minimum spend (P5), and one that asks',
+        ' One that "\n     "asks'),
+    "the note without a deal of two sides (q101 words)": (
+        SHOP_PAGES, '            f"Until {until}, a sale that needs a second item for its price (\\"the second at half price\\", '
+        '\\"3 + 1 "\n            f"free\\") was read as one item\'s price and counted in N and M; from {unread} its price is '
+        'not read, so it "\n            f"is in neither. So N', '            f"So N'),
+    "the note saying M is like for like (q101 words)": (
+        SHOP_PAGES, 'across {few}, and neither N nor M is across "\n            f"{unread}.")', 'across {few}.")'),
+    "the first day of a deal of two sides written by hand (q101 words)": (
+        SHOP_PAGES, '    unread = _day(TWO_SIDED_UNREAD_FROM)\n', '    unread = "30 December 2026"\n'),
+    "a deal of two sides read a day too long in the note (q101 words)": (
+        SHOP_PAGES, '_day(TWO_SIDED_UNREAD_FROM - timedelta(days=1))', '_day(TWO_SIDED_UNREAD_FROM)'),
+    "the first day of a deal of two sides moved alone (q101 words)": (
+        VERDICT_FOR_SHOP_PAGES, 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 30)', 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 31)'),
 }
 
 

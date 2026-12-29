@@ -41,8 +41,8 @@ from shopper.shell import ADDRESS, SCRIPT_TAG, band, head
 from shopper.items import HORIZON
 from shopper.record import scorecard
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
-from shopper.verdict import (DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, DealRow, checked,
-                             counted_deal, front_list, on_list, verdict)
+from shopper.verdict import (DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, TWO_SIDED_UNREAD_FROM,
+                             DealRow, checked, counted_deal, front_list, on_list, verdict)
 from shopper.words import (ALWAYS, ALWAYS_SENTENCE, CHAINS_LINE, CREDIT_START, FINE_PRINT, FOLD_INTRO, FROM_FIELDS,
                            FRONT_SUBTITLE, FRONT_TITLE, HIRING, NEVER, NO_VERDICT, NONE_YET, ROOT_LINE, ROOT_TITLE,
                            SEARCH_LABEL, SITE_NAME, STORE_RULES, badge, columns_tested, date_line, formats_note,
@@ -1110,6 +1110,18 @@ def test_the_method_page_states_the_weighed_rule():
     assert rules.index("<b>P2 ") < rules.index("<b>Sold by weight.</b>") < rules.index("<b>P3 ")
 
 
+def test_the_method_page_says_a_deal_of_two_sides_gives_no_price_of_one():
+    """q101 (docs/two-sided-deals.md, "The rule (step one)"): P4 names both tests, and what is no condition."""
+    rule = unescape(_rule(_rules_of(_method()), "P4 "))
+    assert ('A deal that needs another item is not the price of one ("the second at half price", "3 + 1 free"): when a '
+            "promotion's condition side in the column's files, its links of RewardType 0, names a product and asks for "
+            "1 or more, none of the promotion's prices is read there; nor is the price of a percent-off link, by the "
+            "unit, that asks for more than one. A link of RewardType 0 whose code is all zeros is a minimum spend "
+            "(P5), and one that asks for under 1 is the chains' mark for any weight: neither takes a price away. "
+            "Every deal must be above ₪0.01") in rule
+    assert 'or whose fields give no price, is shown as "price not read" and never ranked' in rule
+
+
 def test_the_method_page_says_what_codes_12_and_6_are():
     """q92: P3's words on what is counted and never shown: the coupons, and a link of code 12 or 6, each code with what
     it is; a gift is this site's reading of 6 (at Rami Levy it was the priced side of a real deal, 24 December 2026)."""
@@ -1123,13 +1135,18 @@ HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_tex
 RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 
 
-def _judged_note(first: str, last: str, day: str) -> str:
-    """The dated note (q99: docs/few-stores.md, "Method page"): the price test from `first`, the test of the number of
-    stores from `first` to `last`, and `day`, the first page day without it; each day as the page writes one."""
+def _judged_note(first: str, last: str, day: str, until: str, unread: str) -> str:
+    """The dated note (q99: docs/few-stores.md, "Method page"; q101: docs/two-sided-deals.md, "What moves"): the price
+    test from `first`, the test of the number of stores from `first` to `last`, and `day`, the first page day without
+    it; a sale that needs a second item read as the price of one until `until`, and not read from `unread`; each day as
+    the page writes one."""
     return (f"From {first}, a sale is a Deal only when the sale price is below the listed price that day; otherwise it "
             f"is No deal. From {first} to {last}, a sale was also No deal when fewer than half the store type's stores "
-            f"with a price file listed the product that day; before {first} neither test applied. M counts the same "
-            f"way throughout. So N is not like for like across {first}, or across {day}.")
+            f"with a price file listed the product that day; before {first} neither test applied. Neither test moves "
+            f'M. Until {until}, a sale that needs a second item for its price ("the second at half price", "3 + 1 '
+            f'free") was read as one item\'s price and counted in N and M; from {unread} its price is not read, so it '
+            f"is in neither. So N is not like for like across {first}, or across {day}, and neither N nor M is across "
+            f"{unread}.")
 
 
 def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
@@ -1137,9 +1154,10 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     price, in the product page's words, and no verdict's change for a product few stores sell: its part says how many
     do, under its verdict or its line. The dated note is on the page in full once, in "The front page's list", where N
     and M are defined, and S4 ends with its first sentence alone (the owner's ruling of 8 December 2026); its days are
-    the code's two constants (`shopper.verdict.JUDGED_FROM`, `FEW_JUDGED_FROM`) and the day before the second, so a
-    moved day moves the note in both places. S4's sentence on a No deal's reason in days or pennies says it is of one
-    with a saving (the NO DEAL review's M2), since a No deal of a sale that lowers no price has neither."""
+    the code's three constants (`shopper.verdict.JUDGED_FROM`, `FEW_JUDGED_FROM`, `TWO_SIDED_UNREAD_FROM`, the last
+    two one deploy's) and the day before each of the last two, so a moved day moves the note in both places. S4's
+    sentence on a No deal's reason in days or pennies says it is of one with a saving (the NO DEAL review's M2), since
+    a No deal of a sale that lowers no price has neither."""
     rules = _rules_of(_method())
     s4, front = _rule(rules, "S4 "), _rule(rules, "The front page's list.")
     assert ("A No deal's reason, when it has a saving, says on how many days it was at today's price or less when that "
@@ -1157,10 +1175,12 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     code = ("10 December 2026", "29 December 2026", "30 December 2026")
     assert (f"{JUDGED_FROM:%-d %B %Y}", f"{FEW_JUDGED_FROM - timedelta(days=1):%-d %B %Y}",
             f"{FEW_JUDGED_FROM:%-d %B %Y}") == code                # the days the code holds, as the page says a day
-    note = _judged_note(*code)
+    assert (f"{TWO_SIDED_UNREAD_FROM - timedelta(days=1):%-d %B %Y}", f"{TWO_SIDED_UNREAD_FROM:%-d %B %Y}") == code[1:]
+    note = _judged_note(*code, *code[1:])
     first = note.split(" From ")[0]
     assert first.endswith(" that day; otherwise it is No deal.")
-    assert s4.endswith(said + first) and s4.count(first) == 1 and "M counts" not in s4
+    assert s4.endswith(said + first) and s4.count(first) == 1 and "second item" not in s4
+    assert "M counts the same way throughout" not in _method()                          # untrue since q101
     assert _method().count(note) == 1 and _method().count(first) == 2                  # in full once, under the list
     assert ("M every product with a promotion counting today (S3) that passes the same bar, a No deal with no saving "
             "among them (S4), and D ") in front                                          # D since q78
@@ -1168,8 +1188,9 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     assert f" verdict on the page rests on. {note} On a day with too few files" in front
     monkeypatch.setattr(pages_module, "JUDGED_FROM", date(2027, 1, 3))
     monkeypatch.setattr(pages_module, "FEW_JUDGED_FROM", date(2027, 2, 1))
+    monkeypatch.setattr(pages_module, "TWO_SIDED_UNREAD_FROM", date(2027, 3, 1))
     moved = _rules_of(_method())
-    later = _judged_note("3 January 2027", "31 January 2027", "1 February 2027")
+    later = _judged_note("3 January 2027", "31 January 2027", "1 February 2027", "28 February 2027", "1 March 2027")
     assert _rule(moved, "S4 ").endswith(" " + later.split(" From ")[0])
     assert later in _rule(moved, "The front page's list.")
     assert not any(day in moved for day in code)
