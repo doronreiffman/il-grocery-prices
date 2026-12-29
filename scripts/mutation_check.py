@@ -347,7 +347,7 @@ _COMPARE_NAMES = (
     "        return [0, 0]\n"
     '    ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])\n')
 _COMPARE_COPY = '    run(root, ["sh", "scripts/sync.sh", "--items"])\n'
-_COMPARE_AT = ('    at = now.astimezone(ISRAEL).isoformat(timespec="minutes")\n'
+_COMPARE_AT = ('    at = now.astimezone(ISRAEL).isoformat(timespec="seconds")   # two copies can fall in one minute\n'
                '    write(note, {"at": at})\n')
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
@@ -4253,7 +4253,7 @@ MUTATIONS = {
     'the time of a copy written before it ends (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), _COMPARE_COPY + _COMPARE_AT, _COMPARE_AT + _COMPARE_COPY),
     'the time of an earlier copy left beside tables copied in part (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), '    remove(home, note)\n', ''),
     "the time of the copy not by Israel's clock (q29 compare)": ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'now.astimezone(ISRAEL)', 'now'),
-    'the time of the copy to the second (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'timespec="minutes"', 'timespec="seconds"'),
+    'the time of the copy to the minute (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'timespec="seconds"', 'timespec="minutes"'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),

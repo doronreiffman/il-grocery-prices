@@ -16,7 +16,7 @@ from rebuild import compare as module
 from rebuild.compare import compare
 from rebuild.guard import Refused
 from rebuild.notes import day_folder, write
-from rebuild_project import DAY1, DAY2, DAY3, Project
+from rebuild_project import DAY1, DAY2, DAY3, NOW, Project
 from shopper.items import COLUMNS, ColumnReport, ItemsReport, items_path
 from shopper.promos import PromoReport
 
@@ -29,7 +29,7 @@ SALE = {"promotion_id": "10", "description": "2 for 10", "start": "2026-01-01", 
         "buy": "2.000", "price": "5.00", "price_exact": "5", "per": "unit", "low": None, "high": None, "valid": True,
         "why": None, "restrictions": [], "programmes": ["club"], "min_spend": None, "stores": 3, "wide": True}
 D1, D2, D3 = str(DAY1), str(DAY2), str(DAY3)
-AT, LATER = "2026-01-03T09:00+02:00", "2026-01-03T09:05+02:00"   # when the stored tables were copied, and again
+AT, LATER = "2026-01-03T09:00:07+02:00", "2026-01-03T09:00:20+02:00"   # when the stored tables were copied, and again
 
 
 def row(code="1", **changed):
@@ -425,17 +425,17 @@ def test_what_does_not_fit_in_memory_stays_under_data_rebuild(days, monkeypatch,
 
 
 def test_stored_copies_the_items_tables_and_says_when(tmp_path, capsys):
+    """By Israel's clock, to the second: a copy with nothing new to fetch can follow another within the minute."""
     project = Project(tmp_path)
     kept = project.items / "chain=osherad" / f"date={D2}"
     kept.mkdir(parents=True)
     (kept / "items.parquet").write_text("a table\n")
-    assert project.step("stored") == 0
+    assert project.step("stored", now=NOW.replace(second=7, microsecond=900_000)) == 0
     assert project.calls == [["sh", "scripts/sync.sh", "--items"]]
     copied = items_path(project.home / "stored" / "tables", "osherad", DAY2)
     assert copied.read_text() == "a table\n"
-    assert json.loads((project.home / "stored" / "at.json").read_text()) == {"at": "2026-01-03T09:00+02:00"}
-    assert capsys.readouterr().out == ("the stored items tables copied, as the archive held them at "
-                                       "2026-01-03T09:00+02:00\n")
+    assert json.loads((project.home / "stored" / "at.json").read_text()) == {"at": AT}
+    assert capsys.readouterr().out == f"the stored items tables copied, as the archive held them at {AT}\n"
 
 
 def test_a_copy_cut_off_leaves_no_time_of_an_earlier_one(tmp_path, capsys):

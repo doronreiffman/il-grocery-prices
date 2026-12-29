@@ -30,7 +30,7 @@ def copy_stored(root: Path, home: Path, now: datetime, run=commands.run) -> str:
     note = home / "stored" / "at.json"
     remove(home, note)
     run(root, ["sh", "scripts/sync.sh", "--items"])
-    at = now.astimezone(ISRAEL).isoformat(timespec="minutes")
+    at = now.astimezone(ISRAEL).isoformat(timespec="seconds")   # two copies can fall in one minute
     write(note, {"at": at})
     return at
 
