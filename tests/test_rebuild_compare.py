@@ -29,6 +29,7 @@ SALE = {"promotion_id": "10", "description": "2 for 10", "start": "2026-01-01", 
         "buy": "2.000", "price": "5.00", "price_exact": "5", "per": "unit", "low": None, "high": None, "valid": True,
         "why": None, "restrictions": [], "programmes": ["club"], "min_spend": None, "stores": 3, "wide": True}
 D1, D2, D3 = str(DAY1), str(DAY2), str(DAY3)
+AT, LATER = "2026-01-03T09:00+02:00", "2026-01-03T09:05+02:00"   # when the stored tables were copied, and again
 
 
 def row(code="1", **changed):
@@ -62,11 +63,14 @@ class Days:
 
     def __init__(self, root):
         self.root, self.home = root, root / "data" / "rebuild"
-        write(self.home / "stored" / "at.json", {"at": "2026-01-03T09:00+02:00"})
+        self.copied(AT)
 
     def run(self, root, args, cwd=None, env={}):
         assert root == self.root and args[0] == "git"
         return "" if args[1] == "status" else f"{PRESENT['src']}\n{PRESENT['commit']}\n"
+
+    def copied(self, at):
+        write(self.home / "stored" / "at.json", {"at": at})
 
     def fetched(self, day: date, **chains):
         write(day_folder(self.home, day) / "fetched.json", {"day": str(day), "chains": chains})
@@ -153,9 +157,10 @@ def test_the_same_tables_give_no_change(days):
     days.chain_day(made(rows, types=("another", "osherad")), made(rows[::-1], types=("another", "osherad")))
     found = days.compare()
     assert found == {
-        "code": PRESENT, "days": {D2: {"read": ["osherad"], "no_files": []}}, "other_code": {}, "unfinished": {},
-        "no_stored": [], "changes": {D2: {"another": SAME, "osherad": SAME | {"products": 2}}}, "files": {},
-        "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}}, "promotions_error": {}}
+        "code": PRESENT, "stored_at": AT, "days": {D2: {"read": ["osherad"], "no_files": []}}, "other_code": {},
+        "unfinished": {}, "no_stored": [], "changes": {D2: {"another": SAME, "osherad": SAME | {"products": 2}}},
+        "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}},
+        "promotions_error": {"rebuilt": {}, "stored": {}}}
 
 
 @pytest.mark.parametrize("nothing_in", ["rebuilt", "stored"])
@@ -198,7 +203,7 @@ def test_only_days_read_by_the_present_source_are_compared(days):
     def day(n):
         return date(2026, 1, n)
 
-    for n in range(1, 10):
+    for n in range(1, 11):
         for slug in ("osherad", "ramilevy", "carrefour", "shufersal"):
             days.chain_day(chain(slug), chain(slug), day=day(n), slug=slug)
     days.read(day(1), commit="another, with the same src/")
@@ -216,12 +221,30 @@ def test_only_days_read_by_the_present_source_are_compared(days):
     days.read(day(8), "carrefour", src="another", found=NO_FILES)
     days.read(day(8), "shufersal", src="another")
     (day_folder(days.home, day(9)) / "fetched.json").unlink()
+    days.fetched(day(10), osherad=FOUND | {"PriceFull": 4})
     found = days.compare()
     assert found["days"] == {D1: {"read": ["osherad", "ramilevy"], "no_files": ["carrefour", "yochananof"]}}
     assert found["other_code"] == {D2: ["ramilevy"], "2026-01-08": ["ramilevy", "shufersal"]}
     assert found["unfinished"] == {D3: ["ramilevy"], "2026-01-04": [], "2026-01-05": [], "2026-01-06": ["osherad"],
-                                   "2026-01-07": ["osherad"], "2026-01-08": ["carrefour"], "2026-01-09": []}
+                                   "2026-01-07": ["osherad"], "2026-01-08": ["carrefour"], "2026-01-09": [],
+                                   "2026-01-10": ["osherad"]}
     assert found["changes"] == {D1: {"osherad": SAME, "ramilevy": SAME}}
+
+
+def test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none(days):
+    """Price files alone, or promotion files alone, beside each other and on a day that has no other."""
+    prices, promotions = FOUND | {"PromoFull": 0}, FOUND | {"PriceFull": 0}
+    for day, found in ((DAY1, {"osherad": prices, "ramilevy": promotions}), (DAY2, {"osherad": promotions}),
+                       (DAY3, {"osherad": prices})):
+        for slug in found:
+            days.chain_day(chain(slug), chain(slug), day=day, slug=slug)
+            days.read(day, slug, found=found[slug])
+        days.fetched(day, **found, yochananof=NO_FILES)
+    found = days.compare()
+    assert found["unfinished"] == {}
+    assert found["days"] == {D1: {"read": ["osherad", "ramilevy"], "no_files": ["yochananof"]},
+                             D2: {"read": ["osherad"], "no_files": ["yochananof"]},
+                             D3: {"read": ["osherad"], "no_files": ["yochananof"]}}
 
 
 def test_a_day_with_no_stored_table_is_named_not_counted(days):
@@ -274,17 +297,35 @@ def test_every_store_type_of_a_chain_read_has_its_line(days):
     assert days.compare()["changes"] == {D2: {"osherad": SAME, "empty": nothing, "new": nothing, "old": nothing}}
 
 
+def unread(text, **report):
+    """A table whose promotions were not read, `text` saying why."""
+    return made([row(on_promotion=None, promotions=None)], error=text, promo_files=0, **report)
+
+
 def test_promotions_not_read_are_named(days):
-    """With a stored table or none. Their files were there and not read, so their names are not said to differ."""
-    unread = made([row(on_promotion=None, promotions=None)], error="osherad: RewardType 6", promo_files=0)
-    days.chain_day(unread, made())
-    days.chain_day(unread, slug="ramilevy")
-    days.chain_day(made(), unread, day=DAY3)
+    """By table: the rebuilt one's with a stored table or none, the stored one's where the two were compared, and both
+    where neither was read, which gives no change."""
+    days.chain_day(unread("why not"), made())
+    days.chain_day(unread("why not"), slug="ramilevy")
+    days.chain_day(made(), unread("not then"), day=DAY3)
+    days.chain_day(unread("why not"), unread("not then"), day=DAY1)
     found = days.compare()
-    assert found["promotions_error"] == {D2: {"osherad": "osherad: RewardType 6", "ramilevy": "osherad: RewardType 6"}}
+    assert found["promotions_error"] == {
+        "rebuilt": {D1: {"osherad": "why not"}, D2: {"osherad": "why not", "ramilevy": "why not"}},
+        "stored": {D1: {"osherad": "not then"}, D3: {"osherad": "not then"}}}
+    assert found["changes"] == {D1: {"osherad": SAME}, D2: {"osherad": SAME | {"sales": 1, "other": 1}},
+                                D3: {"osherad": SAME | {"sales": 1, "other": 1}}}
+
+
+@pytest.mark.parametrize("side", ["rebuilt", "stored"])
+def test_promotion_files_not_read_are_not_said_to_differ(days, side):
+    """They were there: the report of a table whose promotions were not read says 0 stores with one, and has no names.
+    What it says of the store list and the price files still counts."""
+    tables = (unread("why not", included=2), made()) if side == "rebuilt" else (made(), unread("not then", included=4))
+    days.chain_day(*tables)
+    found = days.compare()
+    assert found["files"] == {D2: {"osherad": {"included": [2, 3] if side == "rebuilt" else [3, 4]}}}
     assert found["promotion_names"] == {}
-    assert found["files"] == {D2: {"osherad": {"promo_files": [0, 3]}}, D3: {"osherad": {"promo_files": [3, 0]}}}
-    assert found["changes"] == {day: {"osherad": SAME | {"sales": 1, "other": 1}} for day in (D2, D3)}
 
 
 def test_nothing_is_compared_before_the_stored_tables_are_copied(days):
@@ -293,6 +334,35 @@ def test_nothing_is_compared_before_the_stored_tables_are_copied(days):
     (days.home / "stored" / "at.json").unlink()
     with pytest.raises(Refused, match="^the stored tables have not been copied: run `stored` first$"):
         days.compare()
+
+
+def test_a_comparison_says_which_copy_it_was_made_from(days):
+    """The stored tables copied again since, compare.json still names the copy it knows."""
+    days.chain_day(made(), made())
+    days.compare()
+    days.copied(LATER)
+    assert json.loads((days.home / "compare.json").read_text())["stored_at"] == AT
+    assert days.compare()["stored_at"] == LATER
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_copy_begun_during_a_comparison_makes_it_red(days, monkeypatch, ended):
+    """`stored` takes its note away as it begins, and writes another as it ends: either way, some of the tables compared
+    may be of the one copy and some of the other."""
+    changes = module._changes
+
+    def copied_meanwhile(*tables):
+        (days.home / "stored" / "at.json").unlink()
+        if ended:
+            days.copied(LATER)
+        return changes(*tables)
+
+    monkeypatch.setattr(module, "_changes", copied_meanwhile)
+    days.chain_day(made(), made())
+    with pytest.raises(Refused, match="^the stored tables were copied again while they were compared: run `stored`, "
+                                      "then `compare`$"):
+        days.compare()
+    assert not (days.home / "compare.json").exists()
 
 
 @pytest.mark.parametrize("name", ["items.parquet", "report.json"])
@@ -381,11 +451,24 @@ def test_a_copy_cut_off_leaves_no_time_of_an_earlier_one(tmp_path, capsys):
 
 
 def test_the_step_says_which_days_it_compared(days, capsys):
+    """And how much it did not: a chain-day with no stored table is not compared, though it was read."""
     project = Project.__new__(Project)   # its `step` alone, over the tables made here
     project.root, project.run = days.root, days.run
     assert project.step("compare") == 1
     assert capsys.readouterr().err.startswith("no day has been read")
-    days.chain_day(made(), made())
-    days.chain_day(made(), made(), day=DAY3)
+    days.chain_day(day=DAY1)
     assert project.step("compare") == 0
-    assert capsys.readouterr().out == f"compared with the stored tables: {D2}, {D3}\n"
+    assert capsys.readouterr().out == (
+        "compared with the stored tables: no day; chain-days with no stored table: 1; days left out: 0\n")
+    days.chain_day(made(), made())
+    days.chain_day(slug="ramilevy")
+    days.chain_day(made(), made(), day=DAY3)
+    for day in (4, 5, 6):   # read by other code, not read, and both
+        days.fetched(date(2026, 1, day), osherad=FOUND, ramilevy=FOUND)
+        for slug in ("osherad", "ramilevy")[:1 if day == 6 else 2]:
+            days.read(date(2026, 1, day), slug, src="another")
+    (day_folder(days.home, date(2026, 1, 5)) / "read-osherad.json").unlink()
+    (day_folder(days.home, date(2026, 1, 5)) / "read-ramilevy.json").unlink()
+    assert project.step("compare") == 0
+    assert capsys.readouterr().out == (
+        f"compared with the stored tables: {D2}, {D3}; chain-days with no stored table: 2; days left out: 3\n")

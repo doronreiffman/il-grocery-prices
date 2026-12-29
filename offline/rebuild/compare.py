@@ -107,24 +107,36 @@ def _changes(con: duckdb.DuckDBPyConnection, rebuilt: Path, stored: Path) -> tup
              "stored": [column for column in theirs if column not in ours]})
 
 
+def _both_read(rebuilt: Mapping, stored: Mapping) -> bool:
+    """Whether the promotions of both tables were read. The report of one whose were not says 0 stores with a promotion
+    file and gives no names, though the files were there: that is no difference in the files."""
+    return rebuilt["promotions"] is not None and stored["promotions"] is not None
+
+
 def _files(rebuilt: Mapping, stored: Mapping) -> dict[str, dict]:
     """Each store type's MEASURES that differ between the two reports, [rebuilt, stored]; a store type that one report
     does not have has no stores there."""
+    measures = [measure for measure in MEASURES if measure != "promo_files" or _both_read(rebuilt, stored)]
     none = dict.fromkeys(MEASURES, 0)
-    pairs = {store_type: (rebuilt.get(store_type, none), stored.get(store_type, none))
-             for store_type in (*rebuilt, *stored)}
-    differ = {store_type: {measure: [ours[measure], theirs[measure]] for measure in MEASURES
+    pairs = {store_type: (rebuilt["columns"].get(store_type, none), stored["columns"].get(store_type, none))
+             for store_type in (*rebuilt["columns"], *stored["columns"])}
+    differ = {store_type: {measure: [ours[measure], theirs[measure]] for measure in measures
                            if ours[measure] != theirs[measure]} for store_type, (ours, theirs) in pairs.items()}
-    return {store_type: measures for store_type, measures in differ.items() if measures}
+    return {store_type: named for store_type, named in differ.items() if named}
 
 
 def _names(rebuilt: Mapping, stored: Mapping) -> list[int]:
-    """How many promotion files only the rebuilt table was made from, and only the stored one. Where the promotions of
-    either were not read, its report has no names to set beside the other's: none."""
-    if rebuilt["promotions"] is None or stored["promotions"] is None:
+    """How many promotion files only the rebuilt table was made from, and only the stored one."""
+    if not _both_read(rebuilt, stored):
         return [0, 0]
     ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])
     return [len(ours - theirs), len(theirs - ours)]
+
+
+def _unread(found: dict, side: str, day: str, slug: str, report: Mapping) -> None:
+    """Name the chain-day under the table's side when the table's promotions were not read, with why."""
+    if report["promotions_error"] is not None:
+        found["promotions_error"][side].setdefault(day, {})[slug] = report["promotions_error"]
 
 
 def _beside(con: duckdb.DuckDBPyConnection, home: Path, day: str, slug: str, found: dict) -> None:
@@ -132,19 +144,19 @@ def _beside(con: duckdb.DuckDBPyConnection, home: Path, day: str, slug: str, fou
     rebuilt, stored = (items_path(tables, slug, date.fromisoformat(day))
                        for tables in (home / "tables", home / "stored" / "tables"))
     ours = _report(rebuilt)
-    if ours["promotions_error"] is not None:
-        found["promotions_error"].setdefault(day, {})[slug] = ours["promotions_error"]
+    _unread(found, "rebuilt", day, slug, ours)
     if not stored.is_file():
         found["no_stored"].append([day, slug])
         return
     theirs = _report(stored)
+    _unread(found, "stored", day, slug, theirs)
     try:
         changes, one_side = _changes(con, rebuilt, stored)
     except (Refused, duckdb.Error) as why:   # DuckDB's own words can run over several lines
         raise Refused(f"{slug} on {day}: {str(why).splitlines()[0]}") from why
     nothing = {store_type: dict.fromkeys(COUNTS, 0) for store_type in (*ours["columns"], *theirs["columns"])}
     found["changes"].setdefault(day, {}).update(nothing | changes)
-    if files := _files(ours["columns"], theirs["columns"]):
+    if files := _files(ours, theirs):
         found["files"].setdefault(day, {}).update(files)
     if any(names := _names(ours, theirs)):
         found["promotion_names"].setdefault(day, {})[slug] = names
@@ -157,15 +169,18 @@ def _beside(con: duckdb.DuckDBPyConnection, home: Path, day: str, slug: str, fou
 
 def compare(root: Path, home: Path, run=commands.run) -> dict:
     """Compare every chain-day read by the source of this checkout with its stored one, and write what was found to
-    compare.json. Refused, with no earlier compare.json left, when the stored tables were not copied to the end and when
-    nothing was read by this source: neither may read as "nothing changed"."""
-    out = home / "compare.json"
+    compare.json, with the time of the copy it was made from: it says nothing of a later one. Refused, with no earlier
+    compare.json left, when the stored tables were not copied to the end, when nothing was read by this source, and when
+    another copy was begun meanwhile: none of them may read as "nothing changed"."""
+    out, copied = home / "compare.json", home / "stored" / "at.json"
     remove(home, out)
     present = code(root, run)
-    if read(home / "stored" / "at.json") is None:
+    copy = read(copied)
+    if copy is None:
         raise Refused("the stored tables have not been copied: run `stored` first")
-    found = {"code": present, "days": {}, "other_code": {}, "unfinished": {}, "no_stored": [], "changes": {},
-             "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}}, "promotions_error": {}}
+    found = {"code": present, "stored_at": copy["at"], "days": {}, "other_code": {}, "unfinished": {}, "no_stored": [],
+             "changes": {}, "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}},
+             "promotions_error": {"rebuilt": {}, "stored": {}}}
     for folder in sorted((home / "notes").glob("date=*")):
         _sort_day(home, date.fromisoformat(folder.name.removeprefix("date=")), present["src"], found)
     if not found["days"]:
@@ -178,5 +193,7 @@ def compare(root: Path, home: Path, run=commands.run) -> dict:
                     _beside(con, home, day, slug, found)
     finally:
         remove(home, spill)
+    if read(copied) != copy:   # gone while the tables are being copied again, another once they are
+        raise Refused("the stored tables were copied again while they were compared: run `stored`, then `compare`")
     write(out, found)
     return found

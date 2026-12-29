@@ -337,15 +337,13 @@ _COMPARE_QUERY = (
     "               {_differ([column for column in both if column in PRICES])},\n"
     "               {_differ([column for column in both if column in SALES])}, {_differ(other)}\n"
     '        FROM {_TABLE} AS rebuilt FULL JOIN {_TABLE} AS stored USING ("column", code) GROUP BY "column"\n')
-_COMPARE_UNREAD = (
-    '    if ours["promotions_error"] is not None:\n'
-    '        found["promotions_error"].setdefault(day, {})[slug] = ours["promotions_error"]\n')
+_COMPARE_UNREAD = '    _unread(found, "rebuilt", day, slug, ours)\n'
 _COMPARE_NO_STORED = (
     "    if not stored.is_file():\n"
     '        found["no_stored"].append([day, slug])\n'
     "        return\n")
 _COMPARE_NAMES = (
-    '    if rebuilt["promotions"] is None or stored["promotions"] is None:\n'
+    "    if not _both_read(rebuilt, stored):\n"
     "        return [0, 0]\n"
     '    ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])\n')
 _COMPARE_COPY = '    run(root, ["sh", "scripts/sync.sh", "--items"])\n'
@@ -4208,21 +4206,44 @@ MUTATIONS = {
     "the stores of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["files"].setdefault(day, {}).update(files)\n', '        found["files"][day] = files\n'),
     'a store type only the stored report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in ours["columns"]}'),
     'a store type only the rebuilt report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in theirs["columns"]}'),
-    'the stores of a store type only one report has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_store_type_s_list_is_named_by_store_type']), '             for store_type in (*rebuilt, *stored)}\n', '             for store_type in rebuilt if store_type in stored}\n'),
+    'the stores of a store type only one report has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_store_type_s_list_is_named_by_store_type']), '             for store_type in (*rebuilt["columns"], *stored["columns"])}\n', '             for store_type in rebuilt["columns"] if store_type in stored["columns"]}\n'),
     'a store type with no product given no line (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), '.update(nothing | changes)', '.update(changes)'),
     'every store type said to be the same (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '.update(nothing | changes)', '.update(changes | nothing)'),
     "the changes of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    found["changes"].setdefault(day, {}).update(nothing | changes)\n', '    found["changes"][day] = nothing | changes\n'),
     "the promotion files' names not compared, only how many (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [max(len(ours) - len(theirs), 0), max(len(theirs) - len(ours), 0)]\n'),
     "the names only the stored table has given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [len(theirs - ours), len(ours - theirs)]\n'),
     "the promotion files' names not named (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["promotion_names"].setdefault(day, {})[slug] = names\n', '        pass\n'),
-    'files that were there and not read said to be missing (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_NAMES, '    ours, theirs = (set((report["promotions"] or {"files": []})["files"]) for report in (rebuilt, stored))\n'),
+    'the names of promotion files that were there and not read said to be missing (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), _COMPARE_NAMES, '    ours, theirs = (set((report["promotions"] or {"files": []})["files"]) for report in (rebuilt, stored))\n'),
     'promotions not read not named (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD, ""),
     'promotions not read named only beside a stored table (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD + _COMPARE_NO_STORED, _COMPARE_NO_STORED + _COMPARE_UNREAD),
     'the rebuilt and the stored table changed round (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "stored" / "tables", home / "tables"))'),
     'a table compared with itself (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "tables", home / "tables"))'),
     'a table with no report ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_with_no_report_is_red_and_named']), '    if report is None:\n', '    if False:\n'),
     'nothing read by this code taken for nothing changed (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_read_by_this_source_is_red']), '    if not found["days"]:\n', '    if False:\n'),
-    'the comparison made before the stored tables are copied (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_is_compared_before_the_stored_tables_are_copied']), '    if read(home / "stored" / "at.json") is None:\n', '    if False:\n'),
+    'the comparison made before the stored tables are copied (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_is_compared_before_the_stored_tables_are_copied']), '    if copy is None:\n', '    copy = copy or {"at": None}\n    if False:\n'),
+    'stores whose promotion files were there and not read said to have none (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', ']'),
+    "the rebuilt table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(stored, stored)]'),
+    "the stored table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(rebuilt, rebuilt)]'),
+    'another store list passed over where the promotions were not read (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if _both_read(rebuilt, stored)]'),
+    "the stored table's unread promotions not named (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), '    _unread(found, "stored", day, slug, theirs)\n', ''),
+    "the rebuilt and the stored table's unread promotions changed round (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), 'found["promotions_error"][side].setdefault(', 'found["promotions_error"][{"rebuilt": "stored", "stored": "rebuilt"}[side]].setdefault('),
+    'the time of the copy left out of the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_comparison_says_which_copy_it_was_made_from']), '"stored_at": copy["at"], ', '"stored_at": None, '),
+    'a copy begun during a comparison not looked for (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if False:'),
+    'a copy ended during a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if read(copied) is None:'),
+    'a copy still going on after a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if (read(copied) or copy) != copy:'),
+    'a chain with promotion files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PriceFull"]:\n'),
+    'a chain with price files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PromoFull"]:\n'),
+    'a day with promotion files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PriceFull"] for chain in chains.values())'),
+    'a day with price files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PromoFull"] for chain in chains.values())'),
+    'another count of price files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PriceFull": 0} != wrote | {"PriceFull": 0}:'),
+    'another count of promotion files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PromoFull": 0} != wrote | {"PromoFull": 0}:'),
+    'another store list since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"store_list": 0} != wrote | {"store_list": 0}:'),
+    'a day read said to be compared with no stored table (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "', '.join(found['changes']) or", "', '.join(found['days']) or"),
+    'no day compared said with no word (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), " or 'no day'}", '}'),
+    'the chain-days with no stored table not told by the step (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "{len(found['no_stored'])}", '0'),
+    "the days not read left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["other_code"].keys()'),
+    "the days read by other code left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["unfinished"].keys()'),
+    'a day left out for two reasons counted twice (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', '[*found["unfinished"], *found["other_code"]]'),
     'an earlier comparison left where one is refused (q29 compare)': ((_COMPARE, [_TB + 'test_a_red_comparison_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
     'the comparison not written down (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), '    write(out, found)\n', ''),
     "DuckDB's overflow in the project's own folder (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), 'connect({TEMP_DIRECTORY_VAR: str(spill)})', 'connect({})'),

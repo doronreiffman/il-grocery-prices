@@ -57,7 +57,10 @@ def _stored(given: argparse.Namespace) -> int:
 
 
 def _compare(given: argparse.Namespace) -> int:
-    print(f"compared with the stored tables: {', '.join(compare.compare(given.root, given.home, given.run)['days'])}")
+    found = compare.compare(given.root, given.home, given.run)
+    left_out = found["unfinished"].keys() | found["other_code"].keys()   # a day may be under both
+    print(f"compared with the stored tables: {', '.join(found['changes']) or 'no day'}; chain-days with no stored "
+          f"table: {len(found['no_stored'])}; days left out: {len(left_out)}")
     return 0
 
 
