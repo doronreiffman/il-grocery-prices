@@ -489,10 +489,11 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
 
 **Files:** create `offline/rebuild/compare.py`, `tests/test_rebuild_compare.py`; modify `offline/rebuild/__main__.py` (`stored`, `compare`).
 
-**Interfaces:** Consumes Task 5's notes, `code`, `run`; `sync.sh --items`. Produces the step `stored` (the sync, then `stored/at.json`, `{"at": "<Israel time, to the minute>"}`) and `compare(root, home, run) -> dict`, written to `compare.json`:
+**Interfaces:** Consumes Task 5's notes, `code`, `run`; `sync.sh --items`. Produces the step `stored` (the sync, then `stored/at.json`, `{"at": "<Israel time, to the second>"}`) and `compare(root, home, run) -> dict`, written to `compare.json`:
 
 ```python
 {"code": {"src", "commit"},
+ "stored_at": "<at.json's `at`, asked for again just before this is written>",
  "days": {day: {"read": [slug], "no_files": [slug]}},      # every chain with files read by the present src/, from what fetched.json now says
  "other_code": {day: [slug]}, "unfinished": {day: [slug]}, # left out; an empty list: a day with no files at all, or whose fetch did not end
  "no_stored": [[day, slug]],                               # read, with no stored table to set it beside
@@ -500,7 +501,7 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
  "files": {day: {store_type: {measure: [rebuilt, stored]}}},   # included, with_file, promo_files, where they differ
  "promotion_names": {day: {slug: [n, n]}},              # promotion files only in the rebuilt, only in the stored
  "one_side": {"rebuilt": {column: [day]}, "stored": {column: [day]}},
- "promotions_error": {day: {slug: text}}}
+ "promotions_error": {"rebuilt": {day: {slug: text}}, "stored": {day: {slug: text}}}}   # stored: only where compared
 ```
 
 One query a chain and day, a full outer join on `"column"` and `code`. "Products" is every product of either table. Prices are `listed`, `low` and `high`; sales are `promotions`; other is every further column both have, the two keys aside. Each is `is distinct from`, joined by `or`, counted over products in both. The columns come from `describe`, never from a list in the code.
@@ -537,7 +538,7 @@ def text(compare: dict, deals: dict, at: str) -> str                   # and wri
 
 `mix` makes `mixed/` anew each time from hard links (`os.link`): the stored chain-days, with each rebuilt one in place of its own. Nothing is copied, and a stored table is never opened for writing.
 
-Before anything is linked, each chain-day of `compare.json` is checked again: its items table is there, and its `read-<slug>.json` names the same `src`. Otherwise Refused: "<day> <chain> was read again since the comparison: run the report again".
+Before anything is linked, each chain-day of `compare.json` is checked again: its items table is there, and its `read-<slug>.json` names the same `src` and the `found` that `fetched.json` now says. `compare.json`'s `stored_at` must be `stored/at.json`'s `at`, or the report would give the counts of one copy under the time of another: Refused, "the stored tables were copied again since the comparison: run the report again". Otherwise Refused: "<day> <chain> was read again since the comparison: run the report again".
 
 Each set of tables has a database of its own under `home/dbt/`, made anew, and these commands, from `<root>/dbt`, each with `--target-path`, `--log-path` and `GROCERY_DBT_DB` under `home/dbt/`, and with `--vars` as JSON holding `tables`, the absolute path of that set's folder (`home/stored/tables` or `home/mixed/tables`), the weekly ones with `first_judged` and `last_judged` too:
 
@@ -546,7 +547,7 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
 
 `dags/rebuild_report.py` is `schedule=None`, `is_paused_upon_creation=False`, four steps in a row (`stored`, `compare`, `deals`, `report`) made by a `step` and `ROOT` like Task 1's, written out again on purpose (a shared module would break the rule that the job files import Airflow and the standard library alone), with `doc_md=__doc__` too.
 
-**The words** are the design's example, line for line, with two lines more, so that nothing left out goes unnamed: "Days begun and not finished, left out: none." and "No stored table to compare with: none." The main session adds both to the example in the design, committed before this task's builder starts (Step 0); the test reads the example from there.
+**The words** are the design's example, line for line, with two lines more, so that nothing left out goes unnamed: "Days begun and not finished, left out: none." and "No stored table to compare with: none." Printed only when there is such a day: "Promotions not read in the stored table: 24 December (Rami Levy)." With nothing in `changes`, the line of counts reads "Nothing could be compared: no day read has a stored table." The main session adds both to the example in the design, committed before this task's builder starts (Step 0); the test reads the example from there.
   - A line for each store-type day of `changes` with a count above 0 outside "Products"; the rest are the ones that "came out the same".
   - Cells start under their heading; a column is as wide as its widest cell, with three spaces between.
   - Days in a row read "1 to 3 December 2026", others "1, 3 and 9 December 2026".
@@ -560,7 +561,7 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
   - `test_the_report_names_what_was_not_read`; `test_nothing_changed_says_so_plainly`; the two forms of the later days' line; the two forms of a list of days.
   - `test_weeks_cover_every_day_once`: 33 days give five, the last of five days; one day gives one.
   - `test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone`: the stored folder's bytes and times unchanged, and a rebuilt chain-day with no stored one added.
-  - `test_a_table_gone_since_compare_is_red`, and one read again by other code.
+  - `test_a_table_gone_since_compare_is_red`, one read again by other code, one read again from other files, and the stored tables copied again since; the same for `report`, which asks for `stored_at` too.
   - `test_dbt_is_asked_a_week_at_a_time_over_both_sets`: the exact commands and settings, with a recorded `run`; the two sets name different folders.
   - `test_a_change_to_an_early_day_moves_a_later_day_s_deals`, with dbt itself (four commands, about 20 s): the golden's Universe tables of `test_dbt_golden.py`, one early day's usual prices lowered. The counts differ on a later day; with nothing changed they are equal.
   - `test_no_step_writes_outside_data_rebuild` gains the four steps.

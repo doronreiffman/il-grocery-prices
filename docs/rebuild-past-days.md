@@ -69,12 +69,16 @@ Promotions not read: none.
 No files that day: Yochananof, 3 December. Its stored table stays in place.
 Only in today's tables, not counted as a change: the column weighed (3 days).
 Days read by other code, left out: none.
+Days begun and not finished, left out: none.
+No stored table to compare with: none.
 ```
 
 - Prices changed: products whose listed, lowest or highest price differs. Sales changed: products whose promotions differ. Other: any other column both tables have. Not in both: products only one of the two tables has.
 - A column only one of the tables has is named once, never counted as a change: old days stay as they were written.
 - "Deals before" is what today's stored tables give, which is not always what the site showed that day; a published day stays as published.
 - A deal is judged against the 90 days before it, and is counted only once a store type has 20 days of records in the last 30. So a change to an early day shows in the deal counts of later days, not its own: no day before 21 November 2026 has any deal counted. That is why the later days are counted too.
+- Promotions that could not be read when the stored table was made get a line of their own ("Promotions not read in the stored table: 24 December (Rami Levy)."), printed only when there is such a day: the sales that come back there are not a change of the code.
+- When no day read has a stored table, the third line says "Nothing could be compared: no day read has a stored table."
 - A line under "Not the same files or store list" means the difference on that day is not the code's alone.
 
 ## What it must never do
