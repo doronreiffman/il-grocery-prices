@@ -516,7 +516,19 @@ def test_sync_sh_s_new_options_copy_under_data_rebuild_alone(tmp_path):
         assert call[3] == f"data/rebuild/raw/chain={chain}/date={day}/" and call[-4:] == PROFILE
     assert _syncs(_use(tmp_path / "items", "--items")) == [
         ["s3", "sync", f"s3://{ARCHIVE}/tables/items/", "data/rebuild/stored/tables/items/", "--exact-timestamps",
-         *PROFILE]]
+         "--no-progress", *PROFILE]]
+
+
+def test_sync_sh_s_new_options_copy_without_progress_lines(tmp_path):
+    """Not a terminal, the CLI prints a "Completed ... remaining" line for each file, into the log of `fetch`: the
+    copies of `--raw`, a look-back's included, and of `--items` are given --no-progress; the present use's are not."""
+    raw = _syncs(_use(tmp_path / "raw", *RAW, LISTS="shufersal=2026-12-22 osherad=2026-12-21"))
+    assert {day == "2026-12-22" for _, day in map(_asked, raw)} == {True, False}   # the day's copies and look-backs
+    assert [call for call in raw if "--no-progress" not in call] == []
+    [items] = _syncs(_use(tmp_path / "items", "--items"))
+    assert "--no-progress" in items
+    present = _syncs(_sync(tmp_path / "day", "2026-12-22", SITE_BUCKET=SITE_BUCKET))
+    assert present and [call for call in present if "--no-progress" in call] == []
 
 
 @pytest.mark.parametrize("args", OPTIONS)

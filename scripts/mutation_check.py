@@ -1004,6 +1004,7 @@ DAYS_JOB_SKIPPED = ("dags/rebuild_days.py", [_J + "test_a_skipped_chain_does_not
 DAYS_JOB_RED = ("dags/rebuild_days.py", [_J + "test_a_red_chain_holds_clear"])
 DAYS_JOB_RED_FETCH = ("dags/rebuild_days.py", [_J + "test_a_red_fetch_stops_the_day"])
 DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_without_retries"])
+DAYS_JOB_FIRST = ("dags/rebuild_days.py", [_J + "test_the_first_day_it_can_run_is_the_archive_s_first"])
 _R = "tests/test_airflow_project.py::"
 DAYS_JOB_IMPORTS = ("dags/rebuild_days.py", [_R + "test_the_job_files_import_airflow_and_the_standard_library_alone"])
 AIRFLOW_PINS = ("requirements-airflow.txt", [_R + "test_every_pin_is_exact_and_there_are_135"])
@@ -4078,9 +4079,12 @@ MUTATIONS = {
     "sync.sh: an earlier day not checked (q29 sync)": (SYNC_SCRIPT, '; for listed in "$@"; do a_day "$listed"; done ;;', ' ;;'),
     "sync.sh: the named day not checked (q29 sync)": (SYNC_SCRIPT, '  *) a_day "$day"; [ $# -eq 1 ] || usage ;;\n', '  *) [ $# -eq 1 ] || usage ;;\n'),
     "sync.sh: a day taken with --items (q29 sync)": (SYNC_SCRIPT, '  --items) [ $# -eq 0 ] || usage ;;\n', '  --items) ;;\n'),
+    "sync.sh: the raw copy with progress lines (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n      --no-progress ", "--include 'Stores*' \\\n      "),
+    "sync.sh: the look-back with progress lines (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n        --no-progress ", "--include 'Stores*' \\\n        "),
+    "sync.sh: the items copied with progress lines (q29 sync)": (SYNC_SCRIPT, '--exact-timestamps --no-progress --profile', '--exact-timestamps --profile'),
     "sync.sh: the identity check skipped for an option (q29 sync)": (SYNC_SCRIPT, 'if [ "$who" != "$EXPECTED" ]; then', 'if [ -z "$part" ] && [ "$who" != "$EXPECTED" ]; then'),
-    "sync.sh: a failed copy of the named day passed over (q29 sync)": (SYNC_SCRIPT, '--include \'Stores*\' \\\n      --profile "$PROFILE" --region "$REGION"\n    for', '--include \'Stores*\' \\\n      --profile "$PROFILE" --region "$REGION" || true\n    for'),
-    "sync.sh: a failed look-back copy passed over (q29 sync)": (SYNC_SCRIPT, '        --profile "$PROFILE" --region "$REGION"\n    done\n', '        --profile "$PROFILE" --region "$REGION" || true\n    done\n'),
+    "sync.sh: a failed copy of the named day passed over (q29 sync)": (SYNC_SCRIPT, '--include \'Stores*\' \\\n      --no-progress --profile "$PROFILE" --region "$REGION"\n    for', '--include \'Stores*\' \\\n      --no-progress --profile "$PROFILE" --region "$REGION" || true\n    for'),
+    "sync.sh: a failed look-back copy passed over (q29 sync)": (SYNC_SCRIPT, '        --no-progress --profile "$PROFILE" --region "$REGION"\n    done\n', '        --no-progress --profile "$PROFILE" --region "$REGION" || true\n    done\n'),
     "sync.sh: --items going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\nfi\nif [ "$part" = --raw ]'),
     "sync.sh: --raw going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '  done\n  exit 0\nfi\n', '  done\nfi\n'),
     "sync.sh: a copy on a branch no use runs, its target held in a variable (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  TO="s3://$BUCKET/raw/x/"\n  aws s3 sync "s3://$BUCKET/tables/items/" "$TO" --exact-timestamps --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
@@ -9072,6 +9076,8 @@ MUTATIONS = {
     'every day since the first caught up on (q29 days)': (DAYS_JOB_MADE, 'catchup=False', 'catchup=True'),
     'two runs at once of a kind other than a backfill (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
     'a red step tried again by itself (q29 days)': (DAYS_JOB_MADE, 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    "the job's first day a day after the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2026, 11, 2,'),
+    "the job's first day a year before the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2025, 11, 1,'),
     "the job file importing the project's code (q29 days)": (DAYS_JOB_IMPORTS, 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
     "a pin of Airflow's environment left loose (q29 days)": (AIRFLOW_PINS, 'tzdata==', 'tzdata>='),
     "a pin of Airflow's environment left out (q29 days)": (AIRFLOW_PINS, 'zipp==4.1.2\n', ''),

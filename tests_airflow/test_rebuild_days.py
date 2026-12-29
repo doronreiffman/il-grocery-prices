@@ -91,6 +91,11 @@ def test_a_red_fetch_stops_the_day(run):
     assert calls == ["src:offline -m rebuild fetch --day 2026-11-26 --run-type manual"]
 
 
+def test_the_first_day_it_can_run_is_the_archive_s_first(job):
+    """A later first day would answer a range before it with "No runs matching selected criteria." on the form."""
+    assert job.start_date.isoformat() == "2026-11-01T00:00:00+00:00"
+
+
 def test_it_is_made_paused_daily_in_utc_and_without_retries(job):
     assert job.is_paused_upon_creation is True
     assert job.catchup is False
