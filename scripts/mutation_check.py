@@ -948,6 +948,8 @@ START_LISTENS = ("scripts/airflow.sh", [_S + "test_it_listens_on_this_computer_a
 START_ONE_STEP = ("scripts/airflow.sh", [_S + "test_the_days_job_starts_paused_and_one_step_runs_at_a_time"])
 START_STOPS = ("scripts/airflow.sh", [_S + "test_ctrl_c_ends_every_process_and_the_next_start_goes_on"])
 START_TWICE = ("scripts/airflow.sh", [_S + "test_a_second_start_is_refused"])
+START_PRIVATE = ("scripts/airflow.sh", [_S + "test_the_password_is_for_this_account_alone"])
+START_DIES = ("scripts/airflow.sh", [_S + "test_a_scheduler_that_dies_takes_its_step_with_it"])
 START_NOT_MADE = ("scripts/airflow.sh", [_S + "test_without_its_environment_it_says_where_to_read"])
 DAYS_JOB_RANGE = ("dags/rebuild_days.py", [_S + "test_a_drained_range_runs_its_days_alone"])
 DAYS_JOB_TIMED = ("dags/rebuild_days.py", [_S + "test_a_timed_run_stops_at_fetch"])
@@ -955,7 +957,8 @@ _STOP_PAGE = '  if [ -n "$api" ]; then kill "$api" 2>/dev/null || true; wait "$a
 _KILL_STEPS = '    [ -z "$steps" ] || kill -KILL $steps 2>/dev/null || true\n'
 _STOP_PROCESSOR = ('  if [ -n "$processor" ]; then kill "$processor" 2>/dev/null || true; '
                    'wait "$processor" 2>/dev/null || true; fi\n')
-_STOP_SCHEDULER = ('  if [ -n "$scheduler" ]; then\n    steps=$(below "$scheduler")\n    kill "$scheduler" 2>/dev/null || true\n'
+_STOP_SCHEDULER = ('  if [ -n "$scheduler" ]; then\n    steps=$(for one in $(pgrep -g "$scheduler" || true); do '
+                   '[ "$one" = "$scheduler" ] || frozen "$one"; done)\n    kill "$scheduler" 2>/dev/null || true\n'
                    + _KILL_STEPS + '    wait "$scheduler" 2>/dev/null || true\n  fi\n')
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
@@ -8669,7 +8672,15 @@ MUTATIONS = {
     'a part of Airflow left running at a stop (q29 start)': (START_STOPS, _STOP_PROCESSOR, ''),
     "Ctrl+C reaching Airflow's parts themselves (q29 start)": (START_STOPS, 'os.setsid(); ', ''),
     'a stop asked for told as a failure (q29 start)': (START_STOPS, "trap 'stop; exit 0'", "trap 'stop; exit 1'"),
-    'a second start let through (q29 start)': (START_TWICE, 'if curl -s -o /dev/null "$ADDRESS/"; then\n', 'if false; then\n'),
+    "the page's server waited for as long as a request stays open (q29 start)": (START_STOPS, 'start api-server --worker-timeout 10;', 'start api-server;'),
+    'the step of a scheduler that died left running (q29 start)': (START_DIES, 'pgrep -g "$scheduler"', 'pgrep -P "$scheduler"'),
+    'a command started between the look at a step and its end (q29 start)': (START_DIES, '  kill -STOP "$1" 2>/dev/null || true\n', ''),
+    'a part of Airflow that died not noticed (q29 start)': (START_DIES, 'while alive; do sleep 2; done', 'while :; do sleep 2; done'),
+    "the page's password open to the computer's other accounts (q29 start)": (START_PRIVATE, 'chmod 700 "$AIRFLOW_HOME"', 'chmod 755 "$AIRFLOW_HOME"'),
+    'a second start let through (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if false; then\n'),
+    'a second start on another port let through (q29 start)': (START_TWICE, 'case "$(ps -A -ww -o args=)" in', 'case "" in'),
+    'a port held by a program that never answers taken for a free one (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if [ "$heard" -eq 0 ]; then\n'),
+    'a program that never answers waited for without end (q29 start)': (START_TWICE, 'curl -s -m 5 -o', 'curl -s -o'),
     'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
     "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
     "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
