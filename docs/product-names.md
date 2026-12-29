@@ -279,14 +279,7 @@ Both sources are drawn by seed from one recorded registry day. The trial's 50 pr
 
 ### The scorecard of 24 December 2026
 
-927 test searches were set aside while the names and the search were tuned, then scored once. A search counts as a hit when the product it was written for is among the first 10 results. The [README](../README.md#does-the-ai-help-people-find-a-product) shows the same table.
-
-| What is typed | Searches | Old search | New search, no AI | New search with the AI names |
-|---|---|---|---|---|
-| Everyday Hebrew words | 150 | 20% | 30% | **52%** (44 to 60) |
-| Brand or variant | 150 | 4% | 55% | **79%** (73 to 86) |
-| English | 150 | 0% | 0% | **63%** (55 to 71) |
-| Another chain's name for the product | 477 | 58% | 100% | 100% |
+927 test searches were set aside while the names and the search were tuned, then scored once. A search counts as a hit when the product it was written for is among the first 10 results. The [README](../README.md#does-the-ai-help-people-find-a-product) holds the table of results; these are its notes.
 
 The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none.
 
