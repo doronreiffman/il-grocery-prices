@@ -141,6 +141,7 @@ The 736 searches of a "without" word and one letter listed 7,211 products and li
 
 - "Corn free" shows "Corny Free" cereal bars: "free" follows an English word that starts as "corn" does. Corn is not a food rule 8 names, and the bars' names do not say whether they hold any.
 - Other ways of saying "without" are read as ordinary words, and today's list for them may show the food: "0% חלב" shows low-fat yogurts, and the words the other way round, "free בוטנים" and "בוטנים אין", the two brands' peanut bars. Rule 8 only keeps near matches from them.
+- "Free" is read with the one word before it, so a Hebrew food of two words, the second no food by itself, is not ruled out by it: "שיבולת שועל free" shows nine products, most with oats. "ללא שיבולת שועל" and "שיבולת free" are read, and show none of them.
 - "Free" typed only as far as "f" or "fr" is not read yet: "peanut f" lists 23 products and "peanut fr" seven, most with peanuts.
 - After ו, "and", a comma or another mark, a food neither list knows is still a flavour: "ללא גלוטן ותירס" shows a gluten-free pasta of rice and corn.
 - A word that only starts with ו counts as "and": "נטול לקטוז חלב וניל" says "Nothing found", where "חלב נטול לקטוז וניל" finds the lactose-free vanilla milk.
