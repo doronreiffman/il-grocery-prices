@@ -7,8 +7,10 @@ that does not exist yet (as sync.sh quotes them); a recursive `s3 cp` from the b
 `FAKE_BUCKET`, a local folder standing in for the bucket; the listing of the `p/` keys with `P_KEYS`, as `--output text`
 prints it; and an invalidation with its id. `FAIL_READ` names one read that fails instead, a folder's copy, `p` for the
 listing or `il-grocery-prices` for the collector stack's outputs, as the CLI fails one; `FAIL_SYNC` one upload, by its
-`--include` pattern. Every other call (each `s3 sync`) is recorded and does nothing. `publish.sh` runs with a stand-in
-`python` that records each call too and answers the site check with `CHECK_EXIT` (the check's own tests are
+`--include` pattern, and `FAIL_SOURCE` a copy, by a part of its source's path. `LISTS`, words such as
+`osherad=2026-12-21`, says which chains' folders of which days hold a store list: a sync from one makes its target
+folder with one `Stores…` file in it. Every other call (each `s3 sync`) is recorded and does nothing. `publish.sh` runs
+with a stand-in `python` that records each call too and answers the site check with `CHECK_EXIT` (the check's own tests are
 `tests/test_shop_check.py`); every other module, the publish guard, runs for real (`shopper.guard`), over a build made
 as `tests/test_shop_guard.py` makes one.
 
@@ -22,6 +24,7 @@ run in reaches a script.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -84,7 +87,13 @@ case "$1 $2" in
   "s3 sync")
     case " $* " in
       *" --include ${{FAIL_SYNC:-}} "*) echo "upload failed: An error occurred (AccessDenied)" >&2; exit 1 ;;
-    esac ;;
+    esac
+    if [ -n "${{FAIL_SOURCE:-}}" ]; then
+      case "$3" in *"$FAIL_SOURCE"*) echo "fatal error: An error occurred (AccessDenied)" >&2; exit 1 ;; esac
+    fi
+    for word in ${{LISTS:-}}; do
+      case "$3" in */raw/chain="${{word%=*}}"/date="${{word#*=}}"/) mkdir -p "$4" && : > "$4Stores-list" ;; esac
+    done ;;
   "cloudfront create-invalidation") echo I1EXAMPLE ;;
 esac
 """
@@ -98,7 +107,7 @@ SYSTEM_PATH = os.pathsep.join(("/usr/bin", "/bin"))
 # The variables a test may give a script, and no other: what the stand-ins answer by, publish.sh's SITE_DIR and the
 # user expected. None says which program runs, or where it finds its modules or its AWS keys.
 TESTS_MAY_GIVE = {"SITE_BUCKET", "SITE_DIR", "ARCHIVE_BUCKET", "FAIL_READ", "FAIL_SYNC", "CHECK_EXIT", "P_KEYS",
-                  "IDENTITY", "DISTRIBUTION", "GROCERY_AWS_ARN"}
+                  "IDENTITY", "DISTRIBUTION", "GROCERY_AWS_ARN", "LISTS", "FAIL_SOURCE"}
 
 
 def _stand_ins(tmp_path: Path) -> Path:
@@ -398,17 +407,40 @@ def test_sync_sh_never_fetches_raw_answers(tmp_path):
         assert not _brought(calls, ARCHIVE, "data", "names/runs/2026-12-08/000000Z-live-1000/answers.jsonl.gz")
 
 
+def _use(tmp_path: Path, *args: str, **env: str) -> list[list[str]]:
+    """Run sync.sh with `args`; each AWS call's arguments."""
+    run, calls = _run(tmp_path, "sync.sh", *args, **env)
+    assert run.returncode == 0, run.stderr
+    return calls
+
+
+def _runs_line(call: list[str], line: str) -> bool:
+    """Whether `call` is the command `line` makes, each of the shell's variables standing for any text."""
+    words = shlex.split(line)[1:]
+    return len(words) == len(call) and all(
+        re.fullmatch(".+".join(map(re.escape, re.split(r"\$\w+", word))), arg) for word, arg in zip(words, call))
+
+
 def test_sync_sh_never_writes_to_aws(tmp_path):
     stack = _sync(tmp_path / "stack", "2026-11-07", SITE_BUCKET=SITE_BUCKET)
-    for calls in (stack, _sync(tmp_path / "no-stack", "2026-11-07")):
+    uses = (stack, _sync(tmp_path / "no-stack", "2026-11-07"),
+            _use(tmp_path / "raw", "--raw", "2026-12-22", "2026-12-21"), _use(tmp_path / "items", "--items"))
+    for calls in uses:
         assert {tuple(call[:2]) for call in calls} == {("sts", "get-caller-identity"),
                                                        ("cloudformation", "describe-stacks"), ("s3", "sync")}
         for call in _syncs(calls):
             assert call[2].startswith("s3://") and not call[3].startswith("s3://")
-    lines = [line for line in _code("sync.sh") if re.search(r"\baws s3", line)]
-    assert len(lines) == len(_syncs(stack))  # every copy in the script ran above
-    for line in lines:
-        assert re.search(r'aws s3 sync "s3://[^"]+" (?!"?s3:)', line), line
+    # Read from the script's text too, for what no use above runs: every command of the script that runs `aws` is the
+    # identity check, a stack's read, or a copy from S3 to a folder written out under data/ or site/.
+    code = "\n".join(_code("sync.sh")).replace("\\\n", " ")
+    commands = [line[found.start():] for line in code.splitlines()
+                for found in re.finditer(r"(?<![\w.-])aws(?![\w.-])", line)]
+    assert commands
+    for command in commands:
+        assert re.match(r'aws (sts get-caller-identity |cloudformation describe-stacks |'
+                        r's3 sync "s3://[^"]+" "?(data|site)/)', command), command
+        if command.startswith("aws s3 "):   # every copy ran above
+            assert any(_runs_line(call, command) for calls in uses for call in _syncs(calls)), command
 
 
 ARCHIVE_OUTPUT = ["cloudformation", "describe-stacks", "--stack-name", "il-grocery-prices", *PROFILE, "--query",
@@ -430,12 +462,114 @@ def test_sync_sh_reads_the_archive_bucket_from_the_collector_stack(tmp_path):
     *[({"ARCHIVE_BUCKET": name}, f"stack output ArchiveBucketName is '{name}', not a {ARCHIVE_PREFIX}* bucket")
       for name in ("", "None", SITE_BUCKET, ARCHIVE_PREFIX)],
 ])
-def test_sync_sh_syncs_nothing_without_the_archive_bucket(tmp_path, env, said):
+@pytest.mark.parametrize("args", [("2026-11-07",), ("--raw", "2026-11-07"), ("--items",)])
+def test_sync_sh_syncs_nothing_without_the_archive_bucket(tmp_path, args, env, said):
     """A read of the collector stack that fails, or an output that does not name its archive bucket, stops the sync
     before any copy, with its own message."""
-    run, calls = _run(tmp_path, "sync.sh", "2026-11-07", **env)
+    run, calls = _run(tmp_path, "sync.sh", *args, **env)
     assert run.returncode == 1 and run.stderr.endswith(f"{said}; nothing synced\n"), run.stderr
     assert calls[-1] == ARCHIVE_OUTPUT and not _syncs(calls)
+
+
+# ---- sync.sh --raw and --items: a past day's raw files and the stored items tables, under data/rebuild/ ----
+
+CHAINS = ("shufersal", "ramilevy", "osherad", "carrefour", "yochananof")
+RAW = ("--raw", "2026-12-22", "2026-12-21", "2026-12-20")
+OPTIONS = [RAW, ("--items",)]
+
+
+def _asked(call: list[str]) -> tuple[str, str]:
+    """The chain and the day of the raw folder a copy asks for."""
+    found = re.fullmatch(rf"s3://{ARCHIVE}/raw/chain=(\w+)/date=([0-9-]+)/", call[2])
+    assert found, call[2]
+    return found[1], found[2]
+
+
+def test_sync_sh_raw_looks_back_for_each_chain_s_latest_store_list(tmp_path):
+    """The named day's folder of each chain, then, while the chain has no store list on the Mac, the earlier days as
+    given, its store lists alone."""
+    lists = "shufersal=2026-12-22 carrefour=2026-12-22 yochananof=2026-12-22 osherad=2026-12-21"
+    copies = _syncs(_use(tmp_path, *RAW, LISTS=lists))
+    assert [_asked(call) for call in copies] == [
+        ("shufersal", "2026-12-22"),
+        ("ramilevy", "2026-12-22"), ("ramilevy", "2026-12-21"), ("ramilevy", "2026-12-20"),
+        ("osherad", "2026-12-22"), ("osherad", "2026-12-21"),
+        ("carrefour", "2026-12-22"),
+        ("yochananof", "2026-12-22")]
+    for call in copies:
+        if _asked(call)[1] != "2026-12-22":
+            assert _filters(call) == [("--exclude", "*"), ("--include", "Stores*")]
+
+
+def test_sync_sh_raw_takes_the_files_the_present_use_takes(tmp_path):
+    [present] = [call for call in _syncs(_sync(tmp_path / "day", "2026-12-22")) if call[2].endswith("/raw/")]
+    wanted = [(kind, pattern.removeprefix("chain=*/date=2026-12-22/")) for kind, pattern in _filters(present)]
+    copies = _syncs(_use(tmp_path / "raw", "--raw", "2026-12-22"))
+    assert [_asked(call) for call in copies] == [(chain, "2026-12-22") for chain in CHAINS]
+    for call in copies:
+        assert _filters(call) == wanted
+
+
+def test_sync_sh_s_new_options_copy_under_data_rebuild_alone(tmp_path):
+    for call in _syncs(_use(tmp_path / "raw", *RAW)):
+        chain, day = _asked(call)
+        assert call[3] == f"data/rebuild/raw/chain={chain}/date={day}/" and call[-4:] == PROFILE
+    assert _syncs(_use(tmp_path / "items", "--items")) == [
+        ["s3", "sync", f"s3://{ARCHIVE}/tables/items/", "data/rebuild/stored/tables/items/", "--exact-timestamps",
+         "--only-show-errors", *PROFILE]]
+
+
+def test_sync_sh_s_new_options_copy_without_a_line_for_each_file(tmp_path):
+    """The CLI prints a "download: ..." line for each file, which would fill the log of `fetch`: the
+    copies of `--raw`, a look-back's included, and of `--items` are given --only-show-errors; the present use's are not."""
+    raw = _syncs(_use(tmp_path / "raw", *RAW, LISTS="shufersal=2026-12-22 osherad=2026-12-21"))
+    assert {day == "2026-12-22" for _, day in map(_asked, raw)} == {True, False}   # the day's copies and look-backs
+    assert [call for call in raw if "--only-show-errors" not in call] == []
+    [items] = _syncs(_use(tmp_path / "items", "--items"))
+    assert "--only-show-errors" in items
+    present = _syncs(_sync(tmp_path / "day", "2026-12-22", SITE_BUCKET=SITE_BUCKET))
+    assert present and [call for call in present if "--only-show-errors" in call] == []
+
+
+@pytest.mark.parametrize("args", OPTIONS)
+def test_sync_sh_s_new_options_make_nothing_outside_data_rebuild(tmp_path, args):
+    """Whatever the script itself makes, beside what its copies bring: nothing new in its folder but under
+    data/rebuild/."""
+    copy = _copy(tmp_path, "sync.sh", None).parent.parent
+    before = set(copy.rglob("*"))
+    _use(tmp_path, *args, LISTS="shufersal=2026-12-22 osherad=2026-12-21")
+    made = {path.relative_to(copy).as_posix() for path in set(copy.rglob("*")) - before}
+    assert [path for path in sorted(made - {"data", "data/rebuild"}) if not path.startswith("data/rebuild/")] == []
+    assert args[0] != "--raw" or "data/rebuild/raw/chain=osherad/date=2026-12-21/Stores-list" in made
+
+
+@pytest.mark.parametrize("failing", ["2026-12-22", "2026-12-21"])
+def test_a_failed_copy_stops_the_raw_option(tmp_path, failing):
+    """A copy that fails, the named day's or a look-back's, stops the script: no later chain is asked for."""
+    source = f"chain=ramilevy/date={failing}/"
+    run, calls = _run(tmp_path, "sync.sh", *RAW, FAIL_SOURCE=source)
+    assert run.returncode == 1, run.stderr
+    assert calls[-1][2] == f"s3://{ARCHIVE}/raw/{source}"
+    assert {_asked(call)[0] for call in _syncs(calls)} == {"shufersal", "ramilevy"}
+
+
+@pytest.mark.parametrize("args", OPTIONS)
+def test_sync_sh_s_new_options_check_the_user_first(tmp_path, args):
+    assert _use(tmp_path / "same", *args)[:2] == [IDENTITY_CHECK, ARCHIVE_OUTPUT]
+    run, calls = _run(tmp_path / "other", "sync.sh", *args, IDENTITY=OTHER_ARN)
+    assert run.returncode == 1 and calls == [IDENTITY_CHECK]
+    assert run.stderr == f"profile flights-sam is {OTHER_ARN}, not {ARN}; nothing synced\n"
+    run, calls = _run(tmp_path / "none", "sync.sh", *args, GROCERY_AWS_ARN=None)
+    assert run.returncode == 1 and calls == []
+
+
+@pytest.mark.parametrize("args", [(), ("2026-1-1",), ("--raw",), ("--raw", "2026-1-1"), ("--raw", "2026-12-01", "x"),
+                                  ("--items", "2026-12-01"), ("2026-12-22", "--raw"), ("2026-12-22", "2026-12-21")])
+def test_sync_sh_asks_nothing_of_aws_for_arguments_it_does_not_take(tmp_path, args):
+    run, calls = _run(tmp_path, "sync.sh", *args)
+    assert run.returncode == 2 and calls == []
+    assert run.stderr == ("usage: sh scripts/sync.sh YYYY-MM-DD | --raw YYYY-MM-DD [EARLIER-DAY ...] | "
+                          "--items\n")
 
 
 # ---- publish.sh ----

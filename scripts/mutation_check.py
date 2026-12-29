@@ -276,6 +276,101 @@ CHAINS_FOR_SHOP_COLUMNS = ("src/basket/chains.py", ["tests/test_columns.py"])
 # The survey reads each store's latest promotion file through basket.extract.day_files, which its tests must catch too.
 EXTRACT_FOR_SHOP_SURVEY = ("src/basket/extract.py", ["tests/test_survey.py"])
 SYNC_SCRIPT = ("scripts/sync.sh", ["tests/test_scripts.py"])
+# Reading a past day again (q29): the package's steps, each target with the one test that must catch its break by itself,
+# and the pieces whose order is the point, as the files hold them.
+_TF, _TR = "tests/test_rebuild_fetch.py::", "tests/test_rebuild_read.py::"
+_TC, _TM = "tests/test_rebuild_clear.py::", "tests/test_rebuild_cli.py::"
+_COMMANDS, _NOTES = "offline/rebuild/commands.py", "offline/rebuild/notes.py"
+_FETCH, _READ = "offline/rebuild/fetch.py", "offline/rebuild/read.py"
+_CLEAR, _MAIN = "offline/rebuild/clear.py", "offline/rebuild/__main__.py"
+_FETCH_GUARD = "    may_run(run_type, day, now)\n"
+_FETCH_BEGUN = ('    note = day_folder(home, day) / "fetched.json"\n'
+                "    if not _asked_for(note):\n"
+                '        write(note, {"day": day.isoformat(), "chains": None})\n')
+_FETCH_ROOM = "    room(free)\n"
+_FETCH_COPY = (
+    "    days = [day - timedelta(days=back) for back in range(STORE_LIST_LOOKBACK_DAYS)]   # the day, then the 59 before it\n"
+    '    run(root, ["sh", "scripts/sync.sh", "--raw", *(listed.isoformat() for listed in days)])\n')
+_FETCH_NOTE = '    write(note, {"day": day.isoformat(), "chains": chains})\n'
+_FETCH_EMPTY = ("    if not any(chain[kind] for chain in chains.values() for kind in KINDS):\n"
+                '        raise Refused(f"the archive has no full price or promotion file of {day} at any chain")\n')
+_READ_WROTE = (
+    "    if not any(wrote[kind] for kind in KINDS):\n"
+    "        return False\n"
+    '    if wrote["store_list"] is None:   # an older one may be in the folder, and the extraction would take it\n'
+    '        raise Refused(f"{slug} has files on {day} and no store list in the {STORE_LIST_LOOKBACK_DAYS} days up to it: "\n'
+    '                      "its stores are not known")\n')
+_READ_THERE = (
+    '    there = found(home / "raw", slug, day)\n'
+    "    if there != wrote:   # after `clear`, say: the extraction would make empty tables of an empty folder\n"
+    '        raise Refused(f"{slug} on {day}: `fetch` wrote down {words(wrote)}, and there are now {words(there)}: "\n'
+    '                      "run the day from `fetch`")\n')
+_READ_CODE = "    before = code(root, run)\n"
+_READ_NOTE = '    note = day_folder(home, day) / f"read-{slug}.json"\n'
+_READ_NO_NOTE = "    remove(home, note)\n"
+_READ_NO_TABLES = (
+    '    tables = home / "tables"\n'
+    "    for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):\n"
+    "        remove(home, path.parent)\n")
+_READ_SPILL = (
+    "    # What DuckDB cannot hold in memory, by default in .tmp under the project's own folder; a folder for each reading,\n"
+    "    # since two may go on at once.\n"
+    '    spill = home / "tmp" / f"chain={slug}" / f"date={day.isoformat()}"\n'
+    "    remove(home, spill)\n")
+_READ_EXTRACT = (
+    "    try:\n"
+    '        run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(),\n'
+    '                   "--chains", slug], env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})\n'
+    "    finally:\n"
+    "        remove(home, spill)\n")
+_READ_AGAIN = ('    if code(root, run)["src"] != before["src"]:\n'
+               '        raise Refused(f"the code changed while {slug} on {day} was read: run it again")\n')
+_READ_MADE = (
+    "    if not items_path(tables, slug, day).is_file():   # another read of the same day has emptied the folders since\n"
+    '        raise Refused(f"{slug} on {day} was read and its items table is not there: is it being read twice at once? "\n'
+    '                      "Run it again")\n')
+_READ_DONE = '    write(note, {**before, "found": there})\n'
+# table beside table (q29): the query, and the pieces whose order is the point, as the file holds them
+_TB, _COMPARE = "tests/test_rebuild_compare.py::", "offline/rebuild/compare.py"
+_COMPARE_QUERY = (
+    '        SELECT "column", count(*), count(*) FILTER (WHERE rebuilt.code IS NULL OR stored.code IS NULL),\n'
+    "               {_differ([column for column in both if column in PRICES])},\n"
+    "               {_differ([column for column in both if column in SALES])}, {_differ(other)}\n"
+    '        FROM {_TABLE} AS rebuilt FULL JOIN {_TABLE} AS stored USING ("column", code) GROUP BY "column"\n')
+_COMPARE_UNREAD = '    _unread(found, "rebuilt", day, slug, ours)\n'
+_COMPARE_NO_STORED = (
+    "    if not stored.is_file():\n"
+    '        found["no_stored"].append([day, slug])\n'
+    "        return\n")
+_COMPARE_NAMES = (
+    "    if not _both_read(rebuilt, stored):\n"
+    "        return [0, 0]\n"
+    '    ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])\n')
+_COMPARE_COPY = '    run(root, ["sh", "scripts/sync.sh", "--items"])\n'
+_COMPARE_AT = ('    at = now.astimezone(ISRAEL).isoformat(timespec="seconds")   # two copies can fall in one minute\n'
+               '    write(note, {"at": at})\n')
+# the deals, the report and its job (q29), and the pieces whose order is the point, as the files hold them
+_TD, _TP = "tests/test_rebuild_deals.py::", "tests/test_rebuild_report.py::"
+_DEALS, _REPORT = "offline/rebuild/deals.py", "offline/rebuild/report.py"
+_DEALS_LINKS = (
+    "    for name, folder in folders.items():\n"
+    "        (mixed / name).mkdir(parents=True)\n"
+    "        for path in folder.iterdir():\n"
+    "            os.link(path, mixed / name / path.name)\n")
+_DEALS_IN_PLACE = (
+    "    for day, slug in rebuilt:\n"
+    "        folder = items_path(ours, slug, date.fromisoformat(day)).parent\n"
+    "        folders[folder.relative_to(ours)] = folder\n")
+_REPORT_COUNT = (
+    "        said.append(f\"{len(every) - len(changed):,} of the {_many(was_read, 'store-type day')} read came out the same: \"\n"
+    '                    "the same products, and every column both tables have equal.")\n')
+_REPORT_FILES = (
+    '             _line("Not the same files or store list as the stored table",\n'
+    '                   _other_files(compare["files"], compare["promotion_names"]), "; "),\n')
+_REPORT_JOB = "dags/rebuild_report.py"
+_JP = "tests_airflow/test_rebuild_report.py::"
+_JP_STEPS, _JP_ORDER = _JP + "test_every_step_is_one_of_the_project_s_commands", _JP + "test_the_steps_run_one_after_the_other_in_the_design_s_order"
+_JP_MADE = _JP + "test_it_has_no_timetable_and_is_made_switched_on"
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
 DBT_PROJECT = ("dbt/dbt_project.yml", ["tests/test_dbt_project.py"])
@@ -890,6 +985,77 @@ ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
     "tests/test_items.py::test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule"])
 # The day its price is first not read is the method page's, in shopper.verdict beside the note's other two.
 VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"])
+
+# Reading past days again, with Airflow (q29: docs/rebuild-past-days.md): the guard `fetch` asks first; the days job,
+# whose tests run with Airflow's own Python; and that environment's pins, its install and its tests in both workflows.
+# Each names the one test that must catch its break by itself.
+_G = "tests/test_rebuild_guard.py::"
+REBUILD_KIND_AND_DAY = ("offline/rebuild/guard.py", [_G + "test_only_a_backfill_of_a_past_day_may_run"])
+REBUILD_ORDER = ("offline/rebuild/guard.py", [_G + "test_the_kind_is_judged_before_the_day"])
+REBUILD_MIDNIGHT = ("offline/rebuild/guard.py", [_G + "test_a_day_ends_at_israel_s_midnight_in_winter_and_in_summer"])
+REBUILD_NO_ZONE = ("offline/rebuild/guard.py", [_G + "test_a_time_with_no_zone_is_refused"])
+REBUILD_ROOM = ("offline/rebuild/guard.py", [_G + "test_under_3_gb_free_nothing_is_fetched"])
+_J = "tests_airflow/test_rebuild_days.py::"
+DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])
+DAYS_JOB_STEPS = ("dags/rebuild_days.py", [_J + "test_every_step_is_one_of_the_project_s_commands"])
+DAYS_JOB_ORDER = ("dags/rebuild_days.py", [_J + "test_the_steps_run_in_the_design_s_order"])
+DAYS_JOB_CALLS = ("dags/rebuild_days.py", [_J + "test_the_day_and_the_run_s_kind_reach_the_commands"])
+DAYS_JOB_SKIPPED = ("dags/rebuild_days.py", [_J + "test_a_skipped_chain_does_not_hold_clear"])
+DAYS_JOB_RED = ("dags/rebuild_days.py", [_J + "test_a_red_chain_holds_clear"])
+DAYS_JOB_RED_FETCH = ("dags/rebuild_days.py", [_J + "test_a_red_fetch_stops_the_day"])
+DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_without_retries"])
+DAYS_JOB_FIRST = ("dags/rebuild_days.py", [_J + "test_the_first_day_it_can_run_is_the_archive_s_first"])
+_R = "tests/test_airflow_project.py::"
+DAYS_JOB_IMPORTS = ("dags/rebuild_days.py", [_R + "test_the_job_files_import_airflow_and_the_standard_library_alone"])
+AIRFLOW_PINS = ("requirements-airflow.txt", [_R + "test_every_pin_is_exact_and_there_are_135"])
+AIRFLOW_CUTOFF = ("requirements-airflow.txt", [_R + "test_the_cutoff_is_a_month_before_the_day_the_file_names"])
+AIRFLOW_ASKED = ("requirements-airflow.txt", [_R + "test_the_pins_are_the_versions_the_header_asks_for"])
+AIRFLOW_INSTALL = ("requirements-airflow.txt", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_INSTALL = (".github/workflows/ci.yml", [_R + "test_every_install_is_the_same"])
+WEEKLY_FOR_AIRFLOW_INSTALL = (".github/workflows/mutations.yml", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/ci.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+WEEKLY_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/mutations.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+GITIGNORE_FOR_AIRFLOW = (".gitignore", [_R + "test_its_environment_and_folders_are_ignored"])
+DEV_PINS_TEST = ("tests/test_dev_pins.py", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+DEV_PINS_LEFT_OUT = (
+    "tests/test_dev_pins.py", [_P + "test_a_pip_line_is_left_out_only_when_the_airflow_test_reads_it"])
+_M = "tests/test_mutation_check.py::"
+AIRFLOW_WHOLE = ("scripts/mutation_check.py", [
+    _M + "test_without_airflow_s_whole_environment_a_bug_aimed_at_its_tests_stops_the_check"])
+AIRFLOW_OWN_PYTHON = ("scripts/mutation_check.py", [
+    _M + "test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_one"])
+BOTH_FOLDERS = ("scripts/mutation_check.py",
+                ["tests/test_mutation_targets.py::test_no_planted_bug_names_tests_of_both_folders"])
+_AIRFLOW_TESTS = "      - run: .venv-airflow/bin/python -m pytest tests_airflow\n"
+_AIRFLOW_SHARE = "      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n"
+_AIRFLOW_JOB = "  airflow:\n    runs-on: ubuntu-latest\n"
+_AIRFLOW_MADE = "      - run: python -m venv .venv-airflow\n"
+_DAYS_CLEAR = 'step("clear", "clear --day {{ ds }}", trigger_rule="none_failed")'
+# A `clear` that is not one of the project's commands, and would run.
+_DAYS_AWS = ('BashOperator(task_id="clear", bash_command="aws s3 cp data/rebuild/tables s3://archive/tables --recursive",\n'
+             '                         cwd=str(ROOT), env={"PYTHONPATH": "src:offline"}, append_env=True,\n'
+             '                         trigger_rule="none_failed")')
+# The start script, scripts/airflow.sh, tried with a real Airflow (q29); two of its tests hold the days job's own words
+# for a run's kind, which only a real range and a real timed run show whole.
+_S = "tests_airflow/test_start.py::"
+START_LISTENS = ("scripts/airflow.sh", [_S + "test_it_listens_on_this_computer_alone"])
+START_ONE_STEP = ("scripts/airflow.sh", [_S + "test_the_days_job_starts_paused_and_one_step_runs_at_a_time"])
+START_STOPS = ("scripts/airflow.sh", [_S + "test_ctrl_c_ends_every_process_and_the_next_start_goes_on"])
+START_TWICE = ("scripts/airflow.sh", [_S + "test_a_second_start_is_refused"])
+START_PRIVATE = ("scripts/airflow.sh", [_S + "test_the_password_is_for_this_account_alone"])
+START_DIES = ("scripts/airflow.sh", [_S + "test_a_scheduler_that_dies_takes_its_step_with_it"])
+START_NOT_MADE = ("scripts/airflow.sh", [_S + "test_without_its_environment_it_says_where_to_read"])
+DAYS_JOB_RANGE = ("dags/rebuild_days.py", [_S + "test_a_drained_range_runs_its_days_alone"])
+DAYS_JOB_TIMED = ("dags/rebuild_days.py", [_S + "test_a_timed_run_stops_at_fetch"])
+_STOP_PAGE = '  if [ -n "$api" ]; then kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true; fi\n'
+_KILL_STEPS = '    [ -z "$steps" ] || kill -KILL $steps 2>/dev/null || true\n'
+_STOP_PROCESSOR = ('  if [ -n "$processor" ]; then kill "$processor" 2>/dev/null || true; '
+                   'wait "$processor" 2>/dev/null || true; fi\n')
+_STOP_SCHEDULER = ('  if [ -n "$scheduler" ]; then\n    steps=$(for one in $(pgrep -g "$scheduler" || true); do '
+                   '[ "$one" = "$scheduler" ] || frozen "$one"; done)\n    kill "$scheduler" 2>/dev/null || true\n'
+                   + _KILL_STEPS + '    wait "$scheduler" 2>/dev/null || true\n  fi\n')
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -3902,6 +4068,378 @@ MUTATIONS = {
     "publish.sh: scripts/local.env sourced whole, its other lines setting the script's own (q42 identity)": (PUBLISH_SCRIPT, '  GROCERY_AWS_ARN=$(. ./scripts/local.env && printf %s "${GROCERY_AWS_ARN:-}")\n', "  . ./scripts/local.env\n"),
     "publish.sh: no user expected let through to AWS (q42 identity)": (PUBLISH_SCRIPT, 'if [ -z "$EXPECTED" ]; then', "if false; then"),
     "scripts/local.env not ignored by git (q42 identity)": (GITIGNORE, "\nscripts/local.env\n", "\n"),
+    # q29: sync.sh's two options, --raw and --items, read-only on AWS and writing under data/rebuild/ alone
+    "sync.sh: the items copy turned round, to S3 (q29 sync)": (SYNC_SCRIPT, 'aws s3 sync "s3://$BUCKET/tables/items/" data/rebuild/stored/tables/items/', 'aws s3 sync data/rebuild/stored/tables/items/ "s3://$BUCKET/tables/items/"'),
+    "sync.sh: the raw copy aimed at data/raw/ (q29 sync)": (SYNC_SCRIPT, '"data/rebuild/raw/$at/" --exclude \'*\' --include \'PriceFull*\'', '"data/raw/$at/" --exclude \'*\' --include \'PriceFull*\''),
+    "sync.sh: the look-back never stopping (q29 sync)": (SYNC_SCRIPT, "grep -q '^Stores'; then break; fi", "grep -q '^Stores'; then :; fi"),
+    "sync.sh: the look-back stopping one day early (q29 sync)": (SYNC_SCRIPT, '    for listed in "$@"; do\n', '    for listed in $(printf \'%s\\n\' "$@" | sed \'$d\'); do\n'),
+    "sync.sh: a look-back that brings price files (q29 sync)": (SYNC_SCRIPT, '      aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude \'*\' --include \'Stores*\' \\\n', '      aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude \'*\' --include \'Stores*\' --include \'PriceFull*\' \\\n'),
+    "sync.sh: an include left out of the raw copy (q29 sync)": (SYNC_SCRIPT, " --include 'promofull*' --include 'Stores*' \\\n", " --include 'Stores*' \\\n"),
+    "sync.sh: the items copied without S3's time (q29 sync)": (SYNC_SCRIPT, 'data/rebuild/stored/tables/items/ --exact-timestamps', 'data/rebuild/stored/tables/items/'),
+    "sync.sh: an earlier day not checked (q29 sync)": (SYNC_SCRIPT, '; for listed in "$@"; do a_day "$listed"; done ;;', ' ;;'),
+    "sync.sh: the named day not checked (q29 sync)": (SYNC_SCRIPT, '  *) a_day "$day"; [ $# -eq 1 ] || usage ;;\n', '  *) [ $# -eq 1 ] || usage ;;\n'),
+    "sync.sh: a day taken with --items (q29 sync)": (SYNC_SCRIPT, '  --items) [ $# -eq 0 ] || usage ;;\n', '  --items) ;;\n'),
+    "sync.sh: the raw copy with a line for each file (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n      --only-show-errors ", "--include 'Stores*' \\\n      "),
+    "sync.sh: the look-back with a line for each file (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n        --only-show-errors ", "--include 'Stores*' \\\n        "),
+    "sync.sh: the items copied with a line for each file (q29 sync)": (SYNC_SCRIPT, '--exact-timestamps --only-show-errors --profile', '--exact-timestamps --profile'),
+    "sync.sh: the identity check skipped for an option (q29 sync)": (SYNC_SCRIPT, 'if [ "$who" != "$EXPECTED" ]; then', 'if [ -z "$part" ] && [ "$who" != "$EXPECTED" ]; then'),
+    "sync.sh: a failed copy of the named day passed over (q29 sync)": (SYNC_SCRIPT, '--include \'Stores*\' \\\n      --only-show-errors --profile "$PROFILE" --region "$REGION"\n    for', '--include \'Stores*\' \\\n      --only-show-errors --profile "$PROFILE" --region "$REGION" || true\n    for'),
+    "sync.sh: a failed look-back copy passed over (q29 sync)": (SYNC_SCRIPT, '        --only-show-errors --profile "$PROFILE" --region "$REGION"\n    done\n', '        --only-show-errors --profile "$PROFILE" --region "$REGION" || true\n    done\n'),
+    "sync.sh: --items going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: --raw going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '  done\n  exit 0\nfi\n', '  done\nfi\n'),
+    "sync.sh: a copy on a branch no use runs, its target held in a variable (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  TO="s3://$BUCKET/raw/x/"\n  aws s3 sync "s3://$BUCKET/tables/items/" "$TO" --exact-timestamps --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: another AWS write on a branch no use runs (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  aws lambda invoke --function-name x --profile "$PROFILE" --region "$REGION" out.json\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: an upload with two spaces on a branch no use runs (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  aws  s3 cp x "s3://$BUCKET/raw/x" --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: a folder made outside data/rebuild/ (q29 sync)": (SYNC_SCRIPT, '  shift   # the earlier days are left, newest first\n', '  shift   # the earlier days are left, newest first\n  mkdir -p data/raw/x\n'),
+    "sync.sh: a word after the day taken (q29 sync)": (SYNC_SCRIPT, 'a_day "$day"; [ $# -eq 1 ] || usage ;;', 'a_day "$day" ;;'),
+    # q29: the steps of reading a past day again: fetch, read and clear, and the one list of commands
+    '`aws` on the list of commands (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("git", "rev-parse"),\n', '("git", "rev-parse"), ("aws",),\n'),
+    'the list of commands not checked (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '        raise Refused(f"this tool does not start `{\' \'.join(args)}`")\n', '        name = (*args, "")\n'),
+    "the sync's use that writes the Mac's own tables on the list (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("sh", "scripts/sync.sh", "--raw"), ', '("sh", "scripts/sync.sh"), '),
+    "a command's own words swallowed (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'subprocess.PIPE'),
+    "git's answer not returned (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'None'),
+    'a command that failed taken as done (q29 steps)': ((_COMMANDS, [_TM + "test_a_command_that_fails_is_refused_by_its_name_and_exit_code"]), '    if done.returncode != 0:\n', '    if False:\n'),
+    '`PYTHONPATH` passed on to every command (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'key != "PYTHONPATH" and not key', 'not key'),
+    "a command's own settings not given to it (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'env=own | dict(env)', 'env=own'),
+    'a command started from the folder this process is in (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=cwd'),
+    "a command's own folder passed over (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=root'),
+    'a second module that starts commands (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'import subprocess\nfrom datetime import date\n'),
+    'a second module that starts commands, through os (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("os").system(f"rm {path}")\n'),
+    'a module that asks AWS itself (q29 steps)': ((_FETCH, [_TM + "test_only_one_module_starts_commands"]), 'from collections.abc import Mapping\n', 'import boto3\nfrom collections.abc import Mapping\n'),
+    'a path to delete checked without following its links (q29 steps)': ((_NOTES, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), 'not in path.resolve().parents:', 'not in path.absolute().parents:'),
+    'a path deleted unchecked (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    inside(home, path)\n    if path.is_dir():\n', '    if path.is_dir():\n'),
+    'data/rebuild/ itself deleted (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), 'not in path.resolve().parents:', 'not in (path.resolve(), *path.resolve().parents):'),
+    'a path that is not there an error (q29 steps)': ((_NOTES, [_TC + "test_remove_takes_a_file_a_folder_and_what_is_not_there"]), 'path.unlink(missing_ok=True)', 'path.unlink()'),
+    'a note written in its place, half of it when cut off (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '    part.write_text(words)\n    os.replace(part, path)\n', '    path.write_text(words)\n'),
+    'a bare `unlink` in clear.py (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.unlink()\n'),
+    "the run's kind given as `backfill` (q29 steps)": ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.run_type, _now(given)', '"backfill", _now(given)'),
+    'the clock given passed over (q29 steps)': ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.now or datetime.now(ISRAEL)', 'datetime.now(ISRAEL)'),
+    'the guard asked after the copy (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY + _FETCH_GUARD),
+    'a refused day written down (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN, _FETCH_BEGUN + _FETCH_GUARD),
+    'the day not written down before the copy (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_ROOM + _FETCH_COPY + _FETCH_BEGUN),
+    'a day the disk has no room for not written down (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM, _FETCH_ROOM + _FETCH_BEGUN),
+    'a whole note lost when the day is asked for again (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), '    if not _asked_for(note):\n', '    if True:\n'),
+    'the room on the disk asked about after the copy (q29 steps)': ((_FETCH, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), _FETCH_ROOM + _FETCH_COPY, _FETCH_COPY + _FETCH_ROOM),
+    "the disk's size read for its free space (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage(given.home).total if'),
+    "another disk asked about than data/rebuild's (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage("/").free if'),
+    '60 days asked for before the day (q29 steps)': ((_FETCH, [_TF + "test_fetch_asks_for_the_day_and_the_59_before_it"]), 'for back in range(STORE_LIST_LOOKBACK_DAYS)]', 'for back in range(STORE_LIST_LOOKBACK_DAYS + 1)]'),
+    'a store list a day too old taken (q29 steps)': ((_FETCH, [_TF + "test_a_store_list_is_looked_for_as_far_back_as_the_morning_does"]), 'latest[1] > day - timedelta', 'latest[1] >= day - timedelta'),
+    'an update file counted (q29 steps)': ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'name.kind in KINDS and', 'name.kind != "Stores" and'),
+    "another day's file counted (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), ' and name.day == day\n', '\n'),
+    "a day's files out of their order (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'return sorted(folder.iterdir()) if', 'return sorted(folder.iterdir(), reverse=True) if'),
+    'a conflict copy not counted (q29 steps)': ((_FETCH, [_TF + "test_fetch_writes_down_what_it_found"]), 'parse_file_name(published_name(stored))', 'parse_file_name(stored)'),
+    'an empty day green (q29 steps)': ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_EMPTY, ''),
+    "an empty day's note left as begun (q29 steps)": ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_NOTE + _FETCH_EMPTY, _FETCH_EMPTY + _FETCH_NOTE),
+    'a day with promotion files alone called empty (q29 steps)': ((_FETCH, [_TF + "test_one_kind_of_file_at_one_chain_is_not_an_empty_day"]), 'for chain in chains.values() for kind in KINDS)', 'for chain in chains.values() for kind in KINDS[:1])'),
+    'a day whose fetch did not end read (q29 steps)': ((_READ, [_TR + "test_a_day_not_fetched_whole_is_refused"]), 'fetched is None or fetched["chains"] is None:', 'fetched is None:'),
+    'a chain with no files read (q29 steps)': ((_READ, [_TR + "test_a_chain_with_no_files_is_skipped"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if False:\n'),
+    'a chain with one kind of file skipped (q29 steps)': ((_READ, [_TR + "test_a_chain_with_one_kind_of_file_is_read"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if not all(wrote[kind] for kind in KINDS):\n'),
+    'an old store list read where none was written down (q29 steps)': ((_READ, [_TR + "test_files_without_a_store_list_are_refused"]), '    if wrote["store_list"] is None:', '    if False:'),
+    'the folder not compared with what `fetch` wrote down (q29 steps)': ((_READ, [_TR + "test_a_read_run_again_after_clear_is_red_and_changes_nothing"]), '    if there != wrote:', '    if False:'),
+    'another store list than the one written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] != wrote[kind] for kind in KINDS):'),
+    'a file more than was written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] < wrote[kind] for kind in KINDS) or there["store_list"] != wrote["store_list"]:'),
+    'order 1: the folder compared before the note is looked at (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_WROTE + _READ_THERE, _READ_THERE + _READ_WROTE),
+    'order 2: the source looked at before the folder (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_THERE + _READ_CODE, _READ_CODE + _READ_THERE),
+    'order 3: the earlier reading removed before the source is looked at (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), _READ_CODE + _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES, _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES + _READ_CODE),
+    'order 4: the tables removed before the note (q29 steps)': ((_READ, [_TR + "test_the_note_goes_before_the_tables"]), _READ_NO_NOTE + _READ_NO_TABLES, _READ_NO_TABLES + _READ_NO_NOTE),
+    'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_SPILL + _READ_EXTRACT, _READ_SPILL + _READ_EXTRACT + _READ_NO_TABLES),
+    'order 6: the source looked at twice before the read (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_EXTRACT + _READ_AGAIN, _READ_AGAIN + _READ_EXTRACT),
+    'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_AGAIN + _READ_MADE),
+    'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN + _READ_MADE),
+    'uncommitted source read (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '        raise Refused("src/ has uncommitted changes: commit them or put them away, then run this again")\n', '        pass\n'),
+    'a new file under src/ not seen (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '"--untracked-files=all"', '"--untracked-files=no"'),
+    'a change outside src/ stopping a read (q29 steps)': ((_READ, [_TR + "test_a_change_outside_src_does_not_stop_a_read"]), ', "--", "src"]):', ']):'),
+    'a source changed meanwhile not seen (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN, ''),
+    'the extraction pointed at data/ (q29 steps)': ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), '"--data", str(home), ', '"--data", str(home.parent), '),
+    'the items folder not emptied before a read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ', items_path(tables, slug, day)):\n', '):\n'),
+    'an earlier note left while a chain is read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), _READ_NO_NOTE, ''),
+    'what a reading was made from not written down (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), '{**before, "found": there}', 'before'),
+    "the promotions' texts kept (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ', texts_path(tables, slug, day)) if', ') if'),
+    'a store list cleared (q29 steps)': ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), '*files(raw, slug, day)', '*(raw / f"chain={slug}" / f"date={day}").glob("*")'),
+    "the prices' report cleared with its table (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ' table_path(tables, slug, day),\n', ' table_path(tables, slug, day).parent,\n'),
+    'the paths deleted before all are checked (q29 steps)': ((_CLEAR, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), '    for path in paths:\n        inside(home, path)\n', ''),
+    'links under data/rebuild/ not looked for (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '        _refuse_links(given.home)\n', ''),
+    'data/rebuild itself not looked at for a link (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '(home, *home.rglob("*"))', 'home.rglob("*")'),
+    'links looked for at the top of data/rebuild/ alone (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), 'home.rglob("*")', 'home.glob("*")'),
+    'a link to a file passed over (q29 steps)': ((_MAIN, [_TM + "test_a_link_to_a_file_is_found_too"]), '        if path.is_symlink():\n', '        if path.is_symlink() and path.is_dir():\n'),
+    'exit 0 for a refusal (q29 steps)': ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), '        print(why, file=sys.stderr)\n        return 1\n', '        print(why, file=sys.stderr)\n        return 0\n'),
+    "a refusal printed as if it were the step's result (q29 steps)": ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), 'print(why, file=sys.stderr)', 'print(why)'),
+    'exit 1 for a skip (q29 steps)': ((_MAIN, [_TR + "test_a_chain_with_no_files_is_skipped"]), 'SKIPPED = 99', 'SKIPPED = 1'),
+    'the project looked for a folder too low (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), 'parents[2]', 'parents[1]'),
+    'the exit code dropped (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), '    sys.exit(main(sys.argv[1:]))', '    main(sys.argv[1:])'),
+    'a program that is not there ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except PermissionError as why:\n'),
+    'a program that may not be run ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except FileNotFoundError as why:\n'),
+    'a commit that leaves src/ alone stopping a read (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), 'code(root, run)["src"] != before["src"]:', 'code(root, run) != before:'),
+    'the note naming the commit after the reading, not before (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), '{**before, "found": there}', '{**code(root, run), "found": there}'),
+    "DuckDB left to overflow into the project's own folder (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), ', TEMP_DIRECTORY_VAR: str(spill)})', '})'),
+    "DuckDB's overflow beside data/rebuild/, not in it (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), 'spill = home / "tmp" / ', 'spill = home.parent / "rebuild-tmp" / '),
+    "a cut-off read's overflow left on the disk (q29 steps)": ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), '    remove(home, spill)\n    try:\n', '    try:\n'),
+    'a command taken for a listed one by its text (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'if tuple(args[:len(words)]) == words)', 'if " ".join(args).startswith(" ".join(words)))'),
+    'a path taken to be under data/rebuild/ by its text (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    if home.resolve() not in path.resolve().parents:\n', '    if path.resolve() == home.resolve() or not str(path.resolve()).startswith(str(home.resolve())):\n'),
+    'a second module that starts commands, through asyncio (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("asyncio").create_subprocess_exec("rm", str(path))\n'),
+    'a second module that starts commands, through multiprocessing (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'from multiprocessing import Process\nfrom datetime import date\n'),
+    'a second module that takes a file away, by shutil.move (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        __import__("shutil").move(path, "/dev/null")\n'),
+    'a second module that takes a file away, by a rename (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.rename("/dev/null")\n'),
+    'a second module that takes a file away, by a replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.replace("/dev/null")\n'),
+    'a second module that takes a file away, by os.replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), 'from datetime import date\n', 'from os import replace\nfrom datetime import date\n'),
+    'one overflow folder for every day of a chain (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ' / f"chain={slug}" / f"date={day.isoformat()}"\n    remove(home, spill)', ' / f"chain={slug}"\n    remove(home, spill)'),
+    'one overflow folder for every chain of a day (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), 'spill = home / "tmp" / f"chain={slug}" / ', 'spill = home / "tmp" / '),
+    "a read's overflow left when it ends (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "a failed read's overflow left (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    else:\n        remove(home, spill)\n'),
+    'a reading with no items table called good (q29 steps)': ((_READ, [_TR + "test_a_reading_with_no_items_table_is_red"]), _READ_MADE, ''),
+    'a full disk ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except ValueError as why:'),
+    'a name that is no day ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except OSError as why:'),
+    'exit 0 for an error (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 1\n', '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 0\n'),
+    'a note that cannot be read stopping the fetch that would repair it (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ZeroDivisionError:\n        return False\n'),
+    'a note that cannot be read left where a fetch failed (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ValueError:\n        return True\n'),
+    'a note that cannot be read not named (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '        raise ValueError(f"{path} is not a whole note: {why}") from why\n', '        raise\n'),
+    "git pointed at another folder by this process's settings (q29 steps)": ((_COMMANDS, [_TR + "test_git_is_asked_about_this_project_whatever_its_settings_say"]), 'KEPT_FROM = {"git": ("GIT_",), ', 'KEPT_FROM = {'),
+    'git writing its index again when asked (q29 steps)': ((_COMMANDS, [_TR + "test_asking_git_writes_nothing"]), 'own["GIT_OPTIONAL_LOCKS"] = "0"', 'own["GIT_OPTIONAL_LOCKS"] = "1"'),
+    'what a killed copy left kept (q29 steps)': ((_CLEAR, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' *half_copied(raw, slug, day),', ''),
+    'half a file counted as a file (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '_held(raw, slug, day) if _full(path.name, day)]', '_held(raw, slug, day) if _full(re.sub(r"\\.\\w{8}$", "", path.name), day)]'),
+    'half a file with a capital in its name kept (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-f]{8}'),
+    'half a file told by 7 digits (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-fA-F]{7,8}'),
+    'any name with 8 digits after it cleared (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' and _full(left["name"], day)]', ']'),
+    "the regular price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("low", "high")'),
+    "the lowest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "high")'),
+    "the highest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "low")'),
+    "a sale's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '"high"), ("promotions",)\n', '"high"), ()\n'),
+    'the prices not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in PRICES])}', '{_differ([])}'),
+    'the sales not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in SALES])}', '{_differ([])}'),
+    'the other columns not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ(other)}', '{_differ([])}'),
+    'the prices and the sales counted under Other too (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'if column not in (*KEYS, *PRICES, *SALES)]', 'if column not in KEYS]'),
+    'the other columns taken from a list in the code (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_this_code_has_never_heard_of_is_compared_too']), '    other = [column for column in both if column not in (*KEYS, *PRICES, *SALES)]\n', '    other = [column for column in both if column in ("name", "size_amount", "size_kind", "listing", "wide", "on_promotion",\n                                                     "next_start", "weighed")]\n'),
+    'a change counted only where every column of its group changed (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '" OR ".join(', '" AND ".join('),
+    'a product changed in two prices counted twice (q29 compare)': ((_COMPARE, [_TB + 'test_a_product_changed_twice_over_is_one']), '    tests = " OR ".join(f\'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\' for column in columns)\n    return f"count(*) FILTER (WHERE rebuilt.code = stored.code AND ({tests or \'false\'}))"', '    return " + ".join(f\'count(*) FILTER (WHERE rebuilt.code = stored.code AND rebuilt."{column}" IS DISTINCT FROM stored."{column}")\' for column in columns) or "0"'),
+    'nothing beside a value taken for the same (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_beside_a_value_is_a_change']), ' IS DISTINCT FROM stored.', ' <> stored.'),
+    'nothing beside nothing taken for a change (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), 'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\'', '(rebuilt."{column}" = stored."{column}") IS NOT TRUE\''),
+    'a product of one table counted as changed (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'FILTER (WHERE rebuilt.code = stored.code AND (', 'FILTER (WHERE ('),
+    'a group with no column in both tables stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), "({tests or 'false'})", '({tests})'),
+    'a product only the rebuilt table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL'),
+    'a product only the stored table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'stored.code IS NULL'),
+    'only a product in neither table counted as not in both (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL AND stored.code IS NULL'),
+    'the products only the stored table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' LEFT JOIN '),
+    'the products only the rebuilt table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' RIGHT JOIN '),
+    'the products only one table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' JOIN '),
+    "a product set beside another store type's (q29 compare)": ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), _COMPARE_QUERY, _COMPARE_QUERY.replace('"column", count(*)', 'coalesce(rebuilt."column", stored."column"), count(*)').replace('USING ("column", code) GROUP BY "column"', "ON rebuilt.code = stored.code GROUP BY 1")),
+    'a product set beside every other of its store type (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'USING ("column", code)', 'USING ("column")'),
+    'a column of another type compared all the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), '        if ours[column] != theirs[column]:\n', '        if False:\n'),
+    'a column of another type not named with its chain and day (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), 'raise Refused(f"{slug} on {day}: {str(why).splitlines()[0]}") from why', 'raise'),
+    'a table that does not read ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_not_whole_is_red_and_named']), 'except (Refused, duckdb.Error) as why:', 'except Refused as why:'),
+    "DuckDB's own words given whole, over several lines (q29 compare)": ((_COMPARE, [_TB + 'test_what_duckdb_says_is_cut_to_one_line']), '{str(why).splitlines()[0]}', '{why}'),
+    'a column only the rebuilt table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '{"rebuilt": [column for column in ours if column not in theirs],', '{"rebuilt": [],'),
+    'a column only the stored table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '"stored": [column for column in theirs if column not in ours]}', '"stored": []}'),
+    'a day named twice beside a column (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '            if day not in named:\n', '            if True:\n'),
+    'the days gone through last to first (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '(home / "notes").glob("date=*")):', '(home / "notes").glob("date=*"), reverse=True):'),
+    'a day whose files were fetched again and not read since compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'elif note is None or note["found"] != wrote:', 'elif note is None:'),
+    'a day read by other code compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read"'),
+    'a day told by its commit and not by its source (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read" if note["commit"] == "c0331" else "other_code"'),
+    'a day left out compared for its other chains (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    if not left_out:\n', '    if True:\n'),
+    'a chain not read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '            where = "unfinished"\n', '            continue\n'),
+    'a chain read by other code passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    left_out = {why: sorted_out[why] for why in ("unfinished", "other_code") if', '    left_out = {why: sorted_out[why] for why in ("unfinished",) if'),
+    'a day left out not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found[why][str(day)] = slugs\n', '        pass\n'),
+    'a day whose fetch did not end not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found["unfinished"][str(day)] = []\n', '        pass\n'),
+    'a day with no files at all taken for a day read (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'return chains if chains and any(chain[kind] for chain in chains.values() for kind in KINDS) else None', 'return chains or None'),
+    'a day with a note of a read alone stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    chains = fetched and fetched["chains"]\n', '    chains = fetched["chains"]\n'),
+    'a chain with no files not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '"no_files": sorted_out["no_files"]}', '"no_files": []}'),
+    'a chain-day with no stored table not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), '        found["no_stored"].append([day, slug])\n', '        pass\n'),
+    'a chain-day with no stored table counted as the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), _COMPARE_NO_STORED, _COMPARE_NO_STORED.replace("        return\n", '        found["changes"].setdefault(day, {}).update({key: dict.fromkeys(COUNTS, 0) for key in ours["columns"]})\n        return\n')),
+    'another store list not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("with_file", "promo_files")'),
+    'another count of stores with a price file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "promo_files")'),
+    'another count of stores with a promotion file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "with_file")'),
+    "the stored table's stores given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '[ours[measure], theirs[measure]]', '[theirs[measure], ours[measure]]'),
+    "the stores of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["files"].setdefault(day, {}).update(files)\n', '        found["files"][day] = files\n'),
+    'a store type only the stored report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in ours["columns"]}'),
+    'a store type only the rebuilt report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in theirs["columns"]}'),
+    'the stores of a store type only one report has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_store_type_s_list_is_named_by_store_type']), '             for store_type in (*rebuilt["columns"], *stored["columns"])}\n', '             for store_type in rebuilt["columns"] if store_type in stored["columns"]}\n'),
+    'a store type with no product given no line (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), '.update(nothing | changes)', '.update(changes)'),
+    'every store type said to be the same (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '.update(nothing | changes)', '.update(changes | nothing)'),
+    "the changes of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    found["changes"].setdefault(day, {}).update(nothing | changes)\n', '    found["changes"][day] = nothing | changes\n'),
+    "the promotion files' names not compared, only how many (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [max(len(ours) - len(theirs), 0), max(len(theirs) - len(ours), 0)]\n'),
+    "the names only the stored table has given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [len(theirs - ours), len(ours - theirs)]\n'),
+    "the promotion files' names not named (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["promotion_names"].setdefault(day, {})[slug] = names\n', '        pass\n'),
+    'the names of promotion files that were there and not read said to be missing (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), _COMPARE_NAMES, '    ours, theirs = (set((report["promotions"] or {"files": []})["files"]) for report in (rebuilt, stored))\n'),
+    'promotions not read not named (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD, ""),
+    'promotions not read named only beside a stored table (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD + _COMPARE_NO_STORED, _COMPARE_NO_STORED + _COMPARE_UNREAD),
+    'the rebuilt and the stored table changed round (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "stored" / "tables", home / "tables"))'),
+    'a table compared with itself (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "tables", home / "tables"))'),
+    'a table with no report ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_with_no_report_is_red_and_named']), '    if report is None:\n', '    if False:\n'),
+    'nothing read by this code taken for nothing changed (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_read_by_this_source_is_red']), '    if not found["days"]:\n', '    if False:\n'),
+    'the comparison made before the stored tables are copied (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_is_compared_before_the_stored_tables_are_copied']), '    if copy is None:\n', '    copy = copy or {"at": None}\n    if False:\n'),
+    'stores whose promotion files were there and not read said to have none (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', ']'),
+    "the rebuilt table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(stored, stored)]'),
+    "the stored table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(rebuilt, rebuilt)]'),
+    'another store list passed over where the promotions were not read (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if _both_read(rebuilt, stored)]'),
+    "the stored table's unread promotions not named (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), '    _unread(found, "stored", day, slug, theirs)\n', ''),
+    "the rebuilt and the stored table's unread promotions changed round (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), 'found["promotions_error"][side].setdefault(', 'found["promotions_error"][{"rebuilt": "stored", "stored": "rebuilt"}[side]].setdefault('),
+    'the time of the copy left out of the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_comparison_says_which_copy_it_was_made_from']), '"stored_at": copy["at"], ', '"stored_at": None, '),
+    'a copy begun during a comparison not looked for (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if False:'),
+    'a copy ended during a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if read(copied) is None:'),
+    'a copy still going on after a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if (read(copied) or copy) != copy:'),
+    'a chain with promotion files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PriceFull"]:\n'),
+    'a chain with price files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PromoFull"]:\n'),
+    'a day with promotion files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PriceFull"] for chain in chains.values())'),
+    'a day with price files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PromoFull"] for chain in chains.values())'),
+    'another count of price files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PriceFull": 0} != wrote | {"PriceFull": 0}:'),
+    'another count of promotion files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PromoFull": 0} != wrote | {"PromoFull": 0}:'),
+    'another store list since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"store_list": 0} != wrote | {"store_list": 0}:'),
+    'a day read said to be compared with no stored table (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "', '.join(found['changes']) or", "', '.join(found['days']) or"),
+    'no day compared said with no word (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), " or 'no day'}", '}'),
+    'the chain-days with no stored table not told by the step (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "{len(found['no_stored'])}", '0'),
+    "the days not read left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["other_code"].keys()'),
+    "the days read by other code left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["unfinished"].keys()'),
+    'a day left out for two reasons counted twice (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', '[*found["unfinished"], *found["other_code"]]'),
+    'an earlier comparison left where one is refused (q29 compare)': ((_COMPARE, [_TB + 'test_a_red_comparison_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
+    'the comparison not written down (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), '    write(out, found)\n', ''),
+    "DuckDB's overflow in the project's own folder (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), 'connect({TEMP_DIRECTORY_VAR: str(spill)})', 'connect({})'),
+    "DuckDB's overflow left after a comparison (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "DuckDB's overflow left after a comparison that failed (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    remove(home, spill)\n'),
+    'the stored tables not copied (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), _COMPARE_COPY, ""),
+    'the time of a copy written before it ends (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), _COMPARE_COPY + _COMPARE_AT, _COMPARE_AT + _COMPARE_COPY),
+    'the time of an earlier copy left beside tables copied in part (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), '    remove(home, note)\n', ''),
+    "the time of the copy not by Israel's clock (q29 compare)": ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'now.astimezone(ISRAEL)', 'now'),
+    'the time of the copy to the minute (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'timespec="seconds"', 'timespec="minutes"'),
+    'a day between two weeks lost (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'min(start + timedelta(days=5), last)'),
+    'a day counted in two weeks (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'min(start + timedelta(days=7), last)'),
+    'the last week running past the last day (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'start + timedelta(days=6)'),
+    'the last day of a range that ends a week left out (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), '(last - first).days + 1, 7)', '(last - first).days, 7)'),
+    'the rebuilt days left out of the mix (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), _DEALS_IN_PLACE, ''),
+    'a rebuilt day put in the mix only where a stored one is (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '        folders[folder.relative_to(ours)] = folder\n', '        if folder.relative_to(ours) in folders:\n            folders[folder.relative_to(ours)] = folder\n'),
+    'a rebuilt day put in the mix only where no stored one is (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '        folders[folder.relative_to(ours)] = folder\n', '        folders.setdefault(folder.relative_to(ours), folder)\n'),
+    'a stored table copied over (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), _DEALS_IN_PLACE + _DEALS_LINKS, _DEALS_LINKS + _DEALS_IN_PLACE.replace("folders[folder.relative_to(ours)] = folder", "[((mixed / path.relative_to(ours)).parent.mkdir(parents=True, exist_ok=True), (mixed / path.relative_to(ours)).write_bytes(path.read_bytes())) for path in folder.iterdir()]")),
+    'the tables copied, not linked (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), 'os.link(path, mixed / name / path.name)', '(mixed / name / path.name).write_bytes(path.read_bytes())'),
+    'an earlier mix left in the new one (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '    remove(home, mixed.parent)\n', ''),
+    'the check of compare.json before the mix dropped (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    found = compared(home)\n    stored', '    found = read(home / "compare.json")\n    stored'),
+    'the stored tables copied again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'if read(home / "stored" / "at.json") != {"at": found["stored_at"]} or any(', 'if any('),
+    'the stored tables being copied again not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'read(home / "stored" / "at.json") != {"at": found["stored_at"]} or', 'read(home / "stored" / "at.json") not in (None, {"at": found["stored_at"]}) or'),
+    'a stored table replaced since with no word of a copy not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or any(\n            file_times(home, day, slug)["stored"] != found["times"][day][slug]["stored"]\n            for day, slug in _chain_days(found)):', ':'),
+    'the first chain-day alone looked at again (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    for day, slug in _chain_days(found):\n', '    for day, slug in _chain_days(found)[:1]:\n'),
+    'a rebuilt table away as it was compared not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_read_again_during_the_comparison_is_red']), ' and items_path(home / "tables", slug, date.fromisoformat(day)).is_file()):\n', '):\n'),
+    'a chain-day being read again not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    if not (note.is_file() and items_path(', '    if not (items_path('),
+    'a chain-day read again by other code not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '(reading["src"] != found["code"]["src"] or not wrote', '(not wrote'),
+    'a day being fetched again not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or not wrote or ', ' or '),
+    'a chain-day fetched again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'or reading["found"] != wrote[slug]\n', '\n'),
+    'a chain-day fetched and read again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'now["note"] != then["note"] or ', ''),
+    'a chain-day read again on a clock set back not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'now["note"] != then["note"]', 'now["note"] > then["note"]'),
+    'a rebuilt table replaced under its note not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or now["rebuilt"] != then["rebuilt"])', ')'),
+    'a reading by another commit with the same src/ refused (q29 deals)': ((_DEALS, [_TD + 'test_the_comparison_is_given_back_whole_when_nothing_changed']), 'reading["src"] != found["code"]["src"] or', '{"src": reading["src"], "commit": reading["commit"]} != found["code"] or'),
+    'a chain-day read again during the comparison not noticed (q29 deals)': ((_COMPARE, [_TD + 'test_a_chain_day_read_again_during_the_comparison_is_red']), '    write(out, found)\n    return found\n', '    found["times"] = {day: {slug: file_times(home, day, slug) for slug in chains["read"]}\n                      for day, chains in found["days"].items()}\n    write(out, found)\n    return found\n'),
+    'the times of the files taken once they were compared (q29 deals)': ((_COMPARE, [_TB + 'test_a_comparison_says_which_files_it_was_made_from']), '    write(out, found)\n    return found\n', '    found["times"] = {day: {slug: file_times(home, day, slug) for slug in chains["read"]}\n                      for day, chains in found["days"].items()}\n    write(out, found)\n    return found\n'),
+    'a chain-day dbt did not count not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), '    _all_counted(name, tables, first, last, counts)\n', ''),
+    'the first day not looked at for its counts (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'if str(first) <= day <= str(last):', 'if str(first) < day <= str(last):'),
+    'the last day not looked at for its counts (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'if str(first) <= day <= str(last):', 'if str(first) <= day < str(last):'),
+    'a day counted at another chain taken for counted (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'report["columns"].keys() - counts.get(day, {}).keys()', 'not counts.get(day)'),
+    'a chain-day counted at one store type taken for whole (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'report["columns"].keys() - counts.get(day, {}).keys()', 'not report["columns"].keys() & counts.get(day, {}).keys()'),
+    'a count asked for before the first day counted (q29 deals)': ((_DEALS, [_TD + 'test_a_stored_day_with_no_report_is_red']), 'if str(first) <= day <= str(last):', 'if day <= str(last):'),
+    'a stored day with no report passed over (q29 deals)': ((_DEALS, [_TD + 'test_a_stored_day_with_no_report_is_red']), 'if report is None or report["columns"]', 'if report is not None and report["columns"]'),
+    'a table of counts that is not there ending in a traceback (q29 deals)': ((_DEALS, [_TD + 'test_what_duckdb_says_of_the_counts_is_cut_to_one_line']), 'except duckdb.Error as why:', 'except ZeroDivisionError as why:'),
+    "DuckDB's words of the counts over several lines (q29 deals)": ((_DEALS, [_TD + 'test_what_duckdb_says_of_the_counts_is_cut_to_one_line']), '{str(why).splitlines()[0]}', '{why}'),
+    'days counted backwards said by the step (q29 deals)': ((_MAIN, [_TD + 'test_the_step_says_when_no_stored_day_is_left_to_count']), '    if counted["first"] > counted["last"]:\n', '    if False:\n'),
+    "dbt's options taken from this process's settings (q29 deals)": ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("GROCERY_",)'),
+    "this process's settings of the project's own given to dbt (q29 deals)": ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("DBT_",)'),
+    'the user the sync checks kept from it (q29 deals)': ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), 'KEPT_FROM.get(Path(name[0]).name, ())', '("GIT_", "DBT_", "GROCERY_")'),
+    'dbt told by a setting to count nothing (q29 deals)': ((_COMMANDS, [_TD + 'test_a_change_to_an_early_day_moves_a_later_day_s_deals']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("GROCERY_",)'),
+    'the deals counted before any comparison (q29 deals)': ((_DEALS, [_TD + 'test_nothing_is_counted_before_a_comparison']), '    if found is None:\n        raise Refused("the stored tables have not been compared: run `compare` first")\n', ''),
+    'an earlier count left beside a red one (q29 deals)': ((_DEALS, [_TD + 'test_a_count_cut_off_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
+    'a copy with no stored table in it not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_no_stored_table_at_all_is_red']), '    if not days:\n', '    if False:\n'),
+    'the days from the last rebuilt one on (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'min(found["days"])', 'max(found["days"])'),
+    'the days to the first stored one alone (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'max(days)', 'min(days)'),
+    'both sets counted from the stored (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '"rebuilt": mix(home, _chain_days(found))}', '"rebuilt": mix(home, _chain_days(found)) and stored}'),
+    'both sets counted from the rebuilt (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'sets = {"stored": stored, "rebuilt": mix(home, _chain_days(found))}', 'sets = dict.fromkeys(("stored", "rebuilt"), mix(home, _chain_days(found)))'),
+    'dbt not told where the tables are (q29 deals)': ((_DEALS, [_TD + 'test_a_change_to_an_early_day_moves_a_later_day_s_deals']), '{"tables": str(tables)} | judged', 'judged'),
+    'every week judged from the first day (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'first_judged=str(start)', 'first_judged=str(first)'),
+    'every week judged to the last day (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'last_judged=str(end)', 'last_judged=str(last)'),
+    "a week's counts read for the days outside it too (q29 deals)": ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'WHERE day BETWEEN ? AND ? ', 'WHERE ? <= ? '),
+    'the once-made tables made for each week (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    dbt("+int_day_prices", "stg_store_type_days")\n    counts = {}\n    for start, end in weeks(first, last):\n', '    counts = {}\n    for start, end in weeks(first, last):\n        dbt("+int_day_prices", "stg_store_type_days")\n'),
+    "dbt's database of an earlier count kept (q29 deals)": ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    remove(home, home / "dbt")\n', ''),
+    'one database for both sets (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    work = home / "dbt" / name\n    work.mkdir(parents=True)\n', '    work = home / "dbt" / "both"\n    work.mkdir(parents=True, exist_ok=True)\n'),
+    'a rebuilt day with no stored table left out of the count (q29 deals)': ((_DEALS, [_TD + 'test_a_rebuilt_day_with_no_stored_table_is_counted_with_the_rebuilt_alone']), 'for day, chains in found["days"].items() for slug in chains["read"]]', 'for day, chains in found["days"].items() for slug in chains["read"]\n            if [day, slug] not in found["no_stored"]]'),
+    "dbt's database left at its own place (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), ', env={"GROCERY_DBT_DB": str(database)})', ')'),
+    "dbt's own files left beside its models (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), '                   "--target-path", str(work / "target"), "--log-path", str(work / "logs"),\n', '                   "--log-path", str(work / "logs"),\n'),
+    "dbt's log left beside its models (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), '"--log-path", str(work / "logs"),\n', '\n'),
+    "the step's line with the last day for the first (q29 deals)": ((_MAIN, [_TD + 'test_the_step_says_which_days_it_counted']), "{counted['first']} to {counted['last']}", "{counted['last']} to {counted['last']}"),
+    'the line on the days rebuilt dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'f"Rebuilt {_many(len(compare[\'days\']), \'day\')}, {_days(compare[\'days\'])}, with the code of commit "\n            f"{compare[\'code\'][\'commit\'][:7]} (src/ as in that commit).",\n            ', ''),
+    "the line on the stored tables' time dropped (q29 report)": ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), ',\n            f"Stored tables as the archive held them on {copied:%-d %B %Y} at {copied:%H:%M}."]', ']'),
+    'the line of counts dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), _REPORT_COUNT, '        pass\n'),
+    'the table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if changed:\n', '    if False:\n'),
+    'the line on other days dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'said += [_line("Other days whose deal count moved", _others(deals, {one[:2] for one in changed})),\n             _line("Not the', 'said += [_line("Not the'),
+    'the line on other files dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), _REPORT_FILES, ''),
+    'the line on promotions not read dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), ',\n             _line("Promotions not read", _chains(unread["rebuilt"]))]', ']'),
+    'the line on promotions not read in the stored table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '    if unread["stored"]:\n', '    if False:\n'),
+    'the line on promotions not read in the stored table printed for none (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if unread["stored"]:\n', '    if True:\n'),
+    "the promotions the stored table lacks given for the rebuilt one's (q29 report)": ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '_chains(unread["rebuilt"])', '_chains(unread["stored"])'),
+    'the line on chains with no files dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), 'said += [_no_files(compare["days"], deals["stored"]),\n             _line(', 'said += [_line('),
+    'the line on a new column dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), ',\n             _line("Only in today\'s tables, not counted as a change", _columns(compare["one_side"]["rebuilt"]))]', ']'),
+    'the line on a column gone dropped (q29 report)': ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), '    if compare["one_side"]["stored"]:\n', '    if False:\n'),
+    'the line on a column gone printed for none (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if compare["one_side"]["stored"]:\n', '    if True:\n'),
+    'the line on days read by other code dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), 'said += [_line("Days read by other code, left out", _chains(compare["other_code"])),\n             ', 'said += ['),
+    'the line on days not finished dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '             _line("Days begun and not finished, left out", _chains(compare["unfinished"])),\n', ''),
+    'the line on days with no stored table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), ',\n             _line("No stored table to compare with", _chains(no_stored))]', ']'),
+    'the deals before and after swapped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'for tables in ("stored", "rebuilt")', 'for tables in ("rebuilt", "stored")'),
+    "another day's deals before and after swapped (q29 report)": ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '{before:,} to {after:,}', '{after:,} to {before:,}'),
+    '0 of 0 said to be the same (q29 report)': ((_REPORT, [_TP + 'test_with_no_stored_table_for_any_day_nothing_is_said_to_be_the_same']), '    if every:\n', '    if True:\n'),
+    'a day read with no stored table left out of those read (q29 report)': ((_REPORT, [_TP + 'test_a_store_type_day_with_no_stored_table_is_read_and_not_the_same']), ' + sum(len(columns_of(slug)) for _, slug in compare["no_stored"])', ''),
+    'a heading with no line under it (q29 report)': ((_REPORT, [_TP + 'test_nothing_changed_says_so_plainly']), '    if changed:\n', '    if True:\n'),
+    'a store-type day that came out the same given a line (q29 report)': ((_REPORT, [_TP + 'test_nothing_changed_says_so_plainly']), ' if name != "products")', ')'),
+    'a day whose products alone differ said to be the same (q29 report)': ((_REPORT, [_TP + 'test_any_one_change_gives_its_day_a_line']), 'for name in COUNTS if name != "products")', 'for name in COUNTS[2:])'),
+    'a day whose other columns alone differ said to be the same (q29 report)': ((_REPORT, [_TP + 'test_any_one_change_gives_its_day_a_line']), 'for name in COUNTS if name != "products")', 'for name in COUNTS[1:-1])'),
+    'cells not under their heading (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), 'cell.ljust(width)', 'cell'),
+    'cells against the end of their column (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), 'cell.ljust(width)', 'cell.rjust(width)'),
+    'numbers without their commas (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), '*(f"{counts[name]:,}" for name in COUNTS)', '*(f"{counts[name]}" for name in COUNTS)'),
+    'a store type gone from the code stopping the report (q29 report)': ((_REPORT, [_TP + 'test_a_store_type_no_longer_in_the_code_goes_by_its_key']), ' if store_type in BY_KEY else store_type', ''),
+    'the line on days before the first counted dropped (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '        if any(date.fromisoformat(day) < FIRST_COUNTED for day, _, _ in changed):\n', '        if False:\n'),
+    'the line on days before the first counted printed for none (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '        if any(date.fromisoformat(day) < FIRST_COUNTED for day, _, _ in changed):\n', '        if True:\n'),
+    'the first counted day said to have no deal counted (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), 'date.fromisoformat(day) < FIRST_COUNTED', 'date.fromisoformat(day) <= FIRST_COUNTED'),
+    'an early day that came out the same said to have a change (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '< FIRST_COUNTED for day, _, _ in changed)', '< FIRST_COUNTED for day, _, _ in every)'),
+    'the first counted day a day early (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), 'timedelta(days=MIN_FRONT_DAYS)', 'timedelta(days=MIN_FRONT_DAYS - 1)'),
+    'another store type of a changed day left out of the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), '(day, store_type) not in above', 'day not in {at for at, _ in above}'),
+    'a day with a line above among the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), ' if (day, store_type) not in above\n             and (after', '\n             if (after'),
+    'a rebuilt day that came out the same left out of the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), '{one[:2] for one in changed}', '{one[:2] for one in every}'),
+    'the greatest fall taken for the greatest move (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), 'abs(one[3] - one[2])', 'one[2] - one[3]'),
+    'the least move taken for the greatest (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), '= max(moved, key=', '= min(moved, key='),
+    'the store types not the most often first (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), '.most_common()', '.items()'),
+    'the store type of the greatest move not named (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), 'f" at {_type(store_type)}"', '""'),
+    'the other days of one store type said as of more (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type']), '        if len(often) > 1:\n', '        if True:\n'),
+    'one other day said as of more (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type_day']), '    if len(moved) == 1:\n', '    if False:\n'),
+    'the other days with their year (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type']), 'year=False)\n    often', 'year=True)\n    often'),
+    'days not in a row said to be (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), '    if (days[-1] - days[0]).days == len(days) - 1:\n', '    if True:\n'),
+    'days in a row said as a list (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), '    if (days[-1] - days[0]).days == len(days) - 1:\n', '    if len(days) == 1:\n'),
+    'the month of days in two months said once (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if (day.year, day.month) == (after.year, after.month):', 'if day.year == after.year:'),
+    'the year of days in two years said once (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if year and day.year != after.year else', 'if year and after == date.min else'),
+    'the year said with every month (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if year and day.year != after.year else', 'if year else'),
+    'one day said as of more (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if count == 1 else', 'if count == 0 else'),
+    'a day on which nothing was read with empty brackets (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), " or 'nothing read'", ''),
+    'a stored table said to be there that is not (q29 report)': ((_REPORT, [_TP + 'test_a_chain_with_no_files_and_no_stored_table_is_not_said_to_have_one']), 'any(column.key in stored.get(day, {}) for column in columns_of(slug))', 'True'),
+    'a chain with no files and no stored table not told apart (q29 report)': ((_REPORT, [_TP + 'test_a_chain_with_no_files_and_no_stored_table_is_not_said_to_have_one']), '("" if there else " (no stored table either)")', '""'),
+    'the stores on the list not named (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), '"on the list", "with a file"', '"with a file", "on the list"'),
+    "the store list of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), "{_many(measures[measure][0], 'store')} {words}, {measures[measure][1]:,}", "{_many(measures[measure][1], 'store')} {words}, {measures[measure][0]:,}"),
+    'other files named by one measure alone (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for measure, words in STORES.items() if measure in measures]', 'for measure, words in STORES.items() if measure in measures][:1]'),
+    'a day whose promotion files alone differ not named (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for day in sorted({*files, *names}):', 'for day in sorted(files):'),
+    "the promotion files' names not looked at (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'in names.get(day, {}).items():', 'in ():'),
+    "the promotion files of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for slug, (ours, theirs) in names', 'for slug, (theirs, ours) in names'),
+    'two columns said as one (q29 report)': ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), "'s' if len(columns) > 1 else ''", "''"),
+    "the columns of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), '_columns(compare["one_side"]["rebuilt"])', '_columns(compare["one_side"]["stored"])'),
+    'a report of tables read again since (q29 report)': ((_REPORT, [_TD + 'test_a_table_gone_since_compare_is_red']), 'found, deals = compared(home), read(counted)', 'found, deals = read(home / "compare.json"), read(counted)'),
+    'an earlier report left beside a red one (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), '    remove(home, out)\n', ''),
+    'the deals of another comparison reported (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), ' or counted.stat().st_mtime_ns < (home / "compare.json").stat().st_mtime_ns:', ':'),
+    'a report with no deals counted not told plainly (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), '    if deals is None or counted', '    if counted'),
+    'the report not saved (q29 report)': ((_REPORT, [_TP + 'test_the_step_prints_the_report_and_saves_it']), '    write_whole(out, words)\n', ''),
+    'half a report left when its writing is cut off (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_written_whole_or_not_at_all']), '    write_whole(out, words)\n', '    out.write_text(words)\n'),
+    'the report not printed (q29 report)': ((_MAIN, [_TP + 'test_the_step_prints_the_report_and_saves_it']), '    print(report.report(given.home), end="")\n', '    report.report(given.home)\n'),
+    'the job with a timetable (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'schedule=None', 'schedule="@daily", start_date=__import__("datetime").datetime(2026, 11, 1, tzinfo=__import__("datetime").timezone.utc), catchup=False'),
+    'the job made paused (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'is_paused_upon_creation=False', 'is_paused_upon_creation=True'),
+    'two reports at once (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'max_active_runs=1, ', ''),
+    'a red step of the report tried again by itself (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    '`report` before `deals` (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("deals") >> step("report")', 'step("report") >> step("deals")'),
+    '`compare` before `stored` (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("stored") >> step("compare")', 'step("compare") >> step("stored")'),
+    '`deals` and `report` side by side (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("deals") >> step("report")', '[step("deals"), step("report")]'),
+    'a red step of the report not stopping the rest (q29 report)': ((_REPORT_JOB, [_JP + "test_a_red_step_stops_those_after_it"]), 'append_env=True)', 'append_env=True, trigger_rule="all_done")'),
+    'a step of the report given another command (q29 report)': ((_REPORT_JOB, [_JP_STEPS]), 'python -m rebuild {name}', 'python -m shopper.build {name}'),
+    'a step of the report run from another folder (q29 report)': ((_REPORT_JOB, [_JP_STEPS]), 'cwd=str(ROOT)', 'cwd=str(ROOT / "dags")'),
+    "a step of the report without the project's code (q29 report)": ((_REPORT_JOB, [_JP_STEPS]), 'env={"PYTHONPATH": "src:offline"}', 'env={"PYTHONPATH": "src"}'),
+    "a step of the report without this process's settings (q29 report)": ((_REPORT_JOB, [_JP_STEPS]), ', append_env=True)', ')'),
+    "the report's job with nothing said on its page (q29 report)": ((_REPORT_JOB, [_JP + "test_its_page_says_what_it_does"]), ',\n         doc_md=__doc__)', ')'),
+    "the report's job importing the project's code (q29 report)": ((_REPORT_JOB, ["tests/test_airflow_project.py::test_the_job_files_import_airflow_and_the_standard_library_alone"]), 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),
@@ -5833,17 +6371,17 @@ MUTATIONS = {
     'the names after --share dropped (q73 split)': (MUTATION_CHECK, '    return arguments[:at] + arguments[at + 2:], (k, n)\n', '    return arguments[:at], (k, n)\n'),
     'a bad --share refused without saying why (q73 split)': (MUTATION_CHECK, '        print(why)\n        return 2\n', '        return 2\n'),
     'an empty share passing (q73 split)': (MUTATION_CHECK, '        if not dealt:\n', '        if False:\n'),
-    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', ''),
-    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', '        print(f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs.")\n'),
-    'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4"]\n'),
-    'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "2/4", "4/4"]\n'),
-    'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4", "4/4"]\n        again: ["first", "second"]\n'),
+    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(opening)\n', '        pass\n'),
+    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."\n', '        opening = f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs."\n'),
+    'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "3/5", "4/5"]\n'),
+    'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "2/5", "4/5", "5/5"]\n'),
+    'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n        again: ["first", "second"]\n'),
     'the weekly planted-bug step without --share (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py\n'),
     'a second weekly step running every planted bug (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: python scripts/mutation_check.py\n'),
     'one weekly share failing cancelling the others (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_one_weekly_job_failing_leaves_the_others_running"]), '      fail-fast: false\n', '      fail-fast: true\n'),
-    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n'),
+    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n'),
     'the weekly tests narrowed to one file (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector', '      - run: pytest tests/test_mutation_targets.py --cov=collector'),
-    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n        continue-on-error: true\n'),
+    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n        continue-on-error: true\n'),
     'the weekly planted bugs run after the tests fail (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n        if: always()\n'),
     'a run with no --share run as share 1 of 1 (q73 split)': (MUTATION_CHECK, '        return arguments, None\n', '        return arguments, (1, 1)\n'),
     "a PNG row's Paeth filter read as Up (q62 frames)": (FRAMES_PNG, 'value = paeth(left, up, upLeft);', 'value = up;'),
@@ -8312,6 +8850,15 @@ MUTATIONS = {
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
     'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
     "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
+    # product_deals' first and last day judged: a week at a time, for reading past days again (q29)
+    "the first day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", ''),
+    "the last day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", ''),
+    'the first day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", "        and d.day > date '{{ var('first_judged') }}'\n"),
+    'the last day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", "        and d.day < date '{{ var('last_judged') }}'\n"),
+    'the history cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n", "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n        {%- if var('first_judged') %}\n        and h.day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'the products covered cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "    where wide and not hole\n", "    where wide and not hole\n        {%- if var('first_judged') %}\n        and day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'a first day judged by default (q29 dbt)': (DBT_PROJECT, 'first_judged: ""', 'first_judged: "2026-01-01"'),
+    'a last day judged by default (q29 dbt)': (DBT_PROJECT, 'last_judged: ""', 'last_judged: "2026-12-31"'),
     # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
     "no alert when a count falls to under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed == 0 and found.weighed >= 1:'),
     "exactly half taken for under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed <= found.weighed and found.weighed >= 1:'),
@@ -8708,6 +9255,94 @@ MUTATIONS = {
     'a misspelled word of a diet given near matches (q102 words)': (SHOP_LOOSER, ', "דייאט", "דייט", "צימחונ", "צימחי"],', '],'),
     'keto as two labels misspell it given near matches (q102 words)': (SHOP_LOOSER, ', "קיטו"],', '],'),
     'a steam iron refused near matches, as the start of a misspelled keto (q102 words)': (SHOP_LOOSER, '"diet": ["לל", ', '"diet": ["קיטו", "לל", '),
+    # Reading past days again, with Airflow (q29): the guard, the days job, Airflow's environment and its tests' Python
+    'a run of any kind let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if run_type != "backfill":\n', '    if False:\n'),
+    "the day taken by UTC's date (q29 days)": (REBUILD_KIND_AND_DAY, 'now.astimezone(ISRAEL).date()', 'now.date()'),
+    'today let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if day >= today:\n', '    if day > today:\n'),
+    "the day judged before the run's kind (q29 days)": (REBUILD_ORDER, '    if run_type != "backfill":\n', '    if run_type != "backfill" and day < now.astimezone(ISRAEL).date():\n'),
+    "Israel's winter time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-2")'),
+    "Israel's summer time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-3")'),
+    "a time with no zone read as this machine's (q29 days)": (REBUILD_NO_ZONE, '    if now.utcoffset() is None:\n', '    if False:\n'),
+    'a run of no kind refused without saying so (q29 days)': (REBUILD_KIND_AND_DAY, "{run_type or 'of no kind'}", '{run_type}'),
+    'the free space asked for a tenth of what a day needs (q29 days)': (REBUILD_ROOM, 'NEEDED = 3_000_000_000', 'NEEDED = 300_000_000'),
+    '3 GB free, to the byte, refused (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if free <= NEEDED:\n'),
+    'a full disk let through (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if False:\n'),
+    'a job file Airflow cannot load (q29 days)': (DAYS_JOB_LOADS, '    fetch >> reads >> clear\n', '    fetch >> reads >> clear >> fetch\n'),
+    '`clear` given a copy into AWS (q29 days)': (DAYS_JOB_STEPS, _DAYS_CLEAR, _DAYS_AWS),
+    'a chain missing (q29 days)': (DAYS_JOB_STEPS, '"carrefour", "yochananof")', '"carrefour")'),
+    "the steps run by whatever Python comes first (q29 days)": (DAYS_JOB_STEPS, 'exec .venv/bin/python -m', 'exec python -m'),
+    'the steps started in the job files\' folder (q29 days)': (DAYS_JOB_STEPS, 'cwd=str(ROOT)', 'cwd=str(ROOT / "dags")'),
+    "the steps without this computer's own settings (q29 days)": (DAYS_JOB_STEPS, 'append_env=True', 'append_env=False'),
+    '`clear` waiting for no one (q29 days)': (DAYS_JOB_ORDER, '    fetch >> reads >> clear\n', '    fetch >> reads\n'),
+    'the chains read before the fetch (q29 days)': (DAYS_JOB_RED_FETCH, '    fetch >> reads >> clear\n', '    reads >> clear\n'),
+    '`PYTHONPATH` of src alone (q29 days)': (DAYS_JOB_CALLS, '"src:offline"', '"src"'),
+    "the run's kind not given as its plain word (q29 days)": (DAYS_JOB_CALLS, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "a chain read for the day after the grid's (q29 days)": (DAYS_JOB_CALLS, '"read --day {{ ds }} --chain "', '"read --day {{ macros.ds_add(ds, 1) }} --chain "'),
+    'a skipped chain holding `clear` (q29 days)': (DAYS_JOB_SKIPPED, ', trigger_rule="none_failed")', ')'),
+    '`clear` run beside a red chain (q29 days)': (DAYS_JOB_RED, 'trigger_rule="none_failed"', 'trigger_rule="all_done"'),
+    "a schedule in Israel's time (q29 days)": (DAYS_JOB_MADE, 'start_date=datetime(2026, 11, 1, tzinfo=timezone.utc)', 'start_date=datetime(2026, 11, 1, tzinfo=__import__("zoneinfo").ZoneInfo("Asia/Jerusalem"))'),
+    'a schedule of weeks (q29 days)': (DAYS_JOB_MADE, 'schedule="@daily"', 'schedule="@weekly"'),
+    'the job made switched on (q29 days)': (DAYS_JOB_MADE, 'is_paused_upon_creation=True', 'is_paused_upon_creation=False'),
+    'every day since the first caught up on (q29 days)': (DAYS_JOB_MADE, 'catchup=False', 'catchup=True'),
+    'two runs at once of a kind other than a backfill (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
+    'a red step tried again by itself (q29 days)': (DAYS_JOB_MADE, 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    "the job's first day a day after the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2026, 11, 2,'),
+    "the job's first day a year before the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2025, 11, 1,'),
+    "the job file importing the project's code (q29 days)": (DAYS_JOB_IMPORTS, 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
+    "a pin of Airflow's environment left loose (q29 days)": (AIRFLOW_PINS, 'tzdata==', 'tzdata>='),
+    "a pin of Airflow's environment left out (q29 days)": (AIRFLOW_PINS, 'zipp==4.1.2\n', ''),
+    'an Airflow pinned that the header does not ask for (q29 days)': (AIRFLOW_ASKED, '\napache-airflow==3.4.0\n', '\napache-airflow==3.4.1\n'),
+    "a pytest pinned in Airflow's environment that the header does not ask for (q29 days)": (AIRFLOW_ASKED, '\npytest==9.1.1\n', '\npytest==9.1.0\n'),
+    "the pins held to another Airflow's list (q29 days)": (AIRFLOW_ASKED, 'airflow/constraints-3.4.0/', 'airflow/constraints-3.4.1/'),
+    'the cutoff a day short of a month (q29 days)': (AIRFLOW_CUTOFF, 'uploaded before 2026-11-29 (midnight', 'uploaded before 2026-11-30 (midnight'),
+    "the pins of Airflow's environment found by a later cutoff than the file names (q29 days)": (AIRFLOW_INSTALL, '--uploaded-prior-to=2026-11-29T00:00:00Z -c', '--uploaded-prior-to=2026-12-29T00:00:00Z -c'),
+    "Airflow's environment installed unchecked in the file's own words (q29 days)": (AIRFLOW_INSTALL, ' && .venv-airflow/bin/pip check', ''),
+    "a package uploaded after the cutoff taken on CI for Airflow's environment (q29 days)": (CI_FOR_AIRFLOW_INSTALL, ' --uploaded-prior-to=2026-11-29T00:00:00Z', ''),
+    "Airflow's environment built from source packages in the weekly run (q29 days)": (WEEKLY_FOR_AIRFLOW_INSTALL, '.venv-airflow/bin/pip install --no-deps --only-binary=:all:', '.venv-airflow/bin/pip install --no-deps'),
+    'the Airflow tests narrowed on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS.replace("\n", " -k loads\n")),
+    'the Airflow tests let fail on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    "CI's Airflow job let fail (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + '    continue-on-error: true\n'),
+    "CI's Airflow job run for some pushes alone (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + "    if: github.event_name == 'pull_request'\n"),
+    'Airflow made in the main job too (q29 days)': (CI_FOR_AIRFLOW_TESTS, '      - run: cfn-lint', '      - run: python -m venv .venv-airflow\n      - run: cfn-lint'),
+    'the weekly run without the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, ''),
+    'the weekly Airflow tests let fail, the planted bugs run on (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    'the weekly planted bugs run before the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_SHARE + _AIRFLOW_TESTS),
+    "Airflow's environment not ignored (q29 days)": (GITIGNORE_FOR_AIRFLOW, '\n.venv-airflow\n', '\n'),
+    "Airflow's install read as the project's own (q29 days)": (DEV_PINS_TEST, ' and AIRFLOW_PIP not in line]\n', ']\n'),
+    "any line that names Airflow's folder left out of the pip check (q29 days)": (DEV_PINS_LEFT_OUT, ' and AIRFLOW_PIP not in line]\n', ' and ".venv-airflow/" not in line]\n'),
+    "an unpinned package in the weekly run, on a line that names Airflow's folder (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: pip install left-pad && ls .venv-airflow/bin\n'),
+    "an unpinned package in the weekly run's Airflow environment, by its Python (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: .venv-airflow/bin/python -m pip install left-pad\n'),
+    "a planted bug's tests run by the wrong Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable\n', '    python = sys.executable\n'),
+    "a test only named after Airflow run by Airflow's Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    return all(test.startswith("tests_airflow/") for test in tests)\n', '    return all("airflow" in test for test in tests)\n'),
+    "a missing Airflow environment found out bug by bug (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if False:\n'),
+    "Airflow's environment asked for when no bug chosen needs it (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if not _airflow_whole():\n'),
+    "a half-made Airflow environment taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n'),
+    "an Airflow environment with no pytest taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import airflow"], cwd=ROOT,\n'),
+    "an Airflow environment with no Airflow taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import pytest"], cwd=ROOT,\n'),
+    "a missing Airflow environment crashing the check (q29 days)": (AIRFLOW_WHOLE, '        except OSError:  # no such Python\n', '        except ValueError:\n'),
+    "Airflow's folder made in the user's own by the check (q29 days)": (AIRFLOW_OWN_PYTHON, 'env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0\n', 'env=os.environ, capture_output=True).returncode == 0\n'),
+    "the share's line printed before a missing Airflow environment's (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if share:\n        print(opening)\n    if needed and not _airflow_whole():\n'),
+    'a planted bug aimed at tests of both folders (q29 days)': (BOTH_FOLDERS, 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])\n', 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads", _G + "test_under_3_gb_free_nothing_is_fetched"])\n'),
+    'the page open to the whole network (q29 start)': (START_LISTENS, 'export AIRFLOW__API__HOST=127.0.0.1 ', 'export AIRFLOW__API__HOST=0.0.0.0 '),
+    "the scheduler's port for its logs left open (q29 start)": (START_LISTENS, 'start scheduler --skip-serve-logs;', 'start scheduler;'),
+    'two steps at once (q29 start)': (START_ONE_STEP, 'export AIRFLOW__CORE__PARALLELISM=1 ', 'export AIRFLOW__CORE__PARALLELISM=2 '),
+    'the running step not killed at a stop (q29 start)': (START_STOPS, _KILL_STEPS, ''),
+    "the scheduler stopped before the page's server (q29 start)": (START_STOPS, _STOP_PAGE + _STOP_SCHEDULER, _STOP_SCHEDULER + _STOP_PAGE),
+    'a part of Airflow left running at a stop (q29 start)': (START_STOPS, _STOP_PROCESSOR, ''),
+    "Ctrl+C reaching Airflow's parts themselves (q29 start)": (START_STOPS, 'os.setsid(); ', ''),
+    'a stop asked for told as a failure (q29 start)': (START_STOPS, "trap 'stop; exit 0'", "trap 'stop; exit 1'"),
+    "the page's server waited for as long as a request stays open (q29 start)": (START_STOPS, 'start api-server --worker-timeout 10;', 'start api-server;'),
+    'the step of a scheduler that died left running (q29 start)': (START_DIES, 'pgrep -g "$scheduler"', 'pgrep -P "$scheduler"'),
+    'a command started between the look at a step and its end (q29 start)': (START_DIES, '  kill -STOP "$1" 2>/dev/null || true\n', ''),
+    'a part of Airflow that died not noticed (q29 start)': (START_DIES, 'while alive; do sleep 2; done', 'while :; do sleep 2; done'),
+    "the page's password open to the computer's other accounts (q29 start)": (START_PRIVATE, 'chmod 700 "$AIRFLOW_HOME"', 'chmod 755 "$AIRFLOW_HOME"'),
+    'a second start let through (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if false; then\n'),
+    'a second start on another port let through (q29 start)': (START_TWICE, 'case "$(ps -A -ww -o args=)" in', 'case "" in'),
+    'a port held by a program that never answers taken for a free one (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if [ "$heard" -eq 0 ]; then\n'),
+    'a program that never answers waited for without end (q29 start)': (START_TWICE, 'curl -s -m 5 -o', 'curl -s -o'),
+    'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
+    "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
 }
 
 
@@ -8797,8 +9432,33 @@ def run_limited(args: list[str], limit: float | None, drain: float = DRAIN_SECON
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 
+AIRFLOW_PYTHON = Path(".venv-airflow", "bin", "python")
+
+
+def _airflow(tests: list[str]) -> bool:
+    """Whether `tests` are Airflow's, all under tests_airflow/ (no planted bug names tests of both folders:
+    tests/test_mutation_targets.py)."""
+    return all(test.startswith("tests_airflow/") for test in tests)
+
+
+def _airflow_whole() -> bool:
+    """Whether Airflow's environment can run its tests: its Python imports airflow and pytest. An install that failed
+    leaves the Python alone, and a run there exits 1, which reads as a test that failed. Airflow makes its home folder as
+    it is imported: here one that is thrown away."""
+    import tempfile  # here, not with the imports at the top: other docs cite the top's line numbers (q73)
+    with tempfile.TemporaryDirectory() as home:
+        try:
+            return subprocess.run([str(ROOT / AIRFLOW_PYTHON), "-c", "import airflow, pytest"], cwd=ROOT,
+                                  env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0
+        except OSError:  # no such Python
+            return False
+
+
 def _pytest(tests: list[str]) -> list[str]:
-    return [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
+    """The run of `tests`: Airflow's with its own environment's Python, where alone they pass, every other with this
+    one."""
+    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable
+    return [python, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
 
 
 def _doubt(clean: subprocess.CompletedProcess | None, clean_limit: float) -> str | None:
@@ -8859,7 +9519,8 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
 
     The run then opens with one line, the share's count of the mutations chosen. Exit code 2, with one line saying why
     and before anything runs, for a --share given twice, with nothing after it, or not two whole numbers k/N with
-    1 <= k <= N, and for a share that holds none (a job that ran nothing must not pass)."""
+    1 <= k <= N, for a share that holds none (a job that ran nothing must not pass), and for a mutation to be run whose
+    tests need Airflow's environment where there is none, or a half-made one (every such run would read as caught)."""
     try:
         wanted, share = take_share(wanted)
     except BadShare as why:
@@ -8879,8 +9540,15 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
         if not dealt:
             print(f"Share {k} of {n} holds none of the {len(chosen):,} planted bugs chosen.")
             return 2
-        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")
+        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."
         chosen = {name: chosen[name] for name in dealt}
+    needed = any(_airflow(tests) for (_, tests), _, _ in chosen.values())
+    if needed and not _airflow_whole():
+        print("No whole .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make "
+              "it.")
+        return 2
+    if share:
+        print(opening)
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
     originals = {}
     missed = []

@@ -37,6 +37,8 @@ vars:
                               # reaches the SQL as written
   few_judged_from: "2026-12-30"   # shopper.verdict.FEW_JUDGED_FROM (q99): the first page day with no test on the
                                   # number of stores, a sale at few stores judged by its price; text, as judged_from
+  first_judged: ""      # the first and the last day product_deals judges, as YYYY-MM-DD text; empty, as here, leaves
+  last_judged: ""       # that end open, so every day is judged; a verdict's history reaches back past first_judged
   kinds:                # shopper.promotions.KINDS: each reward type's kind of promotion
     "1": n_for_m
     "10": n_for_m

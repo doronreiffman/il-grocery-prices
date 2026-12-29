@@ -5,9 +5,10 @@ name: Mutation check
 # As one job, the run of 2026-12-05 took 3 h 56 min for 3,639: the installs and the tests about 16 min, the planted bugs
 # 3 h 40 min, about 3.6 s each. Since q73 it is split into jobs side by side, one for each share the matrix lists: each job,
 # on a machine of its own, runs the tests and then its share (--share k/N: every N-th planted bug of the script's list, from
-# the k-th). A job takes about 16 + count x 3.6 / 60 / N min (count: every planted bug; N: the shares): 109 min expected with
-# four shares and 6,220. The first split run (2026-12-12, 4,343) took 66 to 102 min a job, depending on the machine.
-# When the slowest job passes 120 min, add a share: the matrix's list is the one line to edit (for five, 1/5 to 5/5).
+# the k-th). A job takes about 19 + count x 3.6 / 60 / N min (19: the installs and the tests, about 3 of them Airflow's; count:
+# every planted bug; N: the shares): 99 min expected with five shares and 6,685, more where a planted bug starts a real
+# Airflow or dbt. The first split run (2026-12-12, four shares, 4,343) took 66 to 102 min a job, depending on the machine.
+# When the slowest job passes 120 min, add a share: the matrix's list is the one line to edit (for six, 1/6 to 6/6).
 # Each job stops at 180 min. Every push runs the tests with tests/test_mutation_targets.py (ci.yml), which proves that
 # the shares listed run every planted bug exactly once.
 
@@ -28,7 +29,7 @@ jobs:
       # verdict.
       fail-fast: false
       matrix:
-        share: ["1/4", "2/4", "3/4", "4/4"]
+        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,8 +47,13 @@ jobs:
       # the SHA-256 the package carries; packaging goes in first so the build needs nothing unpinned.
       - run: python -m venv .venv-dbt
       - run: .venv-dbt/bin/pip install --no-deps packaging==26.3 && .venv-dbt/bin/pip install --no-deps --no-build-isolation -r requirements-dbt.txt && .venv-dbt/bin/pip check
+      # Airflow is for the tests under tests_airflow/ only, in an environment of its own, as in ci.yml. They run first, for
+      # the reason the others do, below.
+      - run: python -m venv .venv-airflow
+      - run: '.venv-airflow/bin/pip install --no-deps --only-binary=:all: --uploaded-prior-to=2026-11-29T00:00:00Z -r requirements-airflow.txt && .venv-airflow/bin/pip check'
+      - run: .venv-airflow/bin/python -m pytest tests_airflow
       # The tests first, in every job: the check counts any failing test as a caught mutation, so a suite that fails on its
       # own (a new Python patch release, an unpinned dependency) would pass every mutation aimed at it, and each job has a
       # machine of its own.
-      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95
+      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95
       - run: python scripts/mutation_check.py --share ${{ matrix.share }}
