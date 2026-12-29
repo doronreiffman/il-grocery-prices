@@ -8318,6 +8318,7 @@ MUTATIONS = {
     'the first day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", "        and d.day > date '{{ var('first_judged') }}'\n"),
     'the last day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", "        and d.day < date '{{ var('last_judged') }}'\n"),
     'the history cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n", "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n        {%- if var('first_judged') %}\n        and h.day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'the products covered cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "    where wide and not hole\n", "    where wide and not hole\n        {%- if var('first_judged') %}\n        and day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
     'a first day judged by default (q29 dbt)': (DBT_PROJECT, 'first_judged: ""', 'first_judged: "2026-01-01"'),
     'a last day judged by default (q29 dbt)': (DBT_PROJECT, 'last_judged: ""', 'last_judged: "2026-12-31"'),
     # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
