@@ -128,7 +128,7 @@ Some wordings were not understood as "without", and listed the very food the sho
 | "אין" and a food | 8,484 | 110 | 0 |
 | Two foods, said in these ways | 59,517 | 294 | 0 |
 | Butter, cheese, cream or yogurt second | 12,891 | 5 | 0 |
-| The same four before or after a comma or a joining word, beside "free" | 57,574 | 8 | 0 |
+| The same four before or after a comma or a joining word, beside "free" | 95,990 | 8 | 0 |
 | The second food half typed | 44,800 | 483 | 0 |
 | A second "without" and its food, letter by letter | 18,972 | 193 | 0 |
 | A food, "free", and a start of "range" or another word | 6,840 | 36 | 0 |
