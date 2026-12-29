@@ -3772,8 +3772,8 @@ MUTATIONS = {
     "the lines' SVG keeping its aspect (q36 chart)": (SHOP_CHART, ' preserveAspectRatio="none">{lines}', '>{lines}'),
     "the usual price's words always above its line (q36 chart)": (SHOP_CHART, '        y = level - LIFT if above or not below else level + 15\n', '        y = level - LIFT\n'),
     "no tick under today on price_unread (q36 chart)": (SHOP_CHART, '    if found.call == "price_unread":', '    if False:'),
-    "a date's name written into the first date (q36 chart)": (SHOP_CHART, 'share < NAMED[0] or share > NAMED[1]', 'share > NAMED[1]'),
-    "a date's name written out of the plot (q36 chart)": (SHOP_CHART, 'share < NAMED[0] or share > NAMED[1]', 'share < NAMED[0]'),
+    "a date's name written into the first date (q36 chart)": (SHOP_CHART, "            if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read as theirs\n                continue\n", ""),
+    "a date's name written out of the plot (q36 chart)": (SHOP_CHART, '            if share > NAMED[1]:  ', '            if False:  '),
     "the usual label watching the whole span (q36 chart)": (SHOP_CHART, 'for at, height in line_at.items() if 10 * (at + 1) > 7 * span]', 'for at, height in line_at.items()]'),
     "a single price given half-shekel steps (q36 chart)": (SHOP_CHART, 'if 0 < high - low < 1 else []', 'if high - low < 1 else []'),
     "a date at NEAR's edge hidden on a phone (q36 chart)": (SHOP_CHART, 'NEAR[0] <= share <= NEAR[1]', 'NEAR[0] < share < NEAR[1]'),
@@ -8335,6 +8335,16 @@ MUTATIONS = {
     "an odd week's mark hidden on a phone (q41 chart)": (
         SHOP_CHART, 'if share < NEAR[0] else ""',
         'if share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2) else ""'),
+    # ... and under 8% of the span no mark is written at any width (the owner's yes, 2026-12-29)
+    "a mark with no name left inside the first date's words (q41 chart)": (
+        SHOP_CHART,
+        "            if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read "
+        "as theirs\n                continue\n            p = _percent(share)\n",
+        "            p = _percent(share)\n            if share < NAMED[0]:\n"
+        """                over.append(f'<line class="near" x1="{p}%" x2="{p}%" y1="{PLOT}" y2="{PLOT + 6}"/>')\n"""
+        "                continue\n"),
+    "a mark at 8% of the span itself left out (q41 chart)": (
+        SHOP_CHART, "            if share < NAMED[0]:  ", "            if share <= NAMED[0]:  "),
     # ... and today's price of ₪1,000 or more is written smaller on a phone, so it ends inside the screen
     "a price of a thousand shekels at every other price's size (q41 chart)": (
         SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = ""'),
