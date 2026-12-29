@@ -2,7 +2,7 @@
 
 **Grade:** a tool for one person on a Mac, in a public portfolio repository. Production care goes to one thing: it can never change the archive or the live site.
 
-**Status:** draft of 29 December 2026, for the owner to read, revised the same day after a review. Nothing is built. Agreed with the owner the same night: a rebuild ends in a report and nothing in AWS changes; it runs on the Mac, without Docker, and must be able to move to a Windows laptop.
+**Status:** approved on 29 December 2026 and built the same day, each part reviewed; the rehearsal at the end of "What was tried first" went as expected. It has not met AWS yet: the first real use is one day, then one week. Agreed with the owner the same night: a rebuild ends in a report and nothing in AWS changes; it runs on the Mac, without Docker, and must be able to move to a Windows laptop.
 
 In short: pick a range of past days, and Airflow fetches each day's files, reads them again on the Mac with the code in this checkout, and shows a grid of days and steps, green or red. A second job writes a report of what came out different from the stored tables. It is a preview: the stored tables stay as they are.
 
@@ -105,7 +105,7 @@ On 29 December 2026, on the 8 GB Mac with other work running:
 - **A real backfill:** Osher Ad's 25 and 26 November, read again under Airflow, came out equal to the stored tables on every shared column (9,590 and 9,589 products), with `weighed` the one new column. Comparing the two days took 0.1 seconds. The read took the Mac's whole folder of raw files, with every earlier store list in it.
 - **A day with only its own files:** Osher Ad's 22 December, which has no store list of its own, stopped with "no store list". Hence `fetch` brings the latest list.
 - **Closed to the network:** started as `scripts/airflow.sh` will start it, on a new Airflow folder, Airflow listened on one address, the page's on this Mac, and a step's log still opened there.
-- **Paused, with Drain:** with a stand-in job of the same shape, five backfills of a paused job ran to the end, the job paused itself after each, and no timed run was made. Asked through Airflow's API; the page's own Drain choice is not yet tried.
+- **Paused, with Drain:** with a stand-in job of the same shape, five backfills of a paused job ran to the end, the job paused itself after each, and no timed run was made. Asked through Airflow's API; the page's own Drain choice was pressed in the rehearsal, below.
 - **One day at a time:** at 1, where the page's form starts, each day was fetched, read and cleared before the next began. At 10, where Airflow's API starts, all four days were fetched before any was read.
 - **A skipped chain:** with Airflow's usual rule the day's `clear` was skipped with it; with `none_failed` it ran.
 - **Running again:** "Missing Runs" over a finished range ran nothing; "Missing and Errored Runs" ran the one red day again, every step of it.
@@ -113,7 +113,15 @@ On 29 December 2026, on the 8 GB Mac with other work running:
 - **The deals:** the dbt model as it stands did not finish in five minutes over the 57 days stored, since it judges every day against all those before it. Its own query held to a week of days at a time judged all 57 days in 8 seconds, and equalled what the site published for 78 of 79 store-type days. The other, Rami Levy on 21 December, was read again after its page went out.
 - **Later days:** with Osher Ad's prices of 1 to 18 November raised by a tenth, a stand-in for a fix, those 18 days' deal counts stayed at none, and the counts of 37 later store-type days moved (21 November: 154 deals of 2,258 checked became 1,376).
 
-Not yet tried: `fetch` itself (the trials made no AWS call), the model run by dbt with its two new settings, a Mac that sleeps in the middle (by Airflow's settings a step silent for 300 seconds is marked failed), and a whole day of all five chains. Shufersal's alone took about 250 seconds on this Mac in November, so a month is a matter of hours. The first real use is one week, timed.
+**The rehearsal** (29 December 2026, the tool as built, started by `scripts/airflow.sh` in a copy of the project, pressed on Airflow's own page in a headless Chrome, with a stand-in for `aws` that copied from the Mac's own files):
+
+- **25 and 26 November, all five chains, with Drain:** both days green, about five and a quarter minutes each: 6 or 7 seconds of copying, 2 minutes for Shufersal, a little over a minute each for Rami Levy and Carrefour, and under half a minute for each of the others. The job stayed paused and paused itself after the range. Airflow and its steps held 1.2 GB at most, and at the lowest point the disk had 1.7 GB less free than at the start, other work on the Mac included.
+- **The report** took a minute, 52 seconds of it the deals of 33 days, counted twice by dbt with its two new settings. Osher Ad's two days came out the same. The other 16 store-type days changed under Sales alone. All 2,019 products behind them changed for one reason: the code no longer reads the price of a deal that needs a second item ([two-sided-deals.md](two-sided-deals.md)), which it still did when those days were stored.
+- **The form left as it opens, on "Unpause":** the job was switched on, and a run of the present day appeared by itself and stopped at `fetch`: "this run is scheduled, not a backfill: nobody asked for 2026-12-29; nothing fetched". The page's first request met a locked database (Airflow's SQLite file) and the page sent it again by itself; one run was made.
+- **A day the archive has nothing of** (24 November, missing on the Mac): red at `fetch`, "the archive has no full price or promotion file of 2026-11-24 at any chain", and nothing after it ran.
+- **Nothing else changed:** the 70,134 files under the main checkout's `data/` and `site/` had the same sizes and times before and after, and Ctrl+C left no part of Airflow running.
+
+Not yet tried: `fetch` against AWS itself, with its downloads, and a Mac that sleeps in the middle (by Airflow's settings a step silent for 300 seconds is marked failed). The first real use is one week, timed.
 
 ## What changes where
 
@@ -122,7 +130,7 @@ Not yet tried: `fetch` itself (the trials made no AWS call), the model run by db
 | `dags/rebuild_days.py`, `dags/rebuild_report.py` | New: the steps and their order, nothing else |
 | `offline/rebuild/` | New: the check before a read, which files to clear, the comparison, the report; under the same coverage floor as the rest |
 | `scripts/airflow.sh` | New: starts and stops Airflow with the settings above, one step at a time (`[core] parallelism = 1`), and keeps the Mac awake while it runs (`caffeinate`) |
-| `scripts/sync.sh` | A new option that copies one part of the archive into a folder it is given: a day's raw files with each chain's latest store list, or the items tables; its present use unchanged |
+| `scripts/sync.sh` | Two new options, each copying one part of the archive into a fixed folder under `data/rebuild/`: `--raw`, a day's raw files with each chain's latest store list, and `--items`, the items tables; its present use unchanged |
 | `dbt/models/marts/product_deals.sql`, `dbt/dbt_project.yml` | Two settings, the first and last day to judge, by default every day |
 | `requirements-airflow.txt`, `.venv-airflow` | New: Airflow's own environment, every package pinned, apart from the project's two |
 | `.github/workflows/ci.yml` | A job of its own that installs it and tests the two Airflow files |

@@ -573,8 +573,8 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
 
 ### Task 8: The rehearsal, the docs and the whole-branch review (main session)
 
-- [ ] **Step 1: The rehearsal, with no AWS.** From a throwaway copy of the branch with a stand-in `aws` over the Mac's own files, through the page in the frames tool's headless Chrome, under `$LOCK 2100`: 25 and 26 November with Drain, then the report. Expected: both days green; Osher Ad's 2 store-type days the same; the other 16 each with a line, changed under Sales alone (0 not in both, 0 prices, 0 other), because the present code no longer reads the price of a deal that needs a second item ([two-sided-deals.md](two-sided-deals.md)); `weighed` named as only in today's tables, and nothing under the main checkout's `data/` or `site/` changed. Then the form left on "Unpause": one red run of the current day, stopped at `fetch`.
-- [ ] **Step 2: `docs/operations.md`.** "Develop": the coverage command, and one sentence that `tests_airflow` runs with `.venv-airflow`. A new section, "Reading past days again, with Airflow":
+- [x] **Step 1: The rehearsal, with no AWS.** From a throwaway copy of the branch with a stand-in `aws` over the Mac's own files, through the page in the frames tool's headless Chrome, under `$LOCK 2100`: 25 and 26 November with Drain, then the report. Expected: both days green; Osher Ad's 2 store-type days the same; the other 16 each with a line, changed under Sales alone (0 not in both, 0 prices, 0 other), because the present code no longer reads the price of a deal that needs a second item ([two-sided-deals.md](two-sided-deals.md)); `weighed` named as only in today's tables, and nothing under the main checkout's `data/` or `site/` changed. Then the form left on "Unpause": one red run of the current day, stopped at `fetch`.
+- [x] **Step 2: `docs/operations.md`.** "Develop": the coverage command, and one sentence that `tests_airflow` runs with `.venv-airflow`. A new section, "Reading past days again, with Airflow":
   - The install, the same line as CI's.
   - A checkout of its own, so that other work never changes `src/` in the middle of a range: a second worktree with links to the three environments and its own copy of `scripts/local.env`. Its `data/` starts empty. It stands at the deployed commit when the question is what a rebuild in AWS would write.
   - The form, step by step. **It opens on "Unpause": choose Drain.** Left as it opens, the job is switched on and a red run of today appears; switch the job off. Read the line "N runs will be triggered." before pressing Run Backfill. The dates are in the time zone shown at the foot of the page's left bar.
@@ -582,8 +582,8 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
   - The three ways of running again; the report, pressed once the range's last column is finished, since days not begun are unknown to it; Ctrl+C, and that closing the lid still puts the Mac to sleep.
   - Where it writes, and that both folders may be deleted whole.
   - Updating Airflow, as the pinned file's header says.
-- [ ] **Step 3: The design.** Its status; the fixed folders of `sync.sh`; "Not yet tried" brought up to date.
-- [ ] **Step 4: `README.md`,** after the dbt section, with no figure not measured, and `docs/README.md`'s line:
+- [x] **Step 3: The design.** Its status; the fixed folders of `sync.sh`; "Not yet tried" brought up to date.
+- [x] **Step 4: `README.md`,** after the dbt section, with no figure not measured, and `docs/README.md`'s line:
 
   > ## Airflow, for reading past days again
   >
@@ -634,6 +634,8 @@ The plan was reviewed on 29 December 2026 ("ready with changes") and its finding
 - 2026-12-29, Task 5 (controller rulings, before and from its review): the second look of a read compares the id of `src/` alone, as the design's rule 6 says; the extraction's overflow goes to a folder of its own under `data/rebuild/tmp`, for each chain and day, removed after it; a program that cannot be started, a full disk, a folder with an odd name and a damaged note each end in one plain line, and `fetch` repairs a damaged note; git gets none of this process's `GIT_` settings; a read whose items table is not there at the end is refused; `clear` also deletes what a killed copy left.
 - 2026-12-29, Task 6 (controller ruling): promotions that could not be read in the stored table alone are named in `compare.json` and the report. Rami Levy's stored 24 December is such a table, and its sales would have come back as if the code had changed them.
 - 2026-12-29, Task 7 (controller rulings, from its build and review): dbt gets none of this process's `DBT_` settings, and `deals` refuses unless each set has a count for every chain-day it holds (with `DBT_EMPTY=1` dbt counted nothing, ended well, and the report said that no deal moved); `compare` writes down the file times of what it compared, and `deals` and `report` refuse on any other; the report is written whole or not at all; "Later days" became "Other days"; a line says why days before 21 November 2026 show no deals.
+
+- 2026-12-29, Task 8: the rehearsal came out as Step 1 expects, with two more trials than it asks for (a day with no files, and the changed products looked at one by one: all 2,019 for the one reason). The README's section goes in without its picture, which Task 9 takes from the real week. The report's `deals` took 52 seconds for 33 days, about 10 seconds a week, so a range that starts early in November should take about a minute and a half (an estimate).
 
 ## Questions for the owner
 
