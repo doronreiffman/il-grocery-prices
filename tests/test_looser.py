@@ -336,7 +336,8 @@ THING_CASES = [
         word[:end] for word in (*BEFORE_HEBREW, *BEFORE_ENGLISH, *THERE_IS_NO) for end in range(1, len(word) + 1))],
     ("sugar free with", None), ("sugar free chocolate witho", None), ("no sugar with", None), ("ללא סוכר בל", None),
     ("ללא סוכר נט", None), ("ללא סוכר שוקולד לל", None), ("sugar-free chocolate w", None), ("אין סוכר רך אי", None),
-    ("no sugar, witho", None), ("no sugar and witho", None), ("ללא סוכר ו בל", None), ("ללא סוכר או בל", None),
+    ("no sugar, witho", None), ("ללא סוכר ,בל", None), ("no sugar bar/witho", None), ("no sugar and witho", None),
+    ("ללא סוכר ו בל", None), ("ללא סוכר או בל", None),
     ("chocolate with", set()), ("sugar free with jam", {"sugar"}), ("sugar free with j", {"sugar"}),
     ("sugar free with n", None),                                       # "with no" may come
     ("ללא סוכר בלו", {"סוכר"}), ("no sugar wine", {"sugar"}), ("sugar free nothing", {"sugar"}),
@@ -365,12 +366,19 @@ THING_CASES = [
     *[(f"ללא מלח {word} רך", {"מלח"}) for word in DAIRY],              # a flavour, as any food nothing joins
     ("ללא סוכר, חמאה או סויה", {"סוכר", "חמאה", "סויה"}), ("ללא סוכר גבינה ודבש", {"סוכר", "גבינה"}),
     ("חמאה ושמנת ללא סוכר", {"סוכר"}), ("cream and sugar free", {"cream", "sugar"}),
-    # but a comma alone between one and the "free" after it leaves it what the shopper wants
-    *[(f"{word} cookies{mark} gluten free", {"gluten"}) for word in ("butter", "חמאה", "גבינה") for mark in MARKS],
+    # but a comma or a semicolon alone between one and the "free" after it leaves it what the shopper wants
+    *[(f"{word} cookies{mark} gluten free", {"gluten", *(() if mark in ",;" else (word,))})
+      for word in ("butter", "חמאה", "גבינה") for mark in MARKS],
+    *[(f"butter {mark} gluten free", {"butter", "gluten"}) for mark in "/+&"],
+    # unless a "free" of its own follows it, whatever is glued to it
+    *[(f"{word} free, {thing} free", {word, thing}) for word in DAIRY for thing in ("gluten", "גלוטן")],
+    *[(f"{word}-free, {thing}-free", {word, thing}) for word in DAIRY for thing in ("gluten", "גלוטן")],
+    ("butter ,free, gluten free", {"butter", "gluten"}), ("butter free; gluten free", {"butter", "gluten"}),
+    ("cream cookies, butter free, gluten free", {"butter", "gluten"}),
     ("butter, gluten free", {"gluten"}), ("butter cookies, gluten-free", {"gluten"}),
     ("Carmit mini butter cookies, gluten free", {"gluten"}),
     ("Crunchy nougat cream filled cereal, gluten free", {"gluten"}),
-    ("עוגיות חמאה, גלוטן free", {"גלוטן"}), ("butter/cream cookies, gluten free", {"gluten"}),
+    ("עוגיות חמאה, גלוטן free", {"גלוטן"}), ("butter/cream cookies, gluten free", {"butter", "gluten"}),
     ("butter cookies, gluten free and sugar free", {"gluten", "sugar"}),
     ("cookies and cream, gluten free", {"gluten"}),
     ("cheese snack, no sugar and gluten free", {"sugar", "gluten"}),

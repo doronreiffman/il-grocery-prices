@@ -39,8 +39,9 @@ word of `also`, "ו" or a mark, not both of which have a "without" of their own:
   - so is each food of the table (`_foods`) the search names, joined or not, where a list is looked for: "ללא סוכר,
     חלב או סויה", "ללא סוכר ושקדים". Here the table has four foods more (`second_things`: butter, cheese, cream and
     yogurt), which nothing else in this module knows but "free" and "fre" (rule 2). One of the four that stands before
-    the first "without", with no joining word between them, is what the shopper wants: "butter cookies, gluten free",
-    but not "butter and gluten free". A word the table lacks may be a flavour: "נטול לקטוז וניל".
+    the first "without", with no more than `pauses` between them, is what the shopper wants: "butter cookies, gluten
+    free", but not "butter and gluten free", "butter & gluten free" or "butter free, gluten free". A word the table
+    lacks may be a flavour: "נטול לקטוז וניל".
 A word at the search's end may be half typed. When it is joined, or is a thing after the first, every food whose start
 it begins is ruled out too ("ללא סוכר או ס"); and every food there is, when it is a joining word or a second "without"
 with nothing after it ("ללא סוכר או", "ללא סוכר וללא"), or begins an "added" word or, right after "אין", "in it". Either
@@ -147,7 +148,8 @@ WORDS: dict = {
     "said": {"he": ["ללת", "לת"], "en": ["non"]},        # beside the "before" words, in a product's name only
     "added": ["תוספת", "תוספ", "תוס", "תו", "ת", "added"],
     "also": ["או", "and", "or", "nor"],
-    "marks": [",", "/", "+", "&", ";"],                  # in a word of a search, it names more than one thing
+    "marks": [",", "/", "+", "&", ";"],                  # in a word of a search, it names more than one thing;
+    "pauses": [",", ";"],                                # these may stand between what is wanted and a "without"
     "free_otherwise": ["range", "from", "of"],           # after "free" in a name, it says nothing of the word before
     "low": ["דל", "דלת", "מופחת", "מופחתת", "מופחתי", "low", "reduced"],
     "units": {"kg": ["קילו", "קילוגרמ", "קג", "kilo", "kilos", "kg"],
@@ -216,6 +218,7 @@ LISTED = (*AVOIDED, *WORDS["second_things"])                        # what a lis
 WHOLE = (*WORDS["things_whole"], *WORDS["spelled_whole"])           # and these, by the whole word alone
 EITHER = frozenset(WORDS["also"]) - {"and"}                         # "or": what stands beside it is ruled out
 MARK = re.compile("[" + re.escape("".join(WORDS["marks"])) + "]")
+APART = re.compile(f"({MARK.pattern})")                             # as MARK, to split by and keep the marks
 OTHERS = tuple(WORDS["others"])
 NOT_NEAR = BEFORE | frozenset(WORDS["low"]) | frozenset(WORDS["diet_words"])
 DIET = (*WORDS["diet"], *WORDS["diet_inside"])
@@ -326,14 +329,15 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
     found = [piece for thing in named.values() for piece in list(filter(None, MARK.split(thing))) or [thing]]
     several = len(found) > 1
     row = []                             # each word, whether a "without" is its own, and how it is joined to the last:
-    joined = 0                           # 0 not at all, 1 by a mark, 2 by "and", 3 by "or"
+    joined = 0                           # 0 not at all, 1 by a pause, 2 by "and" or another mark, 3 by "or"
     for place in range(max(since - 1, 0), len(words)):
         own = place in named or place in said
         joined = max(joined, 2 * _attached(words[place]))
-        for number, piece in enumerate(MARK.split(named.get(place, words[place]))):
-            joined = max(joined, number > 0)
-            if not own and (piece in WORDS["also"] or piece == WORDS["vav"]
-                            or (piece in WITHOUT and not _in_name(words, place))):
+        for piece in APART.split(named.get(place, words[place])):
+            if piece in WORDS["marks"]:
+                joined = max(joined, 1 if piece in WORDS["pauses"] else 2)
+            elif not own and (piece in WORDS["also"] or piece == WORDS["vav"]
+                              or (piece in WITHOUT and not _in_name(words, place))):
                 joined = max(joined, 3 if piece in EITHER else 2)
             elif piece:
                 row.append((piece, own, joined))
@@ -347,8 +351,11 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
             found += [other for other, its_own, _ in beside if how == 3 and not its_own]
     first = next((at for at, (_, own, _) in enumerate(row) if own), 0)
     for at, (word, own, _) in enumerate(row):
-        if own or listed:                # butter cookies, with a mark at most before the first "without", are wanted
-            wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])
+        if own or listed:
+            # butter cookies, a pause at most before the first "without", are what is wanted; "butter free," is not,
+            # though its mark, glued on, keeps the "free" from being read as one
+            wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1]) and not (
+                word.endswith(FREE) or row[at + 1][0] == "free")
             found += _foods(word, AVOIDED if wanted else LISTED)
     if ordinary and row and not _in_name(words, len(words) - 1):
         beside = len(row) > 1 and row[-2][1]

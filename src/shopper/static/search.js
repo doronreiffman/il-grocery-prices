@@ -165,6 +165,7 @@ const LOOSER = /*LOOSER*/{
   ],
   "also": ["\u05d0\u05d5", "and", "or", "nor"],
   "marks": [",", "/", "+", "&", ";"],
+  "pauses": [",", ";"],
   "free_otherwise": ["range", "from", "of"],
   "low": [
     "\u05d3\u05dc", "\u05d3\u05dc\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea", "\u05de\u05d5\u05e4\u05d7\u05ea\u05ea",
@@ -516,6 +517,7 @@ const LISTED = AVOIDED.concat(LOOSER.second_things);   // what a list rules out
 const WHOLE = LOOSER.things_whole.concat(LOOSER.spelled_whole);   // and these, by the whole word alone
 const EITHER = LOOSER.also.filter((word) => word !== "and");   // "or": what stands beside it is ruled out
 const MARK = new RegExp("[" + LOOSER.marks.join("") + "]");
+const APART = new RegExp("(" + MARK.source + ")");   // as MARK, to split by and keep the marks
 const DIET = LOOSER.diet.concat(LOOSER.diet_inside);
 const HALVES = Object.values(LOOSER.fractions).flat().concat(LOOSER.half_more);   // before a lamed: a litre
 const NOT_NEAR = BEFORE.concat(LOOSER.low, LOOSER.diet_words);
@@ -626,15 +628,18 @@ function thingsOf(words, named, said, since, ordinary) {
   const pieces = Array.from(named.values(), (thing) => [thing, thing.split(MARK).filter((piece) => piece !== "")]);
   const found = pieces.flatMap(([thing, parts]) => (parts.length > 0 ? parts : [thing]));
   const several = found.length > 1;
-  const row = [];   // each word, whether a "without" is its own, and how joined: 0 not, 1 by a mark, 2 "and", 3 "or"
+  // each word, whether a "without" is its own, and how it is joined to the last: 0 not at all, 1 by a pause, 2 by "and"
+  // or another mark, 3 by "or"
+  const row = [];
   let joined = 0;
   words.forEach((word, place) => {
     if (place < since - 1) return;
     const own = named.has(place) || said.has(place);
     if (isAttached(word)) joined = Math.max(joined, 2);
-    (named.has(place) ? named.get(place) : word).split(MARK).forEach((piece, number) => {
-      if (number > 0) joined = Math.max(joined, 1);
-      if (!own && (LOOSER.also.includes(piece) || piece === LOOSER.vav ||
+    (named.has(place) ? named.get(place) : word).split(APART).forEach((piece) => {
+      if (LOOSER.marks.includes(piece)) {
+        joined = Math.max(joined, LOOSER.pauses.includes(piece) ? 1 : 2);
+      } else if (!own && (LOOSER.also.includes(piece) || piece === LOOSER.vav ||
           (WITHOUT.includes(piece) && !inName(words, place)))) {
         joined = Math.max(joined, EITHER.includes(piece) ? 3 : 2);
       } else if (piece !== "") {
@@ -652,8 +657,11 @@ function thingsOf(words, named, said, since, ordinary) {
     if (how === 3) found.push(...beside.filter(([, itsOwn]) => !itsOwn).map(([other]) => other));
   });
   const first = row.findIndex(([, own]) => own);
-  row.forEach(([word, own], at) => {   // butter cookies, with a mark at most before the first "without", are wanted
-    const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2);
+  row.forEach(([word, own], at) => {
+    // butter cookies, a pause at most before the first "without", are what is wanted; "butter free," is not, though its
+    // mark, glued on, keeps the "free" from being read as one
+    const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2) &&
+      !word.endsWith(FREE) && row[at + 1][0] !== "free";
     if (own || listed) found.push(...foodsIn(word, wanted ? AVOIDED : LISTED));
   });
   const [end, before] = [row[row.length - 1], row[row.length - 2]];
