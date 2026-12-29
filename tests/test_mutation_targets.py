@@ -67,6 +67,13 @@ def test_every_test_a_mutation_names_exists():
     assert missing == []
 
 
+def test_no_planted_bug_names_tests_of_both_folders():
+    """One run of pytest has one Python: the tests under tests_airflow/ need Airflow's, every other the project's
+    (`_pytest`)."""
+    folders = {name: {test.partition("/")[0] for test in tests} for name, ((_, tests), _, _) in _mutations().items()}
+    assert {name: found for name, found in folders.items() if found not in ({"tests"}, {"tests_airflow"})} == {}
+
+
 def test_the_weekly_shares_hold_every_planted_bug_exactly_once():
     """Each share the weekly matrix lists is read as the script reads --share and dealt by its own share_of, over the
     real list: together they must be the list, none left out and none twice. Compared name by name, not by count: dealt

@@ -31,6 +31,7 @@ golden's tables with the column dropped from every one, and over a copy with it 
 import json
 import shutil
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -241,6 +242,28 @@ def test_store_type_deals_gives_8_checked_and_5_deals_at_universe(clean):
                                  "from store_type_deals "
                                  "where store_type = 'shufersal-universe' and day = date '2026-04-30'") == [
         (8, 5, 1, 1)]
+
+
+def test_a_range_of_days_is_judged_as_the_whole_is(clean, GOLDEN_VARS, tmp_path):
+    """product_deals and store_type_deals run again on a copy of the clean build's database with the first and the last
+    day judged (the vars first_judged and last_judged) at 24 and 28 April: on those days, the clean build's rows, each
+    day judged over the same history before it. On every other day product_deals has no row, and store_type_deals,
+    which has a row for every day of the items reports, counts nothing."""
+    database = tmp_path / clean.database.name
+    shutil.copy(clean.database, database)
+    first, last = date(2026, 4, 24), date(2026, 4, 28)
+    ranged = {**GOLDEN_VARS, "first_judged": first.isoformat(), "last_judged": last.isoformat()}
+    done = run_dbt(["run", "--select", "product_deals", "store_type_deals"], tmp_path / "work", ranged, database)
+    assert done.code == 0, done.output
+    between = f"day between date '{first}' and date '{last}'"
+    for rows in (f"select * from product_deals where {between} order by store_type, day, barcode",
+                 f"select * from store_type_deals where {between} order by store_type, day"):
+        whole = query(clean.database, rows)
+        assert whole != [], rows
+        assert query(database, rows) == whole, rows
+    assert query(database, f"select count(*) from product_deals where not ({between})") == [(0,)]
+    assert query(database, f"select distinct checked, deals, on_sale_every_tracked_day, on_sale_more_than_half "
+                           f"from store_type_deals where not ({between})") == [(0, 0, 0, 0)]
 
 
 def test_basket_prices_gives_the_golden_s_medians(clean):

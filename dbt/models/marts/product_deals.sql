@@ -24,6 +24,12 @@ today as (
     from days as d
     join covered as c on c.barcode = d.barcode and c.since <= d.day
     where d.tracked and d.sale_price is not null
+    {%- if var('first_judged') %}
+        and d.day >= date '{{ var('first_judged') }}'
+    {%- endif %}
+    {%- if var('last_judged') %}
+        and d.day <= date '{{ var('last_judged') }}'
+    {%- endif %}
 ),
 
 history as (
