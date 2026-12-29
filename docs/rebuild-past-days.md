@@ -80,6 +80,7 @@ No stored table to compare with: none.
 - Promotions that could not be read when the stored table was made get a line of their own ("Promotions not read in the stored table: 24 December (Rami Levy)."), printed only when there is such a day: the sales that come back there are not a change of the code.
 - When a day in the table is before 21 November 2026, a line under it says: "No deal is counted before 21 November 2026, for want of 20 days of records, so a change on such a day can show only in later days."
 - When no day read has a stored table, the third line says "Nothing could be compared: no day read has a stored table."
+- "No files that day" names each chain skipped, and says of its stored table that it stays in place, or that there is none ("no stored table either"). Such a day still counts among the days read.
 - A line under "Not the same files or store list" means the difference on that day is not the code's alone.
 
 ## What it must never do

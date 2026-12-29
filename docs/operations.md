@@ -1046,7 +1046,7 @@ for one in .venv .venv-dbt .venv-airflow; do ln -s "../il-grocery-prices/$one" "
 cp ../il-grocery-prices/scripts/local.env scripts/
 ```
 
-Take the deployed commit when the question is what reading the days again in AWS would write, and a newer one when it is what a change not yet deployed would do. To move the checkout later: `git switch --detach COMMIT` there, with Airflow stopped. The days read by other code are then left out of the report until they are read again.
+It must hold this tool. When the question is what reading the days again in AWS would write, its `src/` must also be the deployed commit's: `git rev-parse COMMIT:src` prints the same id for both. When it is what a change not yet deployed would do, take the commit with that change. To move the checkout later: `git switch --detach COMMIT` there, with Airflow stopped. The days read by other code are then left out of the report until they are read again.
 
 ### Reading a range
 
