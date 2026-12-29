@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from basket.archive import STORE_LIST_LOOKBACK_DAYS
+from basket.duck import TEMP_DIRECTORY_VAR
 from basket.extract import table_path
 from rebuild import commands
 from rebuild.fetch import found, words
@@ -26,7 +27,9 @@ def code(root: Path, run=commands.run) -> dict:
 def read_chain(root: Path, home: Path, slug: str, day: date, run=commands.run) -> bool:
     """Make the chain's tables of the day again and write `read-<chain>.json`; False when the day has no files of the
     chain. The order is the point: until every check has passed, the tables and the note of an earlier reading stay as
-    they are; from then until the reading has ended well there is no note, so none stands beside half-made tables."""
+    they are; from then until the reading has ended well there is no note, so none stands beside half-made tables. The
+    note holds the code as it was before the reading; a commit made meanwhile that leaves src/ as it was changes nothing
+    in it."""
     fetched = read(day_folder(home, day) / "fetched.json")
     if fetched is None or fetched["chains"] is None:
         raise Refused(f"{day} has not been fetched: run the day from `fetch`")
@@ -46,9 +49,11 @@ def read_chain(root: Path, home: Path, slug: str, day: date, run=commands.run) -
     tables = home / "tables"
     for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):
         remove(home, path.parent)
+    spill = home / "tmp"   # what DuckDB cannot hold in memory: by default in .tmp under the project's own folder
+    remove(home, spill)
     run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(), "--chains", slug],
-        env={"PYTHONPATH": "src"})
-    if code(root, run) != before:
+        env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})
+    if code(root, run)["src"] != before["src"]:
         raise Refused(f"the code changed while {slug} on {day} was read: run it again")
     write(note, {**before, "found": there})
     return True

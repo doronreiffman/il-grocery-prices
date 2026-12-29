@@ -312,10 +312,13 @@ _READ_NO_TABLES = (
     '    tables = home / "tables"\n'
     "    for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):\n"
     "        remove(home, path.parent)\n")
+_READ_SPILL = (
+    '    spill = home / "tmp"   # what DuckDB cannot hold in memory: by default in .tmp under the project\'s own folder\n'
+    "    remove(home, spill)\n")
 _READ_EXTRACT = (
     '    run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(), "--chains", slug],\n'
-    '        env={"PYTHONPATH": "src"})\n')
-_READ_AGAIN = ("    if code(root, run) != before:\n"
+    '        env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})\n')
+_READ_AGAIN = ('    if code(root, run)["src"] != before["src"]:\n'
                '        raise Refused(f"the code changed while {slug} on {day} was read: run it again")\n')
 _READ_DONE = '    write(note, {**before, "found": there})\n'
 # the dbt layer (q28)
@@ -4066,7 +4069,7 @@ MUTATIONS = {
     'order 2: the source looked at before the folder (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_THERE + _READ_CODE, _READ_CODE + _READ_THERE),
     'order 3: the earlier reading removed before the source is looked at (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), _READ_CODE + _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES, _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES + _READ_CODE),
     'order 4: the tables removed before the note (q29 steps)': ((_READ, [_TR + "test_the_note_goes_before_the_tables"]), _READ_NO_NOTE + _READ_NO_TABLES, _READ_NO_TABLES + _READ_NO_NOTE),
-    'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_EXTRACT, _READ_EXTRACT + _READ_NO_TABLES),
+    'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_SPILL + _READ_EXTRACT, _READ_SPILL + _READ_EXTRACT + _READ_NO_TABLES),
     'order 6: the source looked at twice before the read (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_EXTRACT + _READ_AGAIN, _READ_AGAIN + _READ_EXTRACT),
     'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_AGAIN),
     'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN),
@@ -4091,6 +4094,13 @@ MUTATIONS = {
     'exit 1 for a skip (q29 steps)': ((_MAIN, [_TR + "test_a_chain_with_no_files_is_skipped"]), 'SKIPPED = 99', 'SKIPPED = 1'),
     'the project looked for a folder too low (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), 'parents[2]', 'parents[1]'),
     'the exit code dropped (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), '    sys.exit(main(sys.argv[1:]))', '    main(sys.argv[1:])'),
+    'a program that is not there ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except PermissionError as why:\n'),
+    'a program that may not be run ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except FileNotFoundError as why:\n'),
+    'a commit that leaves src/ alone stopping a read (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), 'code(root, run)["src"] != before["src"]:', 'code(root, run) != before:'),
+    'the note naming the commit after the reading, not before (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), '{**before, "found": there}', '{**code(root, run), "found": there}'),
+    "DuckDB left to overflow into the project's own folder (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), ', TEMP_DIRECTORY_VAR: str(spill)})', '})'),
+    "DuckDB's overflow beside data/rebuild/, not in it (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), 'spill = home / "tmp"', 'spill = home.parent / "rebuild-tmp"'),
+    "a cut-off read's overflow left on the disk (q29 steps)": ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), '    remove(home, spill)\n', ''),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),

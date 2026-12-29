@@ -181,9 +181,27 @@ def test_a_read_whose_source_changed_meanwhile_is_red(project, capsys, committed
     assert project.reading(CHAIN, DAY2)["note"] is None
 
 
+def test_a_commit_that_leaves_src_alone_does_not_stop_a_read(project):
+    """The note then names the commit the reading was started from."""
+    first = {"src": _git(project, "rev-parse", "HEAD:src"), "commit": _git(project, "rev-parse", "HEAD")}
+
+    def committing(root, args, cwd=None, env={}):
+        said = project.run(root, args, cwd, env)
+        if args[0] == sys.executable:
+            (project.root / "notes.txt").write_text("not code the tables are made with\n")
+            project.commit()
+        return said
+
+    assert project.read(CHAIN, DAY2, run=committing) == 0
+    assert _git(project, "rev-parse", "HEAD") != first["commit"]
+    assert json.loads(project.note(DAY2, f"read-{CHAIN}").read_text()) == first | {
+        "found": {"PriceFull": 2, "PromoFull": 2, "store_list": "2026-01-01"}}
+
+
 def test_a_read_starts_from_empty_folders(project):
     project.earlier_reading(CHAIN, DAY2)
     left = [project.table(kind, CHAIN, DAY2) / "tmpabcd1234" / "rows.csv" for kind in ("prices", "promotions", "items")]
+    left.append(project.home / "tmp" / "duckdb_temp_storage_DEFAULT-0.tmp")
     for path in left:   # what a read that was cut off leaves
         path.parent.mkdir()
         path.write_text("half a table\n")
@@ -194,12 +212,12 @@ def test_a_read_starts_from_empty_folders(project):
 
     def looking(root, args, cwd=None, env={}):
         if args[0] == sys.executable:
-            seen.append(project.reading(CHAIN, DAY2))
+            seen.append((project.reading(CHAIN, DAY2), (project.home / "tmp").exists()))
         return project.run(root, args, cwd, env)
 
     assert project.read(CHAIN, DAY2, run=looking) == 0
-    assert seen == [{"note": None}]
-    assert not any(path.parent.exists() for path in left)
+    assert seen == [({"note": None}, False)]
+    assert not any(path.exists() for path in left)
     assert (project.reading("ramilevy", DAY2), project.reading(CHAIN, DAY3)) == others
 
 

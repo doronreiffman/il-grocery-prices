@@ -85,6 +85,22 @@ def test_a_command_that_fails_is_refused_by_its_name_and_exit_code(stubs, capfd)
         commands.run(stubs, ["git", "rev-parse", "HEAD"])
 
 
+def test_a_program_that_cannot_be_started_is_refused_by_name(stubs, monkeypatch):
+    dbt = stubs / ".venv-dbt" / "bin" / "dbt"
+    dbt.chmod(0o644)
+    with pytest.raises(Refused) as why:
+        commands.run(stubs, [str(dbt), "run", "--select", "one"])
+    assert str(why.value) == f"{dbt} run could not be started: Permission denied ({dbt})"
+    dbt.unlink()
+    with pytest.raises(Refused) as why:
+        commands.run(stubs, [str(dbt), "run", "--select", "one"])
+    assert str(why.value) == f"{dbt} run could not be started: No such file or directory ({dbt})"
+    monkeypatch.setenv("PATH", str(stubs))
+    with pytest.raises(Refused) as why:
+        commands.run(stubs, ["git", "status", "--porcelain"])
+    assert str(why.value) == "git status could not be started: No such file or directory (git)"
+
+
 def test_pythonpath_reaches_the_extraction_alone(stubs, monkeypatch, capfd):
     """Airflow starts each step with PYTHONPATH=src:offline, which the AWS tool and dbt, Python programs too, would
     read."""
@@ -171,6 +187,8 @@ def test_a_link_to_a_file_is_found_too(tmp_path, capsys):
 
 
 def test_no_step_writes_outside_data_rebuild(tmp_path):
+    """The extraction's DuckDB is told where to put what does not fit in memory, by default `.tmp` in the project's own
+    folder: the setting is looked at itself, since a day this small never needs it."""
     project = Project(tmp_path, source=True)
     for folder in ("tables", "raw"):   # what the hand build of the same day left on the Mac
         fill(project.root / "data" / folder)
@@ -182,6 +200,9 @@ def test_no_step_writes_outside_data_rebuild(tmp_path):
     assert [project.read(slug, DAY2) for slug in SLUGS] == [0] * 5
     assert project.clear(DAY2) == 0
     assert [tree(folder) for folder in outside] == before
+    assert [given for call, given in zip(project.calls, project.settings) if "shopper.extract" in call] == [
+        {"PYTHONPATH": "src", "DUCKDB_TEMP_DIRECTORY": str(project.home / "tmp")}] * 5
+    assert (project.home / "tmp").is_dir()   # made by the extraction, which read the setting
     assert sorted(path.name for path in (project.root / "data").iterdir()) == ["raw", "rebuild", "tables"]
     assert sorted(path.name for path in project.root.iterdir()) == [".git", ".gitignore", "data", "site", "src"]
 

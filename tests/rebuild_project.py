@@ -36,10 +36,12 @@ def fill(folder: Path) -> Path:
 
 
 class Project:
-    """The project at `root`, its archive beside it, and every command asked for, in order (`calls`)."""
+    """The project at `root`, its archive beside it, and every command asked for, in order (`calls`), with the settings
+    each was given (`settings`)."""
 
     def __init__(self, folder: Path, source: bool = False):
-        self.root, self.archive, self.calls = folder / "project", folder / "archive", []
+        self.root, self.archive = folder / "project", folder / "archive"
+        self.calls, self.settings = [], []
         self.home = self.root / "data" / "rebuild"
         self.root.mkdir()
         for n in (1, 2, 3):
@@ -64,6 +66,7 @@ class Project:
         """`commands.run`, but for the sync, which copies from the archive's folder."""
         assert root == self.root
         self.calls.append(list(args))
+        self.settings.append(dict(env))
         if args[0] != "sh":
             return commands.run(root, args, cwd, env)
         assert list(args[:3]) == ["sh", "scripts/sync.sh", "--raw"]
