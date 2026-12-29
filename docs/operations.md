@@ -1077,7 +1077,7 @@ The form's "Reprocess Behavior" says what to do with days that already have a ru
 
 - **"There is already a running backfill":** for up to half a minute after a range ends, Airflow still counts it as running. Wait, and press again.
 - **A range stopped half way** goes on by itself at the next start, the step that was cut off run again. To drop the rest of it, press "Cancel backfill" on the job's page.
-- **`fetch` red for one day after another, "ExpiredToken" in its log:** the AWS sign-in ran out in the middle of the range. Sign in again, then the same dates with "Missing and Errored Runs"; Airflow need not be started again.
+- **`fetch` red for one day after another, "ExpiredToken" in its log:** the AWS sign-in ran out in the middle of the range. Sign out in the browser and sign in again, as above, then the same dates with "Missing and Errored Runs" and Drain; Airflow need not be started again.
 - **A step marked failed with nothing in its log:** Airflow gives up on a step not heard from for 300 seconds, as when the Mac slept.
 - **"Airflow already runs from ...", and no terminal has it:** the script itself was killed, and its parts run on. With no step running, `pkill -f "$(pwd -P)/.venv-airflow/bin/airflow"` from the checkout ends them; with one running, they end when it does.
 

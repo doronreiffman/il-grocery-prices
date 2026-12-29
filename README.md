@@ -146,7 +146,7 @@ When the code that reads the price files is fixed, the days already stored stay 
   <img alt="Airflow's grid for the week of 19 to 25 December 2026: seven columns, one a day, and seven rows, one a step: fetch, a read for each of the five chains, and clear. Every square is green but two, where Yochananof was skipped on the first two days. Above, a bar for each day's time, from under five minutes to over ten." src="docs/img/airflow-week-light.png">
 </picture>
 
-*The week of 19 to 25 December 2026, read again on the laptop in 58 minutes, downloads included. Yochananof published no files on the first two days, so its step was skipped. The report found no price changed, and brought back a day of Rami Levy's sales that the code of that morning could not read.*
+*The week of 19 to 25 December 2026, read again on the laptop in 58 minutes, downloads included. The archive holds no files of Yochananof's for the first two days, so its step was skipped. The report found no listed price changed. On 53 of the 61 store-type days some sales did, all for one reason: the code no longer reads a deal that needs a second item as the price of one. It also found 1,006 deals at Rami Levy on 24 December, a day whose sales the code of that morning could not read.*
 
 **Why the mornings do not use it.** They are a few timed runs in AWS that need no computer at home switched on, and an Airflow there would cost from about $28 a month to do the same. A loop in a script would do this job too. Airflow is here because running the same steps for many days, and only the failed ones again, is what it is made for.
 
