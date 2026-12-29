@@ -1014,6 +1014,22 @@ _DAYS_CLEAR = 'step("clear", "clear --day {{ ds }}", trigger_rule="none_failed")
 _DAYS_AWS = ('BashOperator(task_id="clear", bash_command="aws s3 cp data/rebuild/tables s3://archive/tables --recursive",\n'
              '                         cwd=str(ROOT), env={"PYTHONPATH": "src:offline"}, append_env=True,\n'
              '                         trigger_rule="none_failed")')
+# The start script, scripts/airflow.sh, tried with a real Airflow (q29); two of its tests hold the days job's own words
+# for a run's kind, which only a real range and a real timed run show whole.
+_S = "tests_airflow/test_start.py::"
+START_LISTENS = ("scripts/airflow.sh", [_S + "test_it_listens_on_this_computer_alone"])
+START_ONE_STEP = ("scripts/airflow.sh", [_S + "test_the_days_job_starts_paused_and_one_step_runs_at_a_time"])
+START_STOPS = ("scripts/airflow.sh", [_S + "test_ctrl_c_ends_every_process_and_the_next_start_goes_on"])
+START_TWICE = ("scripts/airflow.sh", [_S + "test_a_second_start_is_refused"])
+START_NOT_MADE = ("scripts/airflow.sh", [_S + "test_without_its_environment_it_says_where_to_read"])
+DAYS_JOB_RANGE = ("dags/rebuild_days.py", [_S + "test_a_drained_range_runs_its_days_alone"])
+DAYS_JOB_TIMED = ("dags/rebuild_days.py", [_S + "test_a_timed_run_stops_at_fetch"])
+_STOP_PAGE = '  if [ -n "$api" ]; then kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true; fi\n'
+_KILL_STEPS = '    [ -z "$steps" ] || kill -KILL $steps 2>/dev/null || true\n'
+_STOP_PROCESSOR = ('  if [ -n "$processor" ]; then kill "$processor" 2>/dev/null || true; '
+                   'wait "$processor" 2>/dev/null || true; fi\n')
+_STOP_SCHEDULER = ('  if [ -n "$scheduler" ]; then\n    steps=$(below "$scheduler")\n    kill "$scheduler" 2>/dev/null || true\n'
+                   + _KILL_STEPS + '    wait "$scheduler" 2>/dev/null || true\n  fi\n')
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -8925,6 +8941,18 @@ MUTATIONS = {
     "Airflow's folder made in the user's own by the check (q29 days)": (AIRFLOW_OWN_PYTHON, 'env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0\n', 'env=os.environ, capture_output=True).returncode == 0\n'),
     "the share's line printed before a missing Airflow environment's (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if share:\n        print(opening)\n    if needed and not _airflow_whole():\n'),
     'a planted bug aimed at tests of both folders (q29 days)': (BOTH_FOLDERS, 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])\n', 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads", _G + "test_under_3_gb_free_nothing_is_fetched"])\n'),
+    'the page open to the whole network (q29 start)': (START_LISTENS, 'export AIRFLOW__API__HOST=127.0.0.1 ', 'export AIRFLOW__API__HOST=0.0.0.0 '),
+    "the scheduler's port for its logs left open (q29 start)": (START_LISTENS, 'start scheduler --skip-serve-logs;', 'start scheduler;'),
+    'two steps at once (q29 start)': (START_ONE_STEP, 'export AIRFLOW__CORE__PARALLELISM=1 ', 'export AIRFLOW__CORE__PARALLELISM=2 '),
+    'the running step not killed at a stop (q29 start)': (START_STOPS, _KILL_STEPS, ''),
+    "the scheduler stopped before the page's server (q29 start)": (START_STOPS, _STOP_PAGE + _STOP_SCHEDULER, _STOP_SCHEDULER + _STOP_PAGE),
+    'a part of Airflow left running at a stop (q29 start)': (START_STOPS, _STOP_PROCESSOR, ''),
+    "Ctrl+C reaching Airflow's parts themselves (q29 start)": (START_STOPS, 'os.setsid(); ', ''),
+    'a stop asked for told as a failure (q29 start)': (START_STOPS, "trap 'stop; exit 0'", "trap 'stop; exit 1'"),
+    'a second start let through (q29 start)': (START_TWICE, 'if curl -s -o /dev/null "$ADDRESS/"; then\n', 'if false; then\n'),
+    'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
+    "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
 }
 
 
