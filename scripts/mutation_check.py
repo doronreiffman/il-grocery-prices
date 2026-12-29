@@ -6874,7 +6874,6 @@ MUTATIONS = {
     'a sale that fails S9 on the plain label (q79 no deal)': (SHOP_PRODUCT, '    if found.call in NO_DEAL_CALLS:\n        return "no-deal"\n', '    if found.call == "no_deal":\n        return "no-deal"\n'),
     'a sale that fails S9 ranked with the lines in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (2, 0, place)\n'),
     'a sale that fails S9 ranked before the savings in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (0, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n'),
-    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' Neither test moves M. ', ' '),
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
@@ -8306,8 +8305,8 @@ MUTATIONS = {
     'the list rule without the deals left off (q99 words)': (SHOP_WORDS, 'are shown. A deal on a product that "\n    "fewer than half the stores sell still counts as a deal, but is left off the list. Every', 'are shown. Every'),
     "the list's entry without its half of the stores (q99 words)": (SHOP_PAGES, ' (P6), and at least half the column\'s stores "\n         "with a price file list it that day (P1). ', ' (P6). "\n         "'),
     'N said to be the products listed (q99 words)': (SHOP_PAGES, 'N is every product whose verdict there is "\n         "Deal and that passes the same bar of days, listed or not, "', 'N is every product listed, shown or not, "'),
-    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}, and', 'across {day}, and'),
-    "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
+    'the note without its second day (q99 words)': (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, TWO_SIDED'),
+    "the note's second day written by hand (q99 words)": (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, date(2026, 12, 30), TWO_SIDED'),
     'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
     # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
@@ -8358,6 +8357,12 @@ MUTATIONS = {
         SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE ltrim(code, '0') <> ''\n"),
     "a condition at one store type held at every other (q101 rule)": (
         SHOP_ITEMS, '(link["column"], link["promotion_id"]) in more', 'link["promotion_id"] in {pair[1] for pair in more}'),
+    "a two-sided deal at some stores read as the price of one (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]',
+        '    if link["wide"] and link["kind"] is not None and (link["column"]'),
+    "a condition counted only when half the stores write it (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE reward_type = '0' AND wide AND ltrim(code, '0') <> ''\n"),
     "a two-sided deal off sale with its price (q101 rule)": (
         SHOP_ITEMS, '        if link["wide"] and link["kind"] is not None:\n',
         '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
@@ -8386,21 +8391,26 @@ MUTATIONS = {
         SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
         'if per == "unit" and (asked is None or asked > 1):'),
     "P4 without a deal of two sides (q101 words)": (
-        SHOP_PAGES, 'A deal that needs another item is not the price of "\n'
-        '     "one (\\"the second at half price\\", \\"3 + 1 free\\"): when a promotion\'s', 'When a promotion\'s'),
-    "P4 taking a minimum spend for a condition (q101 words)": (
-        SHOP_PAGES, ' A link of RewardType 0 whose code "\n     "is all zeros is a minimum spend (P5), and one that asks',
-        ' One that "\n     "asks'),
+        SHOP_PAGES, 'A deal on a further item (\\"the second at "\n     "half price\\", \\"3 + 1 free\\") is not the price of '
+        'one, so its price is not read. Every', 'Every'),
     "the note without a deal of two sides (q101 words)": (
-        SHOP_PAGES, '            f"Until {until}, a sale that needs a second item for its price (\\"the second at half price\\", '
-        '\\"3 + 1 "\n            f"free\\") was read as one item\'s price and counted in N and M; from {unread} its price is '
-        'not read, so it "\n            f"is in neither. So N', '            f"So N'),
-    "the note saying M is like for like (q101 words)": (
-        SHOP_PAGES, 'across {few}, and neither N nor M is across "\n            f"{unread}.")', 'across {few}.")'),
+        SHOP_PAGES, '            f"From {unread}, a sale that needs a second item (\\"the second at half price\\", \\"3 + 1 '
+        'free\\") is no "\n            f"longer read as the price of one. Charts', '            f"Charts'),
+    "the note without the old prices still in the charts (q101 words)": (
+        SHOP_PAGES, ' Charts may show such prices from earlier days until {read_until}. "\n', ' "\n'),
+    "a second item's price said to leave the charts a day early (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS - 2)'),
+    "a second item's price said to stay a day longer (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS)'),
+    "the last day a second item's price can be shown written by hand (q101 words)": (
+        SHOP_PAGES, '_day(TWO_SIDED_UNREAD_FROM + timedelta(days=READ_DAYS - 1))', '"29 March 2027"'),
+    "one day named twice in the note (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})',
+        'sorted([JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM])'),
+    "N said to be like for like across the day a second item's price is not read (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})', 'sorted({JUDGED_FROM, FEW_JUDGED_FROM})'),
     "the first day of a deal of two sides written by hand (q101 words)": (
         SHOP_PAGES, '    unread = _day(TWO_SIDED_UNREAD_FROM)\n', '    unread = "30 December 2026"\n'),
-    "a deal of two sides read a day too long in the note (q101 words)": (
-        SHOP_PAGES, '_day(TWO_SIDED_UNREAD_FROM - timedelta(days=1))', '_day(TWO_SIDED_UNREAD_FROM)'),
     "the first day of a deal of two sides moved alone (q101 words)": (
         VERDICT_FOR_SHOP_PAGES, 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 30)', 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 31)'),
 }

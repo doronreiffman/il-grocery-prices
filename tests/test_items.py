@@ -691,6 +691,29 @@ def test_a_store_type_whose_files_give_no_condition_side_reads_the_price(tmp_pat
     assert _priced(rows[(SHELI, A)]) == [UNREAD] and _priced(rows[(DEAL, A)]) == [HALF]
 
 
+def test_one_store_of_three_writing_the_condition_is_enough(tmp_path):
+    """Shufersal's "1+1" on candles (promotion 4673299, November 2026): the condition side in the files of fewer than
+    half a store type's stores, the priced link in most of them. One store writing the condition is enough."""
+    stores = STORES + (_store("7", "1"),)                # Sheli's three counted stores
+    both, priced_only = _sides("169", [_buy()], [_half()]), _promotion("169", _group("2", [_half()]))
+    _, rows = _run(tmp_path, {**LISTED, "7": [(A, "5.00")]}, {"1": [both], "2": [priced_only], "7": [priced_only]},
+                   stores=stores)
+    row = rows[(SHELI, A)]
+    assert _priced(row) == [UNREAD]
+    assert (row["promotions"][0]["wide"], row["promotions"][0]["stores"], row["on_promotion"]) == (True, 3, True)
+
+
+def test_a_two_sided_deal_at_some_stores_has_no_price_either(tmp_path):
+    """Its entry is in the fold-out, "at some stores": never with the price of the second item."""
+    stores = STORES + (_store("7", "1"),)                # one of Sheli's three counted stores carries it
+    _, rows = _run(tmp_path, {**LISTED, "7": [(A, "5.00")]},
+                   {"1": [_sides("170", [_buy()], [_half()])], "2": [], "7": []}, stores=stores)
+    row = rows[(SHELI, A)]
+    assert _priced(row) == [UNREAD]
+    (struct,) = row["promotions"]
+    assert (struct["wide"], struct["kind"], row["on_promotion"]) == (False, "percent_off", False)
+
+
 def test_another_promotion_on_the_product_keeps_its_price(tmp_path):
     plain = _one("162", _item(A, reward="3", price="4.00"))
     report, rows = _at_sheli(tmp_path, _sides("161", [_buy()], [_half()]), plain)

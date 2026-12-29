@@ -1111,14 +1111,12 @@ def test_the_method_page_states_the_weighed_rule():
 
 
 def test_the_method_page_says_a_deal_of_two_sides_gives_no_price_of_one():
-    """q101 (docs/two-sided-deals.md, "The rule (step one)"): P4 names both tests, and what is no condition."""
+    """q101 (docs/two-sided-deals.md): P4 says it in one plain sentence; how the fields say it is
+    docs/shopper-site.md's. "N for ₪M" is no such deal: its price is all of the N's."""
     rule = unescape(_rule(_rules_of(_method()), "P4 "))
-    assert ('A deal that needs another item is not the price of one ("the second at half price", "3 + 1 free"): when a '
-            "promotion's condition side in the column's files, its links of RewardType 0, names a product and asks for "
-            "1 or more, none of the promotion's prices is read there; nor is the price of a percent-off link, by the "
-            "unit, that asks for more than one. A link of RewardType 0 whose code is all zeros is a minimum spend "
-            "(P5), and one that asks for under 1 is the chains' mark for any weight: neither takes a price away. "
-            "Every deal must be above ₪0.01") in rule
+    assert ('rounded to agorot. A deal on a further item ("the second at half price", "3 + 1 free") is not the price '
+            "of one, so its price is not read. Every deal must be above ₪0.01") in rule
+    assert '"N for ₪M" (1 and 10) is M ÷ N, shown with "buy N"' in rule
     assert 'or whose fields give no price, is shown as "price not read" and never ranked' in rule
 
 
@@ -1135,18 +1133,17 @@ HONEST = (Path(__file__).parent.parent / "docs" / "honest-verdicts.md").read_tex
 RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          # the design's section 6, its rulings
 
 
-def _judged_note(first: str, last: str, day: str, until: str, unread: str) -> str:
+def _judged_note(first: str, last: str, unread: str, read_until: str, changed: str) -> str:
     """The dated note (q99: docs/few-stores.md, "Method page"; q101: docs/two-sided-deals.md, "What moves"): the price
-    test from `first`, the test of the number of stores from `first` to `last`, and `day`, the first page day without
-    it; a sale that needs a second item read as the price of one until `until`, and not read from `unread`; each day as
-    the page writes one."""
+    test from `first`, the test of the number of stores from `first` to `last`; the price of a sale that needs a second
+    item not read from `unread`, and still among a page's past prices until `read_until`; `changed`, the days across
+    which N is not like for like. Each day as the page writes one."""
     return (f"From {first}, a sale is a Deal only when the sale price is below the listed price that day; otherwise it "
             f"is No deal. From {first} to {last}, a sale was also No deal when fewer than half the store type's stores "
-            f"with a price file listed the product that day; before {first} neither test applied. Neither test moves "
-            f'M. Until {until}, a sale that needs a second item for its price ("the second at half price", "3 + 1 '
-            f'free") was read as one item\'s price and counted in N and M; from {unread} its price is not read, so it '
-            f"is in neither. So N is not like for like across {first}, or across {day}, and neither N nor M is across "
-            f"{unread}.")
+            f"with a price file listed the product that day; before {first} neither test applied. From "
+            f'{unread}, a sale that needs a second item ("the second at half price", "3 + 1 free") is no longer read '
+            f"as the price of one. Charts may show such prices from earlier days until {read_until}. So N is not like "
+            f"for like across {changed}.")
 
 
 def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeypatch):
@@ -1155,7 +1152,8 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     do, under its verdict or its line. The dated note is on the page in full once, in "The front page's list", where N
     and M are defined, and S4 ends with its first sentence alone (the owner's ruling of 8 December 2026); its days are
     the code's three constants (`shopper.verdict.JUDGED_FROM`, `FEW_JUDGED_FROM`, `TWO_SIDED_UNREAD_FROM`, the last
-    two one deploy's) and the day before each of the last two, so a moved day moves the note in both places. S4's
+    two one deploy's), the day before each of the last two and the last page day whose 90 days hold a day of the old
+    reading (q101), so a moved day moves the note in both places; two constants on one day are named once. S4's
     sentence on a No deal's reason in days or pennies says it is of one with a saving (the NO DEAL review's M2), since
     a No deal of a sale that lowers no price has neither."""
     rules = _rules_of(_method())
@@ -1176,11 +1174,15 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     assert (f"{JUDGED_FROM:%-d %B %Y}", f"{FEW_JUDGED_FROM - timedelta(days=1):%-d %B %Y}",
             f"{FEW_JUDGED_FROM:%-d %B %Y}") == code                # the days the code holds, as the page says a day
     assert (f"{TWO_SIDED_UNREAD_FROM - timedelta(days=1):%-d %B %Y}", f"{TWO_SIDED_UNREAD_FROM:%-d %B %Y}") == code[1:]
-    note = _judged_note(*code, *code[1:])
+    held = date(2027, 3, 29)     # the last page day whose window reaches the last day read the old way, by the window
+    assert held - timedelta(days=READ_DAYS) == TWO_SIDED_UNREAD_FROM - timedelta(days=1)
+    note = _judged_note(*code, f"{held:%-d %B %Y}", "10 December 2026, or across 30 December 2026")
+    assert note.endswith(" Charts may show such prices from earlier days until 29 March 2027. So N is not like for "
+                         "like across 10 December 2026, or across 30 December 2026.")
     first = note.split(" From ")[0]
     assert first.endswith(" that day; otherwise it is No deal.")
     assert s4.endswith(said + first) and s4.count(first) == 1 and "second item" not in s4
-    assert "M counts the same way throughout" not in _method()                          # untrue since q101
+    assert not any(said in _method() for said in ("M counts", "test moves M"))          # untrue since q101
     assert _method().count(note) == 1 and _method().count(first) == 2                  # in full once, under the list
     assert ("M every product with a promotion counting today (S3) that passes the same bar, a No deal with no saving "
             "among them (S4), and D ") in front                                          # D since q78
@@ -1190,10 +1192,11 @@ def test_the_method_page_says_when_a_sale_is_judged_and_dates_the_change(monkeyp
     monkeypatch.setattr(pages_module, "FEW_JUDGED_FROM", date(2027, 2, 1))
     monkeypatch.setattr(pages_module, "TWO_SIDED_UNREAD_FROM", date(2027, 3, 1))
     moved = _rules_of(_method())
-    later = _judged_note("3 January 2027", "31 January 2027", "1 February 2027", "28 February 2027", "1 March 2027")
+    later = _judged_note("3 January 2027", "31 January 2027", "1 March 2027", "29 May 2027",
+                         "3 January 2027, or across 1 February 2027, or across 1 March 2027")
     assert _rule(moved, "S4 ").endswith(" " + later.split(" From ")[0])
     assert later in _rule(moved, "The front page's list.")
-    assert not any(day in moved for day in code)
+    assert not any(day in moved for day in (*code, "29 March 2027"))
 
 
 # ---- the headline's words and basis, last this low before this sale, when the prices arrive (q78:
