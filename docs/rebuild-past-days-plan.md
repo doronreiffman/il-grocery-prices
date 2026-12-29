@@ -494,6 +494,7 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
 ```python
 {"code": {"src", "commit"},
  "stored_at": "<at.json's `at`, asked for again just before this is written>",
+ "times": {day: {slug: {"note", "rebuilt", "stored"}}},  # file times in nanoseconds, as each was begun on; null: no stored table
  "days": {day: {"read": [slug], "no_files": [slug]}},      # every chain with files read by the present src/, from what fetched.json now says
  "other_code": {day: [slug]}, "unfinished": {day: [slug]}, # left out; an empty list: a day with no files at all, or whose fetch did not end
  "no_stored": [[day, slug]],                               # read, with no stored table to set it beside
