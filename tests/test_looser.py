@@ -284,6 +284,7 @@ THING_CASES = [
     ("ללא גלוטן ולחיטה", {"גלוטן", "חיטה"}),                           # two letters attached
     *[(f"no sugar{mark} soy", {"sugar", "soy"}) for mark in MARKS],
     *[(f"no sugar{mark}soy", {"sugar", "soy"}) for mark in MARKS], ("ללא חלב/סויה", {"חלב", "סויה"}),
+    ("gluten/soy-free", {"gluten", "soy"}),                            # one word is a whole search
     ("no gluten nuts/soy", {"gluten", "nuts", "soy"}), ("ללא סוכר, וניל", {"סוכר"}),
     ("peanut/soy-free bar", {"peanut", "soy"}), ("almonds, sugar free", {"almonds", "sugar"}),
     ("peanut and gluten free", {"peanut", "gluten"}), ("ללא סוכר וקמח-שקדים", {"סוכר", "שקדים"}),

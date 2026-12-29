@@ -343,7 +343,7 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
         joined = 1                       # a joining word half typed, right after what a "without" names
     last, own, how = row[-1] if not joined else ("", False, joined)    # a joining word with nothing after it
     if how or (own and several):
-        found += _on_the_way(last, own and words[-2] in WORDS["there_is_no"])
+        found += _on_the_way(last, own and "".join(words[-2:-1]) in WORDS["there_is_no"])
     return tuple(dict.fromkeys(found))
 
 
