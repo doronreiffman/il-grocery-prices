@@ -603,7 +603,9 @@ function thingsOf(words, named, said, since) {
     if (how === 2) found.push(...beside.filter(([, itsOwn]) => !itsOwn).map(([other]) => other));
   });
   found.push(...row.filter(([, own]) => own || listed).flatMap(([word]) => foodsIn(word)));
-  const [last, own, how] = joined === 0 ? row[row.length - 1] : ["", false, joined];   // a joining word, then nothing
+  const [end, before] = [row[row.length - 1], row[row.length - 2]];
+  if (before?.[1] && !end[1] && LOOSER.also.some((word) => word.startsWith(end[0]))) joined = 1;   // one half typed
+  const [last, own, how] = joined === 0 ? end : ["", false, joined];   // a joining word, then nothing
   if (how > 0 || (own && several)) found.push(...onTheWay(last));
   return Array.from(new Set(found));
 }

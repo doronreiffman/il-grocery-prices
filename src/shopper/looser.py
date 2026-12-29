@@ -35,7 +35,8 @@ word of `also`, "ו" or a mark, not both of which have a "without" of their own:
     חלב או סויה", "ללא סוכר ושקדים". A word the table lacks may be a flavour: "נטול לקטוז וניל".
 A word at the search's end may be half typed. When it is joined, or is a thing after the first, every food whose start
 it begins is ruled out too ("ללא סוכר או ס"); and every food there is, when it is a joining word or a second "without"
-with nothing after it ("ללא סוכר או", "ללא סוכר וללא"), or begins an "added" word. So from the joining word on, no list
+with nothing after it ("ללא סוכר או", "ללא סוכר וללא"), or begins an "added" word. A joining word may be half typed too,
+right after what a "without" names ("ללא סוכר א", "sugar free o"). So from the joining word's first letter on, no list
 shows a food that the next letters rule out.
 
 Who may say "without" (`fits_without`). A thing is known by the starts of its row in the table, in both languages: the
@@ -291,6 +292,8 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
             beside = [row[at - 1], row[after]] if at else [row[after]]
             found += [other for other, its_own, _ in beside if how == 2 and not its_own]
     found += [food for word, own, _ in row if own or listed for food in _foods(word)]
+    if len(row) > 1 and row[-2][1] and not row[-1][1] and any(word.startswith(row[-1][0]) for word in WORDS["also"]):
+        joined = 1                       # a joining word half typed, right after what a "without" names
     last, own, how = row[-1] if not joined else ("", False, joined)    # a joining word with nothing after it
     if how or (own and several):
         found += _on_the_way(last)

@@ -8378,7 +8378,7 @@ MUTATIONS = {
     'what stands before the first "without" read as its list (q104 without)': (SHOP_LOOSER, 'range(max(since - 1, 0), len(words))', 'range(len(words))'),
     'what stands before the first "without" read as its list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (place < since - 1) return;\n', ''),
     'a joining word with nothing after it shown a list (q104 without)': (SHOP_LOOSER, 'row[-1] if not joined else ("", False, joined)', 'row[-1]'),
-    'a joining word with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'joined === 0 ? row[row.length - 1] : ["", false, joined];', 'row[row.length - 1];'),
+    'a joining word with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'joined === 0 ? end : ["", false, joined];', 'end;'),
     'a second thing half typed shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if own and several:\n'),
     'a second thing half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'own && several'),
     'a second thing half typed after its own "without" shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if how:\n'),
@@ -8403,6 +8403,10 @@ MUTATIONS = {
     'a label without cereals read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.things_whole.includes(word)) {\n', '  if (false) {\n'),
     'a label cut at "without fi" read as without fish (q104 without)': (SHOP_LOOSER, 'return run in self.starts and not last', 'return run in self.starts'),
     'a label cut at "without fi" read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (whole) return starts.includes(run) && !last;', 'if (whole) return starts.includes(run);'),
+    'a joining word half typed shown a list (q104 without)': (SHOP_LOOSER, '        joined = 1                       # a', '        pass                             # a'),
+    'a joining word half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'startsWith(end[0]))) joined = 1;', 'startsWith(end[0]))) joined += 0;'),
+    'a letter further on read as a joining word half typed (q104 without)': (SHOP_LOOSER, 'len(row) > 1 and row[-2][1] and not', 'len(row) > 1 and not'),
+    'a letter further on read as a joining word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (before?.[1] && !end[1]', 'if (before && !end[1]'),
     "a miss judged by the search's first thing alone (q104 without)": (NAMES_SCORE, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parsed.parts if part.without]\n'),
 }
 

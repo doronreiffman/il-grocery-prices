@@ -272,6 +272,10 @@ THING_CASES = [
     *[(f"no sugar{joint}", None) for joint in (" or", " nor", " and", ",", " or added", " or ad", " no added")],
     ("gluten free or", None), ("ללא &", None),
     ("ללא סוכר וללא", None), ("no sugar no", None), ("gluten free without", None),        # a second "without" too
+    # so is a joining word half typed, but only right after what a "without" names
+    *[(f"no sugar {half}", None) for half in ("a", "an", "o", "n")], ("ללא סוכר א", None), ("sugar free o", None),
+    ("ללא סוכר אור", {"סוכר"}), ("no sugar vitamin a", {"sugar"}), ("oat a no sugar", {"sugar"}),
+    ("קולה ללא סוכר 1.5 ל", {"סוכר"}),
     ("חלב בלי", set()),
 ]
 
@@ -744,7 +748,7 @@ DRINK_SEARCHES = {
     "ללא סוכר או סויה": ["neither"], "משקה ללא סוכר או סויה": ["neither"], "no sugar or soy": ["neither"],
     "ללא סוכר או שקדים": [], "no sugar or almond": [], "ללא סוכר ושקדים": [], "ללא סוכר ומלח": ["ketchup"],
     "ללא סוכר וניל": ["vanilla"], "ללא סוכר או אורז": [], "ללא סוכר או ס": [], "ללא סוכר או": [], "no sugar or": [],
-    "ללא סוכר וללא": [], "ללא סוכר וללא ס": [], "ללא סוכר וללא סויה": ["neither"],
+    "ללא סוכר וללא": [], "ללא סוכר וללא ס": [], "ללא סוכר וללא סויה": ["neither"], "ללא סוכר א": [],
     "sugar free and gluten free almond": ["and"],
 }
 DRINK_TODAYS = ("אורז או", "או", "or", "organic", "משקה או", "drink or", "אורגני")      # no "without": starts, as ever
@@ -823,7 +827,8 @@ def test_a_second_food_is_ruled_out_too():
     """The premise: each of these finds the drink with the food before it is judged."""
     for typed, name in (("ללא סוכר או סויה", "soy"), ("no sugar or soy", "soy"), ("ללא סוכר או שקדים", "almond"),
                         ("no sugar or almond", "almond"), ("ללא סוכר ושקדים", "chocolate almond"),
-                        ("ללא סוכר או ס", "soy"), ("ללא סוכר או", "soy"), ("no sugar or", "almond")):
+                        ("ללא סוכר או ס", "soy"), ("ללא סוכר או", "soy"), ("no sugar or", "almond"),
+                        ("ללא סוכר א", "soy")):
         assert name in _found_today(DRINKS, typed), typed
     _is_shown(DRINKS, DRINK_SEARCHES)
 
