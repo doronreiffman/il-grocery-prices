@@ -16,7 +16,7 @@ The chains' files are kept as published. The tables made from them hold what the
 
 The first was done with a script edited by hand for its chains and dates, which had the morning's own code in AWS read the days again and replace the stored tables. Nothing showed beforehand which prices and deals would change.
 
-This tool is that missing look beforehand. It does not replace the stored tables: when the owner decides to, that is still done by hand in AWS, with the code deployed there. So the report says what a rebuild in AWS would write only when this checkout is at the deployed commit.
+This tool is that missing look beforehand. It does not replace the stored tables: when the owner decides to, that is still done by hand in AWS, with the code deployed there. So the report says what a rebuild in AWS would write only when this checkout's `src/` is the deployed commit's.
 
 **Why Airflow, and not a loop in a script.** A loop would do the job. Airflow is used because running the same steps for many past days, seeing which day failed at which step, and running only that one again is what it is made for, and because data engineering jobs ask for it. It is not used for the live mornings: they are timed runs in AWS that work with no computer at home switched on, and an Airflow there would cost from about $28 a month for doing the same.
 
@@ -80,7 +80,7 @@ No stored table to compare with: none.
 - Promotions that could not be read when the stored table was made get a line of their own ("Promotions not read in the stored table: 24 December (Rami Levy)."), printed only when there is such a day: the sales that come back there are not a change of the code.
 - When a day in the table is before 21 November 2026, a line under it says: "No deal is counted before 21 November 2026, for want of 20 days of records, so a change on such a day can show only in later days."
 - When no day read has a stored table, the third line says "Nothing could be compared: no day read has a stored table."
-- "No files that day" names each chain skipped, and says of its stored table that it stays in place, or that there is none ("no stored table either"). Such a day still counts among the days read.
+- "No files that day" names each chain skipped, and says of its stored table that it stays in place, or that there is none ("no stored table either"). The day still counts in "Rebuilt N days"; the chain's store types are not among the store-type days read.
 - A line under "Not the same files or store list" means the difference on that day is not the code's alone.
 
 ## What it must never do
