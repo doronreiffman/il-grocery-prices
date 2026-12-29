@@ -55,7 +55,7 @@ FISH = "דג"                                              # avoided as a whole 
 MISSPELLED = ("בטנים", "שמשום", "שומשם", "לקטז", "שבולת", "גולטן", "פאקן", "כסמין", "קוקס", "חיטת", "shugar", "tahina",
               "דגי", "פסטוק", "פסטוקי", "פסטוקים", "אגז", "אגזי", "אגזים", "בצים", "קוסמין", "קופאין")
 AVOIDED = (*(word for hebrew, names, _ in THINGS for word in (hebrew, *names)), *FOODS, *MISSPELLED)
-# Foods ruled out only when a list holds them: their ordinary searches keep their near matches.
+# Foods ruled out only in a list and before "free": their ordinary searches keep their near matches.
 DAIRY = ("חמאה", "חמאת", "גבינה", "גבינת", "גבינות", "שמנת", "שמנית", "יוגורט", "יוגורטים", "יוגרט", "butter", "cheese",
          "cream", "yogurt", "yoghurt")
 DIET = ("טבעוני", "טיבעוני", "צמחוני", "צמחי", "כשר", "פסח", "חלאל", "פרווה", "פרוה", "פארווה", "צליאק", "אלרגיים",
@@ -160,7 +160,8 @@ PART_CASES = [
     ("eggs free ranges", [_without("eggs"), _word("ranges")], True),               # no start of "range"
     ("free range eggs", [_word("free"), _word("range"), _word("eggs")], True),
     ("eggs free range", [_word("eggs"), _word("free"), _word("range")], True),
-    ("eggs free ra", [_word("eggs"), _word("free"), _word("ra")], True),
+    ("eggs free ra", [_without("eggs"), _word("ra")], True),                       # not before the word is whole
+    ("gluten free ra bar", [_without("gluten"), _word("ra"), _word("bar")], True),
     ("חטיף free בוטנים", [_word("חטיף"), _word("free"), _word("בוטנים", "וטנים")], True),
     ("-free", [_word("-free")], True),
     ("500 ml free", [_size("500 ml", "500ml"), _word("free")], True),              # a size is no thing
@@ -168,23 +169,29 @@ PART_CASES = [
     ("gluten של free", [_word("gluten"), _word("free")], True),                    # not just after it
     ("gluten free free", [_without("gluten"), _word("free")], True),
     # after a Hebrew word, when it names a food to avoid
-    *[(f"חטיף {word} FREE", [_word("חטיף"), _without(word)], True) for word in (*AVOIDED, FISH) if not word.isascii()],
+    *[(f"חטיף {word} FREE", [_word("חטיף"), _without(word)], True)
+      for word in (*AVOIDED, FISH, *DAIRY) if not word.isascii()],
     ("חטיף לבוטנים free תמר", [_word("חטיף"), _without("לבוטנים"), _word("תמר")], True),
     *[(f"חטיף {word} free", [_word("חטיף"), _word(word), _word("free")], True)     # any other word leaves it a brand
-      for word in ("שוקולד", "תמרים", "סוכריות", "חלבון", "פסטו", "אגזמה", "חמאה", "גבינה")],
-    ("eggs, free", [_without("eggs,")], False),
+      for word in ("שוקולד", "תמרים", "סוכריות", "חלבון", "פסטו", "אגזמה", "שמן")],
+    ("eggs, free", [_without("eggs,")], False), ("eggs, free r", [_without("eggs,"), _word("r")], False),
+    ("eggs, free range", [_word("eggs,"), _word("free"), _word("range")], True),
     ("ביצים free range", [_word("ביצים", "יצים"), _word("free"), _word("range")], True),
-    ("ביצים free rang", [_without("ביצים"), _word("rang")], True),                 # "range" whole, here
+    ("ביצים free rang", [_without("ביצים"), _word("rang")], True),
     ("ביצים free of", [_without("ביצים"), _word("of")], True),
-    # butter, cheese, cream and yogurt before it when a list has them
-    ("גלוטן וחמאה free", [_word("גלוטן"), _without("וחמאה")], True),
     ("גלוטן ו חמאה free", [_word("גלוטן"), _word("ו"), _without("חמאה")], False),
-    ("גלוטן או חמאה free", [_word("גלוטן"), _word("או"), _without("חמאה")], False),
-    ("גלוטן, חמאה free", [_word("גלוטן,"), _without("חמאה")], False),
-    ("גלוטן חמאה free", [_word("גלוטן"), _word("חמאה"), _word("free")], True),
-    ("גלוטן free חמאה free", [_without("גלוטן"), _without("חמאה")], True),        # or when "without" stands before it
-    ("ללא סוכר חמאה free", [_without("סוכר"), _without("חמאה")], True),
-    ("חמאה free ושמן", [_word("חמאה"), _word("free"), _word("ושמן", "שמן")], True),           # none before it
+    ("גלוטן חמאה free", [_word("גלוטן"), _without("חמאה")], True),
+    ("גלוטן free חמאה free", [_without("גלוטן"), _without("חמאה")], True),
+    ("חמאה, free", [_without("חמאה,")], False),
+    # "fre", the last word, after a food to avoid
+    *[(f"snack {word} fre", [_word("snack"), _without(word)], True) for word in (*AVOIDED, FISH, *DAIRY)],
+    ("eggs, fre", [_without("eggs,")], False), ("sugar free milk fre", [_without("sugar"), _without("milk")], True),
+    *[(f"{word} {half}", [_word(word), _word(half)], True)
+      for word, half in (("chicken", "fre"), ("שוקולד", "fre"), ("eggplant", "fre"), ("peanut", "fr"), ("peanut", "f"),
+                         ("peanut", "fres"))],
+    ("peanut fre bar", [_word("peanut"), _word("fre"), _word("bar")], True),       # a word follows: it is whole
+    ("fre", [_word("fre")], True), ("peanut של fre", [_word("peanut"), _word("fre")], True),
+    ("500 ml fre", [_size("500 ml", "500ml"), _word("fre")], True),
     # "there is no", in a search
     *[(f"חטיף {no} {inside}בוטנים", [_word("חטיף"), _without("בוטנים")], True)
       for no in THERE_IS_NO for inside in ("", *(f"{word} " for word in INSIDE))],
@@ -323,10 +330,24 @@ THING_CASES = [
     *[(f"no sugar {half}", None) for half in ("a", "an", "o", "n")], ("ללא סוכר א", None), ("sugar free o", None),
     ("ללא סוכר אור", {"סוכר"}), ("no sugar vitamin a", {"sugar"}), ("oat a no sugar", {"sugar"}),
     ("קולה ללא סוכר 1.5 ל", {"סוכר"}),
+    # so is a second "without" half typed, wherever it stands
+    *[(f"ללא סוכר רך {half}", None) for half in dict.fromkeys(
+        word[:end] for word in (*BEFORE_HEBREW, *BEFORE_ENGLISH, *THERE_IS_NO) for end in range(1, len(word) + 1))],
+    ("sugar free with", None), ("sugar free chocolate witho", None), ("no sugar with", None), ("ללא סוכר בל", None),
+    ("ללא סוכר נט", None), ("ללא סוכר שוקולד לל", None), ("sugar-free chocolate w", None), ("אין סוכר רך אי", None),
+    ("no sugar, witho", None), ("no sugar and witho", None), ("ללא סוכר ו בל", None), ("ללא סוכר או בל", None),
+    ("chocolate with", set()), ("sugar free with jam", {"sugar"}), ("sugar free with j", {"sugar"}),
+    ("sugar free with n", None),                                       # "with no" may come
+    ("ללא סוכר בלו", {"סוכר"}), ("no sugar wine", {"sugar"}), ("sugar free nothing", {"sugar"}),
+    ("sugar free with cocoa", {"sugar"}), ("ללא סוכר בל קקאו", {"סוכר"}),       # a word follows: it is whole
+    ("no sugar 2 l", {"sugar"}), ("ללא סוכר חצי ל", {"סוכר"}),         # a litre
     ("חלב בלי", set()),
     # "free" after a Hebrew food
     ("בוטנים free", {"בוטנים"}), ("חטיף ושקדים free", {"ושקדים", "שקדים"}), ("שוקולד free", set()),
-    ("חמאה free", set()), ("eggs, free", {"eggs"}), ("גלוטן ושקדים free", {"גלוטן", "ושקדים", "שקדים"}),
+    ("חמאה free", {"חמאה"}), ("eggs, free", {"eggs"}), ("eggs, free r", {"eggs"}),
+    ("egg free r", {"egg"}), ("egg free range", set()), ("egg fre", {"egg"}),
+    ("butter and gluten fre", {"butter", "gluten"}),
+    ("גלוטן ושקדים free", {"גלוטן", "ושקדים", "שקדים"}),
     ("גלוטן ו חמאה free", {"גלוטן", "חמאה"}), ("גלוטן וחמאה free", {"גלוטן", "וחמאה", "חמאה"}),
     # "there is no"
     ("אין בוטנים", {"בוטנים"}), ("אין בו בוטנים", {"בוטנים"}), ("אול אין בוטנים", set()),
@@ -337,12 +358,30 @@ THING_CASES = [
     ("אין סוכר אין ב", None), ("אין ב", {"ב"}), ("אין בו", {"בו"}),    # the first thing alone is read as before
     ("ללא סוכר אין בו ש", {"סוכר", "ש", *_on_the_way("ש")}),
     ("ללא סוכר וללא בו", {"סוכר", "בו", *_on_the_way("בו")}),
-    ("ללא סוכר אול אין ב", {"סוכר"}), ("ללא סוכר אול אין וב", {"סוכר", *_on_the_way("ב")}),
+    ("ללא סוכר אול אין ק", {"סוכר"}), ("ללא סוכר אול אין ובה", {"סוכר"}),
     # butter, cheese, cream and yogurt, in a list
     *[(f"ללא מלח {joined}{word} רך", {"מלח", word}) for word in DAIRY for joined in ("ו", "ו ")],
     *[(f"ללא מלח {word} רך", {"מלח"}) for word in DAIRY],              # a flavour, as any food nothing joins
     ("ללא סוכר, חמאה או סויה", {"סוכר", "חמאה", "סויה"}), ("ללא סוכר גבינה ודבש", {"סוכר", "גבינה"}),
     ("חמאה ושמנת ללא סוכר", {"סוכר"}), ("cream and sugar free", {"cream", "sugar"}),
+    # but a comma alone between one and the "free" after it leaves it what the shopper wants
+    *[(f"{word} cookies{mark} gluten free", {"gluten"}) for word in ("butter", "חמאה", "גבינה") for mark in MARKS],
+    ("butter, gluten free", {"gluten"}), ("butter cookies, gluten-free", {"gluten"}),
+    ("Carmit mini butter cookies, gluten free", {"gluten"}),
+    ("Crunchy nougat cream filled cereal, gluten free", {"gluten"}),
+    ("עוגיות חמאה, גלוטן free", {"גלוטן"}), ("butter/cream cookies, gluten free", {"gluten"}),
+    ("butter cookies, gluten free and sugar free", {"gluten", "sugar"}),
+    ("cookies and cream, gluten free", {"gluten"}),
+    ("cheese snack, no sugar and gluten free", {"sugar", "gluten"}),
+    ("butter cookies gluten free and nuts bar", {"gluten", "nuts"}),
+    *[(f"butter, milk {joint} gluten free", {"butter", "milk", "gluten"}) for joint in ("and", "or", "nor", "ו", "או")],
+    ("butter, honey and gluten free", {"butter", "gluten"}), ("butter and honey, gluten free", {"butter", "gluten"}),
+    ("חמאה, חלב וגלוטן free", {"חמאה", "חלב", "וגלוטן", "גלוטן"}), ("butter, and gluten free", {"butter", "gluten"}),
+    ("almond cookies, gluten free", {"almond", "gluten"}),             # a food to avoid counts, whatever joins it
+    ("butter almond cookies, gluten free", {"almond", "gluten"}),
+    ("gluten free , butter bar", {"gluten", "butter"}),                # and all four after the first "without"
+    ("sugar free butter cookies, gluten free", {"sugar", "butter", "gluten"}),
+    ("no sugar, butter cookies, gluten free", {"sugar", "butter", "gluten"}), ("ללא סוכר, חמאה רכה", {"סוכר", "חמאה"}),
     ("no sugar and sour cream chips", {"sugar", "cream"}), ("no sugar and ice cream bar", {"sugar", "cream"}),
     ("no sugar and cream cheese dip", {"sugar", "cream", "cheese"}),
     ("no sugar and peanut butter bar", {"sugar", "peanut", "butter"}),
@@ -859,18 +898,25 @@ ALL_IN = _shelf({
 ALL_IN_WITHOUT = ("אין בוטנים", "אין בו בוטנים", "אין בהם בוטנים", "ואין בוטנים", "חטיף אין בו בוטנים")
 ALL_IN_SEARCHES = {**dict.fromkeys(ALL_IN_WITHOUT, ["without"]), "אול אין": ["peanut", "vanilla"],
                    "אול אין בוטנים": ["peanut"], "all in": ["peanut", "vanilla"], "all in peanut": ["peanut"],
-                   "קליק אין בוטנים": ["klik"], "אול אין אין בוטנים": []}
+                   "קליק אין בוטנים": ["klik"], "אול אין אין בוטנים": [],
+                   "אין ב": []}                                # no word file to read: today's, which do not fit, go
 FREE_BRAND = _shelf({
     "peanut": _product("חט.בוטן+שקד+מלח FREE", "חטיפי FREE תמר+בוטנים", shown="Free date and peanut snack bars"),
     "chocolate": _product("קורני FREE שוקולד חלב", shown="Corny Free milk chocolate cereal bars"),
     "eggs": _product("ביצים חופש", shown="Free range eggs"),
     "cheese": _product("בורקס גבינה ללא גלוטן וטעים", shown="Gluten free cheese bourekas"),
     "without": _product("חטיף תמרים ללא בוטנים 40", shown="Date snack, peanut free"),
+    "raisins": _product("עוגיות צימוקים ללא גלוטן", shown="Gluten free raisin cookies with cocoa"),
 })
-FREE_BRAND_SEARCHES = {"בוטנים free": ["without"], "חטיף בוטנים FREE": ["without"], "חלב free": [], "שקד free": [],
+FREE_BRAND_SEARCHES = {"בוטנים free": ["without"], "בוטנים fre": ["without"], "peanut fre": ["without"],
+                       "גבינה fre": [], "עוגיות צימוקים חמאה fre": [], "חטיף בוטנים FREE": ["without"],
+                        "חלב free": [], "שקד free": [],
                        "ביצים free": [], "eggs, free": [], "ביצים free range": ["eggs"], "שוקולד free": ["chocolate"],
+                       "egg free r": [], "egg free rang": [], "egg free range": ["eggs"],
+                       "gluten free ra": ["raisins"], "gluten free with": [], "gluten free cookies witho": [],
+                       "gluten free with c": ["raisins"], "ללא גלוטן ב": [], "ללא גלוטן בור": ["cheese"],
                        "גלוטן וגבינה free": [], "גלוטן ו גבינה free": [], "גלוטן free גבינה free": [],
-                       "גבינה free": ["cheese"]}
+                       "גבינה free": []}
 BUTTER = _shelf({
     "candy": _product('סוכריות חמאה לל"ס 80 ורטר', "סוכריות ללא סוכר", shown="Sugar-free butter candies"),
     "yogurt": _product("יוגורט וניל ללא סוכר", shown="Sugar free yogurt and vanilla"),
@@ -879,6 +925,12 @@ BUTTER = _shelf({
 BUTTER_SEARCHES = {"ללא סוכר ו חמאה": ["neither"], "ללא סוכר חמאה": ["neither", "candy"], "ללא סוכר ו יוגורט": [],
                    "sugar free and yogurt": [], "ללא סוכר ו": [], "יוגורט ללא סוכר": ["yogurt"],
                    "no sugar and butter": ["neither"], "ללא סוכר ו חמ": []}
+ONE_LETTER = _shelf({
+    "milk": _product("חטיף חלב ללא סוכר 2 ג"),
+    "without": _product("חטיף ללא חלב 2 ג"),
+    "brand": _product("לחם E-FREEכוסמין 4"),                # "free" is no word of its own here, so nothing vouches
+})
+ONE_LETTER_SEARCHES = ("ללא ח", "ללא ח 2 ג")                # words of one letter pick no file
 CHOCOLATE = _shelf({
     "soy": _product("שוקולד חלב סויה ללא חלב"),            # first by the words "שוקולד חלב", second by the search
     "berry": _product("שוקולד ללא חלב תות"),
@@ -946,16 +998,31 @@ def test_free_in_a_hebrew_name_is_a_brand():
 
 def test_there_is_no_says_without_and_a_brand_keeps_its_name():
     """The premise: "All In" is "אול אין" on its labels, so a plain search for "אין בוטנים" finds its peanut bar."""
-    assert _found_today(ALL_IN, "אין בוטנים") == ["peanut", "klik"]
+    assert _found_today(ALL_IN, "אין בוטנים") == ["peanut", "klik"] == _found_today(ALL_IN, "אין ב")
     _is_shown(ALL_IN, ALL_IN_SEARCHES)
 
 
 def test_free_after_a_hebrew_food_says_without():
     """The premise: a plain search for each finds the brand's bar, or the eggs."""
     for typed, name in (("בוטנים free", "peanut"), ("חלב free", "chocolate"), ("ביצים free", "eggs"),
-                        ("גלוטן ו גבינה free", "cheese"), ("שקד free", "peanut")):
+                        ("גלוטן ו גבינה free", "cheese"), ("שקד free", "peanut"), ("גבינה free", "cheese"),
+                        ("בוטנים fre", "peanut"), ("גבינה fre", "cheese"), ("egg free r", "eggs"),
+                        ("gluten free with", "raisins"), ("ללא גלוטן ב", "cheese")):
         assert name in _found_today(FREE_BRAND, typed), typed
     _is_shown(FREE_BRAND, FREE_BRAND_SEARCHES)
+
+
+def test_a_without_search_of_one_letter_judges_todays_list():
+    """No word of two letters to look up, or only a size no product has: no word file is read, and today's products are
+    judged by the names today shows."""
+    for typed in ONE_LETTER_SEARCHES:
+        today = ONE_LETTER.today(typed)
+        assert _found_today(ONE_LETTER, typed) == ["milk", "without"], typed
+        answer = ONE_LETTER.ask(typed)
+        assert ONE_LETTER.shown(answer) == ["without"] and not answer.flagged, typed
+        assert set(answer.read) <= {*lookup(ONE_LETTER.built.get, typed, today).read, MANIFEST}, typed
+    assert ONE_LETTER.shown(ONE_LETTER.ask("ח")) == ["milk", "without"]       # with no "without", today's stands,
+    assert ONE_LETTER.shown(ONE_LETTER.ask("e-free")) == ["brand"]            # and so it does for a brand of one letter
 
 
 def test_butter_and_the_like_are_ruled_out_in_a_list():
@@ -1543,6 +1610,7 @@ def asked():
     shelves = ((PANTRY, (*PANTRY_SEARCHES, *PANTRY_TODAYS)), (SNACKS, SNACK_SEARCHES), (CHOCOLATE, CHOCOLATE_SEARCHES),
                (DRINKS, (*DRINK_SEARCHES, *DRINK_TODAYS)), (PISTACHIO, PISTACHIO_SEARCHES),
                (ALL_IN, ALL_IN_SEARCHES), (FREE_BRAND, FREE_BRAND_SEARCHES), (BUTTER, BUTTER_SEARCHES),
+               (ONE_LETTER, (*ONE_LETTER_SEARCHES, "ח", "e-free")),
                (JAMS, JAM_SEARCHES), (BREAD, BREAD_SEARCHES), (MILK, MILK_SEARCHES), (HELD, HELD_SEARCHES),
                (INSIDE, INSIDE_SEARCHES), (FULL, (FULL_SEARCH,)), (BAGS, (*BAG_SEARCHES, *BAGS_NONE, *BAGS_DIET)),
                (BAGS, ("ice tub", "chocolate ice tub")), (WATER, WATER_SEARCHES), (CANDLES, (CANDLE_SEARCH,)),

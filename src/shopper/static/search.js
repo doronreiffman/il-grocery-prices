@@ -527,6 +527,7 @@ const LAST_ENOUGH = 3;     // the letters a short form needs to say it as a name
 const NEAR = 10;           // the near matches shown, at most
 const NEAR_PARTS = 3;      // the parts a search needs to have any
 const FREE = "-free";
+const HALF_FREE = "fre";   // as a search's last word
 
 function lengthOf(text) {   // in code points, as Python counts
   return Array.from(text).length;
@@ -600,13 +601,11 @@ function namedAt(words, at) {   // the place of the thing a "without" names: pas
   return thing;
 }
 
-// Whether the "free" at a place says "without" of the word before it; second: whether the search says it before that.
-function isFree(words, at, second) {
-  const word = words[at - 1];
-  const after = words[at + 1] ?? "";
-  if (/^[a-z0-9-]+$/.test(word)) return after === "" || !"range".startsWith(after);
-  const starts = second || words.slice(0, at).some(isSecond) ? LISTED : AVOIDED;
-  return after !== "range" && foodsIn(word, starts).length > 0;
+// Whether the word at a place is "free", or "fre" half typed, and says "without" of the word before it.
+function isFree(words, at) {
+  const food = foodsIn(words[at - 1], LISTED).length > 0;
+  if (words[at] === HALF_FREE) return food && at === words.length - 1;
+  return words[at] === "free" && words[at + 1] !== "range" && (food || /^[a-z0-9-]+$/.test(words[at - 1]));
 }
 
 // The foods a search's last word may become: all, for "", on the way to "added" and, with inside (right after "there is
@@ -621,22 +620,23 @@ function onTheWay(word, inside) {
 
 // What a product must be without: each thing a "without" names (named, by its place; said holds the places of the words
 // that say it) and, where words are joined and not both have a "without" of their own, what the list may rule out
-// besides: the word on each side of an "or", every food the table knows, and each food a last word may become.
-function thingsOf(words, named, said, since) {
+// besides: the word on each side of an "or", every food the table knows, and each food a last word may become. ordinary
+// is whether the last word is one that partsOf's other rules leave.
+function thingsOf(words, named, said, since, ordinary) {
   const pieces = Array.from(named.values(), (thing) => [thing, thing.split(MARK).filter((piece) => piece !== "")]);
   const found = pieces.flatMap(([thing, parts]) => (parts.length > 0 ? parts : [thing]));
   const several = found.length > 1;
-  const row = [];   // each word, whether a "without" is its own, and how it is joined: 0 not, 1 by "and", 2 by "or"
+  const row = [];   // each word, whether a "without" is its own, and how joined: 0 not, 1 by a mark, 2 "and", 3 "or"
   let joined = 0;
   words.forEach((word, place) => {
     if (place < since - 1) return;
     const own = named.has(place) || said.has(place);
-    if (isAttached(word)) joined = Math.max(joined, 1);
+    if (isAttached(word)) joined = Math.max(joined, 2);
     (named.has(place) ? named.get(place) : word).split(MARK).forEach((piece, number) => {
       if (number > 0) joined = Math.max(joined, 1);
       if (!own && (LOOSER.also.includes(piece) || piece === LOOSER.vav ||
           (WITHOUT.includes(piece) && !inName(words, place)))) {
-        joined = Math.max(joined, EITHER.includes(piece) ? 2 : 1);
+        joined = Math.max(joined, EITHER.includes(piece) ? 3 : 2);
       } else if (piece !== "") {
         row.push([piece, own, joined]);
         joined = 0;
@@ -649,11 +649,18 @@ function thingsOf(words, named, said, since) {
     listed = true;
     const after = LOOSER.added.includes(word) && at + 1 < row.length ? at + 1 : at;
     const beside = at > 0 ? [row[at - 1], row[after]] : [row[after]];
-    if (how === 2) found.push(...beside.filter(([, itsOwn]) => !itsOwn).map(([other]) => other));
+    if (how === 3) found.push(...beside.filter(([, itsOwn]) => !itsOwn).map(([other]) => other));
   });
-  found.push(...row.filter(([, own]) => own || listed).flatMap(([word]) => foodsIn(word, LISTED)));
+  const first = row.findIndex(([, own]) => own);
+  row.forEach(([word, own], at) => {   // butter cookies, with a mark at most before the first "without", are wanted
+    const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2);
+    if (own || listed) found.push(...foodsIn(word, wanted ? AVOIDED : LISTED));
+  });
   const [end, before] = [row[row.length - 1], row[row.length - 2]];
-  if (before?.[1] && !end[1] && LOOSER.also.some((word) => word.startsWith(end[0]))) joined = 1;   // one half typed
+  if (ordinary && end && !end[1] && !inName(words, words.length - 1) &&
+      WITHOUT.concat(before?.[1] ? LOOSER.also : []).some((word) => word.startsWith(end[0]))) {
+    joined = 1;   // a "without" half typed or, right after what one names, a joining word
+  }
   const [last, own, how] = joined === 0 ? end : ["", false, joined];   // a joining word, then nothing
   if (how > 0 || (own && several)) {
     found.push(...onTheWay(last, own && LOOSER.there_is_no.includes(words[words.length - 2])));
@@ -682,7 +689,7 @@ function partsOf(words) {
       for (let place = at; place < thing; place += 1) said.add(place);
       since = Math.min(since, thing + 1);
       at = thing + 1;
-    } else if (word === "free" && ordinaryAt === at - 1 && isFree(words, at, things.size > 0)) {
+    } else if (ordinaryAt === at - 1 && isFree(words, at)) {
       said.add(at);
       parts[parts.length - 1] = without(at - 1, words[at - 1]);
       since = 0;
@@ -705,7 +712,8 @@ function partsOf(words) {
   }
   const second = words.some((word, place) =>
     (things.has(place) ? isSeveral(word) : place >= since && isSecond(word)));
-  return { parts, adds: !second, things: things.size > 0 ? thingsOf(words, things, said, since) : [] };
+  const ordinary = ordinaryAt === words.length - 1;
+  return { parts, adds: !second, things: things.size > 0 ? thingsOf(words, things, said, since, ordinary) : [] };
 }
 
 function runsOf(name) {   // a normalised name's runs of letters and runs of digits, in order
@@ -901,15 +909,16 @@ async function looserFor(get, quietGet, query, today, todayRead) {
   const filed = parts.flatMap(({ forms }) => forms.flat());
   if (found.shown.length > 0 && things.length === 0) return answer();
   if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add
-  if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();
+  if (parts.every((part) => part.size)) return answer();
   const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
   const judged = (held) => found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
-  // what is left when a file cannot be had, or holds a start's first 50 and no more
+  // what is left when there is no file to read, or it cannot be had, or holds a start's first 50 and no more
   const failed = () => (things.length > 0 ? answer(judged(new Map()), false) : answer());
+  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"
   const manifest = await load(WORD_MANIFEST);
   if (!canWalk(manifest, filed)) return failed();
   const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
-  if (picked === null) return answer();
+  if (picked === null) return failed();
   const firstOnly = picked.some(({ kind, count }) => kind === "start" && count > WORD_TOP);
   if (firstOnly && things.length > 0) return failed();
   const held = await entriesOf(load, picked);
@@ -926,7 +935,8 @@ async function looserFor(get, quietGet, query, today, todayRead) {
     matched.set(entry[0], words);
     others.push([stepIn(words.join(" "), words, entry), entry]);
   }
-  if (matched.size === 0 && !firstOnly && todayRead && parts.length >= NEAR_PARTS && takesNear(typed)) {
+  if (matched.size === 0 && !firstOnly && things.length === 0 && todayRead && parts.length >= NEAR_PARTS &&
+      takesNear(typed)) {
     const near = await nearOf(load, manifest, parts);
     return answer(near.map(([entry]) => entry), false,
       Object.fromEntries(near.map(([[code], words]) => [code, words])), near.length > 0);
