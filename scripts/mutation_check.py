@@ -883,6 +883,12 @@ _HISTORY_REGISTRY = (
 _HISTORY_END = ('    seconds["history"] = time.perf_counter() - started\n'
                 '    log.info(STEP_LINE, "history", seconds["history"])\n    take(readings, "history", memory, log)\n')
 
+# A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+# The forecasts' target stays when the price goes: the runner stops at a target's first failing test (-x), and other
+# tests of the file fail first under this break, so this target names the one test its entry proves.
+ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
+    "tests/test_items.py::test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule"])
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -2081,7 +2087,7 @@ MUTATIONS = {
     'store prices from another view than the one named (q22 promotions table)': (RULES_FOR_SHOP_PROMOS, 'count(*) AS codes FROM {rows}{where}', 'count(*) AS codes FROM rows{where}'),
     # shopper: the day's items table, a row per column and product, and the reader's input (q22 items, P1, P2)
     'internal codes get a row (q22 P1)': (SHOP_ITEMS, '        WHERE r.gs1\n', '        WHERE true\n'),
-    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
+    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, more, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, more, counts)'),
     'wide at a third (q22 P1)': (RULES_FOR_SHOP_ITEMS, '    return listing * 2 >= with_file', '    return listing * 3 >= with_file'),
     "the median over the chain's stores, not the column's (q22 P2)": (SHOP_ITEMS, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     'placeholders kept in the median (q22 P2)': (RULES_FOR_SHOP_ITEMS, 'p.price > 0.01', 'p.price >= 0.01'),
@@ -8325,6 +8331,56 @@ MUTATIONS = {
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
+    # A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+    "a deal of two sides read as the price of one (q101 rule)": (
+        SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a condition held only when it names the same product (q101 rule)": (
+        SHOP_ITEMS, 'structs = [_struct(slug, link, listed, more) for link in shown]',
+        'structs = [_struct(slug, link, listed, more if any(\n'
+        '        other["kind"] is None for other in by_promotion[link["promotion_id"]]) else frozenset()) for link in shown]'),
+    "the all-zero code taken for a product (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE reward_type = '0'\n"),
+    "a condition under 1 taken as one (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 0'),
+    "a condition that asks for exactly 1 let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 1'),
+    "a condition whose quantity does not read let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1',
+        '(asked := number(quantity)) is not None and asked >= 1'),
+    "a condition under a chain's own code never seen (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE gs1 AND reward_type = '0' AND ltrim(code, '0') <> ''\n"),
+    "a priced link taken for a condition (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE ltrim(code, '0') <> ''\n"),
+    "a condition at one store type held at every other (q101 rule)": (
+        SHOP_ITEMS, '(link["column"], link["promotion_id"]) in more', 'link["promotion_id"] in {pair[1] for pair in more}'),
+    "a two-sided deal off sale with its price (q101 rule)": (
+        SHOP_ITEMS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal off sale moves the forecasts (q101 rule)": (
+        ITEMS_FOR_TWO_SIDED_FORECASTS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal's kind dropped with its price (q101 rule)": (
+        SHOP_ITEMS, '"kind": link["kind"],\n',
+        '"kind": None if (link["column"], link["promotion_id"]) in more else link["kind"],\n'),
+    "the condition side's own item given the reason (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]', '    if (link["column"]'),
+    "a two-sided deal left valid (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'high=None, valid=False, why=', 'high=None, why='),
+    "a two-sided deal's price kept (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, low'),
+    "a two-sided deal's range kept (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'price=None, low=None, high=None, valid=False', 'price=None, valid=False'),
+    "a two-sided deal's quantity dropped with its price (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, buy=_ONE, price=None, low'),
+    "a percent off that asks for two read as the price of one (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if False:'),
+    "a percent off that asks for one not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and asked is not None and asked >= 1:'),
+    "a weighed percent off held to one kilogram (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if asked is not None and asked > 1:'),
+    "a percent off whose quantity does not read not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and (asked is None or asked > 1):'),
 }
 
 

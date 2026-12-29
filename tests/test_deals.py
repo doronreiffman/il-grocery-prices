@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, to_agora
+from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, needs_more, to_agora
 from shopper.promofile import PromotionFormatChanged, Tally, read_promotions
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -59,6 +59,35 @@ def test_a_drifting_rate_is_price_not_read():
     assert deal("ramilevy", item, Decimal("10.00"), _same("7.50")) == Deal(   # 10.00 x 0.7468 = 7.47
         Fraction("7.50"), "unit", ONE, Decimal("7.50"), Decimal("7.50"), False, "the rate and the price disagree")
     assert deal("ramilevy", {**item, "DiscountRate": "25.00"}, Decimal("10.00"), _same("7.50")).valid
+
+
+def test_a_percent_off_that_asks_for_more_than_one_is_no_price_of_one():
+    # Rami Levy's "the second at half" on 8410376044393 (promotion 0001424319): one percent-off link that asks for 2,
+    # with no condition side (q101, docs/two-sided-deals.md, the rule's second test)
+    item = _item(CARREFOUR, "900002", MinQty="2")
+    unread = Deal(None, "unit", ONE, None, None, False, "needs more than one item")
+    assert deal("carrefour", item, Decimal("5.50"), _same("4.40")) == unread
+    assert deal("carrefour", item, Decimal("5.50")) == unread             # nor the link's own price
+    assert deal("carrefour", {**item, "MinQty": "1.01"}, Decimal("5.50"), _same("4.40")) == unread
+    read = Deal(Fraction("4.40"), "unit", ONE, Decimal("4.40"), Decimal("4.40"), True, None)
+    for minimum in ("1", "1.00", "0.5", "", "-"):   # one, less, or no number: nothing says it asks for more than one
+        assert deal("carrefour", {**item, "MinQty": minimum}, Decimal("5.50"), _same("4.40")) == read, minimum
+
+
+def test_a_weighed_percent_off_keeps_its_kilogram_price_whatever_it_asks():
+    # by weight the quantity is kilograms, a least weight and no second item (q101)
+    item = _item(CARREFOUR, "900002", bIsWeighted="1", MinQty="2")
+    assert deal("carrefour", item, Decimal("5.50"), _same("4.40")) == Deal(
+        Fraction("4.40"), "kg", ONE, Decimal("4.40"), Decimal("4.40"), True, None)
+
+
+def test_a_deal_that_needs_another_item_keeps_only_what_is_not_its_price():
+    percent = deal("carrefour", _item(CARREFOUR, "900002"), Decimal("5.50"),
+                   StorePrices(Decimal("4.40"), Decimal("4.30"), Decimal("4.50")))
+    assert (percent.valid, percent.low, percent.high) == (True, Decimal("4.30"), Decimal("4.50"))
+    assert needs_more(percent) == Deal(None, "unit", ONE, None, None, False, "needs more than one item")
+    six_for = deal("ramilevy", _item(RAMI_LEVY, "900001"), Decimal("2.00"))   # 6 for 8.72: the 6 stays
+    assert needs_more(six_for) == Deal(None, "unit", Decimal(6), None, None, False, "needs more than one item")
 
 
 def test_n_for_m_is_m_over_n():
