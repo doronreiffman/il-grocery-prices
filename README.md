@@ -137,6 +137,12 @@ graph LR
 
 The extraction itself is not in dbt. dbt runs SQL over tables, and the extraction is mostly something else: it reads XML in two layouts, each arriving as a gzip, a ZIP or plain XML; decides from each chain's store list which stores count; and prices a promotion in exact fractions against the chain's own per-kilogram figure. Measured in this layer: the basket's prices, worked from the prices table alone, match the published ones at four chains (1,664 of 1,664 figures over 13 days). At Shufersal 344 of 416 agree. 40 miss by one store: the store list puts that store in a sub-chain the basket leaves out, and no table carries the store list. The other 32, every figure of 9 November, are a listed known difference, a day rebuilt after it was published: it was published from 171 Shufersal stores' files, the slow morning's, and that day's prices table was rebuilt later from 416. So the Python and DuckDB extraction stays as it is, and dbt tests and explains tables that already exist.
 
+## Airflow, for reading past days again
+
+When the code that reads the price files is fixed, the days already stored stay as the old code read them. A small [Apache Airflow](https://airflow.apache.org) job ([dags/](dags/), design in [docs/rebuild-past-days.md](docs/rebuild-past-days.md)) reads a range of past days again on a laptop, with the code as it stands, and reports which prices, sales and deals came out different. Nothing in AWS changes.
+
+**Why the mornings do not use it.** They are a few timed runs in AWS that need no computer at home switched on, and an Airflow there would cost from about $28 a month to do the same. A loop in a script would do this job too. Airflow is here because running the same steps for many days, and only the failed ones again, is what it is made for.
+
 ## What's next
 
 - **The promotion reader:** an AI reading the files' fine print ("N for ₪M", club-only deals, conditions), with a published score for how often it is right; until then a product page shows "fine print not read" with every promotion, and a store page says it once, in its fold-out, for all its deals.
