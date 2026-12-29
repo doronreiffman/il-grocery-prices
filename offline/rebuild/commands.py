@@ -23,14 +23,19 @@ def run(root: Path, args: Sequence[str], cwd: Path | None = None, env: Mapping[s
     A git command's output is returned; any other's is passed on, and "" returned. Refused for a command off the list,
     which is not started, for one that cannot be started (its program is not there, say) and for one that exits other
     than 0. PYTHONPATH is this process's own and goes no further: the AWS tool and dbt are Python programs and would read
-    it; the extraction gets one in `env`."""
+    it; the extraction gets one in `env`. Nor does git get this process's GIT_ settings, which can point it at another
+    folder than the project's, and it is told not to write its index again, as `git status` may."""
     name = next((words for words in _listed(root) if tuple(args[:len(words)]) == words), None)
     if name is None:
         raise Refused(f"this tool does not start `{' '.join(args)}`")
-    own = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    git = name[0] == "git"
+    own = {key: value for key, value in os.environ.items()
+           if key != "PYTHONPATH" and not (git and key.startswith("GIT_"))}
+    if git:
+        own["GIT_OPTIONAL_LOCKS"] = "0"
     try:
         done = subprocess.run(args, cwd=cwd or root, env=own | dict(env), text=True,
-                              stdout=subprocess.PIPE if name[0] == "git" else None)
+                              stdout=subprocess.PIPE if git else None)
     except OSError as why:
         raise Refused(f"{' '.join(name)} could not be started: {why.strerror} ({why.filename})") from why
     if done.returncode != 0:

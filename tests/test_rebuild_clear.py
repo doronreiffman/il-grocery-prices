@@ -9,6 +9,7 @@ import shopper_golden as golden
 from basket.chains import SLUGS
 from rebuild import notes
 from rebuild.clear import clear
+from rebuild.fetch import found
 from rebuild.guard import Refused
 from rebuild_project import DAY1, DAY2, Project, fill, tree
 
@@ -54,6 +55,23 @@ def test_clear_keeps_the_store_lists_the_reports_and_the_items(project, capsys):
     assert capsys.readouterr().out == "0 files of 2026-01-01 deleted\n"
 
 
+def test_clear_takes_what_a_killed_copy_left(project):
+    """The AWS tool copies into the file's name, a dot and 8 hex digits, and renames it when it is whole."""
+    folder = project.raw("ramilevy", DAY1)
+    price, promotion = min(folder.glob("PriceFull*")).name, min(folder.glob("PromoFull*")).name
+    gone = [f"{price}.0aB9cDeF", f"{price}.0123456789ab.12345678", f"{promotion}.ABCDEF01"]
+    kept = ["notes.txt.12345678", f"{price}.1234567", f"{price}.1234567g", golden.store_list("ramilevy")[0]]
+    for name in (*gone, *kept[:-1]):
+        (folder / name).write_bytes(b"half a file")
+    other = project.raw("ramilevy", DAY2) / f"{min(project.raw('ramilevy', DAY2).glob('PriceFull*')).name}.12345678"
+    other.write_bytes(b"half a file")
+    before = found(project.home / "raw", "ramilevy", DAY1)
+    assert before == {"PriceFull": 2, "PromoFull": 2, "store_list": "2026-01-01"}   # half a file is not counted
+    assert clear(project.home, DAY1) == FILES + TABLES + len(gone)
+    assert sorted(path.name for path in folder.iterdir()) == sorted(kept)
+    assert other.exists()
+
+
 @pytest.mark.parametrize("linked", ["raw", "tables/promotions"])
 def test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted(project, tmp_path, linked):
     """The last chain's folder is a link, so every path before it is good. `main` refuses the link first; this is the
@@ -69,9 +87,11 @@ def test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted(project, tm
 
 def test_nothing_but_a_path_under_data_rebuild_is_deleted(project, tmp_path):
     fill(tmp_path / "outside")
+    fill(project.home.with_name("rebuild-old"))   # under data/rebuild by its text alone
     (project.home / "link").symlink_to(tmp_path / "outside")
     before = tree(tmp_path)
     for path in (project.home, project.home.parent, project.home / ".." / "rebuild", project.home / ".." / ".." / "data",
+                 project.home.with_name("rebuild-old") / "a.txt", project.home.with_name("rebuild-old") / "deeper",
                  tmp_path / "outside" / "a.txt", project.home / "link", project.home / "link" / "deeper"):
         with pytest.raises(Refused, match="leads out of"):
             notes.remove(project.home, path)
@@ -97,6 +117,11 @@ def test_a_note_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
         assert notes.read(part) == {"src": "two"}   # whole before it takes the note's place
         raise OSError("the computer stopped")
 
+    for half in ("", '{"src": "o', "\udcff"):
+        note.write_text(half, errors="surrogateescape")
+        with pytest.raises(ValueError, match=f"^{note} is not a whole note: "):
+            notes.read(note)
+    notes.write(note, {"src": "one"})
     monkeypatch.setattr(os, "replace", cut_off)
     with pytest.raises(OSError, match="the computer stopped"):
         notes.write(note, {"src": "two"})

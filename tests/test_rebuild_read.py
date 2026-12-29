@@ -2,6 +2,7 @@
 it must never do", 5 and 6). What is checked, and in which order, is the point: until a read may start, the tables and
 the note of an earlier one stand; from then until it has ended well, there is no note."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import shopper_golden as golden
 from basket.chains import SLUGS
 from rebuild import read
 from rebuild.guard import Refused
-from rebuild_project import DAY1, DAY2, DAY3, Project
+from rebuild_project import DAY1, DAY2, DAY3, Project, tree
 from shopper.extract import extract_chain_day
 from shopper.items import items_path
 
@@ -155,6 +156,29 @@ def test_a_read_refuses_uncommitted_source(project, capsys, kind):
     assert all(call[0] == "git" for call in project.calls) and project.reading(CHAIN, DAY2) == before
 
 
+@pytest.mark.parametrize("given", [("GIT_WORK_TREE",), ("GIT_WORK_TREE", "GIT_DIR")])
+def test_git_is_asked_about_this_project_whatever_its_settings_say(project, tmp_path, monkeypatch, capsys, given):
+    """The settings that point git at another folder, a clean copy of the project here, would pass a changed src/."""
+    clean = tmp_path / "clean"
+    project.git("clone", "-q", ".", str(clean))
+    with (project.root / "src" / "shopper" / "deals.py").open("a") as source:
+        source.write("# one more line\n")
+    for name in given:
+        monkeypatch.setenv(name, str(clean / ".git" if name == "GIT_DIR" else clean))
+    assert project.read(CHAIN, DAY2) == 1
+    assert "src/ has uncommitted changes" in capsys.readouterr().err
+    assert not project.note(DAY2, f"read-{CHAIN}").exists()
+
+
+def test_asking_git_writes_nothing(project):
+    """`git status` writes its list of files again when one has another time than it remembers, unless told not to."""
+    path = project.root / "src" / "shopper" / "deals.py"
+    os.utime(path, (path.stat().st_atime, path.stat().st_mtime - 3600))
+    before = tree(project.root / ".git")
+    assert read.code(project.root)["commit"]
+    assert tree(project.root / ".git") == before
+
+
 def test_a_change_outside_src_does_not_stop_a_read(project):
     (project.root / "notes.txt").write_text("not code the tables are made with\n")
     assert read.code(project.root) == {"src": _git(project, "rev-parse", "HEAD:src"),
@@ -201,9 +225,10 @@ def test_a_commit_that_leaves_src_alone_does_not_stop_a_read(project):
 def test_a_read_starts_from_empty_folders(project):
     project.earlier_reading(CHAIN, DAY2)
     left = [project.table(kind, CHAIN, DAY2) / "tmpabcd1234" / "rows.csv" for kind in ("prices", "promotions", "items")]
-    left.append(project.home / "tmp" / "duckdb_temp_storage_DEFAULT-0.tmp")
-    for path in left:   # what a read that was cut off leaves
-        path.parent.mkdir()
+    left.append(project.spill(CHAIN, DAY2) / "duckdb_temp_storage_DEFAULT-0.tmp")
+    beside = [project.spill("ramilevy", DAY2) / "in use", project.spill(CHAIN, DAY3) / "in use"]   # by a read going on
+    for path in (*left, *beside):   # what a read that was cut off leaves
+        path.parent.mkdir(parents=True)
         path.write_text("half a table\n")
     project.earlier_reading("ramilevy", DAY2)
     project.earlier_reading(CHAIN, DAY3)
@@ -212,13 +237,42 @@ def test_a_read_starts_from_empty_folders(project):
 
     def looking(root, args, cwd=None, env={}):
         if args[0] == sys.executable:
-            seen.append((project.reading(CHAIN, DAY2), (project.home / "tmp").exists()))
+            seen.append((project.reading(CHAIN, DAY2), project.spill(CHAIN, DAY2).exists()))
         return project.run(root, args, cwd, env)
 
     assert project.read(CHAIN, DAY2, run=looking) == 0
     assert seen == [({"note": None}, False)]
-    assert not any(path.exists() for path in left)
+    assert not any(path.exists() for path in left) and all(path.exists() for path in beside)
     assert (project.reading("ramilevy", DAY2), project.reading(CHAIN, DAY3)) == others
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_what_duckdb_left_goes_once_the_extraction_has_ended(project, fails):
+    def overflowing(root, args, cwd=None, env={}):
+        if args[0] != sys.executable:
+            return project.run(root, args, cwd, env)
+        project.spill(CHAIN, DAY2).mkdir(parents=True)
+        (project.spill(CHAIN, DAY2) / "duckdb_temp_storage_DEFAULT-0.tmp").write_text("not in memory\n")
+        if fails:
+            raise Refused("the extraction exited 1")
+        return project.run(root, args, cwd, env)
+
+    assert project.read(CHAIN, DAY2, run=overflowing) == fails
+    assert not project.spill(CHAIN, DAY2).exists()
+
+
+def test_a_reading_with_no_items_table_is_red(project, capsys):
+    """Two reads of a chain's day at once: the second empties the folders the first has just filled."""
+    def emptied(root, args, cwd=None, env={}):
+        said = project.run(root, args, cwd, env)
+        if args[0] == sys.executable:
+            (project.table("items", CHAIN, DAY2) / "items.parquet").unlink()
+        return said
+
+    assert project.read(CHAIN, DAY2, run=emptied) == 1
+    assert capsys.readouterr().err == ("osherad on 2026-01-02 was read and its items table is not there: "
+                                       "is it being read twice at once? Run it again\n")
+    assert project.reading(CHAIN, DAY2)["note"] is None
 
 
 def test_a_read_that_fails_leaves_no_note(project, capsys):

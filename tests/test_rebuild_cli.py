@@ -2,6 +2,7 @@
 docs/rebuild-past-days.md, "What it must never do"): the few commands it starts, from one place; nothing written outside
 data/rebuild/, by a link in it neither; and one plain line for a refusal."""
 import ast
+import errno
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -66,10 +68,11 @@ def test_the_package_starts_the_listed_commands_and_no_other(stubs, monkeypatch,
 
     monkeypatch.setattr(commands, "subprocess", SimpleNamespace(run=recorded, PIPE=subprocess.PIPE))
     for args in (["aws", "s3", "ls"], ["sh", "scripts/sync.sh", "2026-01-02"], ["sh", "scripts/sync.sh"],
+                 ["sh", "scripts/sync.sh", "--rawx"], ["git", "statusx"], ["git status"],
                  ["sh", "scripts/publish.sh", "--raw"], ["sh", "-c", "aws s3 ls"], ["git", "push"],
                  ["git", "clean", "-fd"], ["git", "-c", "x=y", "status"], [sys.executable, "-m", "shopper.build"],
-                 [sys.executable, "-c", "pass"], ["python", "-m", "shopper.extract"], ["dbt", "run"], ["sam", "deploy"], [],
-                 [str(stubs / ".venv-dbt" / "bin" / "dbt"), "clean"], ["elsewhere/.venv-dbt/bin/dbt", "run"]):
+                 [sys.executable, "-c", "pass"], ["python", "-m", "shopper.extract"], ["dbt", "run"], ["sam", "deploy"],
+                 [], [str(stubs / ".venv-dbt" / "bin" / "dbt"), "clean"], ["elsewhere/.venv-dbt/bin/dbt", "run"]):
         with pytest.raises(Refused, match="^this tool does not start "):
             commands.run(stubs, args)
     assert started == []
@@ -117,13 +120,16 @@ def test_pythonpath_reaches_the_extraction_alone(stubs, monkeypatch, capfd):
         "extract --day 2026-01-02 src"]
 
 
-STARTS = re.compile(r"subprocess|pty|system|popen|exec[lv]\w*|spawn[lv]\w*|posix_spawnp?|fork(pty)?")
-DELETES = re.compile(r"unlink|rmtree|rmdir|removedirs|os\.remove")
+STARTS = re.compile(r"subprocess|create_subprocess_\w+|multiprocessing|ProcessPoolExecutor|pty|system|popen|exec[lv]\w*|"
+                    r"spawn[lv]\w*|posix_spawnp?|fork(pty)?")
+# A file moved, or another put in its place, is gone from where it was, as a deleted one is.
+DELETES = re.compile(r"unlink|rmtree|rmdir|removedirs|os\.remove|move|renames?|os\.replace|Path\.replace")
 AWS = re.compile(r"boto3|botocore")
 
 
 def _names(path):
-    """Every name a module imports or uses; one of `os` also with "os." before it, since `remove` is a list's too."""
+    """Every name a module imports or uses; one of `os` also with "os." before it, since `remove` is a list's too; and
+    "Path.replace" for a `replace` called with one thing, a path's, where a text's is called with two."""
     found = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
@@ -135,6 +141,9 @@ def _names(path):
             found |= {node.attr, f"{ast.unparse(node.value)}.{node.attr}"}
         elif isinstance(node, ast.Name):
             found.add(node.id)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
+            if len(node.args) == 1 and not node.keywords:
+                found.add("Path.replace")
     return found
 
 
@@ -201,8 +210,10 @@ def test_no_step_writes_outside_data_rebuild(tmp_path):
     assert project.clear(DAY2) == 0
     assert [tree(folder) for folder in outside] == before
     assert [given for call, given in zip(project.calls, project.settings) if "shopper.extract" in call] == [
-        {"PYTHONPATH": "src", "DUCKDB_TEMP_DIRECTORY": str(project.home / "tmp")}] * 5
-    assert (project.home / "tmp").is_dir()   # made by the extraction, which read the setting
+        {"PYTHONPATH": "src", "DUCKDB_TEMP_DIRECTORY": str(project.spill(slug, DAY2))} for slug in SLUGS]
+    # The extraction read the setting and made each folder; the day's own is removed after it.
+    assert sorted(project.home.glob("tmp/*")) == sorted(project.spill(slug, DAY2).parent for slug in SLUGS)
+    assert list(project.home.glob("tmp/*/*")) == []
     assert sorted(path.name for path in (project.root / "data").iterdir()) == ["raw", "rebuild", "tables"]
     assert sorted(path.name for path in project.root.iterdir()) == [".git", ".gitignore", "data", "site", "src"]
 
@@ -216,6 +227,34 @@ def test_a_refusal_is_one_plain_line_and_exit_1(tmp_path, capsys):
     assert said.err.splitlines() == [
         "2026-01-02 has not been fetched: run the day from `fetch`",
         "this run is of no kind, not a backfill: nobody asked for 2026-01-02; nothing fetched"]
+
+
+def test_an_error_is_one_plain_line_and_exit_1_too(tmp_path, monkeypatch, capsys):
+    """A full disk as a note is written, a folder whose name is no day (a copy the Mac's Finder made, say) and a note cut
+    off half way: each says what failed, without Python's own pages about it."""
+    project = Project(tmp_path)
+    part = project.note(DAY2).with_suffix(".part")
+
+    def full(self, text):
+        raise OSError(errno.ENOSPC, "No space left on device", str(self))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", full)
+        assert project.fetch(DAY2) == 1
+    assert capsys.readouterr().err == f"fetch failed: [Errno 28] No space left on device: '{part}'\n"
+    assert project.fetch(DAY2) == 0
+    whole = project.note(DAY2).read_text()
+    stray = project.raw("osherad", "2026-01-02 2")
+    stray.mkdir()
+    capsys.readouterr()
+    assert project.fetch(DAY2) == project.read("osherad", DAY2) == 1
+    assert capsys.readouterr().err == ("fetch failed: Invalid isoformat string: '2026-01-02 2'\n"
+                                       "read failed: Invalid isoformat string: '2026-01-02 2'\n")
+    stray.rmdir()
+    project.note(DAY2).write_text(whole[:40])
+    assert project.read("osherad", DAY2) == 1
+    said = capsys.readouterr().err
+    assert said.startswith(f"read failed: {project.note(DAY2)} is not a whole note: ") and said.count("\n") == 1
 
 
 def test_the_command_ends_with_the_step_s_exit_code(tmp_path):

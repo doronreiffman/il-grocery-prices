@@ -49,11 +49,19 @@ def read_chain(root: Path, home: Path, slug: str, day: date, run=commands.run) -
     tables = home / "tables"
     for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):
         remove(home, path.parent)
-    spill = home / "tmp"   # what DuckDB cannot hold in memory: by default in .tmp under the project's own folder
+    # What DuckDB cannot hold in memory, by default in .tmp under the project's own folder; a folder for each reading,
+    # since two may go on at once.
+    spill = home / "tmp" / f"chain={slug}" / f"date={day.isoformat()}"
     remove(home, spill)
-    run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(), "--chains", slug],
-        env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})
+    try:
+        run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(),
+                   "--chains", slug], env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})
+    finally:
+        remove(home, spill)
     if code(root, run)["src"] != before["src"]:
         raise Refused(f"the code changed while {slug} on {day} was read: run it again")
+    if not items_path(tables, slug, day).is_file():   # another read of the same day has emptied the folders since
+        raise Refused(f"{slug} on {day} was read and its items table is not there: is it being read twice at once? "
+                      "Run it again")
     write(note, {**before, "found": there})
     return True

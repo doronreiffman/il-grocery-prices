@@ -25,8 +25,13 @@ def write(path: Path, body: dict) -> None:
 
 
 def read(path: Path) -> dict | None:
-    """The note; None when there is none."""
-    return json.loads(path.read_text()) if path.is_file() else None
+    """The note; None when there is none. ValueError, naming it, for one that is empty or cut off."""
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except ValueError as why:
+        raise ValueError(f"{path} is not a whole note: {why}") from why
 
 
 def inside(home: Path, path: Path) -> None:

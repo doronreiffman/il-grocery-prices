@@ -4,9 +4,9 @@
     PYTHONPATH=src:offline python -m rebuild read --day 2026-12-22 --chain osherad
     PYTHONPATH=src:offline python -m rebuild clear --day 2026-12-22
 
-A step exits 0 when it is done, 1 with one line on standard error when it is refused, and 99, which Airflow shows as
-skipped, when a chain has no files that day. Everything is written under data/rebuild/, so no step starts while that
-folder or anything in it is a link: what is written through one lands somewhere else."""
+A step exits 0 when it is done, 1 with one line on standard error when it is refused or fails, and 99, which Airflow
+shows as skipped, when a chain has no files that day. Everything is written under data/rebuild/, so no step starts while
+that folder or anything in it is a link: what is written through one lands somewhere else."""
 import argparse
 import shutil
 import sys
@@ -80,6 +80,9 @@ def main(argv, root=ROOT, run=commands.run, now=None, free=None) -> int:
         return STEPS[given.step].act(given)
     except Refused as why:
         print(why, file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as why:   # a full disk, a folder whose name is no day, a note cut off
+        print(f"{given.step} failed: {why}", file=sys.stderr)
         return 1
 
 

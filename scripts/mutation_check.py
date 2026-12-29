@@ -285,7 +285,7 @@ _FETCH, _READ = "offline/rebuild/fetch.py", "offline/rebuild/read.py"
 _CLEAR, _MAIN = "offline/rebuild/clear.py", "offline/rebuild/__main__.py"
 _FETCH_GUARD = "    may_run(run_type, day, now)\n"
 _FETCH_BEGUN = ('    note = day_folder(home, day) / "fetched.json"\n'
-                "    if read(note) is None:\n"
+                "    if not _asked_for(note):\n"
                 '        write(note, {"day": day.isoformat(), "chains": None})\n')
 _FETCH_ROOM = "    room(free)\n"
 _FETCH_COPY = (
@@ -313,13 +313,22 @@ _READ_NO_TABLES = (
     "    for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):\n"
     "        remove(home, path.parent)\n")
 _READ_SPILL = (
-    '    spill = home / "tmp"   # what DuckDB cannot hold in memory: by default in .tmp under the project\'s own folder\n'
+    "    # What DuckDB cannot hold in memory, by default in .tmp under the project's own folder; a folder for each reading,\n"
+    "    # since two may go on at once.\n"
+    '    spill = home / "tmp" / f"chain={slug}" / f"date={day.isoformat()}"\n'
     "    remove(home, spill)\n")
 _READ_EXTRACT = (
-    '    run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(), "--chains", slug],\n'
-    '        env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})\n')
+    "    try:\n"
+    '        run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(),\n'
+    '                   "--chains", slug], env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})\n'
+    "    finally:\n"
+    "        remove(home, spill)\n")
 _READ_AGAIN = ('    if code(root, run)["src"] != before["src"]:\n'
                '        raise Refused(f"the code changed while {slug} on {day} was read: run it again")\n')
+_READ_MADE = (
+    "    if not items_path(tables, slug, day).is_file():   # another read of the same day has emptied the folders since\n"
+    '        raise Refused(f"{slug} on {day} was read and its items table is not there: is it being read twice at once? "\n'
+    '                      "Run it again")\n')
 _READ_DONE = '    write(note, {**before, "found": there})\n'
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
@@ -4023,10 +4032,10 @@ MUTATIONS = {
     '`aws` on the list of commands (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("git", "rev-parse"),\n', '("git", "rev-parse"), ("aws",),\n'),
     'the list of commands not checked (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '        raise Refused(f"this tool does not start `{\' \'.join(args)}`")\n', '        name = (*args, "")\n'),
     "the sync's use that writes the Mac's own tables on the list (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("sh", "scripts/sync.sh", "--raw"), ', '("sh", "scripts/sync.sh"), '),
-    "a command's own words swallowed (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if name[0] == "git" else None', 'subprocess.PIPE'),
-    "git's answer not returned (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if name[0] == "git" else None', 'None'),
+    "a command's own words swallowed (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'subprocess.PIPE'),
+    "git's answer not returned (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'None'),
     'a command that failed taken as done (q29 steps)': ((_COMMANDS, [_TM + "test_a_command_that_fails_is_refused_by_its_name_and_exit_code"]), '    if done.returncode != 0:\n', '    if False:\n'),
-    '`PYTHONPATH` passed on to every command (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), ' if key != "PYTHONPATH"}', '}'),
+    '`PYTHONPATH` passed on to every command (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'key != "PYTHONPATH" and not (git', 'not (git'),
     "a command's own settings not given to it (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'env=own | dict(env)', 'env=own'),
     'a command started from the folder this process is in (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=cwd'),
     "a command's own folder passed over (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=root'),
@@ -4045,16 +4054,16 @@ MUTATIONS = {
     'a refused day written down (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN, _FETCH_BEGUN + _FETCH_GUARD),
     'the day not written down before the copy (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_ROOM + _FETCH_COPY + _FETCH_BEGUN),
     'a day the disk has no room for not written down (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM, _FETCH_ROOM + _FETCH_BEGUN),
-    'a whole note lost when the day is asked for again (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), '    if read(note) is None:\n', '    if True:\n'),
+    'a whole note lost when the day is asked for again (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), '    if not _asked_for(note):\n', '    if True:\n'),
     'the room on the disk asked about after the copy (q29 steps)': ((_FETCH, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), _FETCH_ROOM + _FETCH_COPY, _FETCH_COPY + _FETCH_ROOM),
     "the disk's size read for its free space (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage(given.home).total if'),
     "another disk asked about than data/rebuild's (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage("/").free if'),
     '60 days asked for before the day (q29 steps)': ((_FETCH, [_TF + "test_fetch_asks_for_the_day_and_the_59_before_it"]), 'for back in range(STORE_LIST_LOOKBACK_DAYS)]', 'for back in range(STORE_LIST_LOOKBACK_DAYS + 1)]'),
     'a store list a day too old taken (q29 steps)': ((_FETCH, [_TF + "test_a_store_list_is_looked_for_as_far_back_as_the_morning_does"]), 'latest[1] > day - timedelta', 'latest[1] >= day - timedelta'),
     'an update file counted (q29 steps)': ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'name.kind in KINDS and', 'name.kind != "Stores" and'),
-    "another day's file counted (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), ' and name.day == day]', ']'),
-    "a day's files out of their order (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), '(sorted(folder.iterdir()) if', '(sorted(folder.iterdir(), reverse=True) if'),
-    'a conflict copy not counted (q29 steps)': ((_FETCH, [_TF + "test_fetch_writes_down_what_it_found"]), 'if (name := parse_file_name(published_name(path.name))) and', 'if (name := parse_file_name(path.name)) and'),
+    "another day's file counted (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), ' and name.day == day\n', '\n'),
+    "a day's files out of their order (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'return sorted(folder.iterdir()) if', 'return sorted(folder.iterdir(), reverse=True) if'),
+    'a conflict copy not counted (q29 steps)': ((_FETCH, [_TF + "test_fetch_writes_down_what_it_found"]), 'parse_file_name(published_name(stored))', 'parse_file_name(stored)'),
     'an empty day green (q29 steps)': ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_EMPTY, ''),
     "an empty day's note left as begun (q29 steps)": ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_NOTE + _FETCH_EMPTY, _FETCH_EMPTY + _FETCH_NOTE),
     'a day with promotion files alone called empty (q29 steps)': ((_FETCH, [_TF + "test_one_kind_of_file_at_one_chain_is_not_an_empty_day"]), 'for chain in chains.values() for kind in KINDS)', 'for chain in chains.values() for kind in KINDS[:1])'),
@@ -4071,8 +4080,8 @@ MUTATIONS = {
     'order 4: the tables removed before the note (q29 steps)': ((_READ, [_TR + "test_the_note_goes_before_the_tables"]), _READ_NO_NOTE + _READ_NO_TABLES, _READ_NO_TABLES + _READ_NO_NOTE),
     'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_SPILL + _READ_EXTRACT, _READ_SPILL + _READ_EXTRACT + _READ_NO_TABLES),
     'order 6: the source looked at twice before the read (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_EXTRACT + _READ_AGAIN, _READ_AGAIN + _READ_EXTRACT),
-    'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_AGAIN),
-    'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN),
+    'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_AGAIN + _READ_MADE),
+    'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN + _READ_MADE),
     'uncommitted source read (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '        raise Refused("src/ has uncommitted changes: commit them or put them away, then run this again")\n', '        pass\n'),
     'a new file under src/ not seen (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '"--untracked-files=all"', '"--untracked-files=no"'),
     'a change outside src/ stopping a read (q29 steps)': ((_READ, [_TR + "test_a_change_outside_src_does_not_stop_a_read"]), ', "--", "src"]):', ']):'),
@@ -4082,14 +4091,14 @@ MUTATIONS = {
     'an earlier note left while a chain is read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), _READ_NO_NOTE, ''),
     'what a reading was made from not written down (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), '{**before, "found": there}', 'before'),
     "the promotions' texts kept (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ', texts_path(tables, slug, day)) if', ') if'),
-    'a store list cleared (q29 steps)': ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), '*files(home / "raw", slug, day)', '*(home / "raw" / f"chain={slug}" / f"date={day}").glob("*")'),
+    'a store list cleared (q29 steps)': ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), '*files(raw, slug, day)', '*(raw / f"chain={slug}" / f"date={day}").glob("*")'),
     "the prices' report cleared with its table (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ' table_path(tables, slug, day),\n', ' table_path(tables, slug, day).parent,\n'),
     'the paths deleted before all are checked (q29 steps)': ((_CLEAR, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), '    for path in paths:\n        inside(home, path)\n', ''),
     'links under data/rebuild/ not looked for (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '        _refuse_links(given.home)\n', ''),
     'data/rebuild itself not looked at for a link (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '(home, *home.rglob("*"))', 'home.rglob("*")'),
     'links looked for at the top of data/rebuild/ alone (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), 'home.rglob("*")', 'home.glob("*")'),
     'a link to a file passed over (q29 steps)': ((_MAIN, [_TM + "test_a_link_to_a_file_is_found_too"]), '        if path.is_symlink():\n', '        if path.is_symlink() and path.is_dir():\n'),
-    'exit 0 for a refusal (q29 steps)': ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), '        return 1\n', '        return 0\n'),
+    'exit 0 for a refusal (q29 steps)': ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), '        print(why, file=sys.stderr)\n        return 1\n', '        print(why, file=sys.stderr)\n        return 0\n'),
     "a refusal printed as if it were the step's result (q29 steps)": ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), 'print(why, file=sys.stderr)', 'print(why)'),
     'exit 1 for a skip (q29 steps)': ((_MAIN, [_TR + "test_a_chain_with_no_files_is_skipped"]), 'SKIPPED = 99', 'SKIPPED = 1'),
     'the project looked for a folder too low (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), 'parents[2]', 'parents[1]'),
@@ -4099,8 +4108,34 @@ MUTATIONS = {
     'a commit that leaves src/ alone stopping a read (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), 'code(root, run)["src"] != before["src"]:', 'code(root, run) != before:'),
     'the note naming the commit after the reading, not before (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), '{**before, "found": there}', '{**code(root, run), "found": there}'),
     "DuckDB left to overflow into the project's own folder (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), ', TEMP_DIRECTORY_VAR: str(spill)})', '})'),
-    "DuckDB's overflow beside data/rebuild/, not in it (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), 'spill = home / "tmp"', 'spill = home.parent / "rebuild-tmp"'),
-    "a cut-off read's overflow left on the disk (q29 steps)": ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), '    remove(home, spill)\n', ''),
+    "DuckDB's overflow beside data/rebuild/, not in it (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), 'spill = home / "tmp" / ', 'spill = home.parent / "rebuild-tmp" / '),
+    "a cut-off read's overflow left on the disk (q29 steps)": ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), '    remove(home, spill)\n    try:\n', '    try:\n'),
+    'a command taken for a listed one by its text (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'if tuple(args[:len(words)]) == words)', 'if " ".join(args).startswith(" ".join(words)))'),
+    'a path taken to be under data/rebuild/ by its text (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    if home.resolve() not in path.resolve().parents:\n', '    if path.resolve() == home.resolve() or not str(path.resolve()).startswith(str(home.resolve())):\n'),
+    'a second module that starts commands, through asyncio (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("asyncio").create_subprocess_exec("rm", str(path))\n'),
+    'a second module that starts commands, through multiprocessing (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'from multiprocessing import Process\nfrom datetime import date\n'),
+    'a second module that takes a file away, by shutil.move (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        __import__("shutil").move(path, "/dev/null")\n'),
+    'a second module that takes a file away, by a rename (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.rename("/dev/null")\n'),
+    'a second module that takes a file away, by a replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.replace("/dev/null")\n'),
+    'a second module that takes a file away, by os.replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), 'from datetime import date\n', 'from os import replace\nfrom datetime import date\n'),
+    'one overflow folder for every day of a chain (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ' / f"chain={slug}" / f"date={day.isoformat()}"\n    remove(home, spill)', ' / f"chain={slug}"\n    remove(home, spill)'),
+    'one overflow folder for every chain of a day (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), 'spill = home / "tmp" / f"chain={slug}" / ', 'spill = home / "tmp" / '),
+    "a read's overflow left when it ends (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "a failed read's overflow left (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    else:\n        remove(home, spill)\n'),
+    'a reading with no items table called good (q29 steps)': ((_READ, [_TR + "test_a_reading_with_no_items_table_is_red"]), _READ_MADE, ''),
+    'a full disk ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except ValueError as why:'),
+    'a name that is no day ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except OSError as why:'),
+    'exit 0 for an error (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 1\n', '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 0\n'),
+    'a note that cannot be read stopping the fetch that would repair it (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ZeroDivisionError:\n        return False\n'),
+    'a note that cannot be read left where a fetch failed (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ValueError:\n        return True\n'),
+    'a note that cannot be read not named (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '        raise ValueError(f"{path} is not a whole note: {why}") from why\n', '        raise\n'),
+    "git pointed at another folder by this process's settings (q29 steps)": ((_COMMANDS, [_TR + "test_git_is_asked_about_this_project_whatever_its_settings_say"]), ' and not (git and key.startswith("GIT_"))}', '}'),
+    'git writing its index again when asked (q29 steps)': ((_COMMANDS, [_TR + "test_asking_git_writes_nothing"]), 'own["GIT_OPTIONAL_LOCKS"] = "0"', 'own["GIT_OPTIONAL_LOCKS"] = "1"'),
+    'what a killed copy left kept (q29 steps)': ((_CLEAR, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' *half_copied(raw, slug, day),', ''),
+    'half a file counted as a file (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '_held(raw, slug, day) if _full(path.name, day)]', '_held(raw, slug, day) if _full(re.sub(r"\\.\\w{8}$", "", path.name), day)]'),
+    'half a file with a capital in its name kept (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-f]{8}'),
+    'half a file told by 7 digits (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-fA-F]{7,8}'),
+    'any name with 8 digits after it cleared (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' and _full(left["name"], day)]', ']'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),

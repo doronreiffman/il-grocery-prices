@@ -110,6 +110,10 @@ class Project:
     def table(self, kind: str, slug: str, day: date) -> Path:
         return self.home / "tables" / kind / f"chain={slug}" / f"date={day}"
 
+    def spill(self, slug: str, day: date) -> Path:
+        """Where the chain's extraction puts what does not fit in memory."""
+        return self.home / "tmp" / f"chain={slug}" / f"date={day}"
+
     def note(self, day: date, name: str = "fetched") -> Path:
         return self.home / "notes" / f"date={day}" / f"{name}.json"
 

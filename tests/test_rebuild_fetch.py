@@ -131,6 +131,19 @@ def test_a_day_whose_fetch_failed_is_written_down(project, capsys):
     assert project.note(DAY2).read_bytes() == whole
 
 
+def test_a_note_that_cannot_be_read_is_made_again(project):
+    """So a day is repaired by fetching it again; a fetch that fails then leaves it as begun."""
+    assert project.fetch(DAY2) == 0
+    whole = project.note(DAY2).read_bytes()
+    for half in (b"", whole[:40], b"\xff"):
+        project.note(DAY2).write_bytes(half)
+        assert project.fetch(DAY2, free=0) == 1
+        assert _note(project, DAY2) == {"day": "2026-01-02", "chains": None}
+        project.note(DAY2).write_bytes(half)
+        assert project.fetch(DAY2) == 0
+        assert project.note(DAY2).read_bytes() == whole
+
+
 def test_under_3_gb_free_nothing_is_fetched(project, monkeypatch, capsys):
     """The space free on the disk that holds data/rebuild, not the disk's size, when a step is given none."""
     disk = namedtuple("usage", "total used free")
