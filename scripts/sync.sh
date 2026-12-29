@@ -8,16 +8,32 @@
 # day's prices tables and promotions tables, without the promotion texts, into data/tables/; then, once the site's
 # stack exists, the published day files into site/days/, the site-day files into site/site-days/ and the ledger into
 # site/forecasts/.
+#
+# Two options fetch what reading a past day again needs, under data/rebuild/ alone, and nothing of the above:
+#   sh scripts/sync.sh --raw 2026-12-22 2026-12-21 2026-12-20
+# The named day's full price files, full promotion files and store lists of every chain into data/rebuild/raw/; a
+# chain with no store list for that day has its store lists copied from the earlier days, in the order given (the
+# caller lists them newest first), until one is there.
+#   sh scripts/sync.sh --items
+# The stored items tables into data/rebuild/stored/tables/items/.
 set -eu
 PROFILE=flights-sam
 REGION=il-central-1
 STACK=il-grocery-prices
 ARCHIVE_PREFIX=il-grocery-prices-archivebucket-
 
+usage() {
+  echo "usage: sh scripts/sync.sh YYYY-MM-DD | --raw YYYY-MM-DD [EARLIER-DAY ...] | --items" >&2
+  exit 2
+}
+a_day() { case "$1" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) usage ;; esac; }
+part=
+case "${1:-}" in --raw | --items) part=$1; shift ;; esac
 day=${1:-}
-case "$day" in
-  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-  *) echo "usage: sh scripts/sync.sh YYYY-MM-DD" >&2; exit 2 ;;
+case "$part" in
+  --items) [ $# -eq 0 ] || usage ;;
+  --raw) a_day "$day"; for listed in "$@"; do a_day "$listed"; done ;;
+  *) a_day "$day"; [ $# -eq 1 ] || usage ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -49,6 +65,26 @@ case "$BUCKET" in
   "$ARCHIVE_PREFIX"?*) ;;
   *) echo "stack output ArchiveBucketName is '$BUCKET', not a $ARCHIVE_PREFIX* bucket; nothing synced" >&2; exit 1 ;;
 esac
+if [ "$part" = --items ]; then
+  aws s3 sync "s3://$BUCKET/tables/items/" data/rebuild/stored/tables/items/ --exact-timestamps --profile "$PROFILE" --region "$REGION"
+  exit 0
+fi
+if [ "$part" = --raw ]; then
+  shift   # the earlier days are left, newest first
+  for chain in shufersal ramilevy osherad carrefour yochananof; do
+    at="chain=$chain/date=$day"
+    aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude '*' --include 'PriceFull*' \
+      --include 'pricefull*' --include 'PromoFull*' --include 'promofull*' --include 'Stores*' \
+      --profile "$PROFILE" --region "$REGION"
+    for listed in "$@"; do
+      if ls "data/rebuild/raw/$at" 2>/dev/null | grep -q '^Stores'; then break; fi
+      at="chain=$chain/date=$listed"
+      aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude '*' --include 'Stores*' \
+        --profile "$PROFILE" --region "$REGION"
+    done
+  done
+  exit 0
+fi
 aws s3 sync "s3://$BUCKET/raw/" data/raw/ --exclude '*' \
   --include "chain=*/date=$day/PriceFull*" --include "chain=*/date=$day/pricefull*" \
   --include "chain=*/date=$day/PromoFull*" --include "chain=*/date=$day/promofull*" \
