@@ -20,6 +20,9 @@ models:
       its saving has a usual price and a saving. A row is checked, one of the store page's M, when it passes the front
       list's bar: at least min_front_days (20) days with records in the recent_days (30) days before its day, a
       promotion hole being a record.
+      The vars first_judged and last_judged keep the rows to the days from the one to the other, both included; each is
+      empty by default, which leaves that end open. They choose only which days are judged: a row's history, and whether
+      its product is covered, still read the days before first_judged.
     columns:
       - name: store_type
         description: The store type.
@@ -577,3 +580,35 @@ unit_tests:
         - {store_type: shufersal-universe, barcode: "2000000000232", day: "2026-04-30", today_price: 5.00,
            usual_price: null, saving: null, days_tracked: 2, days_priced: 2, days_on_sale: 1, days_unknown: 0,
            days_recorded: 2, checked: false, verdict: no deal}
+
+  # The first and the last day judged (the vars first_judged and last_judged), set here to two days of the four on sale.
+  - name: only_the_days_between_the_two_settings_are_judged
+    model: product_deals
+    overrides:
+      vars:
+        first_judged: "2026-04-28"
+        last_judged: "2026-04-29"
+        judged_from: "2026-05-01"
+        few_judged_from: "2026-05-02"
+    given:
+      - input: ref('int_day_prices')
+        format: sql
+        rows: |
+          -- Listed at 5.00 with no sale on 26 April, on sale at 4.00 on 27 to 30 April. The history of the 28th and the
+          -- 29th reaches back past the first day judged.
+          select 'shufersal-universe' as store_type, '2000000000233' as barcode, date '2026-04-26' as day,
+              true as wide, false as hole, false as promo_hole, true as tracked, false as on_sale,
+              cast(null as decimal(12,2)) as sale_price, cast(5.00 as decimal(13,2)) as day_price,
+              cast(5.00 as decimal(13,2)) as listed_shown
+          union all
+          select 'shufersal-universe', '2000000000233', date '2026-04-27' + cast(i as integer), true, false, false,
+              true, true, 4.00, 4.00, 5.00
+          from range(4) as days(i)
+    expect:
+      rows:
+        - {store_type: shufersal-universe, barcode: "2000000000233", day: "2026-04-28", today_price: 4.00,
+           usual_price: 5.00, saving: 1.00, days_tracked: 2, days_priced: 2, days_on_sale: 1, days_unknown: 0,
+           days_recorded: 2, checked: false, verdict: deal}
+        - {store_type: shufersal-universe, barcode: "2000000000233", day: "2026-04-29", today_price: 4.00,
+           usual_price: 4.00, saving: 0.00, days_tracked: 3, days_priced: 3, days_on_sale: 2, days_unknown: 0,
+           days_recorded: 3, checked: false, verdict: no deal}

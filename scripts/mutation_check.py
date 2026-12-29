@@ -8312,6 +8312,14 @@ MUTATIONS = {
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
     'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
     "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
+    # product_deals' first and last day judged: a week at a time, for reading past days again (q29)
+    "the first day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", ''),
+    "the last day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", ''),
+    'the first day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", "        and d.day > date '{{ var('first_judged') }}'\n"),
+    'the last day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", "        and d.day < date '{{ var('last_judged') }}'\n"),
+    'the history cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n", "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n        {%- if var('first_judged') %}\n        and h.day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'a first day judged by default (q29 dbt)': (DBT_PROJECT, 'first_judged: ""', 'first_judged: "2026-01-01"'),
+    'a last day judged by default (q29 dbt)': (DBT_PROJECT, 'last_judged: ""', 'last_judged: "2026-12-31"'),
     # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
     "no alert when a count falls to under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed == 0 and found.weighed >= 1:'),
     "exactly half taken for under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed <= found.weighed and found.weighed >= 1:'),
