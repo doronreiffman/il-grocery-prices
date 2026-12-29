@@ -16,7 +16,8 @@
 # caller lists them newest first), until one is there.
 #   sh scripts/sync.sh --items
 # The stored items tables into data/rebuild/stored/tables/items/.
-# Both options' copies take --no-progress: their log is read, and a progress line for each file would bury it.
+# Both options' copies take --only-show-errors: their log is read, and a line for each file, some 1,650 a day, would
+# bury what matters in it.
 set -eu
 PROFILE=flights-sam
 REGION=il-central-1
@@ -67,7 +68,7 @@ case "$BUCKET" in
   *) echo "stack output ArchiveBucketName is '$BUCKET', not a $ARCHIVE_PREFIX* bucket; nothing synced" >&2; exit 1 ;;
 esac
 if [ "$part" = --items ]; then
-  aws s3 sync "s3://$BUCKET/tables/items/" data/rebuild/stored/tables/items/ --exact-timestamps --no-progress --profile "$PROFILE" --region "$REGION"
+  aws s3 sync "s3://$BUCKET/tables/items/" data/rebuild/stored/tables/items/ --exact-timestamps --only-show-errors --profile "$PROFILE" --region "$REGION"
   exit 0
 fi
 if [ "$part" = --raw ]; then
@@ -76,12 +77,12 @@ if [ "$part" = --raw ]; then
     at="chain=$chain/date=$day"
     aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude '*' --include 'PriceFull*' \
       --include 'pricefull*' --include 'PromoFull*' --include 'promofull*' --include 'Stores*' \
-      --no-progress --profile "$PROFILE" --region "$REGION"
+      --only-show-errors --profile "$PROFILE" --region "$REGION"
     for listed in "$@"; do
       if ls "data/rebuild/raw/$at" 2>/dev/null | grep -q '^Stores'; then break; fi
       at="chain=$chain/date=$listed"
       aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude '*' --include 'Stores*' \
-        --no-progress --profile "$PROFILE" --region "$REGION"
+        --only-show-errors --profile "$PROFILE" --region "$REGION"
     done
   done
   exit 0
