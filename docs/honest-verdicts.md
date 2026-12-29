@@ -25,7 +25,7 @@ No code. One afternoon of the owner's time for the shelf check, on a phone; the 
 
 **What a shelf can show.** Today's side of a verdict: the price, the sale and its conditions. It cannot show the usual price, which is history. It is also not the design's own hand check. That one reads the chains' raw files (shopper-site.md:149) and tests the code. The shelf check tests whether the files, and a store type's median, match one branch.
 
-**Picking the branch.** It is named before the day, by a rule that does not look at the site: the branch where the owner does the week's shop. Its store type is read off the sign (Shufersal's four) or off the method page's table of stores (Carrefour's two: `CARREFOUR_DRAWN`, pages.py:414). If that store type's page says "too few files today", the check moves to another day, not to another branch. The visit starts after the day's prices arrive (section 3).
+**Picking the branch.** Any branch of the five chains that is convenient, named before the visit and without looking at the site first. (Until 29 December 2026 it had to be the branch where the owner does the week's shop; the owner: that does not matter.) Its store type is read off the sign (Shufersal's four) or off the method page's table of stores (Carrefour's two: `CARREFOUR_DRAWN`, pages.py:414). If that store type's page says "too few files today", the check moves to another day, not to another branch. The visit starts after the day's prices arrive (section 3).
 
 **Picking the 20 tags.** By position, fixed before any product is seen:
 - Ten aisles: the first ten from the entrance that hold packaged goods. Counters and loose produce are left out: no barcode.
