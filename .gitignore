@@ -30,6 +30,10 @@ site/
 dbt/target/
 dbt/logs/
 
+# Airflow's own environment (requirements-airflow.txt); what it writes, and the days read again, are in data/, above.
+# With no slash, as .venv-dbt
+.venv-airflow
+
 # Local notes, not part of this repo.
 /.claude/
 /CLAUDE.md

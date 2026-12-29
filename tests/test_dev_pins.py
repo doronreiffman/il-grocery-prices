@@ -145,10 +145,10 @@ def _fenced(path: Path) -> list[str]:
 
 
 def _pip(lines: list[str]) -> list[list[str]]:
-    """Each line that runs pip, as its commands, the dbt layer's own environment left out (tests/test_dbt_project.py
-    holds its install)."""
+    """Each line that runs pip, as its commands, the two other environments left out: the dbt layer's
+    (tests/test_dbt_project.py holds its install) and Airflow's (tests/test_airflow_project.py)."""
     return [[command.strip() for command in line.split("&&")] for line in lines
-            if PIP.search(line) and ".venv-dbt/" not in line]
+            if PIP.search(line) and ".venv-dbt/" not in line and ".venv-airflow/" not in line]
 
 
 def test_every_line_is_an_exact_pin_or_lambda_s_file():

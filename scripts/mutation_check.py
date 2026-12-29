@@ -891,6 +891,45 @@ ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
 # The day its price is first not read is the method page's, in shopper.verdict beside the note's other two.
 VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"])
 
+# Reading past days again, with Airflow (q29: docs/rebuild-past-days.md): the guard `fetch` asks first; the days job,
+# whose tests run with Airflow's own Python; and that environment's pins, its install and its tests in both workflows.
+# Each names the one test that must catch its break by itself.
+_G = "tests/test_rebuild_guard.py::"
+REBUILD_KIND_AND_DAY = ("offline/rebuild/guard.py", [_G + "test_only_a_backfill_of_a_past_day_may_run"])
+REBUILD_ROOM = ("offline/rebuild/guard.py", [_G + "test_under_3_gb_free_nothing_is_fetched"])
+_J = "tests_airflow/test_rebuild_days.py::"
+DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])
+DAYS_JOB_STEPS = ("dags/rebuild_days.py", [_J + "test_every_step_is_one_of_the_project_s_commands"])
+DAYS_JOB_ORDER = ("dags/rebuild_days.py", [_J + "test_the_steps_run_in_the_design_s_order"])
+DAYS_JOB_CALLS = ("dags/rebuild_days.py", [_J + "test_the_day_and_the_run_s_kind_reach_the_commands"])
+DAYS_JOB_SKIPPED = ("dags/rebuild_days.py", [_J + "test_a_skipped_chain_does_not_hold_clear"])
+DAYS_JOB_RED = ("dags/rebuild_days.py", [_J + "test_a_red_chain_holds_clear"])
+DAYS_JOB_RED_FETCH = ("dags/rebuild_days.py", [_J + "test_a_red_fetch_stops_the_day"])
+DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_one_day_at_a_time"])
+_R = "tests/test_airflow_project.py::"
+DAYS_JOB_IMPORTS = ("dags/rebuild_days.py", [_R + "test_the_job_files_import_airflow_and_the_standard_library_alone"])
+AIRFLOW_PINS = ("requirements-airflow.txt", [_R + "test_every_pin_is_exact_and_there_are_135"])
+AIRFLOW_CUTOFF = ("requirements-airflow.txt", [_R + "test_the_cutoff_is_a_month_before_the_day_the_file_names"])
+AIRFLOW_INSTALL = ("requirements-airflow.txt", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_INSTALL = (".github/workflows/ci.yml", [_R + "test_every_install_is_the_same"])
+WEEKLY_FOR_AIRFLOW_INSTALL = (".github/workflows/mutations.yml", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/ci.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+WEEKLY_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/mutations.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+GITIGNORE_FOR_AIRFLOW = (".gitignore", [_R + "test_its_environment_and_folders_are_ignored"])
+DEV_PINS_TEST = ("tests/test_dev_pins.py", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+BOTH_FOLDERS = ("scripts/mutation_check.py",
+                ["tests/test_mutation_targets.py::test_no_planted_bug_names_tests_of_both_folders"])
+_AIRFLOW_TESTS = "      - run: .venv-airflow/bin/python -m pytest tests_airflow\n"
+_AIRFLOW_SHARE = "      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n"
+_AIRFLOW_JOB = "  airflow:\n    runs-on: ubuntu-latest\n"
+_DAYS_CLEAR = 'step("clear", "clear --day {{ ds }}", trigger_rule="none_failed")'
+# A `clear` that is not one of the project's commands, and would run.
+_DAYS_AWS = ('BashOperator(task_id="clear", bash_command="aws s3 cp data/rebuild/tables s3://archive/tables --recursive",\n'
+             '                         cwd=str(ROOT), env={"PYTHONPATH": "src:offline"}, append_env=True,\n'
+             '                         trigger_rule="none_failed")')
+
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
     # names
@@ -8498,6 +8537,56 @@ MUTATIONS = {
     "a miss judged by the search's first thing alone (q104 without)": (NAMES_SCORE, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parsed.parts if part.without]\n'),
     '"nor" read as "and" (q104 without)': (SHOP_LOOSER, 'frozenset(WORDS["also"]) - {"and"}', 'frozenset(WORDS["also"]) - {"and", "nor"}'),
     '"nor" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'also.filter((word) => word !== "and")', 'also.filter((word) => word !== "and" && word !== "nor")'),
+    # Reading past days again, with Airflow (q29): the guard, the days job, Airflow's environment and its tests' Python
+    'a run of any kind let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if run_type != "backfill":\n', '    if False:\n'),
+    "the day taken by UTC's date (q29 days)": (REBUILD_KIND_AND_DAY, 'now.astimezone(ISRAEL).date()', 'now.date()'),
+    'today let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if day >= today:\n', '    if day > today:\n'),
+    'a run of no kind refused without saying so (q29 days)': (REBUILD_KIND_AND_DAY, "{run_type or 'of no kind'}", '{run_type}'),
+    'the free space asked for a tenth of what a day needs (q29 days)': (REBUILD_ROOM, 'NEEDED = 3_000_000_000', 'NEEDED = 300_000_000'),
+    '3 GB free, to the byte, refused (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if free <= NEEDED:\n'),
+    'a full disk let through (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if False:\n'),
+    'a job file Airflow cannot load (q29 days)': (DAYS_JOB_LOADS, '    fetch >> reads >> clear\n', '    fetch >> reads >> clear >> fetch\n'),
+    '`clear` given a copy into AWS (q29 days)': (DAYS_JOB_STEPS, _DAYS_CLEAR, _DAYS_AWS),
+    'a chain missing (q29 days)': (DAYS_JOB_STEPS, '"carrefour", "yochananof")', '"carrefour")'),
+    "the steps run by whatever Python comes first (q29 days)": (DAYS_JOB_STEPS, 'exec .venv/bin/python -m', 'exec python -m'),
+    'the steps started in the job files\' folder (q29 days)': (DAYS_JOB_STEPS, 'cwd=str(ROOT)', 'cwd=str(ROOT / "dags")'),
+    "the steps without this computer's own settings (q29 days)": (DAYS_JOB_STEPS, 'append_env=True', 'append_env=False'),
+    '`clear` waiting for no one (q29 days)': (DAYS_JOB_ORDER, '    fetch >> reads >> clear\n', '    fetch >> reads\n'),
+    'the chains read before the fetch (q29 days)': (DAYS_JOB_RED_FETCH, '    fetch >> reads >> clear\n', '    reads >> clear\n'),
+    '`PYTHONPATH` of src alone (q29 days)': (DAYS_JOB_CALLS, '"src:offline"', '"src"'),
+    "the run's kind not given as its plain word (q29 days)": (DAYS_JOB_CALLS, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "a chain read for the day after the grid's (q29 days)": (DAYS_JOB_CALLS, '"read --day {{ ds }} --chain "', '"read --day {{ macros.ds_add(ds, 1) }} --chain "'),
+    'a skipped chain holding `clear` (q29 days)': (DAYS_JOB_SKIPPED, ', trigger_rule="none_failed")', ')'),
+    '`clear` run beside a red chain (q29 days)': (DAYS_JOB_RED, 'trigger_rule="none_failed"', 'trigger_rule="all_done"'),
+    "a schedule in Israel's time (q29 days)": (DAYS_JOB_MADE, 'start_date=datetime(2026, 11, 1, tzinfo=timezone.utc)', 'start_date=datetime(2026, 11, 1, tzinfo=__import__("zoneinfo").ZoneInfo("Asia/Jerusalem"))'),
+    'a schedule of weeks (q29 days)': (DAYS_JOB_MADE, 'schedule="@daily"', 'schedule="@weekly"'),
+    'the job made switched on (q29 days)': (DAYS_JOB_MADE, 'is_paused_upon_creation=True', 'is_paused_upon_creation=False'),
+    'every day since the first caught up on (q29 days)': (DAYS_JOB_MADE, 'catchup=False', 'catchup=True'),
+    'two days at once (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
+    'a red step tried again by itself (q29 days)': (DAYS_JOB_MADE, 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    "the job file importing the project's code (q29 days)": (DAYS_JOB_IMPORTS, 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
+    "a pin of Airflow's environment left loose (q29 days)": (AIRFLOW_PINS, 'tzdata==', 'tzdata>='),
+    "a pin of Airflow's environment left out (q29 days)": (AIRFLOW_PINS, 'zipp==4.1.2\n', ''),
+    'the cutoff a day short of a month (q29 days)': (AIRFLOW_CUTOFF, 'uploaded before 2026-11-29 (midnight', 'uploaded before 2026-11-30 (midnight'),
+    "the pins of Airflow's environment found by a later cutoff than the file names (q29 days)": (AIRFLOW_INSTALL, '--uploaded-prior-to=2026-11-29T00:00:00Z -c', '--uploaded-prior-to=2026-12-29T00:00:00Z -c'),
+    "Airflow's environment installed unchecked in the file's own words (q29 days)": (AIRFLOW_INSTALL, ' && .venv-airflow/bin/pip check', ''),
+    "a package uploaded after the cutoff taken on CI for Airflow's environment (q29 days)": (CI_FOR_AIRFLOW_INSTALL, ' --uploaded-prior-to=2026-11-29T00:00:00Z', ''),
+    "Airflow's environment built from source packages in the weekly run (q29 days)": (WEEKLY_FOR_AIRFLOW_INSTALL, '.venv-airflow/bin/pip install --no-deps --only-binary=:all:', '.venv-airflow/bin/pip install --no-deps'),
+    'the Airflow tests narrowed on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS.replace("\n", " -k loads\n")),
+    'the Airflow tests let fail on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    "CI's Airflow job let fail (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + '    continue-on-error: true\n'),
+    "CI's Airflow job run for some pushes alone (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + "    if: github.event_name == 'pull_request'\n"),
+    'Airflow made in the main job too (q29 days)': (CI_FOR_AIRFLOW_TESTS, '      - run: cfn-lint', '      - run: python -m venv .venv-airflow\n      - run: cfn-lint'),
+    'the weekly run without the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, ''),
+    'the weekly Airflow tests let fail, the planted bugs run on (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    'the weekly planted bugs run before the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_SHARE + _AIRFLOW_TESTS),
+    "Airflow's environment not ignored (q29 days)": (GITIGNORE_FOR_AIRFLOW, '\n.venv-airflow\n', '\n'),
+    "Airflow's install read as the project's own (q29 days)": (DEV_PINS_TEST, ' and ".venv-airflow/" not in line]\n', ']\n'),
+    "a planted bug's tests run by the wrong Python (q29 days)": (MUTATION_CHECK, '    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable\n', '    python = sys.executable\n'),
+    "a test only named after Airflow run by Airflow's Python (q29 days)": (MUTATION_CHECK, '    return all(test.startswith("tests_airflow/") for test in tests)\n', '    return all("airflow" in test for test in tests)\n'),
+    "a missing Airflow environment found out bug by bug (q29 days)": (MUTATION_CHECK, '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n', '    if False:\n'),
+    "Airflow's environment asked for when no bug chosen needs it (q29 days)": (MUTATION_CHECK, '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n', '    if not (ROOT / AIRFLOW_PYTHON).exists():\n'),
+    'a planted bug aimed at tests of both folders (q29 days)': (BOTH_FOLDERS, 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])\n', 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads", _G + "test_under_3_gb_free_nothing_is_fetched"])\n'),
 }
 
 
@@ -8587,8 +8676,20 @@ def run_limited(args: list[str], limit: float | None, drain: float = DRAIN_SECON
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 
+AIRFLOW_PYTHON = Path(".venv-airflow", "bin", "python")
+
+
+def _airflow(tests: list[str]) -> bool:
+    """Whether `tests` are Airflow's, all under tests_airflow/ (no planted bug names tests of both folders:
+    tests/test_mutation_targets.py)."""
+    return all(test.startswith("tests_airflow/") for test in tests)
+
+
 def _pytest(tests: list[str]) -> list[str]:
-    return [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
+    """The run of `tests`: Airflow's with its own environment's Python, where alone they pass, every other with this
+    one."""
+    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable
+    return [python, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
 
 
 def _doubt(clean: subprocess.CompletedProcess | None, clean_limit: float) -> str | None:
@@ -8649,7 +8750,8 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
 
     The run then opens with one line, the share's count of the mutations chosen. Exit code 2, with one line saying why
     and before anything runs, for a --share given twice, with nothing after it, or not two whole numbers k/N with
-    1 <= k <= N, and for a share that holds none (a job that ran nothing must not pass)."""
+    1 <= k <= N, for a share that holds none (a job that ran nothing must not pass), and for a chosen mutation whose
+    tests need Airflow's environment where there is none (a run that cannot start proves nothing)."""
     try:
         wanted, share = take_share(wanted)
     except BadShare as why:
@@ -8671,6 +8773,10 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
             return 2
         print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")
         chosen = {name: chosen[name] for name in dealt}
+    needed = any(_airflow(tests) for (_, tests), _, _ in chosen.values())
+    if needed and not (ROOT / AIRFLOW_PYTHON).exists():
+        print("No .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make it.")
+        return 2
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
     originals = {}
     missed = []

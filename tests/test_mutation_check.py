@@ -1,5 +1,5 @@
 """The mutation check's runner (`scripts/mutation_check.py`): what counts as caught, its time limit, its guard on
-duplicate names, and the share each of the weekly run's jobs runs (`--share k/N`, q73).
+duplicate names, the share each of the weekly run's jobs runs (`--share k/N`, q73), and the Python its tests run with.
 
 A mutation is caught only when pytest says a test failed (exit 1). Any other non-zero exit means pytest could not run
 the tests as asked: a test id that no longer exists (4), a module that no longer imports (2), no tests collected (5).
@@ -326,6 +326,50 @@ def test_a_share_that_holds_nothing_stops_the_check(check, rule, monkeypatch, ca
     assert check.main(["--share", "3/3"]) == 2
     assert calls == []
     assert capsys.readouterr().out.splitlines() == ["Share 3 of 3 holds none of the 2 planted bugs chosen."]
+
+
+# ---- the Python a planted bug's tests run with ----
+
+AIRFLOW_TESTS = ("tests_airflow/test_job.py", "tests_airflow/test_start.py::test_one")
+
+
+def pythons(seen: list):
+    """A stand-in for run_limited that records the Python and the tests of each run: the first of each set of tests goes
+    past the limit, so that its clean run is seen too, and any other passes."""
+    def run(args, limit, **popen):
+        tests = tuple(args[3:args.index("-q")])
+        seen.append((args[0], tests))
+        return None if len([one for one in seen if one[1] == tests]) == 1 else subprocess.CompletedProcess(args, 0, "", "")
+    return run
+
+
+def test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_one(check, rule, monkeypatch):
+    """Airflow lives in an environment of its own (requirements-airflow.txt), so the tests under tests_airflow/ pass
+    there alone: run with this Python they would fail on the import, and every bug aimed at them would read as caught.
+    The run unmutated after a time-out is made with the same Python."""
+    python = rule.parent / ".venv-airflow" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    near = ("tests/test_airflow_project.py",)   # named after Airflow, and the main environment's
+    seen = []
+    monkeypatch.setattr(check, "MUTATIONS",
+                        mutations(AIRFLOW_TESTS, job=1) | mutations(near, near=1) | mutations(rule=1))
+    monkeypatch.setattr(check, "run_limited", pythons(seen))
+    assert check.main([]) == 0
+    assert seen == [(str(python), AIRFLOW_TESTS)] * 2 + [(sys.executable, near)] * 2 + [(sys.executable, RULE_TESTS)] * 2
+
+
+def test_without_airflow_s_environment_a_bug_aimed_at_its_tests_stops_the_check(check, rule, monkeypatch, capsys):
+    """Before anything runs, the bugs ahead of it included. Bugs of the main environment's alone run without it."""
+    calls = []
+    monkeypatch.setattr(check, "MUTATIONS", mutations(first=1) | mutations(AIRFLOW_TESTS, job=1))
+    monkeypatch.setattr(check, "run_limited", fake_run(rule, calls))
+    assert check.main([]) == 2
+    assert calls == []
+    assert capsys.readouterr().out.splitlines() == [
+        "No .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make it."]
+    assert check.main(["first"]) == 0
+    assert len(calls) == 1
 
 
 # ---- real processes from here on ----
