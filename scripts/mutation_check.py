@@ -276,6 +276,48 @@ CHAINS_FOR_SHOP_COLUMNS = ("src/basket/chains.py", ["tests/test_columns.py"])
 # The survey reads each store's latest promotion file through basket.extract.day_files, which its tests must catch too.
 EXTRACT_FOR_SHOP_SURVEY = ("src/basket/extract.py", ["tests/test_survey.py"])
 SYNC_SCRIPT = ("scripts/sync.sh", ["tests/test_scripts.py"])
+# Reading a past day again (q29): the package's steps, each target with the one test that must catch its break by itself,
+# and the pieces whose order is the point, as the files hold them.
+_TF, _TR = "tests/test_rebuild_fetch.py::", "tests/test_rebuild_read.py::"
+_TC, _TM = "tests/test_rebuild_clear.py::", "tests/test_rebuild_cli.py::"
+_COMMANDS, _NOTES = "offline/rebuild/commands.py", "offline/rebuild/notes.py"
+_FETCH, _READ = "offline/rebuild/fetch.py", "offline/rebuild/read.py"
+_CLEAR, _MAIN = "offline/rebuild/clear.py", "offline/rebuild/__main__.py"
+_FETCH_GUARD = "    may_run(run_type, day, now)\n"
+_FETCH_BEGUN = ('    note = day_folder(home, day) / "fetched.json"\n'
+                "    if read(note) is None:\n"
+                '        write(note, {"day": day.isoformat(), "chains": None})\n')
+_FETCH_ROOM = "    room(free)\n"
+_FETCH_COPY = (
+    "    days = [day - timedelta(days=back) for back in range(STORE_LIST_LOOKBACK_DAYS)]   # the day, then the 59 before it\n"
+    '    run(root, ["sh", "scripts/sync.sh", "--raw", *(listed.isoformat() for listed in days)])\n')
+_FETCH_NOTE = '    write(note, {"day": day.isoformat(), "chains": chains})\n'
+_FETCH_EMPTY = ("    if not any(chain[kind] for chain in chains.values() for kind in KINDS):\n"
+                '        raise Refused(f"the archive has no full price or promotion file of {day} at any chain")\n')
+_READ_WROTE = (
+    "    if not any(wrote[kind] for kind in KINDS):\n"
+    "        return False\n"
+    '    if wrote["store_list"] is None:   # an older one may be in the folder, and the extraction would take it\n'
+    '        raise Refused(f"{slug} has files on {day} and no store list in the {STORE_LIST_LOOKBACK_DAYS} days up to it: "\n'
+    '                      "its stores are not known")\n')
+_READ_THERE = (
+    '    there = found(home / "raw", slug, day)\n'
+    "    if there != wrote:   # after `clear`, say: the extraction would make empty tables of an empty folder\n"
+    '        raise Refused(f"{slug} on {day}: `fetch` wrote down {words(wrote)}, and there are now {words(there)}: "\n'
+    '                      "run the day from `fetch`")\n')
+_READ_CODE = "    before = code(root, run)\n"
+_READ_NOTE = '    note = day_folder(home, day) / f"read-{slug}.json"\n'
+_READ_NO_NOTE = "    remove(home, note)\n"
+_READ_NO_TABLES = (
+    '    tables = home / "tables"\n'
+    "    for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):\n"
+    "        remove(home, path.parent)\n")
+_READ_EXTRACT = (
+    '    run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(), "--chains", slug],\n'
+    '        env={"PYTHONPATH": "src"})\n')
+_READ_AGAIN = ("    if code(root, run) != before:\n"
+               '        raise Refused(f"the code changed while {slug} on {day} was read: run it again")\n')
+_READ_DONE = '    write(note, {**before, "found": there})\n'
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
 DBT_PROJECT = ("dbt/dbt_project.yml", ["tests/test_dbt_project.py"])
@@ -3974,6 +4016,81 @@ MUTATIONS = {
     "sync.sh: an upload with two spaces on a branch no use runs (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  aws  s3 cp x "s3://$BUCKET/raw/x" --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
     "sync.sh: a folder made outside data/rebuild/ (q29 sync)": (SYNC_SCRIPT, '  shift   # the earlier days are left, newest first\n', '  shift   # the earlier days are left, newest first\n  mkdir -p data/raw/x\n'),
     "sync.sh: a word after the day taken (q29 sync)": (SYNC_SCRIPT, 'a_day "$day"; [ $# -eq 1 ] || usage ;;', 'a_day "$day" ;;'),
+    # q29: the steps of reading a past day again: fetch, read and clear, and the one list of commands
+    '`aws` on the list of commands (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("git", "rev-parse"),\n', '("git", "rev-parse"), ("aws",),\n'),
+    'the list of commands not checked (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '        raise Refused(f"this tool does not start `{\' \'.join(args)}`")\n', '        name = (*args, "")\n'),
+    "the sync's use that writes the Mac's own tables on the list (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("sh", "scripts/sync.sh", "--raw"), ', '("sh", "scripts/sync.sh"), '),
+    "a command's own words swallowed (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if name[0] == "git" else None', 'subprocess.PIPE'),
+    "git's answer not returned (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if name[0] == "git" else None', 'None'),
+    'a command that failed taken as done (q29 steps)': ((_COMMANDS, [_TM + "test_a_command_that_fails_is_refused_by_its_name_and_exit_code"]), '    if done.returncode != 0:\n', '    if False:\n'),
+    '`PYTHONPATH` passed on to every command (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), ' if key != "PYTHONPATH"}', '}'),
+    "a command's own settings not given to it (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'env=own | dict(env)', 'env=own'),
+    'a command started from the folder this process is in (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=cwd'),
+    "a command's own folder passed over (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=root'),
+    'a second module that starts commands (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'import subprocess\nfrom datetime import date\n'),
+    'a second module that starts commands, through os (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("os").system(f"rm {path}")\n'),
+    'a module that asks AWS itself (q29 steps)': ((_FETCH, [_TM + "test_only_one_module_starts_commands"]), 'from collections.abc import Mapping\n', 'import boto3\nfrom collections.abc import Mapping\n'),
+    'a path to delete checked without following its links (q29 steps)': ((_NOTES, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), 'not in path.resolve().parents:', 'not in path.absolute().parents:'),
+    'a path deleted unchecked (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    inside(home, path)\n    if path.is_dir():\n', '    if path.is_dir():\n'),
+    'data/rebuild/ itself deleted (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), 'not in path.resolve().parents:', 'not in (path.resolve(), *path.resolve().parents):'),
+    'a path that is not there an error (q29 steps)': ((_NOTES, [_TC + "test_remove_takes_a_file_a_folder_and_what_is_not_there"]), 'path.unlink(missing_ok=True)', 'path.unlink()'),
+    'a note written in its place, half of it when cut off (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '    part.write_text(json.dumps(body, sort_keys=True, indent=1))\n    os.replace(part, path)\n', '    path.write_text(json.dumps(body, sort_keys=True, indent=1))\n'),
+    'a bare `unlink` in clear.py (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.unlink()\n'),
+    "the run's kind given as `backfill` (q29 steps)": ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.run_type, given.now', '"backfill", given.now'),
+    'the clock given passed over (q29 steps)': ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.now or datetime.now(ISRAEL)', 'datetime.now(ISRAEL)'),
+    'the guard asked after the copy (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY + _FETCH_GUARD),
+    'a refused day written down (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN, _FETCH_BEGUN + _FETCH_GUARD),
+    'the day not written down before the copy (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_ROOM + _FETCH_COPY + _FETCH_BEGUN),
+    'a day the disk has no room for not written down (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM, _FETCH_ROOM + _FETCH_BEGUN),
+    'a whole note lost when the day is asked for again (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), '    if read(note) is None:\n', '    if True:\n'),
+    'the room on the disk asked about after the copy (q29 steps)': ((_FETCH, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), _FETCH_ROOM + _FETCH_COPY, _FETCH_COPY + _FETCH_ROOM),
+    "the disk's size read for its free space (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage(given.home).total if'),
+    "another disk asked about than data/rebuild's (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage("/").free if'),
+    '60 days asked for before the day (q29 steps)': ((_FETCH, [_TF + "test_fetch_asks_for_the_day_and_the_59_before_it"]), 'for back in range(STORE_LIST_LOOKBACK_DAYS)]', 'for back in range(STORE_LIST_LOOKBACK_DAYS + 1)]'),
+    'a store list a day too old taken (q29 steps)': ((_FETCH, [_TF + "test_a_store_list_is_looked_for_as_far_back_as_the_morning_does"]), 'latest[1] > day - timedelta', 'latest[1] >= day - timedelta'),
+    'an update file counted (q29 steps)': ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'name.kind in KINDS and', 'name.kind != "Stores" and'),
+    "another day's file counted (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), ' and name.day == day]', ']'),
+    "a day's files out of their order (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), '(sorted(folder.iterdir()) if', '(sorted(folder.iterdir(), reverse=True) if'),
+    'a conflict copy not counted (q29 steps)': ((_FETCH, [_TF + "test_fetch_writes_down_what_it_found"]), 'if (name := parse_file_name(published_name(path.name))) and', 'if (name := parse_file_name(path.name)) and'),
+    'an empty day green (q29 steps)': ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_EMPTY, ''),
+    "an empty day's note left as begun (q29 steps)": ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_NOTE + _FETCH_EMPTY, _FETCH_EMPTY + _FETCH_NOTE),
+    'a day with promotion files alone called empty (q29 steps)': ((_FETCH, [_TF + "test_one_kind_of_file_at_one_chain_is_not_an_empty_day"]), 'for chain in chains.values() for kind in KINDS)', 'for chain in chains.values() for kind in KINDS[:1])'),
+    'a day whose fetch did not end read (q29 steps)': ((_READ, [_TR + "test_a_day_not_fetched_whole_is_refused"]), 'fetched is None or fetched["chains"] is None:', 'fetched is None:'),
+    'a chain with no files read (q29 steps)': ((_READ, [_TR + "test_a_chain_with_no_files_is_skipped"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if False:\n'),
+    'a chain with one kind of file skipped (q29 steps)': ((_READ, [_TR + "test_a_chain_with_one_kind_of_file_is_read"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if not all(wrote[kind] for kind in KINDS):\n'),
+    'an old store list read where none was written down (q29 steps)': ((_READ, [_TR + "test_files_without_a_store_list_are_refused"]), '    if wrote["store_list"] is None:', '    if False:'),
+    'the folder not compared with what `fetch` wrote down (q29 steps)': ((_READ, [_TR + "test_a_read_run_again_after_clear_is_red_and_changes_nothing"]), '    if there != wrote:', '    if False:'),
+    'another store list than the one written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] != wrote[kind] for kind in KINDS):'),
+    'a file more than was written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] < wrote[kind] for kind in KINDS) or there["store_list"] != wrote["store_list"]:'),
+    'order 1: the folder compared before the note is looked at (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_WROTE + _READ_THERE, _READ_THERE + _READ_WROTE),
+    'order 2: the source looked at before the folder (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_THERE + _READ_CODE, _READ_CODE + _READ_THERE),
+    'order 3: the earlier reading removed before the source is looked at (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), _READ_CODE + _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES, _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES + _READ_CODE),
+    'order 4: the tables removed before the note (q29 steps)': ((_READ, [_TR + "test_the_note_goes_before_the_tables"]), _READ_NO_NOTE + _READ_NO_TABLES, _READ_NO_TABLES + _READ_NO_NOTE),
+    'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_EXTRACT, _READ_EXTRACT + _READ_NO_TABLES),
+    'order 6: the source looked at twice before the read (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_EXTRACT + _READ_AGAIN, _READ_AGAIN + _READ_EXTRACT),
+    'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_AGAIN),
+    'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN),
+    'uncommitted source read (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '        raise Refused("src/ has uncommitted changes: commit them or put them away, then run this again")\n', '        pass\n'),
+    'a new file under src/ not seen (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '"--untracked-files=all"', '"--untracked-files=no"'),
+    'a change outside src/ stopping a read (q29 steps)': ((_READ, [_TR + "test_a_change_outside_src_does_not_stop_a_read"]), ', "--", "src"]):', ']):'),
+    'a source changed meanwhile not seen (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN, ''),
+    'the extraction pointed at data/ (q29 steps)': ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), '"--data", str(home), ', '"--data", str(home.parent), '),
+    'the items folder not emptied before a read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ', items_path(tables, slug, day)):\n', '):\n'),
+    'an earlier note left while a chain is read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), _READ_NO_NOTE, ''),
+    'what a reading was made from not written down (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), '{**before, "found": there}', 'before'),
+    "the promotions' texts kept (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ', texts_path(tables, slug, day)) if', ') if'),
+    'a store list cleared (q29 steps)': ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), '*files(home / "raw", slug, day)', '*(home / "raw" / f"chain={slug}" / f"date={day}").glob("*")'),
+    "the prices' report cleared with its table (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ' table_path(tables, slug, day),\n', ' table_path(tables, slug, day).parent,\n'),
+    'the paths deleted before all are checked (q29 steps)': ((_CLEAR, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), '    for path in paths:\n        inside(home, path)\n', ''),
+    'links under data/rebuild/ not looked for (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '        _refuse_links(given.home)\n', ''),
+    'data/rebuild itself not looked at for a link (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '(home, *home.rglob("*"))', 'home.rglob("*")'),
+    'links looked for at the top of data/rebuild/ alone (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), 'home.rglob("*")', 'home.glob("*")'),
+    'a link to a file passed over (q29 steps)': ((_MAIN, [_TM + "test_a_link_to_a_file_is_found_too"]), '        if path.is_symlink():\n', '        if path.is_symlink() and path.is_dir():\n'),
+    'exit 0 for a refusal (q29 steps)': ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), '        return 1\n', '        return 0\n'),
+    "a refusal printed as if it were the step's result (q29 steps)": ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), 'print(why, file=sys.stderr)', 'print(why)'),
+    'exit 1 for a skip (q29 steps)': ((_MAIN, [_TR + "test_a_chain_with_no_files_is_skipped"]), 'SKIPPED = 99', 'SKIPPED = 1'),
+    'the project looked for a folder too low (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), 'parents[2]', 'parents[1]'),
+    'the exit code dropped (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), '    sys.exit(main(sys.argv[1:]))', '    main(sys.argv[1:])'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),
@@ -5913,9 +6030,9 @@ MUTATIONS = {
     'the weekly planted-bug step without --share (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py\n'),
     'a second weekly step running every planted bug (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: python scripts/mutation_check.py\n'),
     'one weekly share failing cancelling the others (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_one_weekly_job_failing_leaves_the_others_running"]), '      fail-fast: false\n', '      fail-fast: true\n'),
-    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n'),
+    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n'),
     'the weekly tests narrowed to one file (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector', '      - run: pytest tests/test_mutation_targets.py --cov=collector'),
-    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n        continue-on-error: true\n'),
+    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n        continue-on-error: true\n'),
     'the weekly planted bugs run after the tests fail (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n        if: always()\n'),
     'a run with no --share run as share 1 of 1 (q73 split)': (MUTATION_CHECK, '        return arguments, None\n', '        return arguments, (1, 1)\n'),
     "a PNG row's Paeth filter read as Up (q62 frames)": (FRAMES_PNG, 'value = paeth(left, up, upLeft);', 'value = up;'),
