@@ -259,7 +259,7 @@ THING_CASES = [
     ("ללא סוכר", {"סוכר"}), ("שוקולד מריר", set()), ("סויה או שקדים", set()), ("milk and nuts", set()),
     ("ללא סוכר שקדים", {"סוכר"}),                                      # a flavour: nothing joins it to the sugar
     ("ללא סוכר וללא סויה", {"סוכר", "סויה"}), ("no sugar no soy", {"sugar", "soy"}),
-    ("no sugar nor butter", {"sugar", "butter"}),                      # as "or" does, for a food off the list too
+    ("no sugar nor honey", {"sugar", "honey"}),                        # as "or" does, for a food off the list too
     ("without sugar and without soy almond drink", {"sugar", "soy"}),  # each has its own "without": almond is a flavour
     ("sugar free and gluten free almond cookies", {"sugar", "gluten"}),
     ("sugar-free or gluten-free almond bar", {"sugar", "gluten"}),
@@ -270,12 +270,12 @@ THING_CASES = [
     ("no sugar or soy", {"sugar", "soy"}), ("ללא sugar או soy", {"sugar", "soy"}),
     ("no סוכר or סויה", {"סוכר", "סויה"}),
     ("משקה ללא סוכר או סויה קר", {"סוכר", "סויה"}), ("ללא סוכר או וניל", {"סוכר", "וניל"}),
-    ("ללא סוכר או חמאה קשה", {"סוכר", "חמאה"}), ("ללא סוכר או לשקדים", {"סוכר", "לשקדים", "שקדים"}),
+    ("ללא סוכר או דבש נוזלי", {"סוכר", "דבש"}), ("ללא סוכר או לשקדים", {"סוכר", "לשקדים", "שקדים"}),
     ("ללא סוכר או תוספת מלח", {"סוכר", "מלח"}), ("no salt or added sugar", {"salt", "sugar"}),
     ("ללא סוכר או חלבון", {"סוכר", "חלבון"}),                          # protein is itself, and no milk
     # and the word before it, which a "free" after it may be about too
-    ("butter or gluten free", {"butter", "gluten"}), ("gluten free or soy", {"gluten", "soy"}),
-    ("ללא סוכר חמאה או סויה", {"סוכר", "חמאה", "סויה"}),
+    ("honey or gluten free", {"honey", "gluten"}), ("gluten free or soy", {"gluten", "soy"}),
+    ("ללא סוכר דבש או סויה", {"סוכר", "דבש", "סויה"}),
     ("or soy sugar free bar", {"soy", "sugar"}), ("or sugar free almond bar", {"sugar"}),    # none stands before it
     # after "and", a comma or another mark, only what the table knows
     ("ללא סוכר ושקדים", {"סוכר", "שקדים"}), ("ללא סוכר ומלח", {"סוכר", "מלח"}),
