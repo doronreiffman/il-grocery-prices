@@ -330,6 +330,27 @@ _READ_MADE = (
     '        raise Refused(f"{slug} on {day} was read and its items table is not there: is it being read twice at once? "\n'
     '                      "Run it again")\n')
 _READ_DONE = '    write(note, {**before, "found": there})\n'
+# table beside table (q29): the query, and the pieces whose order is the point, as the file holds them
+_TB, _COMPARE = "tests/test_rebuild_compare.py::", "offline/rebuild/compare.py"
+_COMPARE_QUERY = (
+    '        SELECT "column", count(*), count(*) FILTER (WHERE rebuilt.code IS NULL OR stored.code IS NULL),\n'
+    "               {_differ([column for column in both if column in PRICES])},\n"
+    "               {_differ([column for column in both if column in SALES])}, {_differ(other)}\n"
+    '        FROM {_TABLE} AS rebuilt FULL JOIN {_TABLE} AS stored USING ("column", code) GROUP BY "column"\n')
+_COMPARE_UNREAD = (
+    '    if ours["promotions_error"] is not None:\n'
+    '        found["promotions_error"].setdefault(day, {})[slug] = ours["promotions_error"]\n')
+_COMPARE_NO_STORED = (
+    "    if not stored.is_file():\n"
+    '        found["no_stored"].append([day, slug])\n'
+    "        return\n")
+_COMPARE_NAMES = (
+    '    if rebuilt["promotions"] is None or stored["promotions"] is None:\n'
+    "        return [0, 0]\n"
+    '    ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])\n')
+_COMPARE_COPY = '    run(root, ["sh", "scripts/sync.sh", "--items"])\n'
+_COMPARE_AT = ('    at = now.astimezone(ISRAEL).isoformat(timespec="minutes")\n'
+               '    write(note, {"at": at})\n')
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
 DBT_PROJECT = ("dbt/dbt_project.yml", ["tests/test_dbt_project.py"])
@@ -4048,7 +4069,7 @@ MUTATIONS = {
     'a path that is not there an error (q29 steps)': ((_NOTES, [_TC + "test_remove_takes_a_file_a_folder_and_what_is_not_there"]), 'path.unlink(missing_ok=True)', 'path.unlink()'),
     'a note written in its place, half of it when cut off (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '    part.write_text(json.dumps(body, sort_keys=True, indent=1))\n    os.replace(part, path)\n', '    path.write_text(json.dumps(body, sort_keys=True, indent=1))\n'),
     'a bare `unlink` in clear.py (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.unlink()\n'),
-    "the run's kind given as `backfill` (q29 steps)": ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.run_type, given.now', '"backfill", given.now'),
+    "the run's kind given as `backfill` (q29 steps)": ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.run_type, _now(given)', '"backfill", _now(given)'),
     'the clock given passed over (q29 steps)': ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.now or datetime.now(ISRAEL)', 'datetime.now(ISRAEL)'),
     'the guard asked after the copy (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY + _FETCH_GUARD),
     'a refused day written down (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN, _FETCH_BEGUN + _FETCH_GUARD),
@@ -4136,6 +4157,82 @@ MUTATIONS = {
     'half a file with a capital in its name kept (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-f]{8}'),
     'half a file told by 7 digits (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-fA-F]{7,8}'),
     'any name with 8 digits after it cleared (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' and _full(left["name"], day)]', ']'),
+    "the regular price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("low", "high")'),
+    "the lowest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "high")'),
+    "the highest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "low")'),
+    "a sale's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '"high"), ("promotions",)\n', '"high"), ()\n'),
+    'the prices not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in PRICES])}', '{_differ([])}'),
+    'the sales not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in SALES])}', '{_differ([])}'),
+    'the other columns not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ(other)}', '{_differ([])}'),
+    'the prices and the sales counted under Other too (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'if column not in (*KEYS, *PRICES, *SALES)]', 'if column not in KEYS]'),
+    'the other columns taken from a list in the code (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_this_code_has_never_heard_of_is_compared_too']), '    other = [column for column in both if column not in (*KEYS, *PRICES, *SALES)]\n', '    other = [column for column in both if column in ("name", "size_amount", "size_kind", "listing", "wide", "on_promotion",\n                                                     "next_start", "weighed")]\n'),
+    'a change counted only where every column of its group changed (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '" OR ".join(', '" AND ".join('),
+    'a product changed in two prices counted twice (q29 compare)': ((_COMPARE, [_TB + 'test_a_product_changed_twice_over_is_one']), '    tests = " OR ".join(f\'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\' for column in columns)\n    return f"count(*) FILTER (WHERE rebuilt.code = stored.code AND ({tests or \'false\'}))"', '    return " + ".join(f\'count(*) FILTER (WHERE rebuilt.code = stored.code AND rebuilt."{column}" IS DISTINCT FROM stored."{column}")\' for column in columns) or "0"'),
+    'nothing beside a value taken for the same (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_beside_a_value_is_a_change']), ' IS DISTINCT FROM stored.', ' <> stored.'),
+    'nothing beside nothing taken for a change (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), 'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\'', '(rebuilt."{column}" = stored."{column}") IS NOT TRUE\''),
+    'a product of one table counted as changed (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'FILTER (WHERE rebuilt.code = stored.code AND (', 'FILTER (WHERE ('),
+    'a group with no column in both tables stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), "({tests or 'false'})", '({tests})'),
+    'a product only the rebuilt table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL'),
+    'a product only the stored table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'stored.code IS NULL'),
+    'only a product in neither table counted as not in both (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL AND stored.code IS NULL'),
+    'the products only the stored table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' LEFT JOIN '),
+    'the products only the rebuilt table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' RIGHT JOIN '),
+    'the products only one table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' JOIN '),
+    "a product set beside another store type's (q29 compare)": ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), _COMPARE_QUERY, _COMPARE_QUERY.replace('"column", count(*)', 'coalesce(rebuilt."column", stored."column"), count(*)').replace('USING ("column", code) GROUP BY "column"', "ON rebuilt.code = stored.code GROUP BY 1")),
+    'a product set beside every other of its store type (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'USING ("column", code)', 'USING ("column")'),
+    'a column of another type compared all the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), '        if ours[column] != theirs[column]:\n', '        if False:\n'),
+    'a column of another type not named with its chain and day (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), 'raise Refused(f"{slug} on {day}: {str(why).splitlines()[0]}") from why', 'raise'),
+    'a table that does not read ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_not_whole_is_red_and_named']), 'except (Refused, duckdb.Error) as why:', 'except Refused as why:'),
+    "DuckDB's own words given whole, over several lines (q29 compare)": ((_COMPARE, [_TB + 'test_what_duckdb_says_is_cut_to_one_line']), '{str(why).splitlines()[0]}', '{why}'),
+    'a column only the rebuilt table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '{"rebuilt": [column for column in ours if column not in theirs],', '{"rebuilt": [],'),
+    'a column only the stored table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '"stored": [column for column in theirs if column not in ours]}', '"stored": []}'),
+    'a day named twice beside a column (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '            if day not in named:\n', '            if True:\n'),
+    'the days gone through last to first (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '(home / "notes").glob("date=*")):', '(home / "notes").glob("date=*"), reverse=True):'),
+    'a day whose files were fetched again and not read since compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'elif note is None or note["found"] != wrote:', 'elif note is None:'),
+    'a day read by other code compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read"'),
+    'a day told by its commit and not by its source (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read" if note["commit"] == "c0331" else "other_code"'),
+    'a day left out compared for its other chains (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    if not left_out:\n', '    if True:\n'),
+    'a chain not read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '            where = "unfinished"\n', '            continue\n'),
+    'a chain read by other code passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    left_out = {why: sorted_out[why] for why in ("unfinished", "other_code") if', '    left_out = {why: sorted_out[why] for why in ("unfinished",) if'),
+    'a day left out not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found[why][str(day)] = slugs\n', '        pass\n'),
+    'a day whose fetch did not end not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found["unfinished"][str(day)] = []\n', '        pass\n'),
+    'a day with no files at all taken for a day read (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'return chains if chains and any(chain[kind] for chain in chains.values() for kind in KINDS) else None', 'return chains or None'),
+    'a day with a note of a read alone stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    chains = fetched and fetched["chains"]\n', '    chains = fetched["chains"]\n'),
+    'a chain with no files not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '"no_files": sorted_out["no_files"]}', '"no_files": []}'),
+    'a chain-day with no stored table not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), '        found["no_stored"].append([day, slug])\n', '        pass\n'),
+    'a chain-day with no stored table counted as the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), _COMPARE_NO_STORED, _COMPARE_NO_STORED.replace("        return\n", '        found["changes"].setdefault(day, {}).update({key: dict.fromkeys(COUNTS, 0) for key in ours["columns"]})\n        return\n')),
+    'another store list not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("with_file", "promo_files")'),
+    'another count of stores with a price file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "promo_files")'),
+    'another count of stores with a promotion file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "with_file")'),
+    "the stored table's stores given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '[ours[measure], theirs[measure]]', '[theirs[measure], ours[measure]]'),
+    "the stores of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["files"].setdefault(day, {}).update(files)\n', '        found["files"][day] = files\n'),
+    'a store type only the stored report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in ours["columns"]}'),
+    'a store type only the rebuilt report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in theirs["columns"]}'),
+    'the stores of a store type only one report has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_store_type_s_list_is_named_by_store_type']), '             for store_type in (*rebuilt, *stored)}\n', '             for store_type in rebuilt if store_type in stored}\n'),
+    'a store type with no product given no line (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), '.update(nothing | changes)', '.update(changes)'),
+    'every store type said to be the same (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '.update(nothing | changes)', '.update(changes | nothing)'),
+    "the changes of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    found["changes"].setdefault(day, {}).update(nothing | changes)\n', '    found["changes"][day] = nothing | changes\n'),
+    "the promotion files' names not compared, only how many (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [max(len(ours) - len(theirs), 0), max(len(theirs) - len(ours), 0)]\n'),
+    "the names only the stored table has given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [len(theirs - ours), len(ours - theirs)]\n'),
+    "the promotion files' names not named (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["promotion_names"].setdefault(day, {})[slug] = names\n', '        pass\n'),
+    'files that were there and not read said to be missing (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_NAMES, '    ours, theirs = (set((report["promotions"] or {"files": []})["files"]) for report in (rebuilt, stored))\n'),
+    'promotions not read not named (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD, ""),
+    'promotions not read named only beside a stored table (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD + _COMPARE_NO_STORED, _COMPARE_NO_STORED + _COMPARE_UNREAD),
+    'the rebuilt and the stored table changed round (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "stored" / "tables", home / "tables"))'),
+    'a table compared with itself (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "tables", home / "tables"))'),
+    'a table with no report ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_with_no_report_is_red_and_named']), '    if report is None:\n', '    if False:\n'),
+    'nothing read by this code taken for nothing changed (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_read_by_this_source_is_red']), '    if not found["days"]:\n', '    if False:\n'),
+    'the comparison made before the stored tables are copied (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_is_compared_before_the_stored_tables_are_copied']), '    if read(home / "stored" / "at.json") is None:\n', '    if False:\n'),
+    'an earlier comparison left where one is refused (q29 compare)': ((_COMPARE, [_TB + 'test_a_red_comparison_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
+    'the comparison not written down (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), '    write(out, found)\n', ''),
+    "DuckDB's overflow in the project's own folder (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), 'connect({TEMP_DIRECTORY_VAR: str(spill)})', 'connect({})'),
+    "DuckDB's overflow left after a comparison (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "DuckDB's overflow left after a comparison that failed (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    remove(home, spill)\n'),
+    'the stored tables not copied (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), _COMPARE_COPY, ""),
+    'the time of a copy written before it ends (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), _COMPARE_COPY + _COMPARE_AT, _COMPARE_AT + _COMPARE_COPY),
+    'the time of an earlier copy left beside tables copied in part (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), '    remove(home, note)\n', ''),
+    "the time of the copy not by Israel's clock (q29 compare)": ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'now.astimezone(ISRAEL)', 'now'),
+    'the time of the copy to the second (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'timespec="minutes"', 'timespec="seconds"'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),

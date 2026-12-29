@@ -166,8 +166,9 @@ def _argv(step):
 
 
 def test_the_steps_airflow_starts_are_there():
-    assert {step: STEPS[step].options for step in ("fetch", "read", "clear")} == {
-        "fetch": ("--day", "--run-type"), "read": ("--day", "--chain"), "clear": ("--day",)}
+    assert {step: STEPS[step].options for step in ("fetch", "read", "clear", "stored", "compare")} == {
+        "fetch": ("--day", "--run-type"), "read": ("--day", "--chain"), "clear": ("--day",), "stored": (),
+        "compare": ()}
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -208,6 +209,12 @@ def test_no_step_writes_outside_data_rebuild(tmp_path):
     assert project.fetch(DAY2) == 0
     assert [project.read(slug, DAY2) for slug in SLUGS] == [0] * 5
     assert project.clear(DAY2) == 0
+    shutil.copytree(project.home / "tables" / "items", project.items)   # the archive's: what the same code made
+    outside, before = [*outside, project.items], [*before, tree(project.items)]
+    assert project.step("stored") == project.step("compare") == 0
+    changes = json.loads((project.home / "compare.json").read_text())["changes"][str(DAY2)]
+    assert len(changes) == 9 and sum(counts["products"] for counts in changes.values()) > 0
+    assert all(sum(counts.values()) == counts["products"] for counts in changes.values())   # every other count is 0
     assert [tree(folder) for folder in outside] == before
     assert [given for call, given in zip(project.calls, project.settings) if "shopper.extract" in call] == [
         {"PYTHONPATH": "src", "DUCKDB_TEMP_DIRECTORY": str(project.spill(slug, DAY2))} for slug in SLUGS]

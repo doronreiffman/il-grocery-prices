@@ -1,7 +1,8 @@
 """A small project in a temporary folder, for the tests of `rebuild` (docs/rebuild-past-days.md): the golden's synthetic
-files (shopper_golden) of 1 to 3 January 2026 as the archive holds them, day 1 with every chain's store list; a stand-in
-for the command that copies from the archive, so nothing here asks AWS anything; and, where a test reads a day, a git
-repository of its own holding a copy of src/. Git and the extraction are the real ones, started by `commands.run`."""
+files (shopper_golden) of 1 to 3 January 2026 as the archive holds them, day 1 with every chain's store list, and the
+items tables a test puts there; a stand-in for the command that copies from the archive, so nothing here asks AWS
+anything; and, where a test reads a day, a git repository of its own holding a copy of src/. Git and the extraction are
+the real ones, started by `commands.run`."""
 import os
 import shutil
 import subprocess
@@ -36,11 +37,11 @@ def fill(folder: Path) -> Path:
 
 
 class Project:
-    """The project at `root`, its archive beside it, and every command asked for, in order (`calls`), with the settings
-    each was given (`settings`)."""
+    """The project at `root`, its archive beside it (the raw files in `archive`, the items tables in `items`, none at
+    first), and every command asked for, in order (`calls`), with the settings each was given (`settings`)."""
 
     def __init__(self, folder: Path, source: bool = False):
-        self.root, self.archive = folder / "project", folder / "archive"
+        self.root, self.archive, self.items = folder / "project", folder / "archive", folder / "items"
         self.calls, self.settings = [], []
         self.home = self.root / "data" / "rebuild"
         self.root.mkdir()
@@ -69,6 +70,10 @@ class Project:
         self.settings.append(dict(env))
         if args[0] != "sh":
             return commands.run(root, args, cwd, env)
+        if list(args) == ["sh", "scripts/sync.sh", "--items"]:
+            if self.items.exists():
+                shutil.copytree(self.items, self.home / "stored" / "tables" / "items", dirs_exist_ok=True)
+            return ""
         assert list(args[:3]) == ["sh", "scripts/sync.sh", "--raw"]
         self.sync(*args[3:])
         return ""

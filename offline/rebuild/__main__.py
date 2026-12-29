@@ -3,6 +3,8 @@
     PYTHONPATH=src:offline python -m rebuild fetch --day 2026-12-22 --run-type backfill
     PYTHONPATH=src:offline python -m rebuild read --day 2026-12-22 --chain osherad
     PYTHONPATH=src:offline python -m rebuild clear --day 2026-12-22
+    PYTHONPATH=src:offline python -m rebuild stored
+    PYTHONPATH=src:offline python -m rebuild compare
 
 A step exits 0 when it is done, 1 with one line on standard error when it is refused or fails, and 99, which Airflow
 shows as skipped, when a chain has no files that day. Everything is written under data/rebuild/, so no step starts while
@@ -16,18 +18,21 @@ from pathlib import Path
 from typing import NamedTuple
 
 from basket.chains import SLUGS
-from rebuild import clear, commands, fetch, read
+from rebuild import clear, commands, compare, fetch, read
 from rebuild.guard import ISRAEL, Refused
 
 ROOT = Path(__file__).resolve().parents[2]
 SKIPPED = 99   # Airflow's BashOperator's own code for it
 
 
+def _now(given: argparse.Namespace) -> datetime:
+    return given.now or datetime.now(ISRAEL)
+
+
 def _fetch(given: argparse.Namespace) -> int:
     given.home.mkdir(parents=True, exist_ok=True)   # the disk is asked about by a folder on it
     free = shutil.disk_usage(given.home).free if given.free is None else given.free
-    chains = fetch.fetch(given.root, given.home, given.day, given.run_type, given.now or datetime.now(ISRAEL), free,
-                         given.run)
+    chains = fetch.fetch(given.root, given.home, given.day, given.run_type, _now(given), free, given.run)
     for slug, chain in chains.items():
         print(f"{slug}: {fetch.words(chain)}")
     return 0
@@ -45,6 +50,17 @@ def _clear(given: argparse.Namespace) -> int:
     return 0
 
 
+def _stored(given: argparse.Namespace) -> int:
+    at = compare.copy_stored(given.root, given.home, _now(given), given.run)
+    print(f"the stored items tables copied, as the archive held them at {at}")
+    return 0
+
+
+def _compare(given: argparse.Namespace) -> int:
+    print(f"compared with the stored tables: {', '.join(compare.compare(given.root, given.home, given.run)['days'])}")
+    return 0
+
+
 class Step(NamedTuple):
     """What a step does, given the options, and the options it takes, every one needed."""
     act: Callable[[argparse.Namespace], int]
@@ -56,7 +72,7 @@ OPTIONS = {"--day": {"type": date.fromisoformat, "metavar": "YYYY-MM-DD"},
            "--chain": {"choices": SLUGS}}
 # Every step there is: the tests that hold for each one read this list.
 STEPS = {"fetch": Step(_fetch, ("--day", "--run-type")), "read": Step(_read, ("--day", "--chain")),
-         "clear": Step(_clear, ("--day",))}
+         "clear": Step(_clear, ("--day",)), "stored": Step(_stored, ()), "compare": Step(_compare, ())}
 
 
 def _refuse_links(home: Path) -> None:
