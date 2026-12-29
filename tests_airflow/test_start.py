@@ -1,6 +1,6 @@
 """scripts/airflow.sh as it is started by hand, with the real Airflow it starts (docs/rebuild-past-days.md): the page
-for this computer alone, one step at a time, a range asked for run alone, a run nobody asked for stopped at `fetch`, and
-Ctrl+C ending everything, with the next start going on from there.
+for this computer alone, one step at a time, a range asked for run alone, a run nobody asked for stopped at `fetch`,
+Ctrl+C ending everything, with the next start going on from there, and no second Airflow beside the first.
 
 One start serves the tests in the order they stand. The script runs in a stand-in project: a copy of itself and of
 dags/, this environment's Airflow, and a Python that writes down each call. Its `fetch` asks the project's real guard,
@@ -9,6 +9,7 @@ import os
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -28,7 +29,7 @@ STAND_IN = """#!/bin/sh
 echo "$*" >> {root}/calls
 case "$*" in
   "-m rebuild fetch "*) shift 3; PYTHONPATH={repo}/offline exec {python} -B {root}/fetch.py "$@" ;;
-  "-m rebuild read "*) [ ! -e {root}/slow ] || sleep "$(cat {root}/slow)" ;;
+  "-m rebuild read "*) [ ! -e {root}/slow ] || sh {root}/slow ;;
 esac
 """
 FETCH = """import sys
@@ -42,6 +43,37 @@ try:
 except Refused as why:
     sys.exit(str(why))
 """
+# A read that starts one command after another, as a script does, the first of them in a session of its own. Two hundred
+# at most: a test that fails must not fill the computer with them.
+BUSY = """import subprocess, sys, time
+
+subprocess.Popen(sys.argv[1:], start_new_session=True)
+for _ in range(200):
+    subprocess.Popen(sys.argv[1:])
+    time.sleep(0.05)
+time.sleep(120)
+"""
+
+
+def free_port() -> int:
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        return free.getsockname()[1]
+
+
+def machine() -> dict[tuple[str, int], int | None]:
+    """On Linux, every address and port the whole machine takes connections on, and the number of the process: None for
+    one whose open files this account may not read."""
+    return {tuple(place.laddr): place.pid for place in psutil.net_connections("inet")
+            if place.status == psutil.CONN_LISTEN}
+
+
+def kill(processes) -> None:
+    for process in processes:
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            pass
 
 
 def wait(what: str, seconds: float, look, every: float = 0.5):
@@ -56,12 +88,12 @@ def wait(what: str, seconds: float, look, every: float = 0.5):
 class Start:
     """The start script in the project at `root`, and every process seen under it."""
 
-    def __init__(self, root: Path, port: int):
-        self.root, self.port, self.seen = root, port, set()
-        self.output = root / "said"
-        with self.output.open("w") as output:
+    def __init__(self, root: Path, port: int, output: Path):
+        self.root, self.port, self.output, self.seen = root, port, output, set()
+        self.before = machine() if psutil.LINUX else {}
+        with output.open("w") as said:
             self.script = subprocess.Popen(
-                ["sh", "scripts/airflow.sh"], cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
+                ["sh", "scripts/airflow.sh"], cwd=root, stdin=subprocess.DEVNULL, stdout=said, stderr=said,
                 env={"HOME": str(root / "user"), "PATH": "/usr/bin:/bin", "GROCERY_AIRFLOW_PORT": str(port)},
                 # Tests run in the background (`&`) have Ctrl+C ignored in all they start, and a shell cannot trap a
                 # signal it was started to ignore.
@@ -89,14 +121,24 @@ class Start:
                 found.append(process)
         return found
 
-    def listening(self) -> dict[tuple[str, int], psutil.Process]:
-        """Every address and port a process of the tree takes connections on, and the process."""
+    def listening(self) -> dict[tuple[str, int], int | None]:
+        """Every address and port a process of the tree takes connections on, and the number of the process.
+
+        On Linux Airflow lets nobody read what a worker holds open once it has run a step (_make_process_nondumpable in
+        its supervisor.py). The machine's own list names every address all the same: one whose process is not told is
+        taken for the tree's, unless it was there before the start. macOS shows that list to root alone, but lets an
+        account read each of its own processes."""
+        if psutil.LINUX:
+            places = machine()
+            tree = {process.pid for process in self.tree()}
+            return {place: number for place, number in places.items()
+                    if number in tree or (number is None and place not in self.before)}
         places = {}
         for process in self.tree():
             try:
-                places |= {tuple(place.laddr): process for place in process.net_connections("inet")
+                places |= {tuple(place.laddr): process.pid for place in process.net_connections("inet")
                            if place.status == psutil.CONN_LISTEN}
-            except psutil.NoSuchProcess:   # it ended meanwhile
+            except psutil.NoSuchProcess:   # it ended meanwhile; any other refusal is an error, never passed over
                 pass
         return places
 
@@ -165,11 +207,7 @@ class Start:
                 self.script.wait(30)
             except subprocess.TimeoutExpired:
                 self.tree()
-        for process in self.seen:
-            try:
-                process.kill()
-            except psutil.NoSuchProcess:
-                pass
+        kill(self.seen)
         self.script.wait(10)
 
 
@@ -177,10 +215,8 @@ class Project:
     """A stand-in project in `root`, and the script's starts in it."""
 
     def __init__(self, root: Path):
-        self.root, self.starts = root, []
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = free.getsockname()[1]
+        self.root, self.starts, self.port = root, [], free_port()
+        self.nap = ["sleep", f"120.{self.port}"]   # told from every other sleep on the machine by its number
         (root / "scripts").mkdir()
         shutil.copy(ROOT / "scripts" / "airflow.sh", root / "scripts")
         shutil.copytree(ROOT / "dags", root / "dags", ignore=shutil.ignore_patterns("__pycache__"))
@@ -189,11 +225,22 @@ class Project:
         python.write_text(STAND_IN.format(root=root, repo=ROOT, python=sys.executable))
         python.chmod(0o755)
         (root / "fetch.py").write_text(FETCH)
+        (root / "busy.py").write_text(BUSY)
         (root / "user").mkdir()
 
-    def start(self) -> Start:
-        self.starts.append(Start(self.root, self.port))
+    def start(self, port: int | None = None) -> Start:
+        self.starts.append(Start(self.root, port or self.port, self.root / f"said-{len(self.starts) + 1}"))
         return self.starts[-1]
+
+    def end(self) -> None:
+        for start in self.starts:
+            start.end()
+        kill(self.asleep())
+
+    def asleep(self) -> list[psutil.Process]:
+        """The commands a slow read started that still run, wherever they are: one that outlives what started it is no
+        longer in the script's tree."""
+        return [process for process in psutil.process_iter(["cmdline"]) if process.info["cmdline"] == self.nap]
 
     def calls(self, *days: str) -> list[str]:
         """The project's commands for `days`, in the order they were called."""
@@ -210,8 +257,7 @@ def project(tmp_path_factory):
         made.airflow = made.start().ready()
         yield made
     finally:
-        for start in made.starts:
-            start.end()
+        made.end()
 
 
 def whole_day(day: str) -> list[str]:
@@ -232,6 +278,11 @@ def test_it_listens_on_this_computer_alone(project):
         places |= project.airflow.listening().keys()
         time.sleep(0.5)
     assert places == {("127.0.0.1", project.port)}
+
+
+def test_the_password_is_for_this_account_alone(project):
+    # Airflow writes it into two files there that every account of the computer could read.
+    assert stat.S_IMODE((project.root / "data" / "airflow").stat().st_mode) == 0o700
 
 
 def test_the_days_job_starts_paused_and_one_step_runs_at_a_time(project):
@@ -269,17 +320,22 @@ def test_a_timed_run_stops_at_fetch(project):
 
 def test_ctrl_c_ends_every_process_and_the_next_start_goes_on(project):
     first, slow = project.airflow, project.root / "slow"
-    slow.write_text("120")
+    slow.write_text(" ".join(project.nap))
     first.ask_for("2026-11-26T22:00:00Z", "2026-11-28T21:59:59.999Z")
     try:
-        (asleep,) = wait("a read asleep", 90, lambda: first.running("sleep", "120"))
+        (asleep,) = wait("a read asleep", 90, project.asleep)
         cut_off = project.calls("2026-11-27")[-1].rpartition(" ")[2]
-        page, running, end = first.listening()["127.0.0.1", project.port], first.tree(), time.monotonic() + 30
+        page, running = psutil.Process(first.listening()["127.0.0.1", project.port]), first.tree()
         assert os.getpgid(page.pid) != first.script.pid   # Ctrl+C reaches the script alone, which ends the rest
-        os.killpg(first.script.pid, signal.SIGINT)
-        wait("the read cut off", 30, lambda: not asleep.is_running(), every=0.01)
-        assert not page.is_running()   # it went first, so nobody was there to be told that the read had failed
-        assert first.script.wait(end - time.monotonic()) == 0
+        # A request still open, as a page left in the browser can hold: the page's server waits for it ten seconds.
+        held = f"{JOB}/dagRuns/{dict(first.runs())['2026-11-27']['dag_run_id']}/wait"
+        with first.api.stream("GET", held, params={"interval": 1}) as answer:
+            assert answer.is_success
+            end = time.monotonic() + 30
+            os.killpg(first.script.pid, signal.SIGINT)
+            wait("the read cut off", 30, lambda: not asleep.is_running(), every=0.01)
+            assert not page.is_running()   # it went first, so nobody was there to be told that the read had failed
+            assert first.script.wait(end - time.monotonic()) == 0
         assert psutil.wait_procs(running, timeout=5)[1] == []
     finally:
         slow.unlink()
@@ -291,10 +347,36 @@ def test_ctrl_c_ends_every_process_and_the_next_start_goes_on(project):
 
 
 def test_a_second_start_is_refused(project):
-    again = project.start()
-    assert again.script.wait(30) == 1
-    assert again.said() == [f"something already answers at http://127.0.0.1:{project.port}: stop it first"]
+    def told(port: int) -> list[str]:
+        again = project.start(port)
+        assert again.script.wait(30) == 1
+        return again.said()
+    taken = "something already answers at http://127.0.0.1:{}: stop it first"
+    assert told(project.port) == [taken.format(project.port)]
+    assert told(free_port()) == [f"Airflow already runs from {project.root}: stop it first"]
+    with socket.socket() as silent:   # a program that holds the port and never says a word
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        assert told(silent.getsockname()[1]) == [taken.format(silent.getsockname()[1])]
     assert project.airflow.script.poll() is None
+
+
+def test_a_scheduler_that_dies_takes_its_step_with_it(project):
+    airflow, slow = project.airflow, project.root / "slow"
+    airflow.ask_for("2026-11-28T22:00:00Z", "2026-11-30T21:59:59.999Z")
+    slow.write_text(f"exec {sys.executable} -B {project.root}/busy.py {' '.join(project.nap)}")
+    try:
+        wait("a read's commands", 90, project.asleep)
+        running = airflow.tree()
+        (scheduler,) = [part for part in airflow.running("scheduler") if part.ppid() == airflow.script.pid]
+        scheduler.kill()
+        assert airflow.script.wait(30) == 1
+        assert airflow.said()[-1] == ("a part of Airflow stopped by itself: read the .txt files in "
+                                      f"{project.root}/data/airflow")
+        assert psutil.wait_procs(running, timeout=5)[1] == []
+        assert project.asleep() == []
+    finally:
+        slow.unlink()
 
 
 def test_without_its_environment_it_says_where_to_read(tmp_path):
@@ -306,4 +388,4 @@ def test_without_its_environment_it_says_where_to_read(tmp_path):
             'no .venv-airflow here: docs/operations.md, "Reading past days again", says how to make it']
         assert not (tmp_path / "data").exists()
     finally:
-        start.end()
+        bare.end()

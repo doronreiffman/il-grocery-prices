@@ -63,7 +63,7 @@ Day     Store type   Products   Not in both   Prices changed   Sales changed   O
 2 Dec   Osher Ad     9,590      0             0                41              0       312            298
 3 Dec   Rami Levy    14,210     2             3                0               0       1,072          1,072
 
-Later days whose deal count moved: 7 store-type days, 4 to 27 December (Osher Ad on all 7; the most on 4 December, 305 to 296).
+Other days whose deal count moved: 7 store-type days, 4 to 27 December (Osher Ad on all 7; the most on 4 December, 305 to 296).
 Not the same files or store list as the stored table: Rami Levy, 3 December (98 stores with a file, 97 in the stored).
 Promotions not read: none.
 No files that day: Yochananof, 3 December. Its stored table stays in place.
@@ -78,6 +78,7 @@ No stored table to compare with: none.
 - "Deals before" is what today's stored tables give, which is not always what the site showed that day; a published day stays as published.
 - A deal is judged against the 90 days before it, and is counted only once a store type has 20 days of records in the last 30. So a change to an early day shows in the deal counts of later days, not its own: no day before 21 November 2026 has any deal counted. That is why the later days are counted too.
 - Promotions that could not be read when the stored table was made get a line of their own ("Promotions not read in the stored table: 24 December (Rami Levy)."), printed only when there is such a day: the sales that come back there are not a change of the code.
+- When a day in the table is before 21 November 2026, a line under it says: "No deal is counted before 21 November 2026, for want of 20 days of records, so a change on such a day can show only in later days."
 - When no day read has a stored table, the third line says "Nothing could be compared: no day read has a stored table."
 - A line under "Not the same files or store list" means the difference on that day is not the code's alone.
 
