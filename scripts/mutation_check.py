@@ -3765,7 +3765,7 @@ MUTATIONS = {
     "no half-shekel step for prices under a shekel apart (q36 chart)": (SHOP_CHART, '    steps = [Decimal("0.5")] if 0 < high - low < 1 else []\n', '    steps = []\n'),
     "a sale starting today not drawn (q36 chart)": (SHOP_CHART, 'known.append((last, found.today_price, found.counting))', 'known.append((last, found.today_price, found.counting)) if not found.counting else None'),
     "the dates a week apart on a long history (q36 chart)": (SHOP_CHART, '    monthly = span >= WEEKLY_UNDER\n', '    monthly = False\n'),
-    "a date near an end shown on a phone (q36 chart)": (SHOP_CHART, """near = "" if NEAR[0] <= share <= NEAR[1] else ' class="near"'""", 'near = ""'),
+    "a date near an end shown on a phone (q36 chart)": (SHOP_CHART, 'near = \' class="near"\' if unnamed or share > NEAR[1] else ""', 'near = ""'),
     "the table's lowest leaving today out (q36 chart)": (SHOP_CHART, '    ends = extremes(found)  ', '    ends = extremes(__import__("dataclasses").replace(found, today_price=None))  '),
     "a lowest of today given a date (q36 chart)": (SHOP_CHART, 'TODAY_WORD if seen is None else short_day(seen)', 'short_day(seen or day)'),
     "text in the lines' SVG (q36 chart)": (SHOP_CHART, """preserveAspectRatio="none">{lines}</svg>'""", """preserveAspectRatio="none">{lines}{"".join(over)}</svg>'"""),
@@ -3776,9 +3776,9 @@ MUTATIONS = {
     "a date's name written out of the plot (q36 chart)": (SHOP_CHART, '            if share > NAMED[1]:  ', '            if False:  '),
     "the usual label watching the whole span (q36 chart)": (SHOP_CHART, 'for at, height in line_at.items() if 10 * (at + 1) > 7 * span]', 'for at, height in line_at.items()]'),
     "a single price given half-shekel steps (q36 chart)": (SHOP_CHART, 'if 0 < high - low < 1 else []', 'if high - low < 1 else []'),
-    "a date at NEAR's edge hidden on a phone (q36 chart)": (SHOP_CHART, 'NEAR[0] <= share <= NEAR[1]', 'NEAR[0] < share < NEAR[1]'),
+    "a date at NEAR's edge hidden on a phone (q36 chart)": (SHOP_CHART, 'share > NEAR[1]', 'share >= NEAR[1]'),
     "every week's name on a phone at 28 days (q36 chart)": (SHOP_CHART, 'span >= ALTERNATE_WEEKS and', 'span > ALTERNATE_WEEKS and'),
-    "the even weeks' names hidden on a phone (q36 chart)": (SHOP_CHART, '(last - at) // 7 % 2:', '(last - at) // 7 % 2 == 0:'),
+    "the even weeks' names hidden on a phone (q36 chart)": (SHOP_CHART, '(last - at) // 7 % 2)', '(last - at) // 7 % 2 == 0)'),
     # the site's look (q36), the owner's read of 2026-11-16: the chart as one line, the price paid each day; its key and
     # table; its words, the method page's sentences and its stylesheet rules
     "a sale day drawn in ink (q36 chart)": (SHOP_CHART, '        pens["sale" if sale else "paid"].stroke((at, level), (at + 1, level))\n', '        pens["paid"].stroke((at, level), (at + 1, level))\n'),
@@ -8325,16 +8325,16 @@ MUTATIONS = {
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
-    # The look's left-over flaws (q41). The chart: on a phone a mark near the first date is hidden with its name
+    # The look's left-over flaws (q41). The chart: on a phone a mark is hidden with its name, save near today
     "a mark near the first date shown on a phone (q41 chart)": (
-        SHOP_CHART, '''early = ' class="near"' if share < NEAR[0] else ""''', 'early = ""'),
+        SHOP_CHART, '''early = ' class="near"' if unnamed else ""''', 'early = ""'),
     "a mark at NEAR's first edge hidden on a phone (q41 chart)": (
-        SHOP_CHART, 'if share < NEAR[0] else ""', 'if share <= NEAR[0] else ""'),
+        SHOP_CHART, 'share < NEAR[0] or (', 'share <= NEAR[0] or ('),
     "a mark near today hidden on a phone (q41 chart)": (
-        SHOP_CHART, 'if share < NEAR[0] else ""', 'if not NEAR[0] <= share <= NEAR[1] else ""'),
-    "an odd week's mark hidden on a phone (q41 chart)": (
-        SHOP_CHART, 'if share < NEAR[0] else ""',
-        'if share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2) else ""'),
+        SHOP_CHART, 'if unnamed else ""', 'if unnamed or share > NEAR[1] else ""'),
+    "an odd week's mark shown on a phone with no name (q41 chart)": (
+        SHOP_CHART, '''early = ' class="near"' if unnamed else ""''',
+        '''early = ' class="near"' if share < NEAR[0] else ""'''),
     # ... and under 8% of the span no mark is written at any width (the owner's yes, 2026-12-29)
     "a mark with no name left inside the first date's words (q41 chart)": (
         SHOP_CHART,

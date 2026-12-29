@@ -747,7 +747,7 @@ def test_a_name_never_runs_into_the_first_date_or_out_of_the_plot():
     # the review's spans: a week mark a day or two after the first date, 3.33% to 4.44% in
     assert dates(date(2026, 11, 8), 23) == [("8 Nov", None, None), ("line", "34.78%"), ("16 Nov", None, "34.78%"),
                                             ("line", "65.22%"), ("23 Nov", None, "65.22%")]
-    assert dates(date(2026, 11, 1), 30)[:2] == [("1 Nov", None, None), ("line", "26.67%")]
+    assert dates(date(2026, 11, 1), 30)[:2] == [("1 Nov", None, None), ("line", "near", "26.67%")]
     # the lower edge: 8% is written, 7.84% is not
     assert dates(date(2026, 10, 28), 50) == [("28 Oct", None, None), ("line", "near", "8%"), ("Nov", "near", "8%"),
                                              ("line", "68%"), ("Dec", None, "68%")]
@@ -766,8 +766,8 @@ def test_a_name_never_runs_into_the_first_date_or_out_of_the_plot():
 def test_a_phone_shows_every_other_weeks_name_from_28_days():
     """On a weekly span of ALTERNATE_WEEKS (28) days or more, the names an odd number of weeks before today (7, 21, 35
     days back) are hidden on a phone too (`class="near"`), so the names a 178-pixel plot shows are 14 days apart and
-    never touch (fix round 2); their marks stay, and a desktop shows every name as before. Under 28 days every week's
-    name is far enough apart already. Today is 30 November in each."""
+    never touch (fix round 2); their marks are hidden with them (a test below), and a desktop shows every mark and
+    name as before. Under 28 days every week's name is far enough apart already. Today is 30 November in each."""
     assert chart.ALTERNATE_WEEKS == 28
 
     def dates(span: int) -> list[tuple]:
@@ -781,22 +781,23 @@ def test_a_phone_shows_every_other_weeks_name_from_28_days():
                          ("23 Nov", None, "70.37%")]
     # 28 days: 7 days back hidden (71.43%, inside NEAR), 14 back shown
     assert dates(28) == [("3 Nov", None, None), ("line", "near", "21.43%"), ("9 Nov", "near", "21.43%"),
-                         ("line", "46.43%"), ("16 Nov", None, "46.43%"), ("line", "71.43%"),
+                         ("line", "46.43%"), ("16 Nov", None, "46.43%"), ("line", "near", "71.43%"),
                          ("23 Nov", "near", "71.43%")]
     # 45 days: 7, 21 and 35 back hidden, 14 and 28 back shown; 42 back (4.44%) neither a mark nor a name
     assert dates(45) == [("17 Oct", None, None), ("line", "near", "20%"), ("26 Oct", "near", "20%"),
-                         ("line", "35.56%"), ("2 Nov", None, "35.56%"), ("line", "51.11%"),
+                         ("line", "35.56%"), ("2 Nov", None, "35.56%"), ("line", "near", "51.11%"),
                          ("9 Nov", "near", "51.11%"), ("line", "66.67%"), ("16 Nov", None, "66.67%"),
-                         ("line", "82.22%"), ("23 Nov", "near", "82.22%")]
+                         ("line", "near", "82.22%"), ("23 Nov", "near", "82.22%")]
 
 
-def test_a_phone_hides_a_mark_near_the_first_date_with_its_name():
-    """A mark nearer than NEAR's 22% to the first date carries the phone's class too (`class="near"`), as its name
-    does: a phone's plot is 178 to 248 pixels wide, so such a mark stands within 55 pixels of the plot's left edge,
-    over the first date's words (41 pixels at their widest) or right after them, and with no name of its own it read
-    as the first date's mark (measured on the golden pages on a 320-pixel screen, 2026-12-29: 9 April's mark 8 pixels
-    after "3 Apr"). At 22% exactly the name shows, and so does the mark; a mark near today, or of a week whose name
-    a phone leaves out, stays: no words stand under it. (Under 8% no mark is written at all: the next test.)"""
+def test_a_phone_hides_a_mark_wherever_it_hides_that_marks_name_save_near_today():
+    """A phone's plot is 178 to 248 pixels wide, and there a mark with no name of its own stood inside a date's words
+    or right after them and read as that date's (measured 2026-12-29 on a 320-pixel screen: 9 April's mark 8 pixels
+    after "3 Apr"; on spans of 30 to 45 days an odd week's mark inside the words of the week before it). So a mark
+    carries the phone's class (`class="near"`) when it is nearer than NEAR's 22% to the first date, and when its week
+    is one whose name a phone leaves out. At 22% exactly the name shows, and so does the mark. Near today (past
+    NEAR's 84%) a month's mark stays without its name: no words stand under it. (Under 8% no mark is written at all:
+    the next test.)"""
     def marks(first: date, span: int) -> list[tuple]:
         today = first + timedelta(days=span - 1)
         found = _verdict(_daily(first, today), today="5.00", usual=None, call="no_sale")
@@ -807,11 +808,38 @@ def test_a_phone_hides_a_mark_near_the_first_date_with_its_name():
     # the lower edge: 21.57% is hidden on a phone, 22% is not
     assert marks(date(2026, 10, 21), 51)[0] == ("line", "near", "21.57%")
     assert marks(date(2026, 10, 21), 50)[0] == ("line", "22%")
-    # near today (84% to 91% a name hidden on a phone, past 91% none written) the mark stays at every width
+    # near today (84% to 91% a name hidden on a phone, past 91% none written) a month's mark stays at every width
     assert marks(date(2026, 9, 10), 91)[-1] == ("line", "90.11%")
     assert marks(date(2026, 9, 9), 91)[-1] == ("line", "91.21%")
-    # a week whose name a phone leaves out (28 days: 7 days back, 71.43%) keeps its mark
-    assert marks(date(2026, 11, 3), 28) == [("line", "near", "21.43%"), ("line", "46.43%"), ("line", "71.43%")]
+    # a week whose name a phone leaves out loses its mark there too (28 days: 7 days back, 71.43%); not at 27
+    assert marks(date(2026, 11, 3), 28) == [("line", "near", "21.43%"), ("line", "46.43%"), ("line", "near", "71.43%")]
+    assert marks(date(2026, 11, 4), 27)[-1] == ("line", "70.37%")
+
+
+def test_no_mark_a_phone_shows_without_a_name_stands_in_or_right_after_a_dates_words():
+    """Every span the window can reach, on the plots of 320, 360 and 390 pixel screens (178, 218 and 248 pixels),
+    ending late in a month and early in one, so a month's mark near today without its name is among them. A mark a
+    phone shows without a name of its own starts more than 8 pixels past the end of the words shown before it: a date
+    is 40.8 pixels wide at its widest and a month 23.9 (the module's NAMED), a name starting 5 pixels after its mark.
+    8 pixels is the gap at which 9 April's mark still read as "3 Apr"'s, so more than that is asked."""
+    nameless = 0
+    for today, span in ((today, span) for today in (date(2026, 12, 29), date(2026, 12, 9), date(2026, 12, 3))
+                        for span in range(2, 92)):
+        found = _verdict(_daily(today - timedelta(days=span - 1), today), today="5.00", usual=None, call="no_sale")
+        shown = [each for each in _read(chart.render_chart(found, today))["over"] if each.get("class") is None]
+        words = [(each.text, 0.0 if each.get("x") is None else float(each.get("x")[:-1]) / 100, each.get("dx"))
+                 for each in shown if each.tag == "text"]
+        marks = [float(each.get("x1")[:-1]) / 100 for each in shown if each.tag == "line"]
+        alone = [mark for mark in marks if not any(dx and share == mark for _, share, dx in words)]
+        nameless += len(alone)
+        for plot in (178, 218, 248):
+            for mark in alone:
+                for word, share, dx in words:
+                    start = share * plot + (5 if dx else 0)
+                    if start <= mark * plot:
+                        end = start + (40.8 if " " in word else 23.9)
+                        assert mark * plot - end > 8, (today, span, plot, word, round(mark * plot - end, 1))
+    assert nameless                                                 # the case near today is among the spans
 
 
 def test_no_mark_is_written_where_no_name_is_near_the_first_date():

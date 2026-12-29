@@ -51,14 +51,15 @@ Four SVGs in a row, and only one of them scales, so no word ever shrinks:
   words, so the mark alone stood inside those words and read as that date's (measured 2026-12-29 at 1,280 pixels:
   1 February's mark 13.2 pixels into "30 Jan"); the first date stands alone at the left. A phone's plot is 142 pixels
   narrower than its screen (178 at 320), and there `class="near"` hides a name outside NEAR and, on a weekly span of
-  ALTERNATE_WEEKS days or more, every name an odd number of weeks before today (7, 21, 35 days back). It hides a mark
-  too when the mark's share of the span is under NEAR's first: with no name of its own there, the mark stood over the
-  first date's words or right after them and read as that date's (measured 2026-12-29 on a 320-pixel screen:
-  9 April's mark 8 pixels after "3 Apr"). A mark near today, or of a week whose name a phone leaves out, stays: no
-  words stand under it. With NEAR alone, on a 320-pixel screen, the week names would come within 5 pixels of each
-  other from 28 days, and the one a week before today would run out of the plot below about a 400-pixel screen (into
-  "today" at 320). Hiding the odd weeks keeps the week names a phone shows 46 pixels or more apart at 320, each
-  ending inside the plot (but a month's name at 84%, up to half a pixel past it).
+  ALTERNATE_WEEKS days or more, every name an odd number of weeks before today (7, 21, 35 days back). It hides the
+  mark with its name under NEAR's first and on those odd weeks: with no name of its own there, a mark stood inside a
+  date's words or right after them and read as that date's (measured 2026-12-29 on a 320-pixel screen: 9 April's mark
+  8 pixels after "3 Apr"; and on spans of 30 to 45 days an odd week's mark inside the words of the week before it). A
+  month's mark near today, past NEAR's second, stays without its name: no words stand under it. With NEAR alone, on a
+  320-pixel screen, the week names would come within 5 pixels of each other from 28 days, and the one a week before
+  today would run out of the plot below about a 400-pixel screen (into "today" at 320). Hiding the odd weeks keeps
+  the week names a phone shows 46 pixels or more apart at 320, each ending inside the plot (but a month's name at
+  84%, up to half a pixel past it).
 - `<svg class="now">`, today's column. With a price today: one dot at its height, the price beside it in the line's
   colour there (the sale's green when a promotion counts, `class="sale"`, else ink, `class="paid"`), and "today"
   (TODAY_WORD) WORD_DROP pixels under the price; when the part is by the kilogram (W4, `Verdict.by_kilogram`),
@@ -107,14 +108,15 @@ PLOT = 200                       # the plot's height in pixels; the SVGs beside 
 AXIS_X, NOW_X = 40, 12           # the axis column's anchor (46 wide, less 6), the today column's text start (64 wide)
 LONG = 1000                      # today's price from this many shekels is smaller on a phone (`long`): 8 characters
 NEAR = (Fraction(22, 100), Fraction(84, 100))    # a date outside this share of the span is hidden on a phone
-# A date's name outside this share of the span is not written at all, its mark kept. Measured in headless Chrome under
-# look.css and its fonts (2026-11-16): the narrowest plot that shows every name is 516.7 pixels (a 1,024-pixel window,
-# where the script's two columns start; 594 at 768, 602 at 1,280); the widest first date, "28 May", is 40.8 pixels
-# wide, as is the widest name (the months' at most 23.9); a name starts 5 pixels after its mark. So on any plot of
-# 516.7 pixels or more (a screen of 48rem or more, where every name shows) a name from 8% clears the first date by 5.5
-# pixels or more, and one up to 91% ends inside the plot, short of the today column. A phone hides more (NEAR and
-# ALTERNATE_WEEKS), so the names it shows stay inside the plot down to a 320-pixel screen, but for a month's name at
-# exactly 84%, which ends up to half a pixel past it.
+# A date's name outside this share of the span is not written at all; its mark is kept past the second, near today,
+# and left out with it under the first. Measured in headless Chrome under look.css and its fonts (2026-11-16): the
+# narrowest plot that shows every name is 516.7 pixels (a 1,024-pixel window, where the script's two columns start; 594
+# at 768, 602 at 1,280); the widest first date, "28 May", is 40.8 pixels wide, as is the widest name
+# (the months' at most 23.9); a name starts 5 pixels after its mark. So on any plot of 516.7 pixels or more (a screen of
+# 48rem or more, where every name shows) a name from 8% clears the first date by 5.5 pixels or more, and one up to 91%
+# ends inside the plot, short of the today column. A phone hides more (NEAR and ALTERNATE_WEEKS), so the names it shows
+# stay inside the plot down to a 320-pixel screen, but for a month's name at exactly 84%, which ends up to half a pixel
+# past it.
 NAMED = (Fraction(8, 100), Fraction(91, 100))
 # From this many days, a weekly span's names an odd number of weeks before today are hidden on a phone too. A week is
 # 7/span x 178 pixels on a 320-pixel screen; a 40.8-pixel name with 5 pixels before the next one needs 45.8, which
@@ -283,15 +285,14 @@ def render_chart(found: Verdict, day: date) -> str:
             if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read as theirs
                 continue
             p = _percent(share)
-            # this near the first date a phone shows no name, so the mark alone would stand over that date's words,
-            # or right after them, and read as its mark: hidden there too
-            early = ' class="near"' if share < NEAR[0] else ""
+            # a phone shows no name this near the first date, nor on an odd week back of a long weekly span, and a
+            # mark alone there stands in a date's words or right after them and reads as that date's: hidden too
+            unnamed = share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2)
+            early = ' class="near"' if unnamed else ""
             over.append(f'<line{early} x1="{p}%" x2="{p}%" y1="{PLOT}" y2="{PLOT + 6}"/>')
             if share > NAMED[1]:      # its name would run out of the plot: the mark alone
                 continue
-            near = "" if NEAR[0] <= share <= NEAR[1] else ' class="near"'
-            if not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2:     # an odd week back: not on a phone
-                near = ' class="near"'
+            near = ' class="near"' if unnamed or share > NEAR[1] else ""      # near today the name goes, not the mark
             name = month_name(seen) if monthly else short_day(seen)
             over.append(f'<text{near} x="{p}%" dx="5" y="{DATES_Y}">{text(name)}</text>')
 
