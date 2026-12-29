@@ -2,9 +2,9 @@
 
 **Grade:** production, a live public portfolio site; a small change to how a promotion is read, then a second piece of its own.
 
-**Status:** a design for the owner to read; nothing is built. Files are under `src/shopper/` unless they say otherwise; line numbers are main's at b16ad12. Measured on 29 December 2026 on the build machine, with the site's own rule for the promotion a page judges (verdict.py:214-217, :294-303): the promotions tables of 25 days (1 to 10, 16, 23 and 25 to 30 November; 1 to 3, 11, 15, 22 and 27 December 2026), the items tables of all 57 days from 1 November to 27 December, and sixteen promotions opened in the chains' own files. A part is a product at a store type; a part-day is a part on one day. The words quoted are what main's code writes for 27 December's tables.
+**Status:** step one approved by the owner on 29 December 2026 (his answers are at the end of this document) and built the same day; not live yet. What the build found is under "Deviations". Step two comes later, as a design of its own, and the past days are not read again now. The rest of this document is the design as he read it: where it says "today", it is the site before step one. Files are under `src/shopper/` unless they say otherwise; line numbers are main's at b16ad12. Measured on 29 December 2026 on the build machine, with the site's own rule for the promotion a page judges (verdict.py:214-217, :294-303): the promotions tables of 25 days (1 to 10, 16, 23 and 25 to 30 November; 1 to 3, 11, 15, 22 and 27 December 2026), the items tables of all 57 days from 1 November to 27 December, and sixteen promotions opened in the chains' own files. A part is a product at a store type; a part-day is a part on one day. The words quoted are what main's code writes for 27 December's tables.
 
-In short: a deal that needs a second item ("the second at half price", "3 + 1 free") is shown today as the price of one. Step one, small enough to go live alone: such a deal's price is not read, and the page says "On sale, but the sale price could not be read", as it already says of 475 parts like it. The past days are then read again. Step two, before `docs/multi-buy.md` (a draft): where both sides give the whole deal exactly, the page shows it, "2 for ₪149.85 · ₪74.93 each".
+In short: a deal that needs a second item ("the second at half price", "3 + 1 free") is shown today as the price of one. Step one, small enough to go live alone: such a deal's price is not read, and the page says "On sale, but the sale price could not be read", as it already says of 475 parts like it. The past days are then read again (put off on 29 December: "The first day, and the past"). Step two, before `docs/multi-buy.md` (a draft): where both sides give the whole deal exactly, the page shows it, "2 for ₪149.85 · ₪74.93 each".
 
 ## The fault, as a shopper meets it
 
@@ -110,7 +110,11 @@ It never cost ₪6.25 for one.
 
 **The first day.** The rule is in the morning's reading of the files, so it holds from the first day whose 12:03 extractions run the new code. A third constant beside `JUDGED_FROM` and `FEW_JUDGED_FROM` (verdict.py:141-142) names that day for the method page's note; if the deploy moves, it moves first. No date test in the code.
 
+As built, the constant is `TWO_SIDED_UNREAD_FROM`, 30 December 2026, the same day as `FEW_JUDGED_FROM`, one deploy's. If that deploy moves, these move together before it: both constants (verdict.py), `few_judged_from` (dbt/dbt_project.yml), the note's days in `tests/test_shop_pages.py`, the four planted bugs that name the day (`scripts/mutation_check.py`), and the golden pages' pin, since the method page prints it.
+
 **The past.** Every one of the 57 days' items tables holds such prices: 5,195 rows below the listed price (260 parts, 207 barcodes) and 2,556 of Shufersal's "1+1" at the full price. This is a floor: on the 32 days with no promotions table on the build machine, a promotion counts only if its number was seen on one of the 25. Each morning a past day's price is worked out from that day's own table ([past-day-prices.md](past-day-prices.md)), so left alone these stay in every "usually", "lowest" and "last sale" for 90 days. With the rule from 27 December and the past as written, that day's pages would still have held 219 charts whose lowest price is such a price, 97 lines "The last sale … ended …, at ₪X" naming one, and 20 verdicts resting on them (116 on 22 December's pages).
+
+**Put off by the owner on 29 December 2026.** Step one goes live with the past as written, and nothing is read again now. So the published store pages of past days still come out of the stored tables: those tables are not touched, the dbt models read each entry's "valid" as they did, and `known_differences` does not change. Until the last such day leaves the 90, a page can still give a second item's price as a past day's: in a "usually", a "lowest", a "last this low" or a "last sale". The rest of this part is the re-read as designed, for when it is taken up.
 
 **Picked: the past days are read again.** As after the fixes to weighed prices in November, when that month's tables were written again (dbt/dbt_project.yml:57-65), the deployed code reads each chain-day again and replaces its stored tables: Shufersal, Rami Levy, Carrefour and Yochananof, from 1 November 2026 to the day before the first day (Osher Ad's files hold neither shape). By hand, on the owner's go. Each day's price is then one rule's, with no second rule at reading time. What goes with it:
 
@@ -122,7 +126,7 @@ Not picked: leaving them. The last such day would leave the 90 days about three 
 
 ## What moves
 
-On 27 December's tables, with main's code:
+On 27 December's tables, with main's code, over every product a chain lists, also those with no page on the site (on the pages themselves the moves are smaller: "Deviations"):
 
 - **Verdicts.** Of the 150 parts, 137 read "On sale, but the sale price could not be read" (89 were DEAL, 40 NO DEAL, 8 "On sale most days…"); 13 are judged on another promotion (10 stay DEAL, 3 become NO DEAL).
 - **N and M.** N falls by 92 and M by 130 over the nine store types: Carrefour City 12 and 16, Carrefour Market 15 and 19, Rami Levy 61 and 61, Yochananof 4 and 34; Shufersal and Osher Ad none that day. The front page's labels are M.
@@ -130,7 +134,7 @@ On 27 December's tables, with main's code:
 - **The fold-out.** "Deal price ₪49.95 per unit" becomes "price not read", on these and on 100 lines at some stores.
 - **The method page.** P4 gains the rule. The note where N and M are defined (pages.py:607-623) gains a dated sentence: "Until <the day before>, a sale that needs a second item for its price (\"the second at half price\", \"3 + 1 free\") was read as one item's price and counted in N and M; from <first day> its price is not read, so it is in neither."
 - **Forecasts and their record.** None: no forecast, score or ledger line reads a price.
-- **The dbt models.** No edit: they read each entry's "valid" as the history query does (dbt/models/intermediate/int_day_prices.sql:34-35). After the re-read, the published store pages of past days no longer come out of the tables, and each such store-type day goes into `known_differences` (dbt/dbt_project.yml:57-71) with one reason: 166 of the 423 published from 10 November to 26 December hold at least one such row.
+- **The dbt models.** No edit, and with the past not read again no new entry in `known_differences` either: they read each entry's "valid" as the history query does (dbt/models/intermediate/int_day_prices.sql:34-35). After the re-read, the published store pages of past days no longer come out of the tables, and each such store-type day goes into `known_differences` (dbt/dbt_project.yml:57-71) with one reason: 166 of the 423 published from 10 November to 26 December hold at least one such row.
 - **The rest.** The site-day file and the items report keep their shape, their count of valid deals lower (by 250 on 27 December). Search, browse, the basket and the record page hold no sale price.
 
 ## Step two: the whole deal, where both sides give it
@@ -192,7 +196,30 @@ Planted bugs: test 1 dropped; held only when the condition names the same produc
 
 ## Questions for the owner
 
+Answered on 29 December 2026: 1, with it, one deploy and one first day, 30 December 2026. 2, the line the site has. 3, not now ("The first day, and the past"). 4, yes, as its own design, after step one.
+
 1. **Does the few-stores change go live before step one, or with it?** Recommended: with it, one deploy and one first day.
 2. **Step one's words: the line the site has, or a new one that says why?** Recommended: the line the site has.
 3. **The past: read again, or left for 90 days?** Recommended: read again, after the look beforehand.
 4. **Step two: is it wanted?** Recommended: yes, as its own short design, before the multi-buy line.
+
+## Deviations
+
+What building step one found, 29 December 2026.
+
+- **The counts take products with no page.** A product has a page once at least half of some store type's stores have listed it, on a day whose files count (P1); this design counted every product a chain lists. 27 December's site, built twice from the same tables but for the rule, moves less. Of the 150 parts 58 have a page (Rami Levy 28, Yochananof 22, Carrefour City 4, Carrefour Market 4), on 53 products. 30 of them read DEAL: the 22 on products most stores sell, and 8, not 80, that the few-stores change adds. The rest of the figures, on the pages:
+
+| | Over every product (above) | On the pages |
+|---|---|---|
+| N | 92 fewer | 26 fewer, 6,732 to 6,706: Rami Levy 23, Carrefour City 1, Carrefour Market 1, Yochananof 1 |
+| M | 130 fewer | 52 fewer, 30,305 to 30,253: Rami Levy 22, Yochananof 22, Carrefour City 4, Carrefour Market 4 |
+| Rows of the published lists | 13 fewer | 13 fewer |
+| Left by the past as written: charts whose lowest price is a second item's | 219 | 134 |
+| Lines "The last sale … at ₪X" naming one | 97 | 86 |
+| Verdicts resting on them | 20 | 13 |
+
+- **The note's sentence on M.** "M counts the same way throughout" stopped being true, since M falls on the first day too. It is now "Neither test moves M", and the note ends "So N is not like for like across 10 December 2026, or across 30 December 2026, and neither N nor M is across 30 December 2026."
+- **Where the condition side is read.** Not a mark on each link: one query over the chain's promotions table, before the links are read, gives the promotions that ask for another item at each store type (`_needing_more`, items.py). The quantity is then read by the function that reads every other one. A code of zeros of any length is a minimum spend's.
+- **What stays in the entry.** Its quantity ("buy 3") too, as on any price not read by the unit; no page shows it beside "price not read". Entries whose price was already not read, 719 for a free item at ₪0.00 and 10 for a rate that disagrees on 27 December, now give the rule's reason and lose the price they carried; no page shows either.
+- **An older test read such a deal as one item's price** (`tests/test_items.py`: a product on a condition link and at ₪4.50 on a priced one). It now expects no price.
+- **The four kilogram prices** are judged on neither 22 nor 27 December, so they were checked on 1 November (two of them), 10 November and 11 December (the other two): ₪33.90 and ₪24.90 a kilogram, as before.
