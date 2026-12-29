@@ -627,6 +627,7 @@ The plan was reviewed on 29 December 2026 ("ready with changes") and its finding
 - 2026-12-29, before Task 1: the pre-flight scan (nine tasks, the plan edited after its review, the branch moved onto main cc5125d) found sixteen points; each is in the text above. The largest: the rehearsal's "18 of the 18 the same" was true of the old code only, since the reader changed the same day; `deals` was not told where each set of tables is, so both would have come out equal; `fetch` had no way to be given the run's kind, the clock or the free space.
 - 2026-12-29, Task 3 (controller ruling, from its review): a day followed by any other word is refused with the usage line. As planned, `sync.sh 2026-12-22 --raw` ran the whole present use in silence.
 - 2026-12-29, Task 4 (controller ruling): outside the two settings `store_type_deals` gives rows of 0 counts, not no rows, since it keeps every store-type day; the test asserts that, and Task 7 reads it for the week's days alone.
+- 2026-12-29, Task 1 (from its review): `may_run` refuses a `now` with no time zone; `max_active_runs=1` does not limit a backfill, which follows the number in the form's own field, so the job's comment says so and the test is `test_it_is_made_paused_daily_in_utc_and_without_retries`; the planted-bug runner stops before anything runs unless `.venv-airflow`'s Python can import both Airflow and pytest, since with a half-made one every planted bug would have read as caught.
 
 ## Questions for the owner
 
