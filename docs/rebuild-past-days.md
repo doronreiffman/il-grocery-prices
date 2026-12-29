@@ -2,7 +2,7 @@
 
 **Grade:** a tool for one person on a Mac, in a public portfolio repository. Production care goes to one thing: it can never change the archive or the live site.
 
-**Status:** approved on 29 December 2026 and built the same day, each part reviewed; the rehearsal at the end of "What was tried first" went as expected. It has not met AWS yet: the first real use is one day, then one week. Agreed with the owner the same night: a rebuild ends in a report and nothing in AWS changes; it runs on the Mac, without Docker, and must be able to move to a Windows laptop.
+**Status:** approved on 29 December 2026 and built the same day, each part reviewed; the rehearsal at the end of "What was tried first" went as expected. The first real week, 19 to 25 December, was read on the night of 29 December, as "The first real week" there tells. Agreed with the owner the same night: a rebuild ends in a report and nothing in AWS changes; it runs on the Mac, without Docker, and must be able to move to a Windows laptop.
 
 In short: pick a range of past days, and Airflow fetches each day's files, reads them again on the Mac with the code in this checkout, and shows a grid of days and steps, green or red. A second job writes a report of what came out different from the stored tables. It is a preview: the stored tables stay as they are.
 
@@ -122,7 +122,15 @@ On 29 December 2026, on the 8 GB Mac with other work running:
 - **A day the archive has nothing of** (24 November, missing on the Mac): red at `fetch`, "the archive has no full price or promotion file of 2026-11-24 at any chain", and nothing after it ran.
 - **Nothing else changed:** the 70,134 files under the main checkout's `data/` and `site/` had the same sizes and times before and after, and Ctrl+C left no part of Airflow running.
 
-Not yet tried: `fetch` against AWS itself, with its downloads, and a Mac that sleeps in the middle (by Airflow's settings a step silent for 300 seconds is marked failed). The first real use is one week, timed.
+**The first real week** (19 to 25 December 2026, run by the owner on the night of 29 December, one day and then the other six, from AWS):
+
+- **Time:** 58 minutes for the seven days, 4.6 to 10.6 a day, of which the download took from half a minute to four and a half. The report took a minute.
+- **Stopped once:** the AWS sign-in ran out between two days, and the five days left failed at `fetch` within seconds, "ExpiredToken". After a new sign-in, "Missing and Errored Runs" ran those five and nothing else.
+- **What came out different:** no product and no price. Of the 61 store-type days read, Osher Ad's seven came out the same, and 53 changed for one reason alone, the deals that need a second item, as in the rehearsal. At Shufersal the products changed went from about 18 a store type to about 320 on 21 December, when a batch of "1+1" sales for its credit card began.
+- **What came back:** Rami Levy's sales of 24 December, which the code of that morning could not read. Its stored table counts no deal that day; read again, 1,006.
+- **The files:** the same stores and store lists as the stored tables on every day. Yochananof has no files on the 19th and the 20th, and was skipped.
+
+Not yet tried: a Mac that sleeps in the middle (by Airflow's settings a step silent for 300 seconds is marked failed).
 
 ## What changes where
 

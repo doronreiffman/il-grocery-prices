@@ -141,6 +141,13 @@ The extraction itself is not in dbt. dbt runs SQL over tables, and the extractio
 
 When the code that reads the price files is fixed, the days already stored stay as the old code read them. A small [Apache Airflow](https://airflow.apache.org) job ([dags/](dags/), design in [docs/rebuild-past-days.md](docs/rebuild-past-days.md)) reads a range of past days again on a laptop, with the code as it stands, and reports which prices, sales and deals came out different. Nothing in AWS changes.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/airflow-week-dark.png">
+  <img alt="Airflow's grid for the week of 19 to 25 December 2026: seven columns, one a day, and seven rows, one a step: fetch, a read for each of the five chains, and clear. Every square is green but two, where Yochananof was skipped on the first two days. Above, a bar for each day's time, from under five minutes to over ten." src="docs/img/airflow-week-light.png">
+</picture>
+
+*The week of 19 to 25 December 2026, read again on the laptop in 58 minutes, downloads included. Yochananof published no files on the first two days, so its step was skipped. The report found no price changed, and brought back a day of Rami Levy's sales that the code of that morning could not read.*
+
 **Why the mornings do not use it.** They are a few timed runs in AWS that need no computer at home switched on, and an Airflow there would cost from about $28 a month to do the same. A loop in a script would do this job too. Airflow is here because running the same steps for many days, and only the failed ones again, is what it is made for.
 
 ## What's next

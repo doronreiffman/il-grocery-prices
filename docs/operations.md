@@ -1050,7 +1050,7 @@ cp ../il-grocery-prices/scripts/local.env scripts/
 
 ### Reading a range
 
-Check the AWS sign-in first ([Deploy](#deploy), step 1), plug the Mac in, and leave its lid open: the script keeps the Mac awake, but a closed lid still puts it to sleep.
+Sign in to AWS afresh first: sign out of the AWS console in the browser, then `aws login --profile flights` and the account check ([Deploy](#deploy), step 1). The sign-in must last the whole range, and one made over an old browser session can run out within minutes. Plug the Mac in, and leave its lid open: the script keeps the Mac awake, but a closed lid still puts it to sleep.
 
 1. `sh scripts/airflow.sh`, from that checkout. It prints an address on this Mac, a user and a password. Open the address and sign in.
 2. Open `rebuild_days`. It shows as paused, and stays so. Press **Trigger**, then choose **Backfill**, Airflow's word for running past dates.
@@ -1058,7 +1058,7 @@ Check the AWS sign-in first ([Deploy](#deploy), step 1), plug the Mac in, and le
 4. Leave **Max Active Runs** at 1: one day at a time.
 5. **Choose Drain.** The form opens on "Unpause", which also switches the job on. Drain runs the days asked for and nothing else.
 6. Read the line "N runs will be triggered." It should be the number of days asked for, less those that already have a run ("Running again", below). Press **Run Backfill**.
-7. The grid fills in, a column a day and a row a step, about five and a quarter minutes a day without the download (the rehearsal of 29 December 2026). Green is done. Red has failed: press the square for its log, where the lines just above "Command exited with return code 1" say why. Orange was not started, because a step before it failed. A chain with no files that day shows as skipped.
+7. Refresh the page: it does not always show a new range by itself. The grid, the panel on the left, fills in, a column a day and a row a step, about eight minutes a day with the download (4.6 to 10.6 on 19 to 25 December 2026). Drag the panel's right edge when it is too narrow for all the days. Green is done. Red has failed: press the square for its log, where the lines just above "Command exited with return code 1" say why. Orange was not started, because a step before it failed. A chain with no files that day shows as skipped.
 8. Once the range's last column is finished, open `rebuild_report` and press **Trigger**, then **Trigger** again. The report is in the log of its step `report`, and in `data/rebuild/report.md`. Pressed too early, it leaves out the days not begun without knowing of them.
 9. Ctrl+C in the terminal stops everything. Finished days stay finished.
 
@@ -1076,6 +1076,7 @@ The form's "Reprocess Behavior" says what to do with days that already have a ru
 
 - **"There is already a running backfill":** for up to half a minute after a range ends, Airflow still counts it as running. Wait, and press again.
 - **A range stopped half way** goes on by itself at the next start, the step that was cut off run again. To drop the rest of it, press "Cancel backfill" on the job's page.
+- **`fetch` red for one day after another, "ExpiredToken" in its log:** the AWS sign-in ran out in the middle of the range. Sign in again, then the same dates with "Missing and Errored Runs"; Airflow need not be started again.
 - **A step marked failed with nothing in its log:** Airflow gives up on a step not heard from for 300 seconds, as when the Mac slept.
 - **"Airflow already runs from ...", and no terminal has it:** the script itself was killed, and its parts run on. With no step running, `pkill -f "$(pwd -P)/.venv-airflow/bin/airflow"` from the checkout ends them; with one running, they end when it does.
 
