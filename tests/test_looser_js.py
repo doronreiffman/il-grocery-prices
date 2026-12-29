@@ -9,8 +9,9 @@ from shopper.looser import WORDS, search
 from shopper.search import SCRIPT, pieces
 from shopper.words import NEVER
 from shopper.wordindex import MANIFEST, Extra, files, node_key
-from test_looser import (BAG_SEARCHES, BAGS, BREAD, DRINKS, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS,
-                         PANTRY, PART_CASES, PISTACHIO, SNACKS, THING_CASES, _product, _shelf, _words, asked, parsed)
+from test_looser import (ALL_IN, BAG_SEARCHES, BAGS, BREAD, BUTTER, DRINKS, FIT_CASES, FREE_BRAND, FULL, FULL_SEARCH,
+                         NEAR_CASES, NEAR_FAILS, PANTRY, PART_CASES, PISTACHIO, SNACKS, THING_CASES, _product, _shelf,
+                         _words, asked, parsed)
 from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
                             _rows, _run, _search, _served)
 from test_wordindex import _item
@@ -110,6 +111,18 @@ def test_a_food_named_second_is_not_shown():
         assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
     assert _listed_codes(_page(DRINKS, "ללא סוכר או סויה")["html"]) == [DRINKS.codes["neither"]]
     assert _listed_codes(_page(PISTACHIO, "ללא פיסטוק")["html"]) == [PISTACHIO.codes["without"]]
+
+
+def test_the_other_ways_of_saying_without():
+    """"Free" after a Hebrew food, "אין" and butter after "and", as the search box answers them; and the brands."""
+    for shelf, typed, names in ((FREE_BRAND, "בוטנים free", ["without"]), (ALL_IN, "אין בוטנים", ["without"]),
+                                (BUTTER, "ללא סוכר ו חמאה", ["neither"])):
+        html = _page(shelf, typed)["html"]
+        assert _listed_codes(html) == [shelf.codes[name] for name in names], typed
+        assert _lines(html) == [CAUTION], typed
+    assert _page(FREE_BRAND, "חלב free")["html"] == NOTHING_LINE
+    html = _page(ALL_IN, "אול אין בוטנים")["html"]
+    assert _listed_codes(html) == [ALL_IN.codes["peanut"]] and _lines(html) == []
 
 
 def test_a_kept_product_shows_the_english_its_word_entry_holds():

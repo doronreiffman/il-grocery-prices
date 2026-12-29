@@ -152,6 +152,12 @@ const LOOSER = /*LOOSER*/{
     ],
     "en": ["no", "without"]
   },
+  "there_is_no": ["\u05d0\u05d9\u05e0", "\u05d5\u05d0\u05d9\u05e0"],
+  "inside": ["\u05d1\u05d5", "\u05d1\u05d4", "\u05d1\u05d4\u05de"],
+  "named_in": [
+    "\u05d0\u05d5\u05dc \u05d0\u05d9\u05e0", "\u05e7\u05dc\u05d9\u05e7 \u05d0\u05d9\u05e0",
+    "\u05d1\u05d9\u05dc\u05d3 \u05d0\u05d9\u05e0"
+  ],
   "said": {"he": ["\u05dc\u05dc\u05ea", "\u05dc\u05ea"], "en": ["non"]},
   "added": [
     "\u05ea\u05d5\u05e1\u05e4\u05ea", "\u05ea\u05d5\u05e1\u05e4", "\u05ea\u05d5\u05e1", "\u05ea\u05d5", "\u05ea",
@@ -199,7 +205,7 @@ const LOOSER = /*LOOSER*/{
       "short": ["\u05dc\u05dc\u05ea\u05de", "\u05dc\u05dc\u05de", "unsalted"],
       "carried": true
     },
-    {"starts": ["\u05dc\u05e7\u05d8\u05d5\u05d6", "lactose"], "short": []},
+    {"starts": ["\u05dc\u05e7\u05d8\u05d5\u05d6", "\u05dc\u05e7\u05d8\u05d6", "lactose"], "short": []},
     {"starts": ["\u05d7\u05dc\u05d1", "milk", "dairy"], "short": []},
     {"starts": ["\u05d1\u05d5\u05d8\u05e0", "peanut"], "short": []},
     {"starts": ["\u05d0\u05d2\u05d5\u05d6", "nut"], "short": []},
@@ -223,7 +229,9 @@ const LOOSER = /*LOOSER*/{
     "\u05d2\u05dc\u05d5\u05d8\u05e0", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal",
     "parve", "pareve", "gluten", "celiac", "coeliac", "sensitiv", "intoleran", "diabet", "\u05db\u05e9\u05dc\u05e4",
     "pesach", "\u05d5\u05d9\u05d2\u05e0", "\u05d5\u05d9\u05d2\u05d0\u05e0", "keto", "\u05e7\u05d8\u05d5\u05d2",
-    "diet", "\u05d3\u05d9\u05d0\u05d8", "non", "low", "\u05de\u05d5\u05e4\u05d7\u05ea"
+    "diet", "\u05d3\u05d9\u05d0\u05d8", "non", "low", "\u05de\u05d5\u05e4\u05d7\u05ea",
+    "\u05d3\u05d9\u05d9\u05d0\u05d8", "\u05d3\u05d9\u05d9\u05d8", "\u05e6\u05d9\u05de\u05d7\u05d5\u05e0",
+    "\u05e6\u05d9\u05de\u05d7\u05d9"
   ],
   "diet_things": [
     "\u05e9\u05d5\u05de\u05e9\u05d5\u05de", "\u05e9\u05e7\u05d3", "\u05dc\u05d5\u05d6", "\u05e7\u05e9\u05d9\u05d5",
@@ -236,15 +244,29 @@ const LOOSER = /*LOOSER*/{
     "\u05e6\u05d3\u05e4", "\u05e1\u05d5\u05dc\u05e4\u05d9\u05d8", "\u05d2\u05d5\u05e4\u05e8\u05d9\u05ea", "sesame",
     "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan", "macadamia", "coconut", "wheat", "spelt", "rye",
     "barley", "oat", "fish", "mustard", "tahini", "celery", "lupin", "shrimp", "prawn", "crab", "lobster",
-    "shellfish", "sulphite", "sulfite"
+    "shellfish", "sulphite", "sulfite",
+    "\u05d1\u05d8\u05e0\u05d9\u05de", "\u05e9\u05de\u05e9\u05d5\u05de", "\u05e9\u05d5\u05de\u05e9\u05de",
+    "\u05e9\u05d1\u05d5\u05dc\u05ea", "\u05d2\u05d5\u05dc\u05d8\u05e0", "\u05e4\u05d0\u05e7\u05e0",
+    "\u05db\u05e1\u05de\u05d9\u05e0", "\u05e7\u05d5\u05e7\u05e1", "\u05d7\u05d9\u05d8\u05ea", "shugar", "tahina"
   ],
   "things_whole": ["\u05d3\u05d2"],
+  "spelled_whole": [
+    "\u05d3\u05d2\u05d9", "\u05e4\u05e1\u05d8\u05d5\u05e7", "\u05e4\u05e1\u05d8\u05d5\u05e7\u05d9",
+    "\u05e4\u05e1\u05d8\u05d5\u05e7\u05d9\u05de", "\u05d0\u05d2\u05d6", "\u05d0\u05d2\u05d6\u05d9",
+    "\u05d0\u05d2\u05d6\u05d9\u05de", "\u05d1\u05e6\u05d9\u05de", "\u05e7\u05d5\u05e1\u05de\u05d9\u05e0",
+    "\u05e7\u05d5\u05e4\u05d0\u05d9\u05e0"
+  ],
+  "second_things": [
+    "\u05d7\u05de\u05d0\u05d4", "\u05d7\u05de\u05d0\u05ea", "\u05d2\u05d1\u05d9\u05e0", "\u05e9\u05de\u05e0\u05ea",
+    "\u05e9\u05de\u05e0\u05d9\u05ea", "\u05d9\u05d5\u05d2\u05d5\u05e8", "\u05d9\u05d5\u05d2\u05e8\u05d8", "butter",
+    "chees", "cream", "yogur", "yoghur"
+  ],
   "diet_inside": ["free", "allerg", "\u05d0\u05dc\u05e8\u05d2"],
   "diet_words": [
     "not", "\u05d7\u05e1\u05e8", "\u05d7\u05e1\u05e8\u05d9", "\u05d7\u05e1\u05e8\u05ea", "gf", "\u05d3\u05dc\u05d9",
     "\u05d3\u05dc\u05d5\u05ea", "\u05e7\u05d8\u05d5", "\u05e0\u05e7\u05d9", "\u05e0\u05e7\u05d9\u05d9\u05d4",
     "\u05e0\u05e7\u05d9\u05d5\u05ea", "\u05e0\u05e7\u05d9\u05d9\u05de", "\u05e4\u05d7\u05d5\u05ea",
-    "\u05de\u05d4\u05d3\u05e8\u05d9\u05e0", "\u05d1\u05d3\u05e6"
+    "\u05de\u05d4\u05d3\u05e8\u05d9\u05e0", "\u05d1\u05d3\u05e6", "\u05e7\u05d9\u05d8\u05d5"
   ],
   "diet_typed": [
     "\u05dc\u05d0", "\u05d5\u05dc\u05d0", "\u05e9\u05dc\u05d0", "\u05d0\u05d9\u05e0", "\u05d5\u05d0\u05d9\u05e0",
@@ -483,12 +505,15 @@ async function wordsFor(get, query, today) {   // today's list and the word inde
 // a looser search: its parts, who may say "without", and what it shows (shopper/looser.py's twin, rule by rule)
 
 const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);
+const WITHOUT = BEFORE.concat(LOOSER.there_is_no);   // in a search
 const CUT = LOOSER.before.he.concat(LOOSER.said.he);   // after which a name may be cut in the thing
 const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);
 const SHORT = LOOSER.things.flatMap((row) => row.short);
 const SHORT_LAMED = SHORT.filter((word) => word.startsWith(LOOSER.lamed));
 const AS_TYPED = SHORT.concat(LOOSER.said.he, LOOSER.diet_typed);   // stop near matches as typed
 const AVOIDED = LOOSER.things.flatMap((row) => row.starts).concat(LOOSER.diet_things);   // no near match for these
+const LISTED = AVOIDED.concat(LOOSER.second_things);   // what a list rules out
+const WHOLE = LOOSER.things_whole.concat(LOOSER.spelled_whole);   // and these, by the whole word alone
 const EITHER = LOOSER.also.filter((word) => word !== "and");   // "or": what stands beside it is ruled out
 const MARK = new RegExp("[" + LOOSER.marks.join("") + "]");
 const DIET = LOOSER.diet.concat(LOOSER.diet_inside);
@@ -555,7 +580,7 @@ function isSeveral(word) {   // a word that names more than one thing by itself,
 }
 
 function isAttached(word) {   // whether "and" is attached to a word
-  return word.startsWith(LOOSER.vav) && !BEFORE.includes(word) && word !== LOOSER.half_more;
+  return word.startsWith(LOOSER.vav) && !WITHOUT.includes(word) && word !== LOOSER.half_more;
 }
 
 function isSecond(word) {   // a second thing: "or" and "and", a word "and" is attached to, or a word with a mark
@@ -563,12 +588,35 @@ function isSecond(word) {   // a second thing: "or" and "and", a word "and" is a
   return attached || LOOSER.also.includes(word) || isSeveral(word);
 }
 
-function onTheWay(word) {   // the foods a search's last word may become: all, for "" and on the way to "added"
+function inName(words, at) {   // whether the word at a place is the "In" of a name with the word before it: "All In"
+  return LOOSER.named_in.includes(words.slice(Math.max(at - 1, 0), at + 1).join(" "));
+}
+
+function namedAt(words, at) {   // the place of the thing a "without" names: past "in it" and "added", if words follow
+  let thing = at + 1;
+  const follows = () => thing + 1 < words.length;
+  if (LOOSER.there_is_no.includes(words[at]) && LOOSER.inside.includes(words[thing]) && follows()) thing += 1;
+  if (LOOSER.added.includes(words[thing]) && follows()) thing += 1;
+  return thing;
+}
+
+// Whether the "free" at a place says "without" of the word before it; second: whether the search says it before that.
+function isFree(words, at, second) {
+  const word = words[at - 1];
+  const after = words[at + 1] ?? "";
+  if (/^[a-z0-9-]+$/.test(word)) return after === "" || !"range".startsWith(after);
+  const starts = second || words.slice(0, at).some(isSecond) ? LISTED : AVOIDED;
+  return after !== "range" && foodsIn(word, starts).length > 0;
+}
+
+// The foods a search's last word may become: all, for "", on the way to "added" and, with inside (right after "there is
+// no"), on the way to "in it".
+function onTheWay(word, inside) {
   const runs = runsOf(word);
   let typed = runs.length > 0 ? runs[runs.length - 1] : "";
   if (runs.length === 1 && isAttached(word)) typed = typed.slice(1);
-  if (LOOSER.added.some((added) => added.startsWith(typed))) typed = "";
-  return AVOIDED.filter((start) => start.startsWith(typed));
+  if (LOOSER.added.concat(inside ? LOOSER.inside : []).some((between) => between.startsWith(typed))) typed = "";
+  return LISTED.concat(WHOLE).filter((start) => start.startsWith(typed));
 }
 
 // What a product must be without: each thing a "without" names (named, by its place; said holds the places of the words
@@ -586,7 +634,8 @@ function thingsOf(words, named, said, since) {
     if (isAttached(word)) joined = Math.max(joined, 1);
     (named.has(place) ? named.get(place) : word).split(MARK).forEach((piece, number) => {
       if (number > 0) joined = Math.max(joined, 1);
-      if (!own && (LOOSER.also.includes(piece) || piece === LOOSER.vav || BEFORE.includes(piece))) {
+      if (!own && (LOOSER.also.includes(piece) || piece === LOOSER.vav ||
+          (WITHOUT.includes(piece) && !inName(words, place)))) {
         joined = Math.max(joined, EITHER.includes(piece) ? 2 : 1);
       } else if (piece !== "") {
         row.push([piece, own, joined]);
@@ -602,11 +651,13 @@ function thingsOf(words, named, said, since) {
     const beside = at > 0 ? [row[at - 1], row[after]] : [row[after]];
     if (how === 2) found.push(...beside.filter(([, itsOwn]) => !itsOwn).map(([other]) => other));
   });
-  found.push(...row.filter(([, own]) => own || listed).flatMap(([word]) => foodsIn(word)));
+  found.push(...row.filter(([, own]) => own || listed).flatMap(([word]) => foodsIn(word, LISTED)));
   const [end, before] = [row[row.length - 1], row[row.length - 2]];
   if (before?.[1] && !end[1] && LOOSER.also.some((word) => word.startsWith(end[0]))) joined = 1;   // one half typed
   const [last, own, how] = joined === 0 ? end : ["", false, joined];   // a joining word, then nothing
-  if (how > 0 || (own && several)) found.push(...onTheWay(last));
+  if (how > 0 || (own && several)) {
+    found.push(...onTheWay(last, own && LOOSER.there_is_no.includes(words[words.length - 2])));
+  }
   return Array.from(new Set(found));
 }
 
@@ -625,14 +676,13 @@ function partsOf(words) {
   while (at < words.length) {
     const word = words[at];
     const size = sizeAt(words, at);
-    if (BEFORE.includes(word) && at + 1 < words.length) {
-      const thing = LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ? at + 2 : at + 1;
+    if (WITHOUT.includes(word) && at + 1 < words.length && !inName(words, at)) {
+      const thing = namedAt(words, at);
       parts.push(without(thing, words[thing]));
       for (let place = at; place < thing; place += 1) said.add(place);
       since = Math.min(since, thing + 1);
       at = thing + 1;
-    } else if (word === "free" && ordinaryAt === at - 1 && /^[a-z0-9-]+$/.test(words[at - 1]) &&
-        !(at + 1 < words.length && "range".startsWith(words[at + 1]))) {
+    } else if (word === "free" && ordinaryAt === at - 1 && isFree(words, at, things.size > 0)) {
       said.add(at);
       parts[parts.length - 1] = without(at - 1, words[at - 1]);
       since = 0;
@@ -743,9 +793,9 @@ function lessLetters(run) {   // a run, then without one letter that attaches, t
   return forms;
 }
 
-function foodsIn(word) {   // the foods to avoid that a word of a search names, less the letters attached
-  return runsOf(word).flatMap(lessLetters).filter((form) => LOOSER.things_whole.includes(form) ||
-    (begins(form, AVOIDED) && !startsWithOne(form, LOOSER.others)));
+function foodsIn(word, starts) {   // the foods a word of a search names, by the starts or whole, less letters attached
+  return runsOf(word).flatMap(lessLetters).filter((form) => WHOLE.includes(form) ||
+    (begins(form, starts) && !startsWithOne(form, LOOSER.others)));
 }
 
 function takesNear(words) {   // whether a search may show near matches: not one about a diet, or a thing to avoid
@@ -753,7 +803,7 @@ function takesNear(words) {   // whether a search may show near matches: not one
   const isDiet = (form) => NOT_NEAR.includes(form) || begins(form, DIET);
   return !words.some((word) => LOOSER.diet_whole.includes(word) || word.endsWith("less") ||
     LOOSER.diet_inside.some((part) => word.includes(part)) || asTyped(word) ||
-    foodsIn(word).length > 0 || runsOf(word).map(lessLetters).some((forms) => forms.slice(0, 2).some(isDiet)));
+    foodsIn(word, AVOIDED).length > 0 || runsOf(word).map(lessLetters).some((forms) => forms.slice(0, 2).some(isDiet)));
 }
 
 function canWalk(manifest, words) {   // whether it is a manifest, and each node on the way to one of the words a node
