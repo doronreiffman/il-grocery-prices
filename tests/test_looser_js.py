@@ -12,8 +12,8 @@ from shopper.wordindex import MANIFEST, Extra, files, node_key
 from test_looser import (ALL_IN, BAG_SEARCHES, BAGS, BREAD, BUTTER, DRINKS, FIT_CASES, FREE_BRAND, FULL, FULL_SEARCH,
                          NEAR_CASES, NEAR_FAILS, ONE_LETTER, PANTRY, PART_CASES, PISTACHIO, SNACKS, THING_CASES,
                          _product, _shelf, _words, asked, parsed)
-from test_search_js import (CAPPED, FAILED, NOTHING_LINE, _late, _listed_codes, _parsed, _row, _rows, _run, _search,
-                            _served)
+from test_search_js import (CAPPED, FAILED, FLAGGED, NOTHING_LINE, _late, _listed_codes, _parsed, _row, _rows, _run,
+                            _search, _served)
 from test_wordindex import _item
 
 
@@ -179,12 +179,18 @@ NOODLES_AND_SUGAR = _shelf({
 NOODLES_WITH_SUGAR = _shelf({f"both {number}": _product(f"Noodles sugar {number}") for number in range(60)}, 2000)
 
 
+FREEZERS = _shelf({
+    **{f"plain {number}": _product(f"Freezer plain {number}") for number in range(60)},
+    **{f"sugar {number}": _product(f"Freezer and sugar {number}") for number in range(5)},          # among the first 50
+}, 2000)
+
+
 def test_a_without_list_ends_with_the_caution():
     """Whichever step the list came from: today's products that fit, others too, or, when no part of the search has a
     file to read, today's that fit by the names today shows. After any other line; never under an empty list, or a
     search that names nothing to be without."""
     for shelf, typed, lines in ((SNACKS, "ללא גלוטן", []), (BREAD, "לחם בלי גלוטן", []), (FULL, FULL_SEARCH, [CAPPED]),
-                                (ONE_LETTER, "ללא ח", [])):
+                                (ONE_LETTER, "ללא ח", []), (FREEZERS, "s free", [FLAGGED])):     # a brand of one letter
         html = _page(shelf, typed)["html"]
         assert html.endswith("</ul>" + "".join([*lines, CAUTION])) and _lines(html) == [*lines, CAUTION], typed
     for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים"), (NOODLES_AND_SUGAR, "no sug"),

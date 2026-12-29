@@ -325,7 +325,8 @@ THING_CASES = [
     *[(f"no sugar{joint}", None) for joint in (" or", " nor", " and", ",", " or added", " or ad", " no added")],
     ("gluten free or", None), ("ללא &", None),
     ("ללא סוכר וללא", None), ("no sugar no", None), ("gluten free without", None),        # a second "without" too,
-    ("ללא סוכר ,ללא", None), ("ללא סוכר ,אין", None),                                     # after a mark as well
+    ("ללא סוכר ,ללא", None), ("ללא סוכר ,אין", None),                                     # after a mark as well,
+    ("no sugar or/without soy bar", {"sugar", "soy"}), ("ללא סוכר או/אין סויה רכה", {"סוכר", "סויה"}),    # and no thing
     # so is a joining word half typed, but only right after what a "without" names
     *[(f"no sugar {half}", None) for half in ("a", "an", "o", "n")], ("ללא סוכר א", None), ("sugar free o", None),
     ("ללא סוכר אור", {"סוכר"}), ("no sugar vitamin a", {"sugar"}), ("oat a no sugar", {"sugar"}),

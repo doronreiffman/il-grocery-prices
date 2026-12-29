@@ -350,7 +350,7 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
         if own or listed:                # butter cookies, with a mark at most before the first "without", are wanted
             wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])
             found += _foods(word, AVOIDED if wanted else LISTED)
-    if ordinary and row and not row[-1][1] and not _in_name(words, len(words) - 1):
+    if ordinary and row and not _in_name(words, len(words) - 1):
         beside = len(row) > 1 and row[-2][1]
         if any(word.startswith(row[-1][0]) for word in [*WITHOUT, *(WORDS["also"] if beside else [])]):
             joined = 1                   # a "without" half typed or, right after what one names, a joining word

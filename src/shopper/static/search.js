@@ -657,7 +657,7 @@ function thingsOf(words, named, said, since, ordinary) {
     if (own || listed) found.push(...foodsIn(word, wanted ? AVOIDED : LISTED));
   });
   const [end, before] = [row[row.length - 1], row[row.length - 2]];
-  if (ordinary && end && !end[1] && !inName(words, words.length - 1) &&
+  if (ordinary && end && !inName(words, words.length - 1) &&
       WITHOUT.concat(before?.[1] ? LOOSER.also : []).some((word) => word.startsWith(end[0]))) {
     joined = 1;   // a "without" half typed or, right after what one names, a joining word
   }
