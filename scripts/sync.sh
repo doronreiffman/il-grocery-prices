@@ -33,7 +33,7 @@ day=${1:-}
 case "$part" in
   --items) [ $# -eq 0 ] || usage ;;
   --raw) a_day "$day"; for listed in "$@"; do a_day "$listed"; done ;;
-  *) a_day "$day" ;;
+  *) a_day "$day"; [ $# -eq 1 ] || usage ;;
 esac
 
 cd "$(dirname "$0")/.."

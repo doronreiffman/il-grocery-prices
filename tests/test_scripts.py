@@ -430,12 +430,17 @@ def test_sync_sh_never_writes_to_aws(tmp_path):
                                                        ("cloudformation", "describe-stacks"), ("s3", "sync")}
         for call in _syncs(calls):
             assert call[2].startswith("s3://") and not call[3].startswith("s3://")
+    # Read from the script's text too, for what no use above runs: every command of the script that runs `aws` is the
+    # identity check, a stack's read, or a copy from S3 to a folder written out under data/ or site/.
     code = "\n".join(_code("sync.sh")).replace("\\\n", " ")
-    lines = [line for line in code.splitlines() if re.search(r"\baws s3", line)]
-    assert lines
-    for line in lines:
-        assert re.search(r'aws s3 sync "s3://[^"]+" (?!"?s3:)', line), line
-        assert any(_runs_line(call, line) for calls in uses for call in _syncs(calls)), line   # every copy ran
+    commands = [line[found.start():] for line in code.splitlines()
+                for found in re.finditer(r"(?<![\w.-])aws(?![\w.-])", line)]
+    assert commands
+    for command in commands:
+        assert re.match(r'aws (sts get-caller-identity |cloudformation describe-stacks |'
+                        r's3 sync "s3://[^"]+" "?(data|site)/)', command), command
+        if command.startswith("aws s3 "):   # every copy ran above
+            assert any(_runs_line(call, command) for calls in uses for call in _syncs(calls)), command
 
 
 ARCHIVE_OUTPUT = ["cloudformation", "describe-stacks", "--stack-name", "il-grocery-prices", *PROFILE, "--query",
@@ -514,6 +519,18 @@ def test_sync_sh_s_new_options_copy_under_data_rebuild_alone(tmp_path):
          *PROFILE]]
 
 
+@pytest.mark.parametrize("args", OPTIONS)
+def test_sync_sh_s_new_options_make_nothing_outside_data_rebuild(tmp_path, args):
+    """Whatever the script itself makes, beside what its copies bring: nothing new in its folder but under
+    data/rebuild/."""
+    copy = _copy(tmp_path, "sync.sh", None).parent.parent
+    before = set(copy.rglob("*"))
+    _use(tmp_path, *args, LISTS="shufersal=2026-12-22 osherad=2026-12-21")
+    made = {path.relative_to(copy).as_posix() for path in set(copy.rglob("*")) - before}
+    assert [path for path in sorted(made - {"data", "data/rebuild"}) if not path.startswith("data/rebuild/")] == []
+    assert args[0] != "--raw" or "data/rebuild/raw/chain=osherad/date=2026-12-21/Stores-list" in made
+
+
 @pytest.mark.parametrize("failing", ["2026-12-22", "2026-12-21"])
 def test_a_failed_copy_stops_the_raw_option(tmp_path, failing):
     """A copy that fails, the named day's or a look-back's, stops the script: no later chain is asked for."""
@@ -535,7 +552,7 @@ def test_sync_sh_s_new_options_check_the_user_first(tmp_path, args):
 
 
 @pytest.mark.parametrize("args", [(), ("2026-1-1",), ("--raw",), ("--raw", "2026-1-1"), ("--raw", "2026-12-01", "x"),
-                                  ("--items", "2026-12-01")])
+                                  ("--items", "2026-12-01"), ("2026-12-22", "--raw"), ("2026-12-22", "2026-12-21")])
 def test_sync_sh_asks_nothing_of_aws_for_arguments_it_does_not_take(tmp_path, args):
     run, calls = _run(tmp_path, "sync.sh", *args)
     assert run.returncode == 2 and calls == []
