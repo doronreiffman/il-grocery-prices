@@ -20,7 +20,7 @@ It runs only when today's search and the looser rules show nothing, and before n
 1. **The word.** A typed word of four letters or more, letters only, that starts no word of any name. The search must hold exactly one.
 2. **Close spellings.** The words of four letters or more that some name holds, with the same first letter, one letter away: a letter missing, a letter extra, two neighbours swapped, or, when the typed word has five letters or more, one wrong letter.
 3. **The list.** The search runs again with a close spelling in the word's place, the spelling most products have first, three at most. The first that finds products is shown as that search shows it, under the line "Nothing is spelled like that. These are one letter off."
-4. **Never toward a thing to avoid.** No step for a "without" search, or for a search that gets no near matches (looser-search.md, rules 6 and 8: a food people avoid, named; a diet word). And no word is read as such a word. So a misspelt allergen stays "Nothing found", as today, with a "without" beside it or alone: "שוקולד בטנים" is not read as peanuts, "לחם ללה גלוטן" not as "ללא".
+4. **Never toward a thing to avoid.** No step for a "without" search, or for a search that gets no near matches (looser-search.md, rules 6 and 8: a food people avoid, named; a diet word). And no word is read as such a word. So a misspelt allergen stays "Nothing found", as today, with a "without" beside it or alone: "שוקולד בוטינם" is not read as peanuts, "לחם ללה גלוטן" not as "ללא". Since 29 December 2026 the avoid list also holds foods as some labels misspell them, "בטנים" for peanuts among them (looser-search.md, rule 8): such a word names the food, and gets no typo help either.
 5. **Left as typed.** A word under four letters; a word with a digit or a mark (sizes, percentages, numbers); a barcode (its own path); the first letter; and any word that is right: one that starts a word of any name, however rare, is never replaced. A word no name has ("lego") is treated as a typo, and shows nothing unless a close spelling fits the rest of the search.
 
 It reads new small files, one for each first letter, listing the words of four letters or more with the count of products that have each, then whatever the right spelling's search reads.
@@ -55,6 +55,17 @@ For typos, every practice search was misspelt by rule, never by hand: one word d
 - **Things to avoid:** 24 foods in each language under 12 ways of saying "without": 576 searches spelt right, 8,532 with the food misspelt every way (a letter dropped, doubled, two swapped), 1,248 with the "without" word misspelt. None got a close-spelling list.
 - **While typing:** 80 practice searches drawn by seed and typed letter by letter on the published index. The 76 that end in a list never showed a close-spelling list on the way.
 - **On the index as published** (27 December, 26,204 products): 2,269 found spelt right, 1,457 misspelt today, 1,796 proposed.
+- **Run again on 29 December 2026.** The typo figures here are the trial's, on the code of 28 December: before the English order was built, and before the avoid list grew in the two changes of 29 December (looser-search.md). The same searches, misspelt the same way, on the code with all of these:
+
+  | Product in the first 10 | Spelt right | Misspelt, today | Misspelt, proposed |
+  |---|---|---|---|
+  | English | 288 | 72 | 193 |
+  | Everyday Hebrew | 207 | 23 | 121 |
+  | Brand or variant | 339 | 158 | 217 |
+  | Another chain's name | 1,468 | 1,225 | 1,297 |
+  | All | 2,302 | 1,478 | 1,828 |
+
+  Without the second change, the one that brought the labels' misspellings, the last figure is 1,833. Of the 474 still missed, 127 are a thing to avoid. A wrong letter (768 found when right): today 481, the three kinds 489, from five letters 599, from four 623. On the index as published: 2,284, 1,449 and 1,798. Still no close-spelling list for a search as typed, nor for one that avoids a food, and the misspellings under "By eye" answer as they did. The letter-by-letter typing, question 1's other rule and the downloads were not run again.
 - **Tried:** six orders (the first trial's three; one that let the last word be half typed, dropped because "milk" then opens with Milka; the proposed one; one with a store count, below) and six settings of the typo step (the three kinds; a wrong letter from four letters and from five; question 1's looser rule; near matches first; any first letter). Four letters, three tries and one word were set before the first run and not changed.
 
 ## By eye
