@@ -13,7 +13,10 @@ class Refused(Exception):
 
 def may_run(run_type: str, day: date, now: datetime) -> None:
     """Refused unless the run is a backfill, the one kind somebody asks for by its days, and `day` is over in Israel at
-    `now`. A job switched on by mistake gets a run for the present day at once, of the kind `scheduled`."""
+    `now`. A job switched on by mistake gets a run for the present day at once, of the kind `scheduled`. ValueError for
+    a `now` with no time zone, which would be read as this machine's: Asia/Jerusalem on the Mac, UTC in CI."""
+    if now.utcoffset() is None:
+        raise ValueError("now must carry a time zone")
     if run_type != "backfill":
         raise Refused(f"this run is {run_type or 'of no kind'}, not a backfill: nobody asked for {day}; nothing fetched")
     today = now.astimezone(ISRAEL).date()

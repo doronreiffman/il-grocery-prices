@@ -6,6 +6,7 @@ requirements-airflow.txt is dated twice over: pip refuses a pin uploaded after t
 (--uploaded-prior-to), and a test here holds the cutoff to a month before the day the file names. Nothing here reads the
 clock or the network."""
 import ast
+import re
 import subprocess
 import sys
 from datetime import date
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from test_dev_pins import PIN, RESOLVED, WORKFLOWS, _a_month_before, _name, _runs
+from test_dev_pins import AIRFLOW_PIP, NAME, PIN, RESOLVED, VERSION, WORKFLOWS, _a_month_before, _name, _runs
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIREMENTS = ROOT / "requirements-airflow.txt"
@@ -23,6 +24,10 @@ PACKAGES = 135
 MAKE = "python -m venv .venv-airflow"
 TESTS = ".venv-airflow/bin/python -m pytest tests_airflow"
 SHARE = "python scripts/mutation_check.py --share ${{ matrix.share }}"
+# The header's command that found the pins: its cutoff, the version whose list Airflow publishes, and what it asks for.
+RESOLVE = re.compile(rf"{re.escape(AIRFLOW_PIP)} install --only-binary=:all: --uploaded-prior-to=(\S+) -c "
+                     rf"https://raw\.githubusercontent\.com/apache/airflow/constraints-({VERSION})/constraints-3\.13\.txt"
+                     rf"((?: {NAME}=={VERSION})+)")
 
 
 def _comments() -> list[str]:
@@ -41,8 +46,21 @@ def _dates() -> tuple[date, date]:
 def _install() -> str:
     """The one install: the pins alone (--no-deps), each from a wheel (--only-binary=:all:) uploaded before the file's
     own cutoff, midnight UTC, and then checked."""
-    return (f".venv-airflow/bin/pip install --no-deps --only-binary=:all: --uploaded-prior-to={_dates()[1]}T00:00:00Z "
-            "-r requirements-airflow.txt && .venv-airflow/bin/pip check")
+    return (f"{AIRFLOW_PIP} install --no-deps --only-binary=:all: --uploaded-prior-to={_dates()[1]}T00:00:00Z "
+            f"-r requirements-airflow.txt && {AIRFLOW_PIP} check")
+
+
+def _lines() -> list[str]:
+    """The file's lines that are neither blank nor a comment."""
+    return [line.strip() for line in REQUIREMENTS.read_text().splitlines() if line.strip() and not line.startswith("#")]
+
+
+def _commands() -> tuple[re.Match, list[str]]:
+    """The header's pip commands: the one that found the pins, read, and those after it."""
+    first, *others = [line for line in _comments() if line.startswith(AIRFLOW_PIP)]
+    found = RESOLVE.fullmatch(first)
+    assert found, "the header's first pip command finds the pins: pip install ... -c <Airflow's own list> <name>==<version>"
+    return found, others
 
 
 def _jobs(workflow: Path) -> dict[str, dict]:
@@ -50,7 +68,7 @@ def _jobs(workflow: Path) -> dict[str, dict]:
 
 
 def test_every_pin_is_exact_and_there_are_135():
-    lines = [line.strip() for line in REQUIREMENTS.read_text().splitlines() if line.strip() and not line.startswith("#")]
+    lines = _lines()
     assert [line for line in lines if not PIN.fullmatch(line)] == []
     names = [_name(PIN.fullmatch(line)[1]) for line in lines]
     assert sorted({name for name in names if names.count(name) > 1}) == []
@@ -62,15 +80,23 @@ def test_the_cutoff_is_a_month_before_the_day_the_file_names():
     assert cutoff <= _a_month_before(day)
 
 
+def test_the_pins_are_the_versions_the_header_asks_for():
+    pins = {_name(found[1]): found[2] for found in map(PIN.fullmatch, _lines()) if found}
+    command, _ = _commands()
+    asked = {_name(found[1]): found[2] for found in map(PIN.fullmatch, command[3].split())}
+    assert asked.keys() == {"apache-airflow", "pytest"}
+    assert {name: pins.get(name) for name in asked} == asked
+    assert command[2] == pins["apache-airflow"]   # the list is that version's own
+
+
 def test_every_install_is_the_same():
+    # Every other line of the workflows that runs pip is tests/test_dev_pins.py's: it leaves out those with AIRFLOW_PIP.
     for workflow in WORKFLOWS:
-        assert [run for run in _runs(workflow) if ".venv-airflow/bin/pip" in run] == [_install()], workflow.name
+        assert [run for run in _runs(workflow) if AIRFLOW_PIP in run] == [_install()], workflow.name
     # The header's commands: the pins found, by the same cutoff, then written down; and the install every machine runs.
-    commands = [line for line in _comments() if line.startswith(".venv-airflow/bin/pip")]
-    assert len(commands) == 3
-    assert commands[0].startswith(".venv-airflow/bin/pip install --only-binary=:all: "
-                                  f"--uploaded-prior-to={_dates()[1]}T00:00:00Z -c https://raw.githubusercontent.com/")
-    assert commands[1:] == [".venv-airflow/bin/pip freeze", _install()]
+    command, others = _commands()
+    assert command[1] == f"{_dates()[1]}T00:00:00Z"
+    assert others == [f"{AIRFLOW_PIP} freeze", _install()]
 
 
 def test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own():

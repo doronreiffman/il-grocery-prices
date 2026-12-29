@@ -24,6 +24,8 @@ def step(name: str, words: str, **more) -> BashOperator:
 # A timetable only because Airflow backfills no job without one; the job stays paused and `fetch` refuses a timed run.
 # UTC, since Airflow names a day by its UTC date: kept in Israel's time, {{ ds }} would be the day before.
 # run_type.value: the plain word "backfill"; without .value the command gets "DagRunType.BACKFILL".
+# max_active_runs holds every other kind of run to one at a time, not a backfill, which goes by the number in its form
+# (Max Active Runs): one day at a time rests on leaving that at 1.
 with DAG("rebuild_days", schedule="@daily", start_date=datetime(2026, 11, 1, tzinfo=timezone.utc), catchup=False,
          max_active_runs=1, is_paused_upon_creation=True, default_args={"retries": 0}, doc_md=__doc__) as dag:
     fetch = step("fetch", "fetch --day {{ ds }} --run-type {{ dag_run.run_type.value }}")

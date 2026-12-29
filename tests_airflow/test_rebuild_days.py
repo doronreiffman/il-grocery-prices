@@ -1,6 +1,6 @@
 """The days job, dags/rebuild_days.py, loaded and run by Airflow itself: its steps are the project's own commands and no
 other, in the design's order (docs/rebuild-past-days.md, "The steps"), each handed the day in the grid; a skipped chain
-does not hold the day's `clear` and a red one does; and it is made paused, one day at a time.
+does not hold the day's `clear` and a red one does; and it is made paused, on a daily timetable in UTC.
 
 `dag.test` runs one day in this process, without a scheduler. Its run is of the kind `manual`: that the real `fetch`
 refuses one is tests/test_rebuild_guard.py's."""
@@ -91,9 +91,9 @@ def test_a_red_fetch_stops_the_day(run):
     assert calls == ["src:offline -m rebuild fetch --day 2026-11-26 --run-type manual"]
 
 
-def test_it_is_made_paused_daily_in_utc_and_one_day_at_a_time(job):
+def test_it_is_made_paused_daily_in_utc_and_without_retries(job):
     assert job.is_paused_upon_creation is True
     assert job.catchup is False
-    assert job.max_active_runs == 1
+    assert job.max_active_runs == 1   # of every other kind of run: a backfill goes by the number in its form
     assert (job.schedule, job.timezone.name) == ("@daily", "UTC")
     assert {step.retries for step in job.tasks} == {0}

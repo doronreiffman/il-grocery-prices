@@ -896,6 +896,9 @@ VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"]
 # Each names the one test that must catch its break by itself.
 _G = "tests/test_rebuild_guard.py::"
 REBUILD_KIND_AND_DAY = ("offline/rebuild/guard.py", [_G + "test_only_a_backfill_of_a_past_day_may_run"])
+REBUILD_ORDER = ("offline/rebuild/guard.py", [_G + "test_the_kind_is_judged_before_the_day"])
+REBUILD_MIDNIGHT = ("offline/rebuild/guard.py", [_G + "test_a_day_ends_at_israel_s_midnight_in_winter_and_in_summer"])
+REBUILD_NO_ZONE = ("offline/rebuild/guard.py", [_G + "test_a_time_with_no_zone_is_refused"])
 REBUILD_ROOM = ("offline/rebuild/guard.py", [_G + "test_under_3_gb_free_nothing_is_fetched"])
 _J = "tests_airflow/test_rebuild_days.py::"
 DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])
@@ -905,11 +908,12 @@ DAYS_JOB_CALLS = ("dags/rebuild_days.py", [_J + "test_the_day_and_the_run_s_kind
 DAYS_JOB_SKIPPED = ("dags/rebuild_days.py", [_J + "test_a_skipped_chain_does_not_hold_clear"])
 DAYS_JOB_RED = ("dags/rebuild_days.py", [_J + "test_a_red_chain_holds_clear"])
 DAYS_JOB_RED_FETCH = ("dags/rebuild_days.py", [_J + "test_a_red_fetch_stops_the_day"])
-DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_one_day_at_a_time"])
+DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_without_retries"])
 _R = "tests/test_airflow_project.py::"
 DAYS_JOB_IMPORTS = ("dags/rebuild_days.py", [_R + "test_the_job_files_import_airflow_and_the_standard_library_alone"])
 AIRFLOW_PINS = ("requirements-airflow.txt", [_R + "test_every_pin_is_exact_and_there_are_135"])
 AIRFLOW_CUTOFF = ("requirements-airflow.txt", [_R + "test_the_cutoff_is_a_month_before_the_day_the_file_names"])
+AIRFLOW_ASKED = ("requirements-airflow.txt", [_R + "test_the_pins_are_the_versions_the_header_asks_for"])
 AIRFLOW_INSTALL = ("requirements-airflow.txt", [_R + "test_every_install_is_the_same"])
 CI_FOR_AIRFLOW_INSTALL = (".github/workflows/ci.yml", [_R + "test_every_install_is_the_same"])
 WEEKLY_FOR_AIRFLOW_INSTALL = (".github/workflows/mutations.yml", [_R + "test_every_install_is_the_same"])
@@ -919,11 +923,19 @@ WEEKLY_FOR_AIRFLOW_TESTS = (
     ".github/workflows/mutations.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
 GITIGNORE_FOR_AIRFLOW = (".gitignore", [_R + "test_its_environment_and_folders_are_ignored"])
 DEV_PINS_TEST = ("tests/test_dev_pins.py", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+DEV_PINS_LEFT_OUT = (
+    "tests/test_dev_pins.py", [_P + "test_a_pip_line_is_left_out_only_when_the_airflow_test_reads_it"])
+_M = "tests/test_mutation_check.py::"
+AIRFLOW_WHOLE = ("scripts/mutation_check.py", [
+    _M + "test_without_airflow_s_whole_environment_a_bug_aimed_at_its_tests_stops_the_check"])
+AIRFLOW_OWN_PYTHON = ("scripts/mutation_check.py", [
+    _M + "test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_one"])
 BOTH_FOLDERS = ("scripts/mutation_check.py",
                 ["tests/test_mutation_targets.py::test_no_planted_bug_names_tests_of_both_folders"])
 _AIRFLOW_TESTS = "      - run: .venv-airflow/bin/python -m pytest tests_airflow\n"
 _AIRFLOW_SHARE = "      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n"
 _AIRFLOW_JOB = "  airflow:\n    runs-on: ubuntu-latest\n"
+_AIRFLOW_MADE = "      - run: python -m venv .venv-airflow\n"
 _DAYS_CLEAR = 'step("clear", "clear --day {{ ds }}", trigger_rule="none_failed")'
 # A `clear` that is not one of the project's commands, and would run.
 _DAYS_AWS = ('BashOperator(task_id="clear", bash_command="aws s3 cp data/rebuild/tables s3://archive/tables --recursive",\n'
@@ -5872,8 +5884,8 @@ MUTATIONS = {
     'the names after --share dropped (q73 split)': (MUTATION_CHECK, '    return arguments[:at] + arguments[at + 2:], (k, n)\n', '    return arguments[:at], (k, n)\n'),
     'a bad --share refused without saying why (q73 split)': (MUTATION_CHECK, '        print(why)\n        return 2\n', '        return 2\n'),
     'an empty share passing (q73 split)': (MUTATION_CHECK, '        if not dealt:\n', '        if False:\n'),
-    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', ''),
-    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', '        print(f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs.")\n'),
+    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(opening)\n', '        pass\n'),
+    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."\n', '        opening = f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs."\n'),
     'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4"]\n'),
     'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "2/4", "4/4"]\n'),
     'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4", "4/4"]\n        again: ["first", "second"]\n'),
@@ -8541,6 +8553,10 @@ MUTATIONS = {
     'a run of any kind let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if run_type != "backfill":\n', '    if False:\n'),
     "the day taken by UTC's date (q29 days)": (REBUILD_KIND_AND_DAY, 'now.astimezone(ISRAEL).date()', 'now.date()'),
     'today let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if day >= today:\n', '    if day > today:\n'),
+    "the day judged before the run's kind (q29 days)": (REBUILD_ORDER, '    if run_type != "backfill":\n', '    if run_type != "backfill" and day < now.astimezone(ISRAEL).date():\n'),
+    "Israel's winter time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-2")'),
+    "Israel's summer time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-3")'),
+    "a time with no zone read as this machine's (q29 days)": (REBUILD_NO_ZONE, '    if now.utcoffset() is None:\n', '    if False:\n'),
     'a run of no kind refused without saying so (q29 days)': (REBUILD_KIND_AND_DAY, "{run_type or 'of no kind'}", '{run_type}'),
     'the free space asked for a tenth of what a day needs (q29 days)': (REBUILD_ROOM, 'NEEDED = 3_000_000_000', 'NEEDED = 300_000_000'),
     '3 GB free, to the byte, refused (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if free <= NEEDED:\n'),
@@ -8562,11 +8578,14 @@ MUTATIONS = {
     'a schedule of weeks (q29 days)': (DAYS_JOB_MADE, 'schedule="@daily"', 'schedule="@weekly"'),
     'the job made switched on (q29 days)': (DAYS_JOB_MADE, 'is_paused_upon_creation=True', 'is_paused_upon_creation=False'),
     'every day since the first caught up on (q29 days)': (DAYS_JOB_MADE, 'catchup=False', 'catchup=True'),
-    'two days at once (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
+    'two runs at once of a kind other than a backfill (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
     'a red step tried again by itself (q29 days)': (DAYS_JOB_MADE, 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
     "the job file importing the project's code (q29 days)": (DAYS_JOB_IMPORTS, 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
     "a pin of Airflow's environment left loose (q29 days)": (AIRFLOW_PINS, 'tzdata==', 'tzdata>='),
     "a pin of Airflow's environment left out (q29 days)": (AIRFLOW_PINS, 'zipp==4.1.2\n', ''),
+    'an Airflow pinned that the header does not ask for (q29 days)': (AIRFLOW_ASKED, '\napache-airflow==3.4.0\n', '\napache-airflow==3.4.1\n'),
+    "a pytest pinned in Airflow's environment that the header does not ask for (q29 days)": (AIRFLOW_ASKED, '\npytest==9.1.1\n', '\npytest==9.1.0\n'),
+    "the pins held to another Airflow's list (q29 days)": (AIRFLOW_ASKED, 'airflow/constraints-3.4.0/', 'airflow/constraints-3.4.1/'),
     'the cutoff a day short of a month (q29 days)': (AIRFLOW_CUTOFF, 'uploaded before 2026-11-29 (midnight', 'uploaded before 2026-11-30 (midnight'),
     "the pins of Airflow's environment found by a later cutoff than the file names (q29 days)": (AIRFLOW_INSTALL, '--uploaded-prior-to=2026-11-29T00:00:00Z -c', '--uploaded-prior-to=2026-12-29T00:00:00Z -c'),
     "Airflow's environment installed unchecked in the file's own words (q29 days)": (AIRFLOW_INSTALL, ' && .venv-airflow/bin/pip check', ''),
@@ -8581,11 +8600,20 @@ MUTATIONS = {
     'the weekly Airflow tests let fail, the planted bugs run on (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
     'the weekly planted bugs run before the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_SHARE + _AIRFLOW_TESTS),
     "Airflow's environment not ignored (q29 days)": (GITIGNORE_FOR_AIRFLOW, '\n.venv-airflow\n', '\n'),
-    "Airflow's install read as the project's own (q29 days)": (DEV_PINS_TEST, ' and ".venv-airflow/" not in line]\n', ']\n'),
-    "a planted bug's tests run by the wrong Python (q29 days)": (MUTATION_CHECK, '    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable\n', '    python = sys.executable\n'),
-    "a test only named after Airflow run by Airflow's Python (q29 days)": (MUTATION_CHECK, '    return all(test.startswith("tests_airflow/") for test in tests)\n', '    return all("airflow" in test for test in tests)\n'),
-    "a missing Airflow environment found out bug by bug (q29 days)": (MUTATION_CHECK, '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n', '    if False:\n'),
-    "Airflow's environment asked for when no bug chosen needs it (q29 days)": (MUTATION_CHECK, '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n', '    if not (ROOT / AIRFLOW_PYTHON).exists():\n'),
+    "Airflow's install read as the project's own (q29 days)": (DEV_PINS_TEST, ' and AIRFLOW_PIP not in line]\n', ']\n'),
+    "any line that names Airflow's folder left out of the pip check (q29 days)": (DEV_PINS_LEFT_OUT, ' and AIRFLOW_PIP not in line]\n', ' and ".venv-airflow/" not in line]\n'),
+    "an unpinned package in the weekly run, on a line that names Airflow's folder (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: pip install left-pad && ls .venv-airflow/bin\n'),
+    "an unpinned package in the weekly run's Airflow environment, by its Python (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: .venv-airflow/bin/python -m pip install left-pad\n'),
+    "a planted bug's tests run by the wrong Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable\n', '    python = sys.executable\n'),
+    "a test only named after Airflow run by Airflow's Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    return all(test.startswith("tests_airflow/") for test in tests)\n', '    return all("airflow" in test for test in tests)\n'),
+    "a missing Airflow environment found out bug by bug (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if False:\n'),
+    "Airflow's environment asked for when no bug chosen needs it (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if not _airflow_whole():\n'),
+    "a half-made Airflow environment taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n'),
+    "an Airflow environment with no pytest taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import airflow"], cwd=ROOT,\n'),
+    "an Airflow environment with no Airflow taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import pytest"], cwd=ROOT,\n'),
+    "a missing Airflow environment crashing the check (q29 days)": (AIRFLOW_WHOLE, '        except OSError:  # no such Python\n', '        except ValueError:\n'),
+    "Airflow's folder made in the user's own by the check (q29 days)": (AIRFLOW_OWN_PYTHON, 'env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0\n', 'env=os.environ, capture_output=True).returncode == 0\n'),
+    "the share's line printed before a missing Airflow environment's (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if share:\n        print(opening)\n    if needed and not _airflow_whole():\n'),
     'a planted bug aimed at tests of both folders (q29 days)': (BOTH_FOLDERS, 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])\n', 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads", _G + "test_under_3_gb_free_nothing_is_fetched"])\n'),
 }
 
@@ -8685,6 +8713,19 @@ def _airflow(tests: list[str]) -> bool:
     return all(test.startswith("tests_airflow/") for test in tests)
 
 
+def _airflow_whole() -> bool:
+    """Whether Airflow's environment can run its tests: its Python imports airflow and pytest. An install that failed
+    leaves the Python alone, and a run there exits 1, which reads as a test that failed. Airflow makes its home folder as
+    it is imported: here one that is thrown away."""
+    import tempfile  # here, not with the imports at the top: other docs cite the top's line numbers (q73)
+    with tempfile.TemporaryDirectory() as home:
+        try:
+            return subprocess.run([str(ROOT / AIRFLOW_PYTHON), "-c", "import airflow, pytest"], cwd=ROOT,
+                                  env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0
+        except OSError:  # no such Python
+            return False
+
+
 def _pytest(tests: list[str]) -> list[str]:
     """The run of `tests`: Airflow's with its own environment's Python, where alone they pass, every other with this
     one."""
@@ -8750,8 +8791,8 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
 
     The run then opens with one line, the share's count of the mutations chosen. Exit code 2, with one line saying why
     and before anything runs, for a --share given twice, with nothing after it, or not two whole numbers k/N with
-    1 <= k <= N, for a share that holds none (a job that ran nothing must not pass), and for a chosen mutation whose
-    tests need Airflow's environment where there is none (a run that cannot start proves nothing)."""
+    1 <= k <= N, for a share that holds none (a job that ran nothing must not pass), and for a mutation to be run whose
+    tests need Airflow's environment where there is none, or a half-made one (every such run would read as caught)."""
     try:
         wanted, share = take_share(wanted)
     except BadShare as why:
@@ -8771,12 +8812,15 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
         if not dealt:
             print(f"Share {k} of {n} holds none of the {len(chosen):,} planted bugs chosen.")
             return 2
-        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")
+        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."
         chosen = {name: chosen[name] for name in dealt}
     needed = any(_airflow(tests) for (_, tests), _, _ in chosen.values())
-    if needed and not (ROOT / AIRFLOW_PYTHON).exists():
-        print("No .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make it.")
+    if needed and not _airflow_whole():
+        print("No whole .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make "
+              "it.")
         return 2
+    if share:
+        print(opening)
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
     originals = {}
     missed = []

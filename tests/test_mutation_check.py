@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import time
+import venv
 from pathlib import Path
 
 import pytest
@@ -333,6 +334,19 @@ def test_a_share_that_holds_nothing_stops_the_check(check, rule, monkeypatch, ca
 AIRFLOW_TESTS = ("tests_airflow/test_job.py", "tests_airflow/test_start.py::test_one")
 
 
+# Airflow makes a home folder as it is imported, in the one it is told: with none told, in the user's own.
+AIRFLOW_STAND_IN = 'import os\nopen(os.environ["AIRFLOW_HOME"] + "/made", "w").close()\n'
+
+
+def airflow_environment(root: Path, *packages: str) -> Path:
+    """The Python of a .venv-airflow in `root` as `python -m venv` makes it, a stand-in of each of `packages` in it."""
+    venv.create(root / ".venv-airflow", symlinks=True, with_pip=False)
+    (site,) = (root / ".venv-airflow" / "lib").glob("python3.*/site-packages")
+    for package in packages:
+        (site / f"{package}.py").write_text(AIRFLOW_STAND_IN if package == "airflow" else "")
+    return root / ".venv-airflow" / "bin" / "python"
+
+
 def pythons(seen: list):
     """A stand-in for run_limited that records the Python and the tests of each run: the first of each set of tests goes
     past the limit, so that its clean run is seen too, and any other passes."""
@@ -347,9 +361,8 @@ def test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_o
     """Airflow lives in an environment of its own (requirements-airflow.txt), so the tests under tests_airflow/ pass
     there alone: run with this Python they would fail on the import, and every bug aimed at them would read as caught.
     The run unmutated after a time-out is made with the same Python."""
-    python = rule.parent / ".venv-airflow" / "bin" / "python"
-    python.parent.mkdir(parents=True)
-    python.touch()
+    monkeypatch.delenv("AIRFLOW_HOME", raising=False)
+    python = airflow_environment(rule.parent, "airflow", "pytest")
     near = ("tests/test_airflow_project.py",)   # named after Airflow, and the main environment's
     seen = []
     monkeypatch.setattr(check, "MUTATIONS",
@@ -359,17 +372,25 @@ def test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_o
     assert seen == [(str(python), AIRFLOW_TESTS)] * 2 + [(sys.executable, near)] * 2 + [(sys.executable, RULE_TESTS)] * 2
 
 
-def test_without_airflow_s_environment_a_bug_aimed_at_its_tests_stops_the_check(check, rule, monkeypatch, capsys):
-    """Before anything runs, the bugs ahead of it included. Bugs of the main environment's alone run without it."""
+@pytest.mark.parametrize("packages", [None, (), ("airflow",), ("pytest",)])
+def test_without_airflow_s_whole_environment_a_bug_aimed_at_its_tests_stops_the_check(
+        check, rule, monkeypatch, capsys, packages):
+    """None at all, or one left half made by an install that failed: its Python is there, but `-m pytest` exits 1 where
+    there is no pytest, and the tests fail on their import where there is no Airflow, so every bug aimed at them would
+    read as caught. One line, before anything runs, the bugs ahead of it included. A run or a share of bugs aimed at the
+    main environment's tests alone goes on without it."""
+    if packages is not None:
+        airflow_environment(rule.parent, *packages)
     calls = []
     monkeypatch.setattr(check, "MUTATIONS", mutations(first=1) | mutations(AIRFLOW_TESTS, job=1))
     monkeypatch.setattr(check, "run_limited", fake_run(rule, calls))
-    assert check.main([]) == 2
-    assert calls == []
-    assert capsys.readouterr().out.splitlines() == [
-        "No .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make it."]
-    assert check.main(["first"]) == 0
-    assert len(calls) == 1
+    for arguments in ([], ["--share", "2/2"]):
+        assert check.main(arguments) == 2
+        assert calls == []
+        assert capsys.readouterr().out.splitlines() == [
+            "No whole .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make it."]
+    assert check.main(["first"]) == check.main(["--share", "1/2"]) == 0
+    assert len(calls) == 2
 
 
 # ---- real processes from here on ----
