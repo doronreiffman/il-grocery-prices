@@ -106,7 +106,7 @@ Two kinds of whole, ordinary "without" search showed the food they ruled out. Th
 ## Left as it is
 
 - "Corn free" shows "Corny Free" cereal bars: "free" follows an English word that starts as "corn" does. Corn is not a food rule 8 names, and the bars' names do not say whether they hold any.
-- Other ways of saying "without" are read as ordinary words, and today's list for them may show the food: "אין בוטנים" shows the "אול אין" (All In) peanut bars, "0% חלב" low-fat yogurts, and a Hebrew word before "free" products with that food: "בוטנים free" shows five peanut bars of the FREE brand, "חלב free" products with milk. Rule 8 only keeps near matches from them.
+- Other ways of saying "without" are read as ordinary words, and today's list for them may show the food: "אין בוטנים" shows the "אול אין" (All In) peanut bars, "0% חלב" low-fat yogurts, and a Hebrew word before "free" products with that food: "בוטנים free" shows five bars with peanuts, four of the FREE brand and a gluten-free coconut one, "חלב free" products with milk. Rule 8 only keeps near matches from them.
 - After ו, "and", a comma or another mark, a food the list of rule 8 lacks is still a flavour: "ללא סוכר ו חמאה" shows sugar-free butter candies, "ללא גלוטן ותירס" a gluten-free pasta of rice and corn.
 - A word that only starts with ו counts as "and": "נטול לקטוז חלב וניל" says "Nothing found", where "חלב נטול לקטוז וניל" finds the lactose-free vanilla milk.
 - A dash, "but", or nothing between the two leaves the second food a flavour: "ללא גלוטן - קוקוס" shows a gluten-free coconut cream, and "ללא סוכר שקדים" what has almonds and no sugar.
