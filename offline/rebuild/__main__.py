@@ -68,6 +68,10 @@ def _compare(given: argparse.Namespace) -> int:
 
 def _deals(given: argparse.Namespace) -> int:
     counted = deals.deals(given.root, given.home, given.run)
+    if counted["first"] > counted["last"]:
+        print(f"no deals to count: the first day read again is {counted['first']} and the last one stored "
+              f"{counted['last']}")
+        return 0
     print(f"deals counted from {counted['first']} to {counted['last']}, from the stored tables and with the rebuilt "
           "days in their place")
     return 0

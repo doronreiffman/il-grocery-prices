@@ -139,8 +139,20 @@ def _unread(found: dict, side: str, day: str, slug: str, report: Mapping) -> Non
         found["promotions_error"][side].setdefault(day, {})[slug] = report["promotions_error"]
 
 
+def file_times(home: Path, day: str, slug: str) -> dict[str, int | None]:
+    """When the chain-day's reading note and its two items tables were last changed, in nanoseconds; None for one that
+    is not there. The same files have equal ones; "newer" would not tell, since a clock can be set back."""
+    of_day = date.fromisoformat(day)
+    paths = {"note": day_folder(home, of_day) / f"read-{slug}.json",
+             "rebuilt": items_path(home / "tables", slug, of_day),
+             "stored": items_path(home / "stored" / "tables", slug, of_day)}
+    return {name: path.stat().st_mtime_ns if path.is_file() else None for name, path in paths.items()}
+
+
 def _beside(con: duckdb.DuckDBPyConnection, home: Path, day: str, slug: str, found: dict) -> None:
-    """Set the chain's rebuilt table of the day beside the stored one, into `found`."""
+    """Set the chain's rebuilt table of the day beside the stored one, into `found`; the times of the files first, so
+    that one changed meanwhile is not the one named."""
+    found["times"].setdefault(day, {})[slug] = file_times(home, day, slug)
     rebuilt, stored = (items_path(tables, slug, date.fromisoformat(day))
                        for tables in (home / "tables", home / "stored" / "tables"))
     ours = _report(rebuilt)
@@ -169,9 +181,9 @@ def _beside(con: duckdb.DuckDBPyConnection, home: Path, day: str, slug: str, fou
 
 def compare(root: Path, home: Path, run=commands.run) -> dict:
     """Compare every chain-day read by the source of this checkout with its stored one, and write what was found to
-    compare.json, with the time of the copy it was made from: it says nothing of a later one. Refused, with no earlier
-    compare.json left, when the stored tables were not copied to the end, when nothing was read by this source, and when
-    another copy was begun meanwhile: none of them may read as "nothing changed"."""
+    compare.json, with the time of the copy and of each file it was made from: it says nothing of a later one. Refused,
+    with no earlier compare.json left, when the stored tables were not copied to the end, when nothing was read by this
+    source, and when another copy was begun meanwhile: none of them may read as "nothing changed"."""
     out, copied = home / "compare.json", home / "stored" / "at.json"
     remove(home, out)
     present = code(root, run)
@@ -179,7 +191,7 @@ def compare(root: Path, home: Path, run=commands.run) -> dict:
     if copy is None:
         raise Refused("the stored tables have not been copied: run `stored` first")
     found = {"code": present, "stored_at": copy["at"], "days": {}, "other_code": {}, "unfinished": {}, "no_stored": [],
-             "changes": {}, "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}},
+             "times": {}, "changes": {}, "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}},
              "promotions_error": {"rebuilt": {}, "stored": {}}}
     for folder in sorted((home / "notes").glob("date=*")):
         _sort_day(home, date.fromisoformat(folder.name.removeprefix("date=")), present["src"], found)

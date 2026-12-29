@@ -120,6 +120,22 @@ def test_pythonpath_reaches_the_extraction_alone(stubs, monkeypatch, capfd):
         "extract --day 2026-01-02 src"]
 
 
+def test_dbt_gets_none_of_its_settings_from_this_process(stubs, monkeypatch, capfd):
+    """dbt obeys any option of its own as a DBT_ setting: with DBT_EMPTY it counts nothing and ends well, with
+    DBT_PROFILES_DIR it writes its database elsewhere. The sync keeps what it was given: the user it checks is there."""
+    mine = {"DBT_EMPTY": "1", "DBT_PROFILES_DIR": "/elsewhere", "GROCERY_DBT_DB": "/elsewhere/dbt.duckdb",
+            "GROCERY_AWS_ARN": "arn:example"}
+    for name, value in mine.items():
+        monkeypatch.setenv(name, value)
+    for path in ("scripts/sync.sh", ".venv-dbt/bin/dbt"):
+        (stubs / path).write_text("#!/bin/sh\nenv | grep -E '^(DBT_|GROCERY_)' | sort\n")
+    listed = _listed(stubs)
+    commands.run(stubs, listed["dbt"], env={"GROCERY_DBT_DB": "given"})
+    assert capfd.readouterr().out == "GROCERY_DBT_DB=given\n"
+    commands.run(stubs, listed["items"])
+    assert capfd.readouterr().out.splitlines() == sorted(f"{name}={value}" for name, value in mine.items())
+
+
 STARTS = re.compile(r"subprocess|create_subprocess_\w+|multiprocessing|ProcessPoolExecutor|pty|system|popen|exec[lv]\w*|"
                     r"spawn[lv]\w*|posix_spawnp?|fork(pty)?")
 # A file moved, or another put in its place, is gone from where it was, as a deleted one is.

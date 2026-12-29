@@ -5,6 +5,7 @@ named. "The same" said wrongly is the worst this tool can do, so most of these t
 The tables are written here, in the layout of `shopper.items.COLUMNS`, each with the report that module writes beside it;
 git is a stand-in that answers PRESENT. A comparison of tables the extraction itself made is in test_rebuild_cli.py."""
 import json
+import os
 from dataclasses import asdict
 from datetime import date
 
@@ -150,6 +151,14 @@ def test_a_column_this_code_has_never_heard_of_is_compared_too(days):
                     made([row() | {"shelf life": "a week"}], columns)) == SAME | {"other": 1}
 
 
+def _times(days, day, slug="osherad"):
+    """When the chain-day's note and its two items tables were last changed, None for one that is not there."""
+    paths = {"note": day_folder(days.home, day) / f"read-{slug}.json",
+             "rebuilt": items_path(days.home / "tables", slug, day),
+             "stored": items_path(days.home / "stored" / "tables", slug, day)}
+    return {name: path.stat().st_mtime_ns if path.exists() else None for name, path in paths.items()}
+
+
 def test_the_same_tables_give_no_change(days):
     """NULL beside NULL is the same, in a promotion too; the same code at another store type is another product."""
     empty = row("2", size_amount=None, size_kind=None, on_promotion=None, next_start=None, promotions=None)
@@ -158,7 +167,8 @@ def test_the_same_tables_give_no_change(days):
     found = days.compare()
     assert found == {
         "code": PRESENT, "stored_at": AT, "days": {D2: {"read": ["osherad"], "no_files": []}}, "other_code": {},
-        "unfinished": {}, "no_stored": [], "changes": {D2: {"another": SAME, "osherad": SAME | {"products": 2}}},
+        "unfinished": {}, "no_stored": [], "times": {D2: {"osherad": _times(days, DAY2)}},
+        "changes": {D2: {"another": SAME, "osherad": SAME | {"products": 2}}},
         "files": {}, "promotion_names": {}, "one_side": {"rebuilt": {}, "stored": {}},
         "promotions_error": {"rebuilt": {}, "stored": {}}}
 
@@ -334,6 +344,25 @@ def test_nothing_is_compared_before_the_stored_tables_are_copied(days):
     (days.home / "stored" / "at.json").unlink()
     with pytest.raises(Refused, match="^the stored tables have not been copied: run `stored` first$"):
         days.compare()
+
+
+def test_a_comparison_says_which_files_it_was_made_from(days, monkeypatch):
+    """By the time of each as it began on them: a table changed under it is then another than the one it names."""
+    days.chain_day(made(), made())
+    days.chain_day(day=DAY3, slug="ramilevy")
+    for at, path in enumerate(sorted(days.home.rglob("*osherad*/**/*.parquet"))):
+        os.utime(path, ns=(at, at))
+    before = {D2: {"osherad": _times(days, DAY2)}, D3: {"ramilevy": _times(days, DAY3, "ramilevy")}}
+    assert before[D3]["ramilevy"]["stored"] is None and None not in before[D2]["osherad"].values()
+    changes = module._changes
+
+    def read_again_meanwhile(con, rebuilt, stored):
+        for path in (rebuilt, stored, day_folder(days.home, DAY2) / "read-osherad.json"):
+            os.utime(path, ns=(9, 9))
+        return changes(con, rebuilt, stored)
+
+    monkeypatch.setattr(module, "_changes", read_again_meanwhile)
+    assert days.compare()["times"] == before
 
 
 def test_a_comparison_says_which_copy_it_was_made_from(days):

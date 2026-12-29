@@ -12,7 +12,7 @@ import duckdb
 import pytest
 
 from rebuild import commands
-from rebuild import deals as module
+from rebuild import compare as comparing
 from rebuild.deals import compared, deals, mix, weeks
 from rebuild.guard import Refused
 from rebuild.notes import day_folder
@@ -150,18 +150,30 @@ def test_a_range_rebuilt_after_the_last_stored_day_has_no_day_to_count(days):
     assert days.deals() == {"first": D3, "last": D1, "stored": {}, "rebuilt": {}}
 
 
+def _note(days):
+    return day_folder(days.home, DAY3) / "read-osherad.json"
+
+
+def _last_changed(path, at):
+    """Make `path` last changed at `at`, in nanoseconds; the time it had."""
+    had = path.stat().st_mtime_ns
+    os.utime(path, ns=(at, at))
+    return had
+
+
 def _gone(days):
     shutil.rmtree(items_path(days.home / "tables", "osherad", DAY3).parent)
 
 
 def _unread(days):
-    (day_folder(days.home, DAY3) / "read-osherad.json").unlink()
+    _note(days).unlink()
 
 
 def _other_code(days):
-    """The note's time that of the comparison, so its code alone tells."""
+    """The note's time as it was, so its code alone tells."""
+    at = _note(days).stat().st_mtime_ns
     days.read(DAY3, src="another")
-    _last_changed(day_folder(days.home, DAY3) / "read-osherad.json", days.home / "compare.json")
+    _last_changed(_note(days), at)
 
 
 def _other_files(days):
@@ -178,15 +190,27 @@ def _never_fetched(days):
 
 def _read_whole_from_other_files(days):
     """Fetched and read again to the end by the same code: the notes agree, and only their time tells."""
+    at = _note(days).stat().st_mtime_ns
     _other_files(days)
     days.read(DAY3, found=FOUND | {"PriceFull": 4})
-    _last_changed(days.home / "compare.json", day_folder(days.home, DAY3) / "read-osherad.json", before=1)
+    _last_changed(_note(days), at + 1)
 
 
-def _last_changed(path, other, before=0):
-    """Make `path` last changed when `other` was, or so many nanoseconds before it."""
-    at = other.stat().st_mtime_ns - before
-    os.utime(path, ns=(at, at))
+def _read_with_the_clock_set_back(days):
+    """The same, on a clock an hour behind the comparison's."""
+    _last_changed(_note(days), _note(days).stat().st_mtime_ns - 3600 * 10 ** 9)
+
+
+def _table_replaced(days):
+    """And its note not touched."""
+    table = items_path(days.home / "tables", "osherad", DAY3)
+    _last_changed(table, table.stat().st_mtime_ns - 1)
+
+
+def _stored_table_replaced(days):
+    """By a sync run by hand, say, which writes no time of a copy."""
+    table = items_path(days.home / "stored" / "tables", "osherad", DAY3)
+    _last_changed(table, table.stat().st_mtime_ns + 1)
 
 
 def _copied_again(days):
@@ -205,6 +229,7 @@ COPIED_AGAIN = "the stored tables were copied again since the comparison: run th
 @pytest.mark.parametrize("since, why", [
     (_gone, READ_AGAIN), (_unread, READ_AGAIN), (_other_code, READ_AGAIN), (_other_files, READ_AGAIN),
     (_begun, READ_AGAIN), (_never_fetched, READ_AGAIN), (_read_whole_from_other_files, READ_AGAIN),
+    (_read_with_the_clock_set_back, READ_AGAIN), (_table_replaced, READ_AGAIN), (_stored_table_replaced, COPIED_AGAIN),
     (_copied_again, COPIED_AGAIN), (_being_copied, COPIED_AGAIN)], ids=lambda given: getattr(given, "__name__", ""))
 def test_a_table_gone_since_compare_is_red(days, step, since, why):
     """Its last chain-day, so every one is looked at; the counts of an earlier run go, and no other is made."""
@@ -222,6 +247,29 @@ def test_a_table_gone_since_compare_is_red(days, step, since, why):
     assert str(red.value) == why
     assert not (days.home / ("deals.json" if step == "deals" else "report.md")).exists()
     assert len(days.asked) == asked and not (days.home / "mixed").exists()
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_chain_day_read_again_during_the_comparison_is_red(days, monkeypatch, stored):
+    """To its end, after its tables were looked at; or not yet, its table being away as the comparison came to it, which
+    looks no further at a chain-day with no stored one."""
+    days.chain_day(made(), made() if stored else None, day=DAY3)
+    days.store(DAY2)
+    changes = comparing._changes
+
+    def read_again_after(*tables):
+        found = changes(*tables)
+        _last_changed(_note(days), _note(days).stat().st_mtime_ns + 1)
+        return found
+
+    if stored:
+        monkeypatch.setattr(comparing, "_changes", read_again_after)
+    else:
+        items_path(days.home / "tables", "osherad", DAY3).unlink()
+    days.compare()
+    with pytest.raises(Refused) as red:
+        days.deals()
+    assert str(red.value) == READ_AGAIN
 
 
 def test_the_comparison_is_given_back_whole_when_nothing_changed(days):
@@ -244,6 +292,63 @@ def test_no_stored_table_at_all_is_red(days):
     with pytest.raises(Refused, match="^the copy of the stored tables holds none: run `stored` again$"):
         days.deals()
     assert days.asked == []
+
+
+@pytest.mark.parametrize("name, tables, day, slug", [
+    ("stored", "stored/tables", DAY1, "osherad"), ("stored", "stored/tables", DAY3, "ramilevy"),
+    ("rebuilt", "mixed/tables", DAY1, "osherad"), ("rebuilt", "mixed/tables", DAY2, "yochananof")])
+def test_a_chain_day_dbt_gives_no_count_for_is_red(days, monkeypatch, name, tables, day, slug):
+    """At either end, in either set, one with no stored table and one store type of two: with no count it would read as
+    no deal, in both sets the same."""
+    two = made([row(), row(column="another")], types=("another", "osherad"))
+    days.chain_day(two, two, day=DAY1)
+    days.chain_day(chain("yochananof"), day=DAY2, slug="yochananof")
+    days.store(DAY1, "ramilevy")
+    days.store(DAY3, "ramilevy")
+    days.compare()
+    run = days.run
+
+    def but_one(root, args, cwd=None, env={}):
+        run(root, args, cwd, env)
+        if args[0] != "git" and "first_judged" in args[-1] and str(days.home / tables) in args[-1]:
+            with duckdb.connect(env["GROCERY_DBT_DB"]) as con:
+                con.execute("DELETE FROM store_type_deals WHERE day = ? AND store_type = ?", [day, slug])
+        return ""
+
+    monkeypatch.setattr(days, "run", but_one)
+    with pytest.raises(Refused) as red:
+        days.deals()
+    assert str(red.value) == f"dbt gave no count for {slug} on {day}, which the {name} tables hold"
+    assert not (days.home / "deals.json").exists()
+
+
+def test_a_stored_day_with_no_report_is_red(days):
+    """dbt takes a table with none for no table. One before the first rebuilt day is not counted, so not missed."""
+    for day in (DAY1, DAY3):
+        days.store(day)
+    days.chain_day(made(), made(), day=DAY2)
+    days.compare()
+    items_path(days.home / "stored" / "tables", "osherad", DAY1).with_name("report.json").unlink()
+    assert days.deals()["stored"].keys() == {D2, D3}
+    items_path(days.home / "stored" / "tables", "osherad", DAY3).with_name("report.json").unlink()
+    with pytest.raises(Refused, match=f"^dbt gave no count for osherad on {D3}, which the stored tables hold$"):
+        days.deals()
+
+
+def test_what_duckdb_says_of_the_counts_is_cut_to_one_line(days, monkeypatch):
+    """No table of counts, say: dbt ended well and made none."""
+    days.chain_day(made(), made())
+    days.compare()
+
+    def none_made(root, args, cwd=None, env={}):
+        duckdb.connect(env["GROCERY_DBT_DB"]).close()
+        return ""
+
+    monkeypatch.setattr(days, "run", none_made)
+    with pytest.raises(Refused) as red:
+        days.deals()
+    assert str(red.value) == (f"the stored tables' deals of {D2} to {D2}: Catalog Error: Table with name "
+                              "store_type_deals does not exist!")
 
 
 def test_a_count_cut_off_leaves_no_earlier_one(days, monkeypatch):
@@ -273,12 +378,24 @@ def test_the_step_says_which_days_it_counted(days, capsys):
         f"deals counted from {D2} to {D3}, from the stored tables and with the rebuilt days in their place\n")
 
 
-def test_a_change_to_an_early_day_moves_a_later_day_s_deals(tmp_path):
+def test_the_step_says_when_no_stored_day_is_left_to_count(days, capsys):
+    project = Project.__new__(Project)
+    project.root, project.run = days.root, days.run
+    days.store(DAY1)
+    days.chain_day(made(), day=DAY3)
+    days.compare()
+    assert project.step("deals") == 0
+    assert capsys.readouterr().out == (
+        f"no deals to count: the first day read again is {D3} and the last one stored {D1}\n")
+
+
+def test_a_change_to_an_early_day_moves_a_later_day_s_deals(tmp_path, monkeypatch):
     """dbt itself, over the golden's Shufersal days (tests/test_dbt_golden.py; tests/shopper_golden.py, "The
     verdicts"). U3 is at 9.90 on days 93 to 105 and on sale at 7.90 from day 106, so on day 120 its 26 tracked days are
     half and half and the higher middle is 9.90: a deal, one of Universe's 5. With day 105 read as 7.90 the middle is
     7.90, on day 120 and, of 25 days, on day 119, and its sale is no deal on either. No table of those two days
-    changed."""
+    changed. This process has settings of dbt's own, which would have it count nothing."""
+    monkeypatch.setenv("DBT_EMPTY", "1")
     raw, days = tmp_path / "raw", Days(tmp_path / "project")
     stored, early, last = days.home / "stored" / "tables", day_of(105), day_of(120)
     write_day(raw, 1)   # the store lists

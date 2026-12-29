@@ -1,9 +1,11 @@
 """`report` (`rebuild.report`): what `compare` and `deals` found, in the words of docs/rebuild-past-days.md, "The
 report", whose example is read from there. The owner reads nothing else of a rebuild, so whatever was not read or not
 compared must stand in it by name, and no line may say more than the numbers do."""
+import errno
 import json
 import os
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -107,7 +109,7 @@ def test_a_chain_whose_promotions_neither_table_has_is_named():
 
 
 NONE = """
-Later days whose deal count moved: none.
+Other days whose deal count moved: none.
 Not the same files or store list as the stored table: none.
 Promotions not read: none.
 No files that day: none.
@@ -171,39 +173,55 @@ def test_a_store_type_no_longer_in_the_code_goes_by_its_key():
     assert "an-old-one, 1 December (0 stores on the list, 3 in the stored)" in said
 
 
-LATER = "Later days whose deal count moved"
+OTHER = "Other days whose deal count moved"
 
 
-def test_the_later_days_line_with_one_store_type():
+def test_the_other_days_line_with_one_store_type():
     moved = {("2026-12-04", "osherad"): (305, 296), ("2026-12-06", "osherad"): (300, 309),
              ("2026-12-09", "osherad"): (300, 301)}
-    assert lines(found(), counted(moved=moved))[LATER] == (
+    assert lines(found(), counted(moved=moved))[OTHER] == (
         "3 store-type days, 4 to 9 December (Osher Ad on all 3; the most on 4 December, 305 to 296).")
 
 
-def test_the_later_days_line_with_more_store_types():
+def test_the_other_days_line_with_more_store_types():
     """The most often first; the greatest move whichever way it goes."""
     moved = {("2026-11-30", "ramilevy"): (10, 11), ("2026-12-02", "osherad"): (305, 304),
              ("2026-12-04", "osherad"): (296, 1305), ("2026-12-04", "ramilevy"): (1100, 100),
              ("2026-12-05", "osherad"): (1, 0)}
-    assert lines(found(("2026-11-29",)), counted("2026-11-29", moved=moved))[LATER] == (
+    assert lines(found(("2026-11-29",)), counted("2026-11-29", moved=moved))[OTHER] == (
         "5 store-type days, 30 November to 5 December (Osher Ad on 3, Rami Levy on 2; the most at Osher Ad on "
         "4 December, 296 to 1,305).")
 
 
-def test_the_later_days_line_with_one_store_type_day():
-    assert lines(found(), counted(moved={("2026-12-04", "osherad"): (305, 296)}))[LATER] == (
+def test_the_other_days_line_with_one_store_type_day():
+    assert lines(found(), counted(moved={("2026-12-04", "osherad"): (305, 296)}))[OTHER] == (
         "1 store-type day, 4 December (Osher Ad, 305 to 296).")
 
 
-def test_a_rebuilt_day_that_came_out_the_same_is_among_the_later_ones():
-    """Its table is the same and its deals are not, since a day before it changed. One with a line above has its deals
-    there; one with no stored table has no count to have moved from."""
+def test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones():
+    """Its table is the same and its deals are not, since a day before it changed, or another store type that day. One
+    with a line above has its deals there; one with no stored table has no count to have moved from."""
     compare = found((D1, D2), changed={(D1, "osherad"): counts(prices=1)}, no_stored=[[D2, "ramilevy"]])
     del compare["changes"][D2]["ramilevy"]
-    deals = counted(moved={(D1, "osherad"): (3, 4), (D2, "osherad"): (5, 6), (D2, "ramilevy"): (0, 9)},
-                    missing={(D2, "ramilevy")})
-    assert lines(compare, deals)[LATER] == "1 store-type day, 2 December (Osher Ad, 5 to 6)."
+    deals = counted(moved={(D1, "osherad"): (3, 4), (D1, "yochananof"): (3, 5), (D2, "osherad"): (5, 6),
+                           (D2, "ramilevy"): (0, 9)}, missing={(D2, "ramilevy")})
+    assert lines(compare, deals)[OTHER] == (
+        "2 store-type days, 1 to 2 December (Yochananof on 1, Osher Ad on 1; the most at Yochananof on 1 December, "
+        "3 to 5).")
+
+
+BEFORE = ("No deal is counted before 21 November 2026, for want of 20 days of records, so a change on such a day can "
+          "show only in later days.")
+
+
+@pytest.mark.parametrize("changed, said", [
+    (("2026-11-20", "2026-11-21"), True), (("2026-11-21",), False)])
+def test_a_line_under_the_table_says_why_an_early_day_shows_no_deals(changed, said):
+    """For a day in the table, not for one that came out the same."""
+    compare = found(("2026-11-20", "2026-11-21"), changed={(day, "osherad"): counts(prices=1) for day in changed})
+    table, rest = text(compare, counted("2026-11-20"), AT).split("\n\n")[1:]
+    assert len(table.splitlines()) == 1 + len(changed) + said
+    assert (table.splitlines()[-1] == BEFORE) is said and BEFORE not in rest
 
 
 @pytest.mark.parametrize("days, said", [
@@ -257,6 +275,22 @@ def test_the_step_prints_the_report_and_saves_it(project, capsys):
     said = capsys.readouterr().out
     assert said == text(json.loads((project.home / "compare.json").read_text()), counted(), AT)
     assert (project.home / "report.md").read_text() == said
+
+
+def test_the_report_is_written_whole_or_not_at_all(project, monkeypatch, capsys):
+    """Its last lines are those that name what was left out: half of it would read as a report of nothing left out."""
+    write_text = Path.write_text
+
+    def cut_off(self, words):
+        write_text(self, words[:len(words) // 2])
+        raise OSError(errno.ENOSPC, "No space left on device", str(self))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", cut_off)
+        assert project.step("report") == 1
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.startswith("report failed: [Errno 28] No space left on device")
+    assert not (project.home / "report.md").exists()
 
 
 def _no_counts(home):

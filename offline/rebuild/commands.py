@@ -9,6 +9,11 @@ from pathlib import Path
 
 from rebuild.guard import Refused
 
+# This process's settings that a program does not get, by how their names begin. Git's can point it at another folder
+# than the project's. dbt takes any of its options from one: with DBT_EMPTY it counts nothing and ends well, and with
+# DBT_PROFILES_DIR or GROCERY_DBT_DB it writes its database elsewhere.
+KEPT_FROM = {"git": ("GIT_",), "dbt": ("DBT_", "GROCERY_")}
+
 
 def _listed(root: Path) -> tuple[tuple[str, ...], ...]:
     """The commands, each by its first words."""
@@ -23,14 +28,13 @@ def run(root: Path, args: Sequence[str], cwd: Path | None = None, env: Mapping[s
     A git command's output is returned; any other's is passed on, and "" returned. Refused for a command off the list,
     which is not started, for one that cannot be started (its program is not there, say) and for one that exits other
     than 0. PYTHONPATH is this process's own and goes no further: the AWS tool and dbt are Python programs and would read
-    it; the extraction gets one in `env`. Nor does git get this process's GIT_ settings, which can point it at another
-    folder than the project's, and it is told not to write its index again, as `git status` may."""
+    it; the extraction gets one in `env`. Nor do git and dbt get what KEPT_FROM names, and git is told not to write its
+    index again, as `git status` may."""
     name = next((words for words in _listed(root) if tuple(args[:len(words)]) == words), None)
     if name is None:
         raise Refused(f"this tool does not start `{' '.join(args)}`")
-    git = name[0] == "git"
-    own = {key: value for key, value in os.environ.items()
-           if key != "PYTHONPATH" and not (git and key.startswith("GIT_"))}
+    git, kept = name[0] == "git", KEPT_FROM.get(Path(name[0]).name, ())
+    own = {key: value for key, value in os.environ.items() if key != "PYTHONPATH" and not key.startswith(kept)}
     if git:
         own["GIT_OPTIONAL_LOCKS"] = "0"
     try:

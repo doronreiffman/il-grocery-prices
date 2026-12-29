@@ -14,6 +14,7 @@ from pathlib import Path
 import duckdb
 
 from rebuild import commands
+from rebuild.compare import file_times
 from rebuild.guard import Refused
 from rebuild.notes import day_folder, read, remove, write
 from shopper.items import items_path
@@ -25,29 +26,31 @@ def weeks(first: date, last: date) -> list[tuple[date, date]]:
     return [(start, min(start + timedelta(days=6), last)) for start in starts]
 
 
-def _read_since(home: Path, compare: Path, src: str, day: str, slug: str) -> bool:
+def _read_since(home: Path, found: dict, day: str, slug: str) -> bool:
     """Whether the chain's rebuilt table of the day may be another than the one compared. A day fetched and read again
-    to the end by the same code leaves notes that agree with each other: that is told by the time of the reading's."""
+    to the end by the same code leaves notes that agree with each other: that is told by the files' times."""
     folder = day_folder(home, date.fromisoformat(day))
     note, fetched = folder / f"read-{slug}.json", read(folder / "fetched.json")
     if not (note.is_file() and items_path(home / "tables", slug, date.fromisoformat(day)).is_file()):
         return True
     reading, wrote = read(note), fetched and fetched["chains"]
-    return (reading["src"] != src or not wrote or reading["found"] != wrote[slug]
-            or note.stat().st_mtime_ns > compare.stat().st_mtime_ns)
+    now, then = file_times(home, day, slug), found["times"][day][slug]
+    return (reading["src"] != found["code"]["src"] or not wrote or reading["found"] != wrote[slug]
+            or now["note"] != then["note"] or now["rebuilt"] != then["rebuilt"])
 
 
 def compared(home: Path) -> dict:
     """compare.json, when the tables it was made from are still those that are there: the same copy of the stored
     ones, and no chain-day read again since. Refused otherwise, or the report would give two sets of tables as one."""
-    path = home / "compare.json"
-    found = read(path)
+    found = read(home / "compare.json")
     if found is None:
         raise Refused("the stored tables have not been compared: run `compare` first")
-    if read(home / "stored" / "at.json") != {"at": found["stored_at"]}:
+    if read(home / "stored" / "at.json") != {"at": found["stored_at"]} or any(
+            file_times(home, day, slug)["stored"] != found["times"][day][slug]["stored"]
+            for day, slug in _chain_days(found)):
         raise Refused("the stored tables were copied again since the comparison: run the report again")
     for day, slug in _chain_days(found):
-        if _read_since(home, path, found["code"]["src"], day, slug):
+        if _read_since(home, found, day, slug):
             raise Refused(f"{day} {slug} was read again since the comparison: run the report again")
     return found
 
@@ -74,6 +77,18 @@ def mix(home: Path, rebuilt: Sequence[tuple[str, str]]) -> Path:
     return mixed
 
 
+def _all_counted(name: str, tables: Path, first: date, last: date, counts: dict) -> None:
+    """Refused unless there is a count for every store type of every chain-day in `tables` from `first` to `last`, as
+    the report beside each items table names them. dbt can end well having counted nothing, and a count missing from
+    both sets would read as no deal, before and after."""
+    for folder in sorted(tables.glob("items/chain=*/date=*")):
+        day, slug = folder.name.removeprefix("date="), folder.parent.name.removeprefix("chain=")
+        if str(first) <= day <= str(last):
+            report = read(folder / "report.json")   # dbt takes a table with none for no table
+            if report is None or report["columns"].keys() - counts.get(day, {}).keys():
+                raise Refused(f"dbt gave no count for {slug} on {day}, which the {name} tables hold")
+
+
 def _count(root: Path, home: Path, name: str, tables: Path, first: date, last: date, run) -> dict[str, dict[str, int]]:
     """The deals of each store type on each day, from the items tables in `tables`. dbt is told where they are, or it
     would read the Mac's own data/tables; its database and its own files are dbt/<name>/'s, under data/rebuild/."""
@@ -91,17 +106,21 @@ def _count(root: Path, home: Path, name: str, tables: Path, first: date, last: d
     counts = {}
     for start, end in weeks(first, last):
         dbt("product_deals", "store_type_deals", first_judged=str(start), last_judged=str(end))
-        with duckdb.connect(str(database), read_only=True) as con:   # the next week's run replaces them
-            rows = con.execute("SELECT day, store_type, deals FROM store_type_deals WHERE day BETWEEN ? AND ? "
-                               "ORDER BY day, store_type", [start, end]).fetchall()   # the model gives any other day 0
+        try:
+            with duckdb.connect(str(database), read_only=True) as con:   # the next week's run replaces them
+                rows = con.execute("SELECT day, store_type, deals FROM store_type_deals WHERE day BETWEEN ? AND ? "
+                                   "ORDER BY day, store_type", [start, end]).fetchall()   # any other day is given 0
+        except duckdb.Error as why:   # its own words can run over several lines
+            raise Refused(f"the {name} tables' deals of {start} to {end}: {str(why).splitlines()[0]}") from why
         for day, store_type, deals_that_day in rows:
             counts.setdefault(str(day), {})[store_type] = deals_that_day
+    _all_counted(name, tables, first, last, counts)
     return counts
 
 
 def deals(root: Path, home: Path, run=commands.run) -> dict:
     """Count both sets and write them to deals.json. Refused, with no earlier deals.json left, when the tables are no
-    longer those that were compared (`compared`)."""
+    longer those that were compared (`compared`), and when a chain-day was not counted (`_all_counted`)."""
     out = home / "deals.json"
     remove(home, out)
     found = compared(home)

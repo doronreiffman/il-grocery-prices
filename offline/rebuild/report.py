@@ -5,18 +5,22 @@ no stored table counts among those read and not among those that came out the sa
 of its own, by name."""
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from basket.words import CHAIN_NAMES
 from rebuild.compare import COUNTS, MEASURES
 from rebuild.deals import compared
 from rebuild.guard import Refused
-from rebuild.notes import read, remove
+from rebuild.notes import read, remove, write_whole
 from shopper.columns import BY_KEY, columns_of
+from shopper.measures import MIN_FRONT_DAYS
 
 HEADINGS = ("Day", "Store type", "Products", "Not in both", "Prices changed", "Sales changed", "Other", "Deals before",
             "after")
+# The first day a deal can be counted on (the dbt model's `checked`): the archive's first stored day is 1 November 2026,
+# and a store type needs MIN_FRONT_DAYS (20) days of records before the day.
+FIRST_COUNTED = date(2026, 11, 1) + timedelta(days=MIN_FRONT_DAYS)
 STORES = dict(zip(MEASURES, ("on the list", "with a file", "with a promotion file")))
 
 
@@ -79,7 +83,7 @@ def _table(rows: Sequence[Sequence[str]]) -> list[str]:
     return ["   ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]
 
 
-def _later(deals: Mapping, above: Collection[tuple[str, str]]) -> list[str]:
+def _others(deals: Mapping, above: Collection[tuple[str, str]]) -> list[str]:
     """The store-type days counted from the stored tables whose deals moved, but for those with a line `above`: how
     many, from when to when, at which store types, and the greatest move."""
     moved = [(day, store_type, before, after) for day, counts in deals["stored"].items()
@@ -158,8 +162,11 @@ def text(compare: dict, deals: dict, at: str) -> str:
                          *(f"{counts[name]:,}" for name in COUNTS),
                          *(f"{_deals_on(deals[tables], day, store_type):,}" for tables in ("stored", "rebuilt")))
                         for day, store_type, counts in changed])
+        if any(date.fromisoformat(day) < FIRST_COUNTED for day, _, _ in changed):
+            said.append(f"No deal is counted before {FIRST_COUNTED:%-d %B %Y}, for want of {MIN_FRONT_DAYS} days of "
+                        "records, so a change on such a day can show only in later days.")
         said.append("")
-    said += [_line("Later days whose deal count moved", _later(deals, {one[:2] for one in changed})),
+    said += [_line("Other days whose deal count moved", _others(deals, {one[:2] for one in changed})),
              _line("Not the same files or store list as the stored table",
                    _other_files(compare["files"], compare["promotion_names"]), "; "),
              _line("Promotions not read", _chains(unread["rebuilt"]))]
@@ -177,13 +184,14 @@ def text(compare: dict, deals: dict, at: str) -> str:
 
 
 def report(home: Path) -> str:
-    """Write the report to report.md; its text. Refused, with no earlier report.md left, when the tables are no longer
-    those that were compared (`compared`), and when the deals were not counted since."""
+    """Write the report to report.md; its text. Whole or not at all, since its last lines are those that name what was
+    left out. Refused, with no earlier report.md left, when the tables are no longer those that were compared
+    (`compared`), and when the deals were not counted since."""
     out, counted = home / "report.md", home / "deals.json"
     remove(home, out)
     found, deals = compared(home), read(counted)
     if deals is None or counted.stat().st_mtime_ns < (home / "compare.json").stat().st_mtime_ns:
         raise Refused("the deals have not been counted since the comparison: run `deals` first")
     words = text(found, deals, found["stored_at"])
-    out.write_text(words)
+    write_whole(out, words)
     return words

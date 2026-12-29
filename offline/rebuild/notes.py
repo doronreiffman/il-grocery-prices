@@ -16,12 +16,17 @@ def day_folder(home: Path, day: date) -> Path:
     return home / "notes" / f"date={day.isoformat()}"
 
 
-def write(path: Path, body: dict) -> None:
-    """Write the note whole or not at all: a write cut off half way leaves the note that was there."""
+def write_whole(path: Path, words: str) -> None:
+    """Write the file whole or not at all: a write cut off half way leaves the file that was there."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
-    part.write_text(json.dumps(body, sort_keys=True, indent=1))
+    part.write_text(words)
     os.replace(part, path)
+
+
+def write(path: Path, body: dict) -> None:
+    """Write the note, whole or not at all."""
+    write_whole(path, json.dumps(body, sort_keys=True, indent=1))
 
 
 def read(path: Path) -> dict | None:
