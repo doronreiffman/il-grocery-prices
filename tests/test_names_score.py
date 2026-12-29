@@ -708,10 +708,11 @@ def test_a_without_search_s_misses_have_their_causes():
     assert _causes(breads, "לחם ללא סוכר וללא מלח") == {
         "plain": DROPPED, "sugar": DROPPED, "sweetener": DROPPED, "cookies": DROPPED, "rice": DROPPED,
         "salt": NO_TOKEN}                                                         # its word is "ומלח"
-    second = {**breads, "other": _item(_code(9), "לחם נטול סוכר ומלח")}
+    second = {**breads, "other": _item(_code(9), "לחם נטול סוכר ומלח"),
+              "crackers": _item(_code(10), "קרקר ללא סוכר ומלח")}
     assert _causes(second, "לחם ללא סוכר ומלח") == {
-        "plain": NO_TOKEN, "sugar": DROPPED, "sweetener": DROPPED, "cookies": NO_TOKEN, "rice": DROPPED,
-        "other": SECOND}
+        "plain": DROPPED, "sugar": DROPPED, "sweetener": DROPPED, "cookies": DROPPED, "rice": DROPPED,
+        "other": SECOND, "crackers": NO_TOKEN}                                    # the salt is ruled out too
     # today's list finds "קולה" inside a word of it, so no file read holds it, and it goes by its published name
     colas = _made(cola="קולה ללא סוכר", inside="קר דיאטקולה ללא סוכרזית")
     names = {"inside": Extra("Sugar-free cola", ("Sugar-free cola",))}
@@ -738,7 +739,7 @@ def test_a_second_thing_is_the_cause_before_a_full_list():
         like, other = _many(f"{before}{typed}", 70), _many(f"{before}עוגיות נטול סוכר ומלח", 3, 2000)
         assert _causes({**like, **other}, typed) == {**dict.fromkeys(list(like)[50:], full),
                                                      **dict.fromkeys(other, SECOND)}
-    gone, like = _many("אבקת עוגיות ללא חלב סוכר ומלח", 3), _many("חטיף עוגיות ללא סוכר לבן ומלח", 52, 2000)
+    gone, like = _many("אבקת עוגיות ללא חלב סוכר ומלח", 3), _many("חטיף עוגיות ללא מלח ללא סוכר לבן ומלח", 52, 2000)
     assert _causes({**gone, **like}, typed) == {**dict.fromkeys(gone, DROPPED),
                                                 **dict.fromkeys(list(like)[47:], SECOND)}
 

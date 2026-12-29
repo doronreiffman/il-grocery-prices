@@ -9,8 +9,8 @@ from shopper.looser import WORDS, search
 from shopper.search import SCRIPT, pieces
 from shopper.words import NEVER
 from shopper.wordindex import MANIFEST, Extra, files, node_key
-from test_looser import (BAG_SEARCHES, BAGS, BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS, PANTRY,
-                         PART_CASES, SNACKS, _product, _shelf, _words, asked)
+from test_looser import (BAG_SEARCHES, BAGS, BREAD, DRINKS, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS,
+                         PANTRY, PART_CASES, PISTACHIO, SNACKS, THING_CASES, _product, _shelf, _words, asked, parsed)
 from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
                             _rows, _run, _search, _served)
 from test_wordindex import _item
@@ -30,7 +30,13 @@ def test_the_scripts_table_is_the_pythons():
 
 def test_a_searchs_parts():
     found = _run("parts", [_words(search) for search, _, _ in PART_CASES])
-    assert _differ(PART_CASES, found, [{"parts": parts, "adds": adds} for _, parts, adds in PART_CASES]) == []
+    assert _differ(PART_CASES, found, [parsed(search) for search, _, _ in PART_CASES]) == []
+
+
+def test_what_a_product_must_be_without():
+    """The same things in the same order."""
+    found = _run("parts", [_words(search) for search, _ in THING_CASES])
+    assert _differ(THING_CASES, found, [parsed(search) for search, _ in THING_CASES]) == []
 
 
 def test_who_may_say_without():
@@ -97,6 +103,13 @@ def test_a_without_search_that_empties_the_list_says_nothing_found():
     """What the word index finds goes, and the line is the one for an empty list, not the one about the network."""
     for typed in ("peanut free", "ללא בוטנים"):
         assert _page(SNACKS, typed)["html"] == NOTHING_LINE, typed
+
+
+def test_a_food_named_second_is_not_shown():
+    for shelf, typed in ((DRINKS, "ללא סוכר או שקדים"), (DRINKS, "ללא סוכר או"), (DRINKS, "ללא סוכר ושקדים")):
+        assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
+    assert _listed_codes(_page(DRINKS, "ללא סוכר או סויה")["html"]) == [DRINKS.codes["neither"]]
+    assert _listed_codes(_page(PISTACHIO, "ללא פיסטוק")["html"]) == [PISTACHIO.codes["without"]]
 
 
 def test_a_kept_product_shows_the_english_its_word_entry_holds():
