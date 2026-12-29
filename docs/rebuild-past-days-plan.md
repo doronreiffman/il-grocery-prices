@@ -24,7 +24,7 @@
 | The days the form sends | It reads its dates in the browser's time zone. In Israel, 25 to 27 November goes out as 24 November 22:00Z to 27 November 21:59:59.999Z, which gives exactly those three days | the trial |
 | The two job files on a new Airflow home | Both load; `rebuild_days` paused, `rebuild_report` switched on | the trial |
 | `clear` beside a skipped chain, and beside a red one | Runs beside the skipped one; not run (`upstream_failed`) beside the red one | in one process, and in a real Airflow |
-| Two whole days of five chains, 25 and 26 November | Read, cleared and reported. All 18 store-type days equal to the stored tables on every shared column. About 5 minutes a day: Shufersal 119 s, Carrefour 66, Rami Levy 61, Yochananof 22 to 29, Osher Ad 10. About 1.4 GB held at most | the trial |
+| Two whole days of five chains, 25 and 26 November (code of b16ad12) | Read, cleared and reported. All 18 store-type days equal to the stored tables on every shared column. About 5 minutes a day: Shufersal 119 s, Carrefour 66, Rami Levy 61, Yochananof 22 to 29, Osher Ad 10. About 1.4 GB held at most | the trial |
 | dbt with the two new settings, over the Mac's 57 days | 4.8 s once, then 2.8 to 3.9 s for each week. Of 144 store-type days compared with the published pages, 4 differ: the three listed known differences of 21 and 22 November, and Rami Levy on 21 December, read again after its page went out | the trial |
 | The report's deals step, 25 November to 27 December | 49 s, both sets of tables, 12 dbt commands | the trial |
 | A change is seen | One rebuilt table's listed prices raised by a tenth: its day reported (9,590 prices changed), and one later store-type day's deals moved, 533 to 534 | the trial |
@@ -70,7 +70,7 @@ The order puts the riskiest first: the guard against a run nobody asked for (1, 
 - **Each planned test comes first and is seen to fail.** Every clause gets a planted bug, named `"<the rule> (q29 <part>)"`. The lists below are the least, not a limit. Each new one and each older one touched is run and CAUGHT before the commit, its name passed from Python.
 - **No clock in test data,** with one exception: a timed run is Airflow's own, made for the day it is, so that test reads the day from the run.
 - **A test that starts Airflow** uses a home and a free port of its own, waits with limits, and stops everything it started in a `finally`.
-- **Coverage:** `offline/rebuild` joins the 95% floor.
+- **Coverage:** `offline/rebuild` joins the 95% floor in Task 5.
 - **The full suite** runs on CI, after the main session's push at each task's end. The golden pin does not move.
 - **Words:** public docs in plain words, no "we". Subagents never push, never run `gh`, touch no AWS and write no `.md` file.
 
@@ -204,9 +204,9 @@ python3.13 -m venv .venv-airflow
     - `test_every_pin_is_exact_and_there_are_135`
     - `test_the_cutoff_is_a_month_before_the_day_the_file_names`
     - `test_every_install_is_the_same`: both workflows and the file's header, each with the file's own cutoff
-    - `test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own`: the job `airflow`; the job `test` never names `.venv-airflow`; the weekly job runs the command before its share
+    - `test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own`: the job `airflow`; the job `test` never names `.venv-airflow`; the weekly job runs the command before its share; no `if` and no `continue-on-error` on either
     - `test_the_job_files_import_airflow_and_the_standard_library_alone`
-    - `test_its_environment_and_folders_are_ignored`: `.venv-airflow`, `data/airflow/x`, `data/rebuild/x`
+    - `test_its_environment_and_folders_are_ignored`: `.venv-airflow`, `data/airflow/x`, `data/rebuild/x`, by `git check-ignore -v`, the source `.gitignore` each time (Step 0's `.git/info/exclude` would answer for the first; `data/` covers the others already, so those two pass from the start)
   - `tests/test_mutation_check.py`: tests all under `tests_airflow/` run with `.venv-airflow/bin/python`, every other with this Python; with that environment missing and such a bug chosen, one line and exit 2 before anything runs. `tests/test_mutation_targets.py`: no planted bug names tests of both folders.
 
 - [ ] **Step 3: Failing tests in Airflow's.** `tests_airflow/conftest.py` gives every test a stand-in project. Airflow reads its settings as it is imported, so the fixture sets them first and no test file imports `airflow` at its top:
@@ -239,9 +239,9 @@ def project(tmp_path_factory):
   - `test_a_red_fetch_stops_the_day`: one call alone.
   - `test_it_is_made_paused_daily_in_utc_and_one_day_at_a_time`: `is_paused_upon_creation`, not `catchup`, `max_active_runs == 1`, the zone `UTC`, no retries.
 
-- [ ] **Step 4: Run both and watch them fail,** then implement. In `ci.yml`, a job `airflow` beside `test`: checkout, Python 3.13, `python -m venv .venv-airflow`, the install, `.venv-airflow/bin/python -m pytest tests_airflow`. In `mutations.yml` the same three commands before the share. `test_dev_pins.py`'s `_pip` leaves out `.venv-airflow/` as it does `.venv-dbt/`.
+- [ ] **Step 4: Run both and watch them fail,** then implement. In `ci.yml`, a job `airflow` beside `test`: checkout, Python 3.13, `python -m venv .venv-airflow`, the install, `.venv-airflow/bin/python -m pytest tests_airflow`. In `mutations.yml` the same three commands go before the `pytest` step, whose next line stays the share's: an older planted bug holds those two lines together. `test_dev_pins.py`'s `_pip` leaves out `.venv-airflow/` as it does `.venv-dbt/`.
 - [ ] **Step 5: Planted bugs,** `(q29 days)`, at the end of `MUTATIONS`: the table's for rules 1, 3, 4 and 7; a schedule in Israel's time; the job made switched on; `catchup` on; two days at once; a retry; a chain missing; `PYTHONPATH` of `src` alone; a `clear` that waits for no one; the cutoff a day short of a month; the weekly run without the Airflow tests; a planted bug's tests run by the wrong Python.
-- [ ] **Step 6: Commit.** After the push, the new job is green and its minutes are written into both workflows' comments.
+- [ ] **Step 6: Commit.** After the main session's push, the new job is green and the main session writes its minutes into both workflows' comments.
 
 ### Task 2: The start script, in a real Airflow (Opus; wave 2; main worktree)
 
@@ -330,8 +330,8 @@ exit 1
   - `test_ctrl_c_ends_every_process_and_the_next_start_goes_on`: a range of two days, `slow` at 120, SIGINT to the script's group while a read sleeps. The script exits 0 within 30 s and no process of its tree is left, the sleeping one included. Started again with `slow` gone, both days end a success and the cut-off read shows its second try.
   - `test_a_second_start_is_refused`, and `test_without_its_environment_it_says_where_to_read`.
 - [ ] **Step 2: Run** `$LOCK 900 $APY -m pytest tests_airflow/test_start.py`. Expected: they fail, there being no script. Implement; they pass.
-- [ ] **Step 3: Planted bugs,** `(q29 start)`, each naming the one test that must catch it: the page on `0.0.0.0`; the log port open; two steps at once; the running steps not killed; the scheduler stopped before the page's server; the kind without `.value`; the kind written in as `backfill`; `caffeinate` waited for (the stop hangs, caught by the test's 30 s on a Mac alone, so left out of the list and said so in the script's comment).
-- [ ] **Step 4: Commit.** The workflows' minutes are updated from CI's run.
+- [ ] **Step 3: Planted bugs,** `(q29 start)`, after the last `(q29 days)` entry, its targets after Task 1's, each naming the one test that must catch it: the page on `0.0.0.0`; the log port open; two steps at once; the running steps not killed; the scheduler stopped before the page's server; the kind without `.value`; the kind written in as `backfill`; `caffeinate` waited for (the stop hangs, caught by the test's 30 s on a Mac alone, so left out of the list and said so in the script's comment).
+- [ ] **Step 4: Commit.** The main session updates the workflows' minutes from CI's run.
 
 ### Task 3: The sync script's two options (Sonnet; wave 1; `../il-grocery-prices-q29-sync`)
 
@@ -389,11 +389,11 @@ One folder is asked for at a time: a copy from `raw/` whole, as the present use 
   - `test_sync_sh_raw_takes_the_files_the_present_use_takes`: its includes are the present copy's, their `chain=*/date=…/` taken off.
   - `test_sync_sh_s_new_options_copy_under_data_rebuild_alone`: each target is `data/rebuild/raw/` and its source's own path, or `data/rebuild/stored/tables/items/`, that one with `--exact-timestamps`.
   - `test_sync_sh_never_writes_to_aws` runs the three uses: the calls are the identity, the stack's output and `s3 sync` alone, each from `s3://` to a folder, and every `aws s3` line of the script is run by one of the uses.
-  - `test_a_failed_copy_stops_the_raw_option`: exit 1 and no later chain asked for, on the day's copy and on a look-back copy.
+  - `test_a_failed_copy_stops_the_raw_option`: exit 1 and no later chain asked for, on the day's copy and on a look-back copy; for it the stand-in also gains `FAIL_SOURCE`, a part of the source's path, in `TESTS_MAY_GIVE`.
   - The identity and bucket tests run for the two options too. `--raw` alone, `--raw 2026-1-1`, `--raw 2026-12-01 x` and `--items 2026-12-01` exit 2 with no call.
   - The present use's calls are what they were: its own tests, unchanged.
 - [ ] **Step 2: Run** `tests/test_scripts.py`: the new ones fail. Implement; it passes.
-- [ ] **Step 3: Planted bugs,** `(q29 sync)`, after the last `(q42 identity)` entry: the two of the table; the look-back never stopping; stopping one day early; a look-back that brings price files; an include left out; the items copied without S3's time; a day not checked; the identity check skipped for an option.
+- [ ] **Step 3: Planted bugs,** `(q29 sync)`, after the last `(q42 identity)` entry: the items copy turned round (to S3); the raw copy aimed at `data/raw/`; the look-back never stopping; stopping one day early; a look-back that brings price files; an include left out; the items copied without S3's time; a day not checked; the identity check skipped for an option.
 - [ ] **Step 4: Commit.**
 
 ### Task 4: The first and the last day dbt judges (Sonnet; wave 1; `../il-grocery-prices-q29-dbt`)
@@ -423,7 +423,7 @@ It stands there and nowhere else: put on `days`, it would cut the 90 days each v
 
 ### Task 5: Fetch, read and clear (Opus; wave 2; `../il-grocery-prices-q29-steps`)
 
-**Files:** create `offline/rebuild/notes.py`, `commands.py`, `fetch.py`, `read.py`, `clear.py`, `__main__.py`; tests `tests/test_rebuild_fetch.py`, `test_rebuild_read.py`, `test_rebuild_clear.py`, `test_rebuild_cli.py`. Modify both workflows' and the runbook's pytest command (`--cov=offline/rebuild`; the runbook's by the main session).
+**Files:** create `offline/rebuild/notes.py`, `commands.py`, `fetch.py`, `read.py`, `clear.py`, `__main__.py`; tests `tests/test_rebuild_fetch.py`, `test_rebuild_read.py`, `test_rebuild_clear.py`, `test_rebuild_cli.py`. Modify both workflows' and the runbook's pytest command (`--cov=offline/rebuild`; the runbook's by the main session), and in `scripts/mutation_check.py` the two `(q73 split)` entries that hold the whole pytest command, brought up to date and run.
 
 **Interfaces:** Consumes `guard`; `sync.sh --raw`. `home` is always `<root>/data/rebuild`. Produces:
 
@@ -436,11 +436,11 @@ def read(path: Path) -> dict | None
 def remove(home: Path, path: Path) -> None                 # the one delete: Refused unless path.resolve() is under home
 # commands.py
 def run(root: Path, args: Sequence[str], cwd: Path | None = None, env: Mapping[str, str] = {}) -> str
-    # the one start of a command: Refused off the list; output passed on, a git command's returned
+    # the one start of a command: Refused off the list, or when it exits other than 0 (the command and its exit code named); output passed on, a git command's returned
 # fetch.py
 def files(raw: Path, slug: str, day: date) -> list[Path]   # the day's full price and promotion files, by name
 def found(raw: Path, slug: str, day: date) -> dict         # {"PriceFull": n, "PromoFull": n, "store_list": "YYYY-MM-DD" | None}
-def fetch(root: Path, home: Path, day: date, run=commands.run) -> dict
+def fetch(root: Path, home: Path, day: date, run_type: str, now: datetime, free: int, run=commands.run) -> dict
 # read.py
 def code(root: Path, run=commands.run) -> dict             # {"src": git's id of HEAD:src, "commit": HEAD}; Refused when src/ is dirty
 def read_chain(root: Path, home: Path, slug: str, day: date, run=commands.run) -> bool    # False: no files that day
@@ -450,11 +450,11 @@ def clear(home: Path, day: date) -> int                    # files deleted
 def main(argv, root=ROOT, run=commands.run, now=None, free=None) -> int      # 0, 1 or SKIPPED = 99
 ```
 
-Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `chains` null until the copy is whole. `read-<slug>.json` is `code`'s answer and `found`, what the read was made from.
+Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `chains` null until the copy is whole. `read-<slug>.json` is `{"src", "commit", "found": {…}}`: `code`'s answer and what the read was made from.
 
 - **The list in `commands.py`,** by first words: `sh scripts/sync.sh --raw`, `sh scripts/sync.sh --items`, `git status`, `git rev-parse`, this Python with `-m shopper.extract`, `<root>/.venv-dbt/bin/dbt run`. Every command but the extraction starts without `PYTHONPATH`, which the AWS tool and dbt would otherwise read.
 - **No links.** Before any step, `main` refuses while `data/rebuild`, or anything at any depth under it, is a symbolic link, naming it.
-- **`fetch`:** `may_run` first. Then the day is written down as asked for: with no note of it yet, `fetched.json` is `{"day", "chains": null}`. Then `room`, with the free space of the disk that holds `home`; then `--raw <day>` with the 59 days before it, newest first (`basket.archive.STORE_LIST_LOOKBACK_DAYS` less one). Then the whole note. Then Refused when no chain has a file. A store list from before that window counts as none, as in the morning's code, though the folder may hold one.
+- **`fetch`:** `may_run` first. Then the day is written down as asked for: with no note of it yet, `fetched.json` is `{"day", "chains": null}`. Then `room`, with the free space of the disk that holds `home`; then `--raw <day>` with the 59 days before it, newest first (`basket.archive.STORE_LIST_LOOKBACK_DAYS` less one). Then the whole note. Then Refused when no chain has a file. `main` passes the kind, the clock and the space: `now` is the present time and `free` is `shutil.disk_usage(home).free` unless a test gives its own; one test leaves `free` out with `shutil.disk_usage` replaced, so that the disk's size read for its free space is caught. A store list from before that window counts as none, as in the morning's code, though the folder may hold one.
 - **`read_chain`,** in this order, which is the point:
   1. No note of the day, or one whose `chains` is null: Refused. No file of either kind written down: False. Files but no store list written down: Refused, as the morning's code refuses it.
   2. `found` now is not what was written down: Refused, both given. The earlier tables and their note stay as they are.
@@ -468,7 +468,7 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
 - [ ] **Step 1: Failing tests,** on the golden's synthetic files (`shopper_golden.write_day`, days 1 to 3, day 1 holding every store list), a stand-in `run` copying from that folder as the sync would, git itself in a small repository the test makes, the extraction real.
   - The tests of the table for all seven rules. `test_a_read_refuses_uncommitted_source` takes a changed, a staged and a new file under `src/`. `test_no_step_writes_outside_data_rebuild` fills `data/tables`, `data/raw` and `site` first and compares every path's bytes and time after `fetch`, five reads and `clear`; Task 7 adds the report's steps.
   - `test_fetch_is_refused_for_a_run_nobody_asked_for`: `main(["fetch", "--day", …, "--run-type", …], now=…)` for `scheduled`, `manual`, and a `backfill` of today: exit 1, nothing started, no note. A `backfill` of yesterday runs.
-  - `test_a_link_under_data_rebuild_stops_every_step`: `data/rebuild` itself, `raw`, `tables`, `stored/tables`, `mixed` and `dbt`, each linked to a filled folder outside; every step exits 1, starts nothing and changes no byte there.
+  - `test_a_link_under_data_rebuild_stops_every_step`: `data/rebuild` itself, `raw`, `tables`, `stored/tables`, `mixed` and `dbt`, each linked to a filled folder outside; every step exits 1, starts nothing and changes no byte there. The steps are read from `__main__`'s own list, so those Tasks 6 and 7 add are covered.
   - `test_a_day_whose_fetch_failed_is_written_down`: a failed copy and a full disk each leave the note with no chains; a refused kind or day leaves none; an earlier whole note stays.
   - `test_files_without_a_store_list_are_refused`: no list within the 60 days, an older one in the folder: red, the tables as they were.
   - `test_fetch_asks_for_the_day_and_the_59_before_it`: the exact arguments.
@@ -482,7 +482,7 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
   - `test_a_refusal_is_one_plain_line_and_exit_1`.
   - `test_only_one_module_starts_commands`, `test_only_one_module_deletes`: read with `ast`; `subprocess`, `os.system` and `os.exec*` in `commands.py` alone, `unlink`, `rmtree`, `rmdir` and `os.remove` in `notes.py` alone, `boto3` nowhere.
 - [ ] **Step 2: Run** the four files: they fail. Implement; they pass, `offline/rebuild` at 100%.
-- [ ] **Step 3: Planted bugs,** `(q29 steps)`: the table's; each of the seven orders above broken once; 60 days asked for; a look-back day too many; an update file counted; the promotions' texts kept; a store list cleared; the paths deleted before all are checked; `PYTHONPATH` passed on; exit 0 for a refusal; 1 for a skip; a new file under `src/` not seen; the day not written down before the copy; an old store list read where none was written down.
+- [ ] **Step 3: Planted bugs,** `(q29 steps)`, after the last `(q29 sync)` entry, its targets after the `SYNC_SCRIPT` line: the table's; each of the seven orders above broken once; 60 days asked for; a look-back day too many; an update file counted; the promotions' texts kept; a store list cleared; the paths deleted before all are checked; `PYTHONPATH` passed on; exit 0 for a refusal; 1 for a skip; a new file under `src/` not seen; the day not written down before the copy; an old store list read where none was written down.
 - [ ] **Step 4: Commit.**
 
 ### Task 6: Table beside table (Opus; wave 3; main worktree)
@@ -497,7 +497,8 @@ Notes: `notes/date=<day>/fetched.json` is `{"day", "chains": {slug: found}}`; `c
  "other_code": {day: [slug]}, "unfinished": {day: [slug]}, # left out; an empty list: a day with no files at all, or whose fetch did not end
  "no_stored": [[day, slug]],                               # read, with no stored table to set it beside
  "changes": {day: {store_type: {"products", "not_in_both", "prices", "sales", "other"}}},
- "files": {day: {store_type: {measure: [rebuilt, stored]}}},   # included, with_file, promo_files, and promotions.files as a set, where they differ
+ "files": {day: {store_type: {measure: [rebuilt, stored]}}},   # included, with_file, promo_files, where they differ
+ "promotion_names": {day: {slug: [n, n]}},              # promotion files only in the rebuilt, only in the stored
  "one_side": {"rebuilt": {column: [day]}, "stored": {column: [day]}},
  "promotions_error": {day: {slug: text}}}
 ```
@@ -515,14 +516,14 @@ One query a chain and day, a full outer join on `"column"` and `code`. "Products
   - `test_nothing_read_by_this_source_is_red`: the message says to run `rebuild_days` first.
   - `test_every_store_type_of_a_chain_read_has_its_line`, one with no product included.
 - [ ] **Step 2: Run,** see them fail, implement, see them pass.
-- [ ] **Step 3: Planted bugs,** `(q29 compare)`: one for each column group, each `or`, each side of the join, `<>` for `is distinct from`, `found` not compared, and each name left out.
+- [ ] **Step 3: Planted bugs,** `(q29 compare)`: one for each column group, each `or`, each side of the join, `<>` for `is distinct from`, `found` not compared, the `src` ids not compared, and each name left out.
 - [ ] **Step 4: Commit.**
 
 ### Task 7: The deals, the report and its job (Opus; wave 3; main worktree)
 
 **Files:** create `offline/rebuild/deals.py`, `offline/rebuild/report.py`, `dags/rebuild_report.py`, `tests/test_rebuild_deals.py`, `tests/test_rebuild_report.py`, `tests_airflow/test_rebuild_report.py`; modify `__main__.py`.
 
-**Interfaces:** Consumes `compare.json`; Task 4's vars. Produces:
+**Interfaces:** Consumes `compare.json`, `stored/at.json`; Task 4's vars; `notes.remove` for every delete (`mixed/`, the databases: a test allows deletes in `notes.py` alone), `commands.run` for dbt, `guard.Refused`. `report` prints the text as well as saving it. Produces:
 
 ```python
 # deals.py
@@ -538,19 +539,20 @@ def text(compare: dict, deals: dict, at: str) -> str                   # and wri
 
 Before anything is linked, each chain-day of `compare.json` is checked again: its items table is there, and its `read-<slug>.json` names the same `src`. Otherwise Refused: "<day> <chain> was read again since the comparison: run the report again".
 
-Each set of tables has a database of its own under `home/dbt/`, made anew, and these commands, from `<root>/dbt`, each with `--target-path`, `--log-path` and `GROCERY_DBT_DB` under `home/dbt/`:
+Each set of tables has a database of its own under `home/dbt/`, made anew, and these commands, from `<root>/dbt`, each with `--target-path`, `--log-path` and `GROCERY_DBT_DB` under `home/dbt/`, and with `--vars` as JSON holding `tables`, the absolute path of that set's folder (`home/stored/tables` or `home/mixed/tables`), the weekly ones with `first_judged` and `last_judged` too:
 
 1. `dbt run --select +int_day_prices stg_store_type_days`, once.
 2. For each week from the first rebuilt day to the last day stored, `dbt run --select product_deals store_type_deals` with `first_judged` and `last_judged`, then `store_type_deals` read for those days: the next week's run replaces it.
 
-`dags/rebuild_report.py` is `schedule=None`, `is_paused_upon_creation=False`, four steps in a row (`stored`, `compare`, `deals`, `report`) made as Task 1's `step` makes them, with `doc_md=__doc__` too.
+`dags/rebuild_report.py` is `schedule=None`, `is_paused_upon_creation=False`, four steps in a row (`stored`, `compare`, `deals`, `report`) made by a `step` and `ROOT` like Task 1's, written out again on purpose (a shared module would break the rule that the job files import Airflow and the standard library alone), with `doc_md=__doc__` too.
 
-**The words** are the design's example, line for line, with two lines more, so that nothing left out goes unnamed: "Days begun and not finished, left out: none." and "No stored table to compare with: none." The main session adds both to the example in the design first; the test reads the example from there.
+**The words** are the design's example, line for line, with two lines more, so that nothing left out goes unnamed: "Days begun and not finished, left out: none." and "No stored table to compare with: none." The main session adds both to the example in the design, committed before this task's builder starts (Step 0); the test reads the example from there.
   - A line for each store-type day of `changes` with a count above 0 outside "Products"; the rest are the ones that "came out the same".
   - Cells start under their heading; a column is as wide as its widest cell, with three spaces between.
   - Days in a row read "1 to 3 December 2026", others "1, 3 and 9 December 2026".
-  - "Later days whose deal count moved" takes every store-type day counted that has no line above and whose deals differ. With one store type: "(Osher Ad on all 7; the most on 4 December, 305 to 296)". With more: "(Osher Ad on 5, Rami Levy on 2; the most at Osher Ad on 4 December, 305 to 296)".
-  - Other measures under "Not the same files": "stores on the list", "stores with a promotion file".
+  - "Later days whose deal count moved" takes every store-type day counted that has no line above and whose deals differ. With one store type: "(Osher Ad on all 7; the most on 4 December, 305 to 296)". With more: "(Osher Ad on 5, Rami Levy on 2; the most at Osher Ad on 4 December, 305 to 296)". That line gives the first and the last day, in a row or not, without the year.
+  - Other measures under "Not the same files": "stores on the list", "stores with a promotion file"; for the names: "Rami Levy, 3 December (2 promotion files only in the rebuilt, 1 only in the stored)".
+- The lines on other code, unfinished days, no stored table and unread promotions share one form when they are not "none": "19 December (Osher Ad, Rami Levy), 20 December (nothing read)".
   - "Only in the stored tables" is printed only when there is such a column.
 
 - [ ] **Step 1: Failing tests.**
@@ -559,7 +561,7 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
   - `test_weeks_cover_every_day_once`: 33 days give five, the last of five days; one day gives one.
   - `test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone`: the stored folder's bytes and times unchanged, and a rebuilt chain-day with no stored one added.
   - `test_a_table_gone_since_compare_is_red`, and one read again by other code.
-  - `test_dbt_is_asked_a_week_at_a_time_over_both_sets`: the exact commands and settings, with a recorded `run`.
+  - `test_dbt_is_asked_a_week_at_a_time_over_both_sets`: the exact commands and settings, with a recorded `run`; the two sets name different folders.
   - `test_a_change_to_an_early_day_moves_a_later_day_s_deals`, with dbt itself (four commands, about 20 s): the golden's Universe tables of `test_dbt_golden.py`, one early day's usual prices lowered. The counts differ on a later day; with nothing changed they are equal.
   - `test_no_step_writes_outside_data_rebuild` gains the four steps.
   - `tests_airflow/test_rebuild_report.py`: loads, its four commands exactly, their order, no timetable, made switched on.
@@ -569,7 +571,7 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
 
 ### Task 8: The rehearsal, the docs and the whole-branch review (main session)
 
-- [ ] **Step 1: The rehearsal, with no AWS.** From a throwaway copy of the branch with a stand-in `aws` over the Mac's own files, through the page in the frames tool's headless Chrome, under `$LOCK 2100`: 25 and 26 November with Drain, then the report. Expected: both days green, "18 of the 18 store-type days read came out the same", `weighed` named as only in today's tables, and nothing under the main checkout's `data/` or `site/` changed. Then the form left on "Unpause": one red run of the current day, stopped at `fetch`.
+- [ ] **Step 1: The rehearsal, with no AWS.** From a throwaway copy of the branch with a stand-in `aws` over the Mac's own files, through the page in the frames tool's headless Chrome, under `$LOCK 2100`: 25 and 26 November with Drain, then the report. Expected: both days green; Osher Ad's 2 store-type days the same; the other 16 each with a line, changed under Sales alone (0 not in both, 0 prices, 0 other), because the present code no longer reads the price of a deal that needs a second item ([two-sided-deals.md](two-sided-deals.md)); `weighed` named as only in today's tables, and nothing under the main checkout's `data/` or `site/` changed. Then the form left on "Unpause": one red run of the current day, stopped at `fetch`.
 - [ ] **Step 2: `docs/operations.md`.** "Develop": the coverage command, and one sentence that `tests_airflow` runs with `.venv-airflow`. A new section, "Reading past days again, with Airflow":
   - The install, the same line as CI's.
   - A checkout of its own, so that other work never changes `src/` in the middle of a range: a second worktree with links to the three environments and its own copy of `scripts/local.env`. Its `data/` starts empty. It stands at the deployed commit when the question is what a rebuild in AWS would write.
@@ -578,7 +580,7 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
   - The three ways of running again; the report, pressed once the range's last column is finished, since days not begun are unknown to it; Ctrl+C, and that closing the lid still puts the Mac to sleep.
   - Where it writes, and that both folders may be deleted whole.
   - Updating Airflow, as the pinned file's header says.
-- [ ] **Step 3: The design.** Its status; the two report lines; the fixed folders of `sync.sh`; "Not yet tried" brought up to date.
+- [ ] **Step 3: The design.** Its status; the fixed folders of `sync.sh`; "Not yet tried" brought up to date.
 - [ ] **Step 4: `README.md`,** after the dbt section, with no figure not measured, and `docs/README.md`'s line:
 
   > ## Airflow, for reading past days again
@@ -589,17 +591,18 @@ Each set of tables has a database of its own under `home/dbt/`, made anew, and t
   >
   > **Why the mornings do not use it.** They are a few timed runs in AWS that need no computer at home switched on, and an Airflow there would cost from about $28 a month to do the same. A loop in a script would do this job too. Airflow is here because running the same steps for many days, and only the failed ones again, is what it is made for.
 
+- [ ] **Commit** (main session) after each of Steps 2 to 4. README's sentence on what its coverage figure covers gains the rebuild tool.
 - [ ] **Step 5: The whole-branch review** by a fresh reviewer who has not seen the reasoning, on the branch's diff against main. Each finding is checked at its source; fixes, then a second look at the fixes. CI green on the head, the counts in `README.md` and `mutations.yml` set from it.
 
 ### Task 9: The first real use (owner)
 
-On the branch, before the merge, so that `fetch` is proved against AWS and the README's picture is a real one. The week is 19 to 25 December 2026, which meets the odd cases: Yochananof has no files on the 19th, Osher Ad and Rami Levy publish no store list from the 21st, and Rami Levy's 21st was collected by hand.
+The owner runs Steps 1 and 2; the main session does Steps 3 to 5. On the branch, before the merge, so that `fetch` is proved against AWS and the README's picture is a real one. The week is 19 to 25 December 2026, which meets the odd cases: Yochananof has no files on the 19th and the 20th, Osher Ad and Rami Levy publish no store list from the 21st, and Rami Levy's 21st was collected by hand.
 
 - [ ] **Step 1 (owner's go): one day.** `sh scripts/airflow.sh`; on `rebuild_days`, Trigger, Backfill, 19 to 19 December, Drain. Expected: `fetch` green, its log naming 0 files at Yochananof; that read skipped; the rest green, `clear` too. A red `fetch` stops here: the new option's first contact with AWS is what this step is for.
 - [ ] **Step 2 (owner's go): the week,** 19 to 25 December, "Missing Runs", Drain, the Mac plugged in, the lid open, Low Power Mode off. Expected: six more columns. Then Trigger on `rebuild_report`.
 - [ ] **Step 3: What to read,** each into this plan's Deviations with its date:
   - each step's time, from the grid, and the week's from first to last;
-  - in the report, how many store-type days came out the same, and the lines on store lists and files. A difference at Rami Levy before 24 December may be real: a kind of promotion was added to the reader that day;
+  - in the report, how many store-type days came out the same, and the lines on store lists and files. A difference at Rami Levy before 24 December may be real: a kind of promotion was added to the reader that day. Every chain but Osher Ad is expected to show Sales changed, since the present code no longer reads the price of a deal that needs a second item;
   - "Not the same files or store list": expected none. Any line there is looked into before the tool is trusted;
   - the free disk before and after, `data/rebuild/`'s size, and the swap in use;
   - any step marked failed with nothing in its log: the 300-second silence of a Mac that slept.
@@ -621,7 +624,7 @@ The plan was reviewed on 29 December 2026 ("ready with changes") and its finding
 
 ## Deviations
 
-(None yet.)
+- 2026-12-29, before Task 1: the pre-flight scan (nine tasks, the plan edited after its review, the branch moved onto main cc5125d) found sixteen points; each is in the text above. The largest: the rehearsal's "18 of the 18 the same" was true of the old code only, since the reader changed the same day; `deals` was not told where each set of tables is, so both would have come out equal; `fetch` had no way to be given the run's kind, the clock or the free space.
 
 ## Questions for the owner
 
