@@ -48,8 +48,8 @@ The misses. Every search whose product is not among the first 10, with its cause
 the 50. In row A, because today's list was full (50 products, none of them it), or because today's search does not find
 it. In every other row (`_cause`), worked with that row's own names, the first of these that is so:
   - dropped: the search says "without" (`shopper.looser.parse`), and the product does not fit it: by its word entry it
-    is not without each thing named (`fits_without`), or it was in today's list and went. This comes first, whatever
-    else stands in its way, since such a search is not to show it;
+    is not without each thing the search rules out (`Parsed.things`), or it was in today's list and went. This comes
+    first, whatever else stands in its way, since such a search is not to show it;
   - nothing added: a "without" search that names a second thing (`Parsed.adds`) shows what fits of the word index's own
     answer and no more. The product fits and holds every part, but lacks a word as typed, so that answer never had it,
     however full the list. The same is said last, of one that holds each word too, when the list has room;
@@ -362,7 +362,7 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
     """Why a row other than A does not show the product among the 50 (the module's docstring, "The misses")."""
     words, item, known = normalize(text).split(" "), word_entry(code), {found[0] for found in today}
     parsed, typed = parse(words), [Part(((word,),)) for word in words]
-    things = [part.forms[0][0] for part in parsed.parts if part.without]
+    things = parsed.things
     if things and (code in known or not all(fits_without(item, thing) for thing in things)):
         return 'dropped: a "without" search it does not fit'
     if not parsed.adds and _held(parsed.parts, item) is not None and _held(typed, item) is None:

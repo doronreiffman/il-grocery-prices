@@ -26,7 +26,8 @@
                once, beside today's lookup (q70); an answer neither a string nor null as {neither: its text}
 
    A looser search (docs/looser-search.md; shopper/looser.py's twins):
-   parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds}, ...]
+   parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds, things},
+               ...]
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
    looser      {files: {key: json}, queries: [[query, today, todayRead?], ...]}

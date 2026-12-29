@@ -177,7 +177,7 @@ def brute_looser(entries: list[list], query: str, today: list[list]) -> tuple[li
     by_code = {entry[0]: entry for entry in entries}
     listed = [entry[0] for entry in today] + brute(entries, query, today)
     first = sorted(listed, key=lambda code: order_key(query, by_code[code]))
-    things = [part.forms[0][0] for part in parsed.parts if part.without]
+    things = parsed.things
     if (first and not things) or all(part.size for part in parsed.parts):
         return first, {}
 
