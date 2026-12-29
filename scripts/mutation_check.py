@@ -8408,6 +8408,8 @@ MUTATIONS = {
     'a letter further on read as a joining word half typed (q104 without)': (SHOP_LOOSER, 'len(row) > 1 and row[-2][1] and not', 'len(row) > 1 and not'),
     'a letter further on read as a joining word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (before?.[1] && !end[1]', 'if (before && !end[1]'),
     "a miss judged by the search's first thing alone (q104 without)": (NAMES_SCORE, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parsed.parts if part.without]\n'),
+    '"nor" read as "and" (q104 without)': (SHOP_LOOSER, 'frozenset(WORDS["also"]) - {"and"}', 'frozenset(WORDS["also"]) - {"and", "nor"}'),
+    '"nor" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'also.filter((word) => word !== "and")', 'also.filter((word) => word !== "and" && word !== "nor")'),
 }
 
 

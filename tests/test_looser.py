@@ -215,6 +215,7 @@ THING_CASES = [
     ("ללא סוכר", {"סוכר"}), ("שוקולד מריר", set()), ("סויה או שקדים", set()), ("milk and nuts", set()),
     ("ללא סוכר שקדים", {"סוכר"}),                                      # a flavour: nothing joins it to the sugar
     ("ללא סוכר וללא סויה", {"סוכר", "סויה"}), ("no sugar no soy", {"sugar", "soy"}),
+    ("no sugar nor butter", {"sugar", "butter"}),                      # as "or" does, for a food off the list too
     ("without sugar and without soy almond drink", {"sugar", "soy"}),  # each has its own "without": almond is a flavour
     ("sugar free and gluten free almond cookies", {"sugar", "gluten"}),
     ("sugar-free or gluten-free almond bar", {"sugar", "gluten"}),
