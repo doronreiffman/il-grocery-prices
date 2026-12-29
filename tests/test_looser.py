@@ -801,8 +801,11 @@ HELD_SEARCHES = {"lactose free milk": [], "חלב ללא לקטוז": [], "cooki
 CANDIES = _shelf({                                          # each found by "candy", the "y" form of its word
     "sugar free": _product("ממתקי מנטה", shown="Sugar free mint candies"),
     "with sugar": _product("ממתקי תות", shown="Strawberry candies with sugar"),
+    "free of both": _product("ממתקי גומי", shown="Sugar free, soy free gummy candies"),
 })
-CANDY_SEARCHES = {"candy without sugar": ["sugar free"]}
+CANDY_SEARCHES = {"candy without sugar": ["free of both", "sugar free"],       # by name, as today
+                  "candy without sugar without soy": ["free of both"], "candy without sugar without dairy": [],
+                  "candy without sugar or soy": []}                            # after "or" nothing is added
 CHERRIES = _shelf({"cherries": _product("דובדבנים", shown="Frozen cherries")})
 CHERRY_SEARCH = "frozen cherry bowl"
 INSIDE = _shelf({                                           # today's search finds "חלב" inside a word, the index none

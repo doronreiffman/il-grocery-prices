@@ -19,7 +19,7 @@ A search finds a product when every typed word starts a word of one of its names
 Today's search runs first, unchanged. What follows runs in the browser, on the files the site already publishes.
 
 1. **When.** The rules (3 to 5) run when today's list is empty and the search is more than a size. A "without" search (rule 6) always runs them.
-2. **Parts.** The search is cut into parts, each a word or a short phrase with the forms it may take. A product matches when it holds every part in one of its forms, by today's rule: each word of the form starts a word of one of its names.
+2. **Parts.** The search is cut into parts, each a word or a short phrase with the forms it may take. A product matches when it holds every part in one of its forms, by today's rule: each word of the form starts a word of one of its names, or, ending in "y", a word of one of them that ends in "ies" ([product-names.md](product-names.md), section 5: "candy" finds "candies").
 3. **Small words.** "של" and "עם" are left out.
 4. **Attached letters.** A word of four characters or more starting with ב, ו, ל or מ may also match without that letter: "בפחית", "פחית".
 5. **Size words.** An amount and a unit may also match the size word the index files: "2 קילו" and "2 kilo" as "2kg", "חצי ליטר" as "500ml", "רבע קילו" as "250g", "קילו וחצי" as "1.5kg". A lone "קילו" or "ליטר" is one of them. The units: kilograms, litres, grams and millilitres, in Hebrew and English, in full and in short; the one-letter forms only beside a number.
