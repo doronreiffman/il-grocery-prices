@@ -190,13 +190,23 @@ class Start:
     def ask_for(self, first: str, last: str) -> None:
         """A range, drained, as the page sends it from a browser in Israel in winter: `first` and `last` are the UTC
         times its two days begin and end at. Not before Airflow has written down the end of the range before it, a look
-        it takes every 30 seconds: until then it refuses another."""
+        it takes every 30 seconds: until then it refuses another. Its database, one file, may be locked by another part
+        of Airflow just then: it takes back what it had made and says so, and the range is asked for again. Any other
+        refusal fails at once."""
         wait("the range before it written down as done", 60, lambda: all(
             range_["completed_at"] for range_ in
             self.ask("GET", "/api/v2/backfills", params={"dag_id": "rebuild_days"})["backfills"]))
-        self.ask("POST", "/api/v2/backfills", json={
-            "dag_id": "rebuild_days", "dag_run_conf": None, "drain_dag": True, "from_date": first, "to_date": last,
-            "max_active_runs": 1, "reprocess_behavior": "none", "run_backwards": False, "run_on_latest_version": True})
+
+        def taken() -> bool:
+            answer = self.api.post("/api/v2/backfills", json={
+                "dag_id": "rebuild_days", "dag_run_conf": None, "drain_dag": True, "from_date": first, "to_date": last,
+                "max_active_runs": 1, "reprocess_behavior": "none", "run_backwards": False,
+                "run_on_latest_version": True})
+            if answer.status_code == 503 and "Database is locked" in answer.text:
+                return False
+            assert answer.is_success, answer.text
+            return True
+        wait("the range taken by a database that is not locked", 30, taken)
 
     def end(self) -> None:
         """Nothing of it left: asked to stop, then killed, what outlived the script with it."""
@@ -269,6 +279,40 @@ def whole_day(day: str) -> list[str]:
 def by_name(calls: list[str]) -> list[str]:
     """One day's calls with the five reads, which come in Airflow's order, in the order of their names."""
     return [*calls[:1], *sorted(calls[1:-1]), *calls[-1:]]
+
+
+LOCKED = ("Database is locked. Backfill creation is not supported on SQLite under concurrent access. Please use "
+          "PostgreSQL or MySQL.")   # Airflow 3.4.0's own words, in its routes/public/backfills.py
+
+
+def answering(*refusals: tuple[int, str]) -> tuple[Start, list[str]]:
+    """A start whose page refuses a range with each of `refusals` in turn, then takes it; and the ranges asked for."""
+    left, asked = list(refusals), []
+
+    def page(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json={"backfills": []})
+        asked.append(request.url.path)
+        status, detail = left.pop(0) if left else (200, "")
+        return httpx.Response(status, json={"detail": detail})
+    start = Start.__new__(Start)   # no script behind it
+    start.api = httpx.Client(base_url="http://127.0.0.1", transport=httpx.MockTransport(page))
+    return start, asked
+
+
+def test_a_range_refused_by_a_locked_database_is_asked_for_again():
+    start, asked = answering((503, LOCKED), (503, LOCKED))
+    start.ask_for("2026-11-24T22:00:00Z", "2026-11-26T21:59:59.999Z")
+    assert asked == ["/api/v2/backfills"] * 3
+
+
+@pytest.mark.parametrize("status, detail", [
+    (409, "There is already a running backfill for dag rebuild_days"), (503, "Service Unavailable")])
+def test_a_range_refused_for_anything_else_fails_at_once(status, detail):
+    start, asked = answering((status, detail))
+    with pytest.raises(AssertionError, match=detail):
+        start.ask_for("2026-11-24T22:00:00Z", "2026-11-26T21:59:59.999Z")
+    assert len(asked) == 1
 
 
 def test_it_listens_on_this_computer_alone(project):

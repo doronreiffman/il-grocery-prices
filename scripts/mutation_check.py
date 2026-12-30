@@ -1047,6 +1047,8 @@ START_TWICE = ("scripts/airflow.sh", [_S + "test_a_second_start_is_refused"])
 START_PRIVATE = ("scripts/airflow.sh", [_S + "test_the_password_is_for_this_account_alone"])
 START_DIES = ("scripts/airflow.sh", [_S + "test_a_scheduler_that_dies_takes_its_step_with_it"])
 START_NOT_MADE = ("scripts/airflow.sh", [_S + "test_without_its_environment_it_says_where_to_read"])
+START_LOCKED = ("tests_airflow/test_start.py", [_S + "test_a_range_refused_by_a_locked_database_is_asked_for_again"])
+START_REFUSED = ("tests_airflow/test_start.py", [_S + "test_a_range_refused_for_anything_else_fails_at_once"])
 DAYS_JOB_RANGE = ("dags/rebuild_days.py", [_S + "test_a_drained_range_runs_its_days_alone"])
 DAYS_JOB_TIMED = ("dags/rebuild_days.py", [_S + "test_a_timed_run_stops_at_fetch"])
 _STOP_PAGE = '  if [ -n "$api" ]; then kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true; fi\n'
@@ -9341,6 +9343,14 @@ MUTATIONS = {
     'a port held by a program that never answers taken for a free one (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if [ "$heard" -eq 0 ]; then\n'),
     'a program that never answers waited for without end (q29 start)': (START_TWICE, 'curl -s -m 5 -o', 'curl -s -o'),
     'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
+    "a range a locked database refused given up on (q106 start)": (
+        START_LOCKED, 'if answer.status_code == 503 and "Database is locked" in answer.text:', 'if False:'),
+    "a range refused for any reason asked for again (q106 start)": (
+        START_REFUSED, 'if answer.status_code == 503 and "Database is locked" in answer.text:',
+        'if not answer.is_success:'),
+    "every 503 taken for a locked database (q106 start)": (
+        START_REFUSED, 'if answer.status_code == 503 and "Database is locked" in answer.text:',
+        'if answer.status_code == 503:'),
     "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
     "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
     # The look's left-over flaws (q41). The chart: on a phone a mark is hidden with its name, save near today
