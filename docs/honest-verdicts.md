@@ -2,7 +2,7 @@
 
 **Grade:** production quality for a portfolio piece: test-first, a planted bug for every rule, a fresh review before anything ships, the owner's read of built pages before merge. The shelf check itself is a filled sheet, quick grade; a sentence that publishes its tally on the site is production.
 
-**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are live since the site run of 10 December 2026, with the owner's rulings after the build (section 6); section 1 has not started. On 28 December 2026 the owner took back the first test of section 4 and its ruling in section 6: from the first site run on that change, planned for 30 December 2026, how many stores sell a product no longer decides its verdict ([few-stores.md](few-stores.md)). Their text below stays as it was decided on 8 December. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
+**Status:** approved by the owner on 8 December 2026, with the questions of section 6 decided as recommended. Sections 2, 3 and 4 are live since the site run of 10 December 2026, with the owner's rulings after the build (section 6); section 1's official check has not started; a practice round was made on 29 December 2026, and its rules changed on 28 and 29 December, as marked there. On 28 December 2026 the owner took back the first test of section 4 and its ruling in section 6: from the first site run on that change, planned for 30 December 2026, how many stores sell a product no longer decides its verdict ([few-stores.md](few-stores.md)). Their text below stays as it was decided on 8 December. It changes parts of [store-first.md](store-first.md): S4, S6, "The front page's list" and "Words". Everything there that this document does not change stands.
 
 ## Why
 
@@ -25,7 +25,7 @@ No code. One afternoon of the owner's time for the shelf check, on a phone; the 
 
 **What a shelf can show.** Today's side of a verdict: the price, the sale and its conditions. It cannot show the usual price, which is history. It is also not the design's own hand check. That one reads the chains' raw files (shopper-site.md:149) and tests the code. The shelf check tests whether the files, and a store type's median, match one branch.
 
-**Picking the branch.** It is named before the day, by a rule that does not look at the site: the branch where the owner does the week's shop. Its store type is read off the sign (Shufersal's four) or off the method page's table of stores (Carrefour's two: `CARREFOUR_DRAWN`, pages.py:414). If that store type's page says "too few files today", the check moves to another day, not to another branch. The visit starts after the day's prices arrive (section 3).
+**Picking the branch.** Any branch of the five chains that is convenient, named before the visit and without looking at the site first. (Until 29 December 2026 it had to be the branch where the owner does the week's shop; the owner: that does not matter.) Its store type is read off the sign (Shufersal's four) or off the method page's table of stores (Carrefour's two: `CARREFOUR_DRAWN`, pages.py:414). If that store type's page says "too few files today", the check moves to another day, not to another branch. The visit starts after the day's prices arrive (section 3).
 
 **Picking the 20 tags.** By position, fixed before any product is seen:
 - Ten aisles: the first ten from the entrance that hold packaged goods. Counters and loose produce are left out: no barcode.
@@ -48,10 +48,14 @@ No code. One afternoon of the owner's time for the shelf check, on a phone; the 
 | Regular price matched | The tag's regular price equals the fold-out's listed price. Counted apart: not equal, but inside the stores' range. |
 | Verdict held | The part gives DEAL or NO DEAL, and the rule gives the same call with the tag's price in place of the page's: DEAL when the usual price less the tag's price is ₪1.00 or more (`DEAL_MIN`, verdict.py:96). |
 
+**Counted apart (the owner, 28 December 2026: "yes, count it separately").** A tag whose part says "On sale at some stores only" counts as product found and sale found, and in nothing after them. The part's "Price today" is then the listed price and its label names no condition, so price matched, conditions matched and verdict held leave the tag out. It is no kind of miss and no bar is set on it; the result says how many tags had it, and which. The other plain lines stay "no verdict" misses.
+
+**Not in the chain's files, counted apart (the owner, 29 December 2026: "yes").** A tag whose barcode is in none of the chain's price files of that day, at any of its stores, is counted apart too: the site cannot know a product the chain does not publish. It is looked up in the files after the visit, the row stays on the sheet, and no other tag takes its place. It is not product found and no kind of miss; the result says how many tags had it. A barcode that some store's file does list, and that has no page, stays a miss: not on the site. The reason is a practice round of 29 December 2026: of 24 sale tags, 5 were on kitchenware, a grill, a bathroom set and a toy that the chain's files do not list, and the bars below would have read them as the site not working.
+
 Every miss is listed by its kind: not on the site; no sale on the page; another price; another condition; no verdict, with the plain line shown.
 
 **What the result means, fixed before the visit.**
-- Working: product found on 18 tags or more; of those, sale found on nine in ten; of those, price matched on nine in ten; verdict held on nine in ten of the tags with a verdict; and no kind of miss seen three times.
+- Working: product found on nine in ten of the tags, less those not in the chain's files (18 of 20 when there are none); of those, sale found on nine in ten; of those, less the tags counted apart, price matched on nine in ten; verdict held on nine in ten of the tags with a verdict; and no kind of miss seen three times.
 - Not working: any of those under three in four, or one kind of miss on five tags or more. The kind of miss names what to fix.
 - In between: a second visit, to a branch of another chain, before anything is claimed.
 - Twenty tags are a spot check. 18 of 20 fits a true rate anywhere from 70% to 97% (a 95% interval, worked out). The published words give counts, never a rate.
@@ -69,7 +73,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 
 **Where the tally is published, and in what words.**
 - In this document under a "Results" heading, and in the README, where q80 places it: the date, the store type, the counts above and the misses by kind; for the sessions, the counts and each finding in one sentence. No branch, no product, no price, no name. A person's words only with their yes.
-- The words, with letters for the counts: "Checked on a shelf on <day>, at one <store type> branch: 20 sale tags against that day's pages. Product found: A. Sale found: B. Same price to the agora: C. Verdict held: D of the E with a verdict. Misses: <kinds and counts>. A spot check, not a measure of how often the site is right."
+- The words, with letters for the counts: "Checked on a shelf on <day>, at one <store type> branch: 20 sale tags against that day's pages. Not in the chain's price files: H. Product found: A of the other K. Sale found: B. Of those, on sale at some stores only, where the page judges no price: F. Same price to the agora: C of the other G. Verdict held: D of the E with a verdict. Misses: <kinds and counts>. A spot check, not a measure of how often the site is right."
 - On the site: one dated sentence on the record page, built once a first result exists. It needs a second edit. The method page says "Every number here is derived from those files" (`LAW`, pages.py:431-433), and a count made by hand in a store is not. Question 2.
 - The filled sheet and the photos stay private. Together they are one branch's prices.
 

@@ -35,6 +35,7 @@ RESOLVE = re.compile(rf"pip install --uploaded-prior-to=(\S+) -c requirements-db
 # The file alone, each pin from a wheel (a build from source would fetch its build tools unpinned), then checked.
 INSTALL = ["pip install --no-deps --only-binary=:all: -r requirements-dev.txt", "pip check"]
 PIP = re.compile(r"\bpip\b")
+AIRFLOW_PIP = ".venv-airflow/bin/pip"   # a line that holds it is tests/test_airflow_project.py's to check
 
 
 def _name(name: str) -> str:
@@ -145,10 +146,10 @@ def _fenced(path: Path) -> list[str]:
 
 
 def _pip(lines: list[str]) -> list[list[str]]:
-    """Each line that runs pip, as its commands, the dbt layer's own environment left out (tests/test_dbt_project.py
-    holds its install)."""
+    """Each line that runs pip, as its commands, the two other environments left out: the dbt layer's
+    (tests/test_dbt_project.py holds its install) and Airflow's (tests/test_airflow_project.py)."""
     return [[command.strip() for command in line.split("&&")] for line in lines
-            if PIP.search(line) and ".venv-dbt/" not in line]
+            if PIP.search(line) and ".venv-dbt/" not in line and AIRFLOW_PIP not in line]
 
 
 def test_every_line_is_an_exact_pin_or_lambda_s_file():
@@ -213,6 +214,12 @@ def test_a_month_before_is_the_same_day_of_the_month_before_or_its_last():
 def test_ci_installs_the_pins_alone_then_checks_them():
     for workflow in WORKFLOWS:
         assert _pip(_runs(workflow)) == [INSTALL], workflow.name
+
+
+def test_a_pip_line_is_left_out_only_when_the_airflow_test_reads_it():
+    # Neither line runs .venv-airflow's own pip as that test looks for it: skipped here too, no test would see them.
+    lines = ["pip install left-pad && ls .venv-airflow/bin", ".venv-airflow/bin/python -m pip install left-pad"]
+    assert _pip([*lines, f"{AIRFLOW_PIP} check"]) == [line.split(" && ") for line in lines]
 
 
 def test_the_runbook_and_the_file_install_the_pins_as_ci_does():

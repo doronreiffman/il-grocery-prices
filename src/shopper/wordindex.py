@@ -14,8 +14,10 @@ entry (`shopper.search`) is read in the same layout by `as_word_entry`, every na
 
 Tokens. Each space-separated word of a name is a token, and so is each longest run inside it of letters and digits
 (Unicode categories L and N, tested a character at a time, never with `\\w`): "דאו.דריי" gives itself, "דאו" and
-"דריי"; "3%" gives "3%" and "3". A product matches a search when every word of the search, of one character or more,
-starts some token of some name.
+"דריי"; "3%" gives "3%" and "3". And a token that ends in "ies", all letters a to z with two or more before it, is a
+token in its "y" form too: "strawberry" does not start "strawberries", so without it a search would find none of them.
+The name itself, and what is shown, stay as they are. A product matches a search when every word of the search, of one
+character or more, starts some token of some name.
 
 Nodes and files. Every start of two or more characters of any product's token is a node, holding the products with a
 token that starts with it. A node whose products' entries, in name order (normalised title, then barcode), make one
@@ -40,15 +42,32 @@ the first in code-point order. A one-character word only filters.
 
 The ranking. For a search `q` (normalised) and its words, the first step that fits a product wins:
   1. a name equals q;
-  2. the title (name_0) starts with q;
-  3. another name starts with q;
-  4. one name holds every word as a whole token;
-  5. one name has every word starting one of its tokens;
-  6. every word starts a token of some name;
-  7. none of these (today's search found it inside a name).
-Within a step, a product whose step a published name satisfies comes before one only a model's name satisfies (for
-step 6: every word by a published name; for step 7: a published name holding q). Ties go to the normalised title,
-then the barcode.
+  2. for an English search alone, a name says it is the thing asked for ("An English search", below);
+  3. the title (name_0) starts with q;
+  4. another name starts with q;
+  5. one name holds every word as a whole token;
+  6. one name has every word starting one of its tokens;
+  7. every word starts a token of some name;
+  8. none of these (today's search found it inside a name).
+Within step 2, the fewer words stand before those asked for, the earlier. Within a step, a product whose step a
+published name satisfies comes before one only a model's name satisfies (for step 7: every word by a published name;
+for step 8: a published name holding q). Ties go to the normalised title, then the barcode.
+
+An English search (docs/search-order-and-typos.md, change 1) has a letter a to z and no Hebrew one. In English the
+thing itself usually ends the name: "vanilla ice cream" is ice cream, "ice cream scoop" is not. It is always the search
+as typed that is asked, also when a looser match is ranked by other words (`shopper.looser`).
+  - A name's main phrase (`main_phrase`) is its words up to the first joining word of `PHRASE` that has a word before
+    it, or the first word that opens with "(", neither kept, or through the first word that ends in a comma, kept
+    without it. Then the pack words of `PHRASE` and the amounts at its end go, one after another. An amount is a whole
+    word of digits 0 to 9 and the marks .,/%x*- with or without letters after them: "82.5%", "6x330ml".
+  - What the search asks for (`_asked`): the pack words and amounts at its end are set aside in the same way, and with
+    no word left no name fits.
+  - A name fits when its main phrase ends with the words left, each whole, the last of them perhaps in the plural: an
+    "s" after it ("lemon" fits "organic lemons", never "lemonade"), an "es" after one of `PHRASE`'s endings ("dish" fits
+    "glass dishes", "tub" no "tubes"), or a word in "ies" whose "y" form it is ("Tokens": "cherry" fits "frozen
+    cherries", "ty" no "ties"). And each word set aside is a word of that same name, a comma after it or not. So "milk
+    3%" asks for a milk whose name says 3%. A product goes by its name with the fewest words before them, a tie to a
+    published one.
 
 The lookup. `today` is the list today's search shows (at most 50). When it holds 50, or no word has two characters,
 no word file is read and the list is `today` ranked. Otherwise the manifest is read; a manifest missing, unreadable or
@@ -70,9 +89,10 @@ list of strings but for a whole number `p` in its fourth place, with one name or
 that cannot be had: `today` ranked, never an error, in Python and in the script alike.
 """
 import json
+import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
@@ -91,6 +111,18 @@ MANIFEST_MAX = PIECE_MAX                       # the manifest's own cap (call 9)
 EMPTY_MANIFEST = b'{"v":1,"nodes":{}}'         # written in place of a manifest over its cap (Task 3, call 28)
 KINDS = ("leaf", "whole", "start")             # pick's preference, first to last
 THOUSAND = Decimal(1000)
+# What ends an English name's main phrase, and the endings of a word whose plural is in "es"; search.js holds the same
+# JSON between two markers, and a test reads it back.
+PHRASE: dict[str, list[str]] = {
+    "joining": ["in", "with", "for", "of", "from", "on", "by", "without", "no"],
+    "pack": ["g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters",
+             "metre", "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no."],
+    "es": ["s", "x", "z", "ch", "sh", "o"],
+}
+JOINING, PACK, ES = frozenset(PHRASE["joining"]), frozenset(PHRASE["pack"]), tuple(PHRASE["es"])
+AMOUNT = re.compile(r"[0-9.,/%x*-]+[a-z]*")
+IES = re.compile("[a-z]{2,}ies")               # a word that has a "y" form
+LATIN, HEBREW = re.compile("[a-z]"), re.compile("[\u05d0-\u05ea]")
 
 
 @dataclass(frozen=True)
@@ -115,6 +147,15 @@ class Found:
     read: list[str]              # the word index's keys read, in order, the manifest first
 
 
+@dataclass(frozen=True)
+class _Asked:
+    """What an English search asks of a name (the module's docstring, "An English search")."""
+    left: list[str]              # the words its main phrase must end with, one or more
+    ends: list[str]              # the same as one text, and with the last word in each plural it may have
+    start: str                   # what each of those starts with, so a name without it cannot fit
+    aside: list[str]             # the pack words and amounts it must hold too
+
+
 def size_words(size: tuple[Decimal, str] | None) -> list[str]:
     """The words a size files (the module's docstring, "Names")."""
     if size is None or size[1] != "gml":
@@ -128,6 +169,11 @@ def size_words(size: tuple[Decimal, str] | None) -> list[str]:
 
 def _letter_or_digit(char: str) -> bool:
     return unicodedata.category(char)[0] in "LN"
+
+
+def _y_form(word: str) -> str:
+    """A word in "ies" in its "y" form, "strawberries" as "strawberry"; any other word as it is."""
+    return f"{word[:-3]}y" if IES.fullmatch(word) else word
 
 
 def tokens(name: str) -> list[str]:
@@ -144,6 +190,7 @@ def _tokens(name: str) -> tuple[str, ...]:
             for kept, run in groupby(word, _letter_or_digit):
                 if kept:
                     found["".join(run)] = None
+    found |= {_y_form(token): None for token in found}
     return tuple(found)
 
 
@@ -178,40 +225,108 @@ def _starts(word: str, name_tokens: tuple[str, ...]) -> bool:
     return any(token.startswith(word) for token in name_tokens)
 
 
-def _step(query: str, words: list[str], item: list, toks: list[tuple[str, ...]]) -> tuple[int, int]:
-    """`step` for a normalised query and its words, the entry's names' tokens given."""
+def in_english(query: str) -> bool:
+    """Whether a normalised search is an English one (the module's docstring, "An English search")."""
+    return LATIN.search(query) is not None and HEBREW.search(query) is None
+
+
+def _trimmed(words: list[str]) -> list[str]:
+    """The words less the pack words and amounts at their end, one after another."""
+    end = len(words)
+    while end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):
+        end -= 1
+    return words[:end]
+
+
+def main_phrase(name: str) -> list[str]:
+    """The words of a normalised name that say what the thing is (the module's docstring, "An English search")."""
+    kept = []
+    for place, word in enumerate(name.split(" ")):
+        if (place and word in JOINING) or word.startswith("("):
+            break
+        if word.endswith(","):
+            if word != ",":
+                kept.append(word[:-1])
+            break
+        kept.append(word)
+    return _trimmed(kept)
+
+
+def _asked(words: Sequence[str], english: bool) -> _Asked | None:
+    """What the words a product is ranked by ask of a name; None when the search as typed is no English one, or when
+    only pack words and amounts are left."""
+    left = _trimmed(list(words)) if english else []
+    if not left:
+        return None
+    text = start = " ".join(left)
+    ends = [text, f"{text}s"]
+    if text.endswith(ES):
+        ends.append(f"{text}es")
+    if _y_form(f"{left[-1][:-1]}ies") == left[-1]:       # "cherry", the "y" form of "cherries"
+        start = text[:-1]
+        ends.append(f"{start}ies")
+    return _Asked(left, ends, start, list(words[len(left):]))
+
+
+def _words_before(name: str, asked: _Asked) -> int | None:
+    """How many words of a name's main phrase stand before those asked for, or None when the name does not fit."""
+    if asked.start not in name:          # a main phrase is a run of the name's words: most names need no more
+        return None
+    phrase = main_phrase(name)
+    before = len(phrase) - len(asked.left)
+    if before < 0 or " ".join(phrase[before:]) not in asked.ends:
+        return None
+    held = name.split(" ")
+    return before if all(word in held or f"{word}," in held for word in asked.aside) else None
+
+
+def _step(query: str, words: Sequence[str], item: list, toks: list[tuple[str, ...]],
+          asked: _Asked | None) -> tuple[int, int, int]:
+    """`step` for a normalised query and its words, the entry's names' tokens and what the search asks for given."""
     names, published = item[4:], item[3]
+    if query in names:
+        return 1, 0, int(names.index(query) >= published)
+    if asked:
+        places = [(_words_before(name, asked), int(i >= published)) for i, name in enumerate(names)]
+        fitting = [place for place in places if place[0] is not None]
+        if fitting:
+            return 2, *min(fitting)
     per_name = (
-        lambda i: names[i] == query,
         lambda i: i == 0 and names[i].startswith(query),
         lambda i: i > 0 and names[i].startswith(query),
         lambda i: all(word in toks[i] for word in words),
         lambda i: all(_starts(word, toks[i]) for word in words),
     )
-    for number, fits in enumerate(per_name, 1):
+    for number, fits in enumerate(per_name, 3):
         first = next((i for i in range(len(names)) if fits(i)), None)
         if first is not None:
-            return number, int(first >= published)
+            return number, 0, int(first >= published)
     firsts = [next((i for i in range(len(names)) if _starts(word, toks[i])), None) for word in words]
     if None not in firsts:
-        return 6, int(max(firsts) >= published)
-    return 7, int(not any(query in name for name in names[:published]))
+        return 7, 0, int(max(firsts) >= published)
+    return 8, 0, int(not any(query in name for name in names[:published]))
 
 
-def _order_key(query: str, words: list[str], item: list, toks: list[tuple[str, ...]]) -> tuple:
-    return (*_step(query, words, item, toks), item[4], item[0])
+def _order_key(query: str, words: Sequence[str], item: list, toks: list[tuple[str, ...]],
+               asked: _Asked | None) -> tuple:
+    return (*_step(query, words, item, toks, asked), item[4], item[0])
 
 
-def step(query: str, entry: list) -> tuple[int, int]:
-    """(the first step 1 to 7 that fits, 0 when a published name satisfies it or 1 when only a model's name does)."""
+def step(query: str, entry: list) -> tuple[int, int, int]:
+    """(the first step 1 to 8 that fits, in step 2 the words before those asked for and else 0, 0 when a published name
+    satisfies it or 1 when only a model's name does)."""
     wanted = normalize(query)
-    return _step(wanted, wanted.split(" "), entry, _name_tokens(entry))
+    words = wanted.split(" ")
+    return _step(wanted, words, entry, _name_tokens(entry), _asked(words, in_english(wanted)))
 
 
-def order_key(query: str, entry: list) -> tuple:
-    """The entry's place in a search's list: its step, then the normalised title, then the barcode."""
+def order_key(query: str, entry: list, typed: str | None = None) -> tuple:
+    """The entry's place in a search's list: its step, then the normalised title, then the barcode. `typed` is the
+    search as typed, when `query` is the words a looser match goes by: whether the search is English is asked of it."""
     wanted = normalize(query)
-    return _order_key(wanted, wanted.split(" "), entry, _name_tokens(entry))
+    words = wanted.split(" ")
+    english = in_english(wanted if typed is None else normalize(typed))
+    return _order_key(wanted, words, entry, _name_tokens(entry), _asked(words, english))
 
 
 def _matches(words: list[str], toks: list[tuple[str, ...]]) -> bool:
@@ -270,7 +385,8 @@ def _node(prefix: str, pairs: set[tuple[str, int]], entries: list[list], encoded
         nodes[prefix] = [len(members), 0, whole]
         yield node_key(prefix), _join(encoded[number] for number in members)
         return
-    ranked = sorted(members, key=lambda number: _order_key(prefix, [prefix], entries[number], toks[number]))
+    asked = _asked([prefix], in_english(prefix))
+    ranked = sorted(members, key=lambda number: _order_key(prefix, [prefix], entries[number], toks[number], asked))
     kept = ranked if whole else ranked[:TOP]
     parts = 0
     for body in _cut([encoded[number] for number in kept], limit):
@@ -346,8 +462,8 @@ def _load(read: Callable[[str], bytes | None], key: str, keys: list[str]):
         return None
 
 
-def _ranked(query: str, words: list[str], items: list[list]) -> list[list]:
-    return sorted(items, key=lambda item: _order_key(query, words, item, _name_tokens(item)))
+def _ranked(query: str, words: list[str], asked: _Asked | None, items: list[list]) -> list[list]:
+    return sorted(items, key=lambda item: _order_key(query, words, item, _name_tokens(item), asked))
 
 
 def lookup(read: Callable[[str], bytes | None], query: str, today: list[list]) -> Found:
@@ -382,12 +498,14 @@ def lookup(read: Callable[[str], bytes | None], query: str, today: list[list]) -
                 added.append(item)
         if len(words) == 1 and len(added) >= room:
             break
-    added = _ranked(wanted, words, added)[:room]
+    asked = _asked(words, in_english(wanted))
+    added = _ranked(wanted, words, asked, added)[:room]
     shown = [held.get(item[0]) or as_word_entry(item) for item in today]
     flagged = node.kind == "start" and len(words) > 1 and node.count > TOP
-    return Found(_ranked(wanted, words, shown + added)[:SHOWN], flagged, keys)
+    return Found(_ranked(wanted, words, asked, shown + added)[:SHOWN], flagged, keys)
 
 
 def _today_only(query: str, words: list[str], today: list[list], keys: list[str]) -> Found:
     """`today` ranked, every entry read as all-published names: the word step adds nothing."""
-    return Found(_ranked(query, words, [as_word_entry(item) for item in today]), False, keys)
+    asked = _asked(words, in_english(query))
+    return Found(_ranked(query, words, asked, [as_word_entry(item) for item in today]), False, keys)

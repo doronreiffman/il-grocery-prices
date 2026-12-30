@@ -276,6 +276,101 @@ CHAINS_FOR_SHOP_COLUMNS = ("src/basket/chains.py", ["tests/test_columns.py"])
 # The survey reads each store's latest promotion file through basket.extract.day_files, which its tests must catch too.
 EXTRACT_FOR_SHOP_SURVEY = ("src/basket/extract.py", ["tests/test_survey.py"])
 SYNC_SCRIPT = ("scripts/sync.sh", ["tests/test_scripts.py"])
+# Reading a past day again (q29): the package's steps, each target with the one test that must catch its break by itself,
+# and the pieces whose order is the point, as the files hold them.
+_TF, _TR = "tests/test_rebuild_fetch.py::", "tests/test_rebuild_read.py::"
+_TC, _TM = "tests/test_rebuild_clear.py::", "tests/test_rebuild_cli.py::"
+_COMMANDS, _NOTES = "offline/rebuild/commands.py", "offline/rebuild/notes.py"
+_FETCH, _READ = "offline/rebuild/fetch.py", "offline/rebuild/read.py"
+_CLEAR, _MAIN = "offline/rebuild/clear.py", "offline/rebuild/__main__.py"
+_FETCH_GUARD = "    may_run(run_type, day, now)\n"
+_FETCH_BEGUN = ('    note = day_folder(home, day) / "fetched.json"\n'
+                "    if not _asked_for(note):\n"
+                '        write(note, {"day": day.isoformat(), "chains": None})\n')
+_FETCH_ROOM = "    room(free)\n"
+_FETCH_COPY = (
+    "    days = [day - timedelta(days=back) for back in range(STORE_LIST_LOOKBACK_DAYS)]   # the day, then the 59 before it\n"
+    '    run(root, ["sh", "scripts/sync.sh", "--raw", *(listed.isoformat() for listed in days)])\n')
+_FETCH_NOTE = '    write(note, {"day": day.isoformat(), "chains": chains})\n'
+_FETCH_EMPTY = ("    if not any(chain[kind] for chain in chains.values() for kind in KINDS):\n"
+                '        raise Refused(f"the archive has no full price or promotion file of {day} at any chain")\n')
+_READ_WROTE = (
+    "    if not any(wrote[kind] for kind in KINDS):\n"
+    "        return False\n"
+    '    if wrote["store_list"] is None:   # an older one may be in the folder, and the extraction would take it\n'
+    '        raise Refused(f"{slug} has files on {day} and no store list in the {STORE_LIST_LOOKBACK_DAYS} days up to it: "\n'
+    '                      "its stores are not known")\n')
+_READ_THERE = (
+    '    there = found(home / "raw", slug, day)\n'
+    "    if there != wrote:   # after `clear`, say: the extraction would make empty tables of an empty folder\n"
+    '        raise Refused(f"{slug} on {day}: `fetch` wrote down {words(wrote)}, and there are now {words(there)}: "\n'
+    '                      "run the day from `fetch`")\n')
+_READ_CODE = "    before = code(root, run)\n"
+_READ_NOTE = '    note = day_folder(home, day) / f"read-{slug}.json"\n'
+_READ_NO_NOTE = "    remove(home, note)\n"
+_READ_NO_TABLES = (
+    '    tables = home / "tables"\n'
+    "    for path in (table_path(tables, slug, day), promotions_path(tables, slug, day), items_path(tables, slug, day)):\n"
+    "        remove(home, path.parent)\n")
+_READ_SPILL = (
+    "    # What DuckDB cannot hold in memory, by default in .tmp under the project's own folder; a folder for each reading,\n"
+    "    # since two may go on at once.\n"
+    '    spill = home / "tmp" / f"chain={slug}" / f"date={day.isoformat()}"\n'
+    "    remove(home, spill)\n")
+_READ_EXTRACT = (
+    "    try:\n"
+    '        run(root, [sys.executable, "-m", "shopper.extract", "--data", str(home), "--day", day.isoformat(),\n'
+    '                   "--chains", slug], env={"PYTHONPATH": "src", TEMP_DIRECTORY_VAR: str(spill)})\n'
+    "    finally:\n"
+    "        remove(home, spill)\n")
+_READ_AGAIN = ('    if code(root, run)["src"] != before["src"]:\n'
+               '        raise Refused(f"the code changed while {slug} on {day} was read: run it again")\n')
+_READ_MADE = (
+    "    if not items_path(tables, slug, day).is_file():   # another read of the same day has emptied the folders since\n"
+    '        raise Refused(f"{slug} on {day} was read and its items table is not there: is it being read twice at once? "\n'
+    '                      "Run it again")\n')
+_READ_DONE = '    write(note, {**before, "found": there})\n'
+# table beside table (q29): the query, and the pieces whose order is the point, as the file holds them
+_TB, _COMPARE = "tests/test_rebuild_compare.py::", "offline/rebuild/compare.py"
+_COMPARE_QUERY = (
+    '        SELECT "column", count(*), count(*) FILTER (WHERE rebuilt.code IS NULL OR stored.code IS NULL),\n'
+    "               {_differ([column for column in both if column in PRICES])},\n"
+    "               {_differ([column for column in both if column in SALES])}, {_differ(other)}\n"
+    '        FROM {_TABLE} AS rebuilt FULL JOIN {_TABLE} AS stored USING ("column", code) GROUP BY "column"\n')
+_COMPARE_UNREAD = '    _unread(found, "rebuilt", day, slug, ours)\n'
+_COMPARE_NO_STORED = (
+    "    if not stored.is_file():\n"
+    '        found["no_stored"].append([day, slug])\n'
+    "        return\n")
+_COMPARE_NAMES = (
+    "    if not _both_read(rebuilt, stored):\n"
+    "        return [0, 0]\n"
+    '    ours, theirs = set(rebuilt["promotions"]["files"]), set(stored["promotions"]["files"])\n')
+_COMPARE_COPY = '    run(root, ["sh", "scripts/sync.sh", "--items"])\n'
+_COMPARE_AT = ('    at = now.astimezone(ISRAEL).isoformat(timespec="seconds")   # two copies can fall in one minute\n'
+               '    write(note, {"at": at})\n')
+# the deals, the report and its job (q29), and the pieces whose order is the point, as the files hold them
+_TD, _TP = "tests/test_rebuild_deals.py::", "tests/test_rebuild_report.py::"
+_DEALS, _REPORT = "offline/rebuild/deals.py", "offline/rebuild/report.py"
+_DEALS_LINKS = (
+    "    for name, folder in folders.items():\n"
+    "        (mixed / name).mkdir(parents=True)\n"
+    "        for path in folder.iterdir():\n"
+    "            os.link(path, mixed / name / path.name)\n")
+_DEALS_IN_PLACE = (
+    "    for day, slug in rebuilt:\n"
+    "        folder = items_path(ours, slug, date.fromisoformat(day)).parent\n"
+    "        folders[folder.relative_to(ours)] = folder\n")
+_REPORT_COUNT = (
+    "        said.append(f\"{len(every) - len(changed):,} of the {_many(was_read, 'store-type day')} read came out the same: \"\n"
+    '                    "the same products, and every column both tables have equal.")\n')
+_REPORT_FILES = (
+    '             _line("Not the same files or store list as the stored table",\n'
+    '                   _other_files(compare["files"], compare["promotion_names"]), "; "),\n')
+_REPORT_JOB = "dags/rebuild_report.py"
+_JP = "tests_airflow/test_rebuild_report.py::"
+_JP_STEPS, _JP_ORDER = _JP + "test_every_step_is_one_of_the_project_s_commands", _JP + "test_the_steps_run_one_after_the_other_in_the_design_s_order"
+_JP_MADE = _JP + "test_it_has_no_timetable_and_is_made_switched_on"
 # the dbt layer (q28)
 REQUIREMENTS_DBT = ("requirements-dbt.txt", ["tests/test_dbt_project.py"])
 DBT_PROJECT = ("dbt/dbt_project.yml", ["tests/test_dbt_project.py"])
@@ -882,6 +977,85 @@ _HISTORY_REGISTRY = (
     "                          covered_path(tables_dir, day))\n")
 _HISTORY_END = ('    seconds["history"] = time.perf_counter() - started\n'
                 '    log.info(STEP_LINE, "history", seconds["history"])\n    take(readings, "history", memory, log)\n')
+
+# A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+# The forecasts' target stays when the price goes: the runner stops at a target's first failing test (-x), and other
+# tests of the file fail first under this break, so this target names the one test its entry proves.
+ITEMS_FOR_TWO_SIDED_FORECASTS = ("src/shopper/items.py", [
+    "tests/test_items.py::test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule"])
+# The day its price is first not read is the method page's, in shopper.verdict beside the note's other two.
+VERDICT_FOR_SHOP_PAGES = ("src/shopper/verdict.py", ["tests/test_shop_pages.py"])
+
+# Reading past days again, with Airflow (q29: docs/rebuild-past-days.md): the guard `fetch` asks first; the days job,
+# whose tests run with Airflow's own Python; and that environment's pins, its install and its tests in both workflows.
+# Each names the one test that must catch its break by itself.
+_G = "tests/test_rebuild_guard.py::"
+REBUILD_KIND_AND_DAY = ("offline/rebuild/guard.py", [_G + "test_only_a_backfill_of_a_past_day_may_run"])
+REBUILD_ORDER = ("offline/rebuild/guard.py", [_G + "test_the_kind_is_judged_before_the_day"])
+REBUILD_MIDNIGHT = ("offline/rebuild/guard.py", [_G + "test_a_day_ends_at_israel_s_midnight_in_winter_and_in_summer"])
+REBUILD_NO_ZONE = ("offline/rebuild/guard.py", [_G + "test_a_time_with_no_zone_is_refused"])
+REBUILD_ROOM = ("offline/rebuild/guard.py", [_G + "test_under_3_gb_free_nothing_is_fetched"])
+_J = "tests_airflow/test_rebuild_days.py::"
+DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])
+DAYS_JOB_STEPS = ("dags/rebuild_days.py", [_J + "test_every_step_is_one_of_the_project_s_commands"])
+DAYS_JOB_ORDER = ("dags/rebuild_days.py", [_J + "test_the_steps_run_in_the_design_s_order"])
+DAYS_JOB_CALLS = ("dags/rebuild_days.py", [_J + "test_the_day_and_the_run_s_kind_reach_the_commands"])
+DAYS_JOB_SKIPPED = ("dags/rebuild_days.py", [_J + "test_a_skipped_chain_does_not_hold_clear"])
+DAYS_JOB_RED = ("dags/rebuild_days.py", [_J + "test_a_red_chain_holds_clear"])
+DAYS_JOB_RED_FETCH = ("dags/rebuild_days.py", [_J + "test_a_red_fetch_stops_the_day"])
+DAYS_JOB_MADE = ("dags/rebuild_days.py", [_J + "test_it_is_made_paused_daily_in_utc_and_without_retries"])
+DAYS_JOB_FIRST = ("dags/rebuild_days.py", [_J + "test_the_first_day_it_can_run_is_the_archive_s_first"])
+_R = "tests/test_airflow_project.py::"
+DAYS_JOB_IMPORTS = ("dags/rebuild_days.py", [_R + "test_the_job_files_import_airflow_and_the_standard_library_alone"])
+AIRFLOW_PINS = ("requirements-airflow.txt", [_R + "test_every_pin_is_exact_and_there_are_135"])
+AIRFLOW_CUTOFF = ("requirements-airflow.txt", [_R + "test_the_cutoff_is_a_month_before_the_day_the_file_names"])
+AIRFLOW_ASKED = ("requirements-airflow.txt", [_R + "test_the_pins_are_the_versions_the_header_asks_for"])
+AIRFLOW_INSTALL = ("requirements-airflow.txt", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_INSTALL = (".github/workflows/ci.yml", [_R + "test_every_install_is_the_same"])
+WEEKLY_FOR_AIRFLOW_INSTALL = (".github/workflows/mutations.yml", [_R + "test_every_install_is_the_same"])
+CI_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/ci.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+WEEKLY_FOR_AIRFLOW_TESTS = (
+    ".github/workflows/mutations.yml", [_R + "test_ci_runs_the_airflow_tests_whole_in_a_job_of_their_own"])
+GITIGNORE_FOR_AIRFLOW = (".gitignore", [_R + "test_its_environment_and_folders_are_ignored"])
+DEV_PINS_TEST = ("tests/test_dev_pins.py", [_P + "test_ci_installs_the_pins_alone_then_checks_them"])
+DEV_PINS_LEFT_OUT = (
+    "tests/test_dev_pins.py", [_P + "test_a_pip_line_is_left_out_only_when_the_airflow_test_reads_it"])
+_M = "tests/test_mutation_check.py::"
+AIRFLOW_WHOLE = ("scripts/mutation_check.py", [
+    _M + "test_without_airflow_s_whole_environment_a_bug_aimed_at_its_tests_stops_the_check"])
+AIRFLOW_OWN_PYTHON = ("scripts/mutation_check.py", [
+    _M + "test_the_airflow_tests_run_with_airflow_s_python_and_every_other_with_this_one"])
+BOTH_FOLDERS = ("scripts/mutation_check.py",
+                ["tests/test_mutation_targets.py::test_no_planted_bug_names_tests_of_both_folders"])
+_AIRFLOW_TESTS = "      - run: .venv-airflow/bin/python -m pytest tests_airflow\n"
+_AIRFLOW_SHARE = "      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n"
+_AIRFLOW_JOB = "  airflow:\n    runs-on: ubuntu-latest\n"
+_AIRFLOW_MADE = "      - run: python -m venv .venv-airflow\n"
+_DAYS_CLEAR = 'step("clear", "clear --day {{ ds }}", trigger_rule="none_failed")'
+# A `clear` that is not one of the project's commands, and would run.
+_DAYS_AWS = ('BashOperator(task_id="clear", bash_command="aws s3 cp data/rebuild/tables s3://archive/tables --recursive",\n'
+             '                         cwd=str(ROOT), env={"PYTHONPATH": "src:offline"}, append_env=True,\n'
+             '                         trigger_rule="none_failed")')
+# The start script, scripts/airflow.sh, tried with a real Airflow (q29); two of its tests hold the days job's own words
+# for a run's kind, which only a real range and a real timed run show whole.
+_S = "tests_airflow/test_start.py::"
+START_LISTENS = ("scripts/airflow.sh", [_S + "test_it_listens_on_this_computer_alone"])
+START_ONE_STEP = ("scripts/airflow.sh", [_S + "test_the_days_job_starts_paused_and_one_step_runs_at_a_time"])
+START_STOPS = ("scripts/airflow.sh", [_S + "test_ctrl_c_ends_every_process_and_the_next_start_goes_on"])
+START_TWICE = ("scripts/airflow.sh", [_S + "test_a_second_start_is_refused"])
+START_PRIVATE = ("scripts/airflow.sh", [_S + "test_the_password_is_for_this_account_alone"])
+START_DIES = ("scripts/airflow.sh", [_S + "test_a_scheduler_that_dies_takes_its_step_with_it"])
+START_NOT_MADE = ("scripts/airflow.sh", [_S + "test_without_its_environment_it_says_where_to_read"])
+DAYS_JOB_RANGE = ("dags/rebuild_days.py", [_S + "test_a_drained_range_runs_its_days_alone"])
+DAYS_JOB_TIMED = ("dags/rebuild_days.py", [_S + "test_a_timed_run_stops_at_fetch"])
+_STOP_PAGE = '  if [ -n "$api" ]; then kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true; fi\n'
+_KILL_STEPS = '    [ -z "$steps" ] || kill -KILL $steps 2>/dev/null || true\n'
+_STOP_PROCESSOR = ('  if [ -n "$processor" ]; then kill "$processor" 2>/dev/null || true; '
+                   'wait "$processor" 2>/dev/null || true; fi\n')
+_STOP_SCHEDULER = ('  if [ -n "$scheduler" ]; then\n    steps=$(for one in $(pgrep -g "$scheduler" || true); do '
+                   '[ "$one" = "$scheduler" ] || frozen "$one"; done)\n    kill "$scheduler" 2>/dev/null || true\n'
+                   + _KILL_STEPS + '    wait "$scheduler" 2>/dev/null || true\n  fi\n')
 
 # name -> (file and the tests that must catch it, text as it stands, the broken replacement)
 MUTATIONS = {
@@ -2081,7 +2255,7 @@ MUTATIONS = {
     'store prices from another view than the one named (q22 promotions table)': (RULES_FOR_SHOP_PROMOS, 'count(*) AS codes FROM {rows}{where}', 'count(*) AS codes FROM rows{where}'),
     # shopper: the day's items table, a row per column and product, and the reader's input (q22 items, P1, P2)
     'internal codes get a row (q22 P1)': (SHOP_ITEMS, '        WHERE r.gs1\n', '        WHERE true\n'),
-    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, counts)'),
+    'wide over included stores, not stores with a file (q22 P1)': (SHOP_ITEMS, '_rows(slug, day, prices, sizes, names, weighed, with_file, links, more, counts)', '_rows(slug, day, prices, sizes, names, weighed, {key: len(ids) for key, ids in columns.items()}, links, more, counts)'),
     'wide at a third (q22 P1)': (RULES_FOR_SHOP_ITEMS, '    return listing * 2 >= with_file', '    return listing * 3 >= with_file'),
     "the median over the chain's stores, not the column's (q22 P2)": (SHOP_ITEMS, 'JOIN store_columns c ON c.store = r.store', 'JOIN (SELECT DISTINCT col FROM store_columns) c ON true'),
     'placeholders kept in the median (q22 P2)': (RULES_FOR_SHOP_ITEMS, 'p.price > 0.01', 'p.price >= 0.01'),
@@ -3894,6 +4068,378 @@ MUTATIONS = {
     "publish.sh: scripts/local.env sourced whole, its other lines setting the script's own (q42 identity)": (PUBLISH_SCRIPT, '  GROCERY_AWS_ARN=$(. ./scripts/local.env && printf %s "${GROCERY_AWS_ARN:-}")\n', "  . ./scripts/local.env\n"),
     "publish.sh: no user expected let through to AWS (q42 identity)": (PUBLISH_SCRIPT, 'if [ -z "$EXPECTED" ]; then', "if false; then"),
     "scripts/local.env not ignored by git (q42 identity)": (GITIGNORE, "\nscripts/local.env\n", "\n"),
+    # q29: sync.sh's two options, --raw and --items, read-only on AWS and writing under data/rebuild/ alone
+    "sync.sh: the items copy turned round, to S3 (q29 sync)": (SYNC_SCRIPT, 'aws s3 sync "s3://$BUCKET/tables/items/" data/rebuild/stored/tables/items/', 'aws s3 sync data/rebuild/stored/tables/items/ "s3://$BUCKET/tables/items/"'),
+    "sync.sh: the raw copy aimed at data/raw/ (q29 sync)": (SYNC_SCRIPT, '"data/rebuild/raw/$at/" --exclude \'*\' --include \'PriceFull*\'', '"data/raw/$at/" --exclude \'*\' --include \'PriceFull*\''),
+    "sync.sh: the look-back never stopping (q29 sync)": (SYNC_SCRIPT, "grep -q '^Stores'; then break; fi", "grep -q '^Stores'; then :; fi"),
+    "sync.sh: the look-back stopping one day early (q29 sync)": (SYNC_SCRIPT, '    for listed in "$@"; do\n', '    for listed in $(printf \'%s\\n\' "$@" | sed \'$d\'); do\n'),
+    "sync.sh: a look-back that brings price files (q29 sync)": (SYNC_SCRIPT, '      aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude \'*\' --include \'Stores*\' \\\n', '      aws s3 sync "s3://$BUCKET/raw/$at/" "data/rebuild/raw/$at/" --exclude \'*\' --include \'Stores*\' --include \'PriceFull*\' \\\n'),
+    "sync.sh: an include left out of the raw copy (q29 sync)": (SYNC_SCRIPT, " --include 'promofull*' --include 'Stores*' \\\n", " --include 'Stores*' \\\n"),
+    "sync.sh: the items copied without S3's time (q29 sync)": (SYNC_SCRIPT, 'data/rebuild/stored/tables/items/ --exact-timestamps', 'data/rebuild/stored/tables/items/'),
+    "sync.sh: an earlier day not checked (q29 sync)": (SYNC_SCRIPT, '; for listed in "$@"; do a_day "$listed"; done ;;', ' ;;'),
+    "sync.sh: the named day not checked (q29 sync)": (SYNC_SCRIPT, '  *) a_day "$day"; [ $# -eq 1 ] || usage ;;\n', '  *) [ $# -eq 1 ] || usage ;;\n'),
+    "sync.sh: a day taken with --items (q29 sync)": (SYNC_SCRIPT, '  --items) [ $# -eq 0 ] || usage ;;\n', '  --items) ;;\n'),
+    "sync.sh: the raw copy with a line for each file (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n      --only-show-errors ", "--include 'Stores*' \\\n      "),
+    "sync.sh: the look-back with a line for each file (q29 sync)": (SYNC_SCRIPT, "--include 'Stores*' \\\n        --only-show-errors ", "--include 'Stores*' \\\n        "),
+    "sync.sh: the items copied with a line for each file (q29 sync)": (SYNC_SCRIPT, '--exact-timestamps --only-show-errors --profile', '--exact-timestamps --profile'),
+    "sync.sh: the identity check skipped for an option (q29 sync)": (SYNC_SCRIPT, 'if [ "$who" != "$EXPECTED" ]; then', 'if [ -z "$part" ] && [ "$who" != "$EXPECTED" ]; then'),
+    "sync.sh: a failed copy of the named day passed over (q29 sync)": (SYNC_SCRIPT, '--include \'Stores*\' \\\n      --only-show-errors --profile "$PROFILE" --region "$REGION"\n    for', '--include \'Stores*\' \\\n      --only-show-errors --profile "$PROFILE" --region "$REGION" || true\n    for'),
+    "sync.sh: a failed look-back copy passed over (q29 sync)": (SYNC_SCRIPT, '        --only-show-errors --profile "$PROFILE" --region "$REGION"\n    done\n', '        --only-show-errors --profile "$PROFILE" --region "$REGION" || true\n    done\n'),
+    "sync.sh: --items going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: --raw going on into the day's copies (q29 sync)": (SYNC_SCRIPT, '  done\n  exit 0\nfi\n', '  done\nfi\n'),
+    "sync.sh: a copy on a branch no use runs, its target held in a variable (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  TO="s3://$BUCKET/raw/x/"\n  aws s3 sync "s3://$BUCKET/tables/items/" "$TO" --exact-timestamps --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: another AWS write on a branch no use runs (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  aws lambda invoke --function-name x --profile "$PROFILE" --region "$REGION" out.json\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: an upload with two spaces on a branch no use runs (q29 sync)": (SYNC_SCRIPT, '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --raw ]', '--region "$REGION"\n  exit 0\nfi\nif [ "$part" = --never ]; then\n  aws  s3 cp x "s3://$BUCKET/raw/x" --profile "$PROFILE" --region "$REGION"\nfi\nif [ "$part" = --raw ]'),
+    "sync.sh: a folder made outside data/rebuild/ (q29 sync)": (SYNC_SCRIPT, '  shift   # the earlier days are left, newest first\n', '  shift   # the earlier days are left, newest first\n  mkdir -p data/raw/x\n'),
+    "sync.sh: a word after the day taken (q29 sync)": (SYNC_SCRIPT, 'a_day "$day"; [ $# -eq 1 ] || usage ;;', 'a_day "$day" ;;'),
+    # q29: the steps of reading a past day again: fetch, read and clear, and the one list of commands
+    '`aws` on the list of commands (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("git", "rev-parse"),\n', '("git", "rev-parse"), ("aws",),\n'),
+    'the list of commands not checked (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '        raise Refused(f"this tool does not start `{\' \'.join(args)}`")\n', '        name = (*args, "")\n'),
+    "the sync's use that writes the Mac's own tables on the list (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), '("sh", "scripts/sync.sh", "--raw"), ', '("sh", "scripts/sync.sh"), '),
+    "a command's own words swallowed (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'subprocess.PIPE'),
+    "git's answer not returned (q29 steps)": ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'subprocess.PIPE if git else None', 'None'),
+    'a command that failed taken as done (q29 steps)': ((_COMMANDS, [_TM + "test_a_command_that_fails_is_refused_by_its_name_and_exit_code"]), '    if done.returncode != 0:\n', '    if False:\n'),
+    '`PYTHONPATH` passed on to every command (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'key != "PYTHONPATH" and not key', 'not key'),
+    "a command's own settings not given to it (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'env=own | dict(env)', 'env=own'),
+    'a command started from the folder this process is in (q29 steps)': ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=cwd'),
+    "a command's own folder passed over (q29 steps)": ((_COMMANDS, [_TM + "test_pythonpath_reaches_the_extraction_alone"]), 'cwd=cwd or root', 'cwd=root'),
+    'a second module that starts commands (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'import subprocess\nfrom datetime import date\n'),
+    'a second module that starts commands, through os (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("os").system(f"rm {path}")\n'),
+    'a module that asks AWS itself (q29 steps)': ((_FETCH, [_TM + "test_only_one_module_starts_commands"]), 'from collections.abc import Mapping\n', 'import boto3\nfrom collections.abc import Mapping\n'),
+    'a path to delete checked without following its links (q29 steps)': ((_NOTES, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), 'not in path.resolve().parents:', 'not in path.absolute().parents:'),
+    'a path deleted unchecked (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    inside(home, path)\n    if path.is_dir():\n', '    if path.is_dir():\n'),
+    'data/rebuild/ itself deleted (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), 'not in path.resolve().parents:', 'not in (path.resolve(), *path.resolve().parents):'),
+    'a path that is not there an error (q29 steps)': ((_NOTES, [_TC + "test_remove_takes_a_file_a_folder_and_what_is_not_there"]), 'path.unlink(missing_ok=True)', 'path.unlink()'),
+    'a note written in its place, half of it when cut off (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '    part.write_text(words)\n    os.replace(part, path)\n', '    path.write_text(words)\n'),
+    'a bare `unlink` in clear.py (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.unlink()\n'),
+    "the run's kind given as `backfill` (q29 steps)": ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.run_type, _now(given)', '"backfill", _now(given)'),
+    'the clock given passed over (q29 steps)': ((_MAIN, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), 'given.now or datetime.now(ISRAEL)', 'datetime.now(ISRAEL)'),
+    'the guard asked after the copy (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY + _FETCH_GUARD),
+    'a refused day written down (q29 steps)': ((_FETCH, [_TF + "test_fetch_is_refused_for_a_run_nobody_asked_for"]), _FETCH_GUARD + _FETCH_BEGUN, _FETCH_BEGUN + _FETCH_GUARD),
+    'the day not written down before the copy (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM + _FETCH_COPY, _FETCH_ROOM + _FETCH_COPY + _FETCH_BEGUN),
+    'a day the disk has no room for not written down (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), _FETCH_BEGUN + _FETCH_ROOM, _FETCH_ROOM + _FETCH_BEGUN),
+    'a whole note lost when the day is asked for again (q29 steps)': ((_FETCH, [_TF + "test_a_day_whose_fetch_failed_is_written_down"]), '    if not _asked_for(note):\n', '    if True:\n'),
+    'the room on the disk asked about after the copy (q29 steps)': ((_FETCH, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), _FETCH_ROOM + _FETCH_COPY, _FETCH_COPY + _FETCH_ROOM),
+    "the disk's size read for its free space (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage(given.home).total if'),
+    "another disk asked about than data/rebuild's (q29 steps)": ((_MAIN, [_TF + "test_under_3_gb_free_nothing_is_fetched"]), 'shutil.disk_usage(given.home).free if', 'shutil.disk_usage("/").free if'),
+    '60 days asked for before the day (q29 steps)': ((_FETCH, [_TF + "test_fetch_asks_for_the_day_and_the_59_before_it"]), 'for back in range(STORE_LIST_LOOKBACK_DAYS)]', 'for back in range(STORE_LIST_LOOKBACK_DAYS + 1)]'),
+    'a store list a day too old taken (q29 steps)': ((_FETCH, [_TF + "test_a_store_list_is_looked_for_as_far_back_as_the_morning_does"]), 'latest[1] > day - timedelta', 'latest[1] >= day - timedelta'),
+    'an update file counted (q29 steps)': ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'name.kind in KINDS and', 'name.kind != "Stores" and'),
+    "another day's file counted (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), ' and name.day == day\n', '\n'),
+    "a day's files out of their order (q29 steps)": ((_FETCH, [_TF + "test_a_day_s_files_are_its_full_ones_by_name"]), 'return sorted(folder.iterdir()) if', 'return sorted(folder.iterdir(), reverse=True) if'),
+    'a conflict copy not counted (q29 steps)': ((_FETCH, [_TF + "test_fetch_writes_down_what_it_found"]), 'parse_file_name(published_name(stored))', 'parse_file_name(stored)'),
+    'an empty day green (q29 steps)': ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_EMPTY, ''),
+    "an empty day's note left as begun (q29 steps)": ((_FETCH, [_TF + "test_a_day_with_no_files_at_all_is_red"]), _FETCH_NOTE + _FETCH_EMPTY, _FETCH_EMPTY + _FETCH_NOTE),
+    'a day with promotion files alone called empty (q29 steps)': ((_FETCH, [_TF + "test_one_kind_of_file_at_one_chain_is_not_an_empty_day"]), 'for chain in chains.values() for kind in KINDS)', 'for chain in chains.values() for kind in KINDS[:1])'),
+    'a day whose fetch did not end read (q29 steps)': ((_READ, [_TR + "test_a_day_not_fetched_whole_is_refused"]), 'fetched is None or fetched["chains"] is None:', 'fetched is None:'),
+    'a chain with no files read (q29 steps)': ((_READ, [_TR + "test_a_chain_with_no_files_is_skipped"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if False:\n'),
+    'a chain with one kind of file skipped (q29 steps)': ((_READ, [_TR + "test_a_chain_with_one_kind_of_file_is_read"]), '    if not any(wrote[kind] for kind in KINDS):\n', '    if not all(wrote[kind] for kind in KINDS):\n'),
+    'an old store list read where none was written down (q29 steps)': ((_READ, [_TR + "test_files_without_a_store_list_are_refused"]), '    if wrote["store_list"] is None:', '    if False:'),
+    'the folder not compared with what `fetch` wrote down (q29 steps)': ((_READ, [_TR + "test_a_read_run_again_after_clear_is_red_and_changes_nothing"]), '    if there != wrote:', '    if False:'),
+    'another store list than the one written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] != wrote[kind] for kind in KINDS):'),
+    'a file more than was written down taken (q29 steps)': ((_READ, [_TR + "test_a_file_missing_since_fetch_is_red"]), '    if there != wrote:', '    if any(there[kind] < wrote[kind] for kind in KINDS) or there["store_list"] != wrote["store_list"]:'),
+    'order 1: the folder compared before the note is looked at (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_WROTE + _READ_THERE, _READ_THERE + _READ_WROTE),
+    'order 2: the source looked at before the folder (q29 steps)': ((_READ, [_TR + "test_the_checks_come_in_their_order"]), _READ_THERE + _READ_CODE, _READ_CODE + _READ_THERE),
+    'order 3: the earlier reading removed before the source is looked at (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), _READ_CODE + _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES, _READ_NOTE + _READ_NO_NOTE + _READ_NO_TABLES + _READ_CODE),
+    'order 4: the tables removed before the note (q29 steps)': ((_READ, [_TR + "test_the_note_goes_before_the_tables"]), _READ_NO_NOTE + _READ_NO_TABLES, _READ_NO_TABLES + _READ_NO_NOTE),
+    'order 5: the tables removed after they are made (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), _READ_NO_TABLES + _READ_SPILL + _READ_EXTRACT, _READ_SPILL + _READ_EXTRACT + _READ_NO_TABLES),
+    'order 6: the source looked at twice before the read (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_EXTRACT + _READ_AGAIN, _READ_AGAIN + _READ_EXTRACT),
+    'order 7: the note written before the source is looked at again (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_AGAIN + _READ_MADE),
+    'the note written before the extraction (q29 steps)': ((_READ, [_TR + "test_a_read_that_fails_leaves_no_note"]), _READ_EXTRACT + _READ_AGAIN + _READ_MADE + _READ_DONE, _READ_DONE + _READ_EXTRACT + _READ_AGAIN + _READ_MADE),
+    'uncommitted source read (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '        raise Refused("src/ has uncommitted changes: commit them or put them away, then run this again")\n', '        pass\n'),
+    'a new file under src/ not seen (q29 steps)': ((_READ, [_TR + "test_a_read_refuses_uncommitted_source"]), '"--untracked-files=all"', '"--untracked-files=no"'),
+    'a change outside src/ stopping a read (q29 steps)': ((_READ, [_TR + "test_a_change_outside_src_does_not_stop_a_read"]), ', "--", "src"]):', ']):'),
+    'a source changed meanwhile not seen (q29 steps)': ((_READ, [_TR + "test_a_read_whose_source_changed_meanwhile_is_red"]), _READ_AGAIN, ''),
+    'the extraction pointed at data/ (q29 steps)': ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), '"--data", str(home), ', '"--data", str(home.parent), '),
+    'the items folder not emptied before a read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ', items_path(tables, slug, day)):\n', '):\n'),
+    'an earlier note left while a chain is read (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), _READ_NO_NOTE, ''),
+    'what a reading was made from not written down (q29 steps)': ((_READ, [_TR + "test_a_read_writes_the_three_tables_and_its_note"]), '{**before, "found": there}', 'before'),
+    "the promotions' texts kept (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ', texts_path(tables, slug, day)) if', ') if'),
+    'a store list cleared (q29 steps)': ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), '*files(raw, slug, day)', '*(raw / f"chain={slug}" / f"date={day}").glob("*")'),
+    "the prices' report cleared with its table (q29 steps)": ((_CLEAR, [_TC + "test_clear_keeps_the_store_lists_the_reports_and_the_items"]), ' table_path(tables, slug, day),\n', ' table_path(tables, slug, day).parent,\n'),
+    'the paths deleted before all are checked (q29 steps)': ((_CLEAR, [_TC + "test_a_path_that_leads_outside_is_refused_and_nothing_is_deleted"]), '    for path in paths:\n        inside(home, path)\n', ''),
+    'links under data/rebuild/ not looked for (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '        _refuse_links(given.home)\n', ''),
+    'data/rebuild itself not looked at for a link (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), '(home, *home.rglob("*"))', 'home.rglob("*")'),
+    'links looked for at the top of data/rebuild/ alone (q29 steps)': ((_MAIN, [_TM + "test_a_link_under_data_rebuild_stops_every_step"]), 'home.rglob("*")', 'home.glob("*")'),
+    'a link to a file passed over (q29 steps)': ((_MAIN, [_TM + "test_a_link_to_a_file_is_found_too"]), '        if path.is_symlink():\n', '        if path.is_symlink() and path.is_dir():\n'),
+    'exit 0 for a refusal (q29 steps)': ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), '        print(why, file=sys.stderr)\n        return 1\n', '        print(why, file=sys.stderr)\n        return 0\n'),
+    "a refusal printed as if it were the step's result (q29 steps)": ((_MAIN, [_TM + "test_a_refusal_is_one_plain_line_and_exit_1"]), 'print(why, file=sys.stderr)', 'print(why)'),
+    'exit 1 for a skip (q29 steps)': ((_MAIN, [_TR + "test_a_chain_with_no_files_is_skipped"]), 'SKIPPED = 99', 'SKIPPED = 1'),
+    'the project looked for a folder too low (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), 'parents[2]', 'parents[1]'),
+    'the exit code dropped (q29 steps)': ((_MAIN, [_TM + "test_the_command_ends_with_the_step_s_exit_code"]), '    sys.exit(main(sys.argv[1:]))', '    main(sys.argv[1:])'),
+    'a program that is not there ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except PermissionError as why:\n'),
+    'a program that may not be run ending in a traceback (q29 steps)': ((_COMMANDS, [_TM + "test_a_program_that_cannot_be_started_is_refused_by_name"]), '    except OSError as why:\n', '    except FileNotFoundError as why:\n'),
+    'a commit that leaves src/ alone stopping a read (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), 'code(root, run)["src"] != before["src"]:', 'code(root, run) != before:'),
+    'the note naming the commit after the reading, not before (q29 steps)': ((_READ, [_TR + "test_a_commit_that_leaves_src_alone_does_not_stop_a_read"]), '{**before, "found": there}', '{**code(root, run), "found": there}'),
+    "DuckDB left to overflow into the project's own folder (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), ', TEMP_DIRECTORY_VAR: str(spill)})', '})'),
+    "DuckDB's overflow beside data/rebuild/, not in it (q29 steps)": ((_READ, [_TM + "test_no_step_writes_outside_data_rebuild"]), 'spill = home / "tmp" / ', 'spill = home.parent / "rebuild-tmp" / '),
+    "a cut-off read's overflow left on the disk (q29 steps)": ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), '    remove(home, spill)\n    try:\n', '    try:\n'),
+    'a command taken for a listed one by its text (q29 steps)': ((_COMMANDS, [_TM + "test_the_package_starts_the_listed_commands_and_no_other"]), 'if tuple(args[:len(words)]) == words)', 'if " ".join(args).startswith(" ".join(words)))'),
+    'a path taken to be under data/rebuild/ by its text (q29 steps)': ((_NOTES, [_TC + "test_nothing_but_a_path_under_data_rebuild_is_deleted"]), '    if home.resolve() not in path.resolve().parents:\n', '    if path.resolve() == home.resolve() or not str(path.resolve()).startswith(str(home.resolve())):\n'),
+    'a second module that starts commands, through asyncio (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), '        remove(home, path)\n', '        __import__("asyncio").create_subprocess_exec("rm", str(path))\n'),
+    'a second module that starts commands, through multiprocessing (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_starts_commands"]), 'from datetime import date\n', 'from multiprocessing import Process\nfrom datetime import date\n'),
+    'a second module that takes a file away, by shutil.move (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        __import__("shutil").move(path, "/dev/null")\n'),
+    'a second module that takes a file away, by a rename (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.rename("/dev/null")\n'),
+    'a second module that takes a file away, by a replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), '        remove(home, path)\n', '        path.replace("/dev/null")\n'),
+    'a second module that takes a file away, by os.replace (q29 steps)': ((_CLEAR, [_TM + "test_only_one_module_deletes"]), 'from datetime import date\n', 'from os import replace\nfrom datetime import date\n'),
+    'one overflow folder for every day of a chain (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), ' / f"chain={slug}" / f"date={day.isoformat()}"\n    remove(home, spill)', ' / f"chain={slug}"\n    remove(home, spill)'),
+    'one overflow folder for every chain of a day (q29 steps)': ((_READ, [_TR + "test_a_read_starts_from_empty_folders"]), 'spill = home / "tmp" / f"chain={slug}" / ', 'spill = home / "tmp" / '),
+    "a read's overflow left when it ends (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "a failed read's overflow left (q29 steps)": ((_READ, [_TR + "test_what_duckdb_left_goes_once_the_extraction_has_ended"]), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    else:\n        remove(home, spill)\n'),
+    'a reading with no items table called good (q29 steps)': ((_READ, [_TR + "test_a_reading_with_no_items_table_is_red"]), _READ_MADE, ''),
+    'a full disk ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except ValueError as why:'),
+    'a name that is no day ending in a traceback (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '    except (OSError, ValueError) as why:', '    except OSError as why:'),
+    'exit 0 for an error (q29 steps)': ((_MAIN, [_TM + "test_an_error_is_one_plain_line_and_exit_1_too"]), '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 1\n', '        print(f"{given.step} failed: {why}", file=sys.stderr)\n        return 0\n'),
+    'a note that cannot be read stopping the fetch that would repair it (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ZeroDivisionError:\n        return False\n'),
+    'a note that cannot be read left where a fetch failed (q29 steps)': ((_FETCH, [_TF + "test_a_note_that_cannot_be_read_is_made_again"]), '    except ValueError:\n        return False\n', '    except ValueError:\n        return True\n'),
+    'a note that cannot be read not named (q29 steps)': ((_NOTES, [_TC + "test_a_note_is_written_whole_or_not_at_all"]), '        raise ValueError(f"{path} is not a whole note: {why}") from why\n', '        raise\n'),
+    "git pointed at another folder by this process's settings (q29 steps)": ((_COMMANDS, [_TR + "test_git_is_asked_about_this_project_whatever_its_settings_say"]), 'KEPT_FROM = {"git": ("GIT_",), ', 'KEPT_FROM = {'),
+    'git writing its index again when asked (q29 steps)': ((_COMMANDS, [_TR + "test_asking_git_writes_nothing"]), 'own["GIT_OPTIONAL_LOCKS"] = "0"', 'own["GIT_OPTIONAL_LOCKS"] = "1"'),
+    'what a killed copy left kept (q29 steps)': ((_CLEAR, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' *half_copied(raw, slug, day),', ''),
+    'half a file counted as a file (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '_held(raw, slug, day) if _full(path.name, day)]', '_held(raw, slug, day) if _full(re.sub(r"\\.\\w{8}$", "", path.name), day)]'),
+    'half a file with a capital in its name kept (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-f]{8}'),
+    'half a file told by 7 digits (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), '[0-9a-fA-F]{8}', '[0-9a-fA-F]{7,8}'),
+    'any name with 8 digits after it cleared (q29 steps)': ((_FETCH, [_TC + "test_clear_takes_what_a_killed_copy_left"]), ' and _full(left["name"], day)]', ']'),
+    "the regular price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("low", "high")'),
+    "the lowest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "high")'),
+    "the highest price's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'PRICES, SALES = ("listed", "low", "high")', 'PRICES, SALES = ("listed", "low")'),
+    "a sale's change counted under Other (q29 compare)": ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '"high"), ("promotions",)\n', '"high"), ()\n'),
+    'the prices not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in PRICES])}', '{_differ([])}'),
+    'the sales not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ([column for column in both if column in SALES])}', '{_differ([])}'),
+    'the other columns not compared (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '{_differ(other)}', '{_differ([])}'),
+    'the prices and the sales counted under Other too (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), 'if column not in (*KEYS, *PRICES, *SALES)]', 'if column not in KEYS]'),
+    'the other columns taken from a list in the code (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_this_code_has_never_heard_of_is_compared_too']), '    other = [column for column in both if column not in (*KEYS, *PRICES, *SALES)]\n', '    other = [column for column in both if column in ("name", "size_amount", "size_kind", "listing", "wide", "on_promotion",\n                                                     "next_start", "weighed")]\n'),
+    'a change counted only where every column of its group changed (q29 compare)': ((_COMPARE, [_TB + 'test_a_change_in_any_one_column_is_counted']), '" OR ".join(', '" AND ".join('),
+    'a product changed in two prices counted twice (q29 compare)': ((_COMPARE, [_TB + 'test_a_product_changed_twice_over_is_one']), '    tests = " OR ".join(f\'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\' for column in columns)\n    return f"count(*) FILTER (WHERE rebuilt.code = stored.code AND ({tests or \'false\'}))"', '    return " + ".join(f\'count(*) FILTER (WHERE rebuilt.code = stored.code AND rebuilt."{column}" IS DISTINCT FROM stored."{column}")\' for column in columns) or "0"'),
+    'nothing beside a value taken for the same (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_beside_a_value_is_a_change']), ' IS DISTINCT FROM stored.', ' <> stored.'),
+    'nothing beside nothing taken for a change (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), 'rebuilt."{column}" IS DISTINCT FROM stored."{column}"\'', '(rebuilt."{column}" = stored."{column}") IS NOT TRUE\''),
+    'a product of one table counted as changed (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'FILTER (WHERE rebuilt.code = stored.code AND (', 'FILTER (WHERE ('),
+    'a group with no column in both tables stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), "({tests or 'false'})", '({tests})'),
+    'a product only the rebuilt table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL'),
+    'a product only the stored table has counted in no place (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'stored.code IS NULL'),
+    'only a product in neither table counted as not in both (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'rebuilt.code IS NULL OR stored.code IS NULL', 'rebuilt.code IS NULL AND stored.code IS NULL'),
+    'the products only the stored table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' LEFT JOIN '),
+    'the products only the rebuilt table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' RIGHT JOIN '),
+    'the products only one table has left out (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), ' FULL JOIN ', ' JOIN '),
+    "a product set beside another store type's (q29 compare)": ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), _COMPARE_QUERY, _COMPARE_QUERY.replace('"column", count(*)', 'coalesce(rebuilt."column", stored."column"), count(*)').replace('USING ("column", code) GROUP BY "column"', "ON rebuilt.code = stored.code GROUP BY 1")),
+    'a product set beside every other of its store type (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'USING ("column", code)', 'USING ("column")'),
+    'a column of another type compared all the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), '        if ours[column] != theirs[column]:\n', '        if False:\n'),
+    'a column of another type not named with its chain and day (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_of_another_type_is_red_and_named']), 'raise Refused(f"{slug} on {day}: {str(why).splitlines()[0]}") from why', 'raise'),
+    'a table that does not read ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_not_whole_is_red_and_named']), 'except (Refused, duckdb.Error) as why:', 'except Refused as why:'),
+    "DuckDB's own words given whole, over several lines (q29 compare)": ((_COMPARE, [_TB + 'test_what_duckdb_says_is_cut_to_one_line']), '{str(why).splitlines()[0]}', '{why}'),
+    'a column only the rebuilt table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '{"rebuilt": [column for column in ours if column not in theirs],', '{"rebuilt": [],'),
+    'a column only the stored table has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '"stored": [column for column in theirs if column not in ours]}', '"stored": []}'),
+    'a day named twice beside a column (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '            if day not in named:\n', '            if True:\n'),
+    'the days gone through last to first (q29 compare)': ((_COMPARE, [_TB + 'test_a_column_only_one_table_has_is_named_and_not_counted']), '(home / "notes").glob("date=*")):', '(home / "notes").glob("date=*"), reverse=True):'),
+    'a day whose files were fetched again and not read since compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'elif note is None or note["found"] != wrote:', 'elif note is None:'),
+    'a day read by other code compared (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read"'),
+    'a day told by its commit and not by its source (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'where = "read" if note["src"] == src else "other_code"', 'where = "read" if note["commit"] == "c0331" else "other_code"'),
+    'a day left out compared for its other chains (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    if not left_out:\n', '    if True:\n'),
+    'a chain not read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '            where = "unfinished"\n', '            continue\n'),
+    'a chain read by other code passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    left_out = {why: sorted_out[why] for why in ("unfinished", "other_code") if', '    left_out = {why: sorted_out[why] for why in ("unfinished",) if'),
+    'a day left out not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found[why][str(day)] = slugs\n', '        pass\n'),
+    'a day whose fetch did not end not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '        found["unfinished"][str(day)] = []\n', '        pass\n'),
+    'a day with no files at all taken for a day read (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'return chains if chains and any(chain[kind] for chain in chains.values() for kind in KINDS) else None', 'return chains or None'),
+    'a day with a note of a read alone stopping the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    chains = fetched and fetched["chains"]\n', '    chains = fetched["chains"]\n'),
+    'a chain with no files not named (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '"no_files": sorted_out["no_files"]}', '"no_files": []}'),
+    'a chain-day with no stored table not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), '        found["no_stored"].append([day, slug])\n', '        pass\n'),
+    'a chain-day with no stored table counted as the same (q29 compare)': ((_COMPARE, [_TB + 'test_a_day_with_no_stored_table_is_named_not_counted']), _COMPARE_NO_STORED, _COMPARE_NO_STORED.replace("        return\n", '        found["changes"].setdefault(day, {}).update({key: dict.fromkeys(COUNTS, 0) for key in ours["columns"]})\n        return\n')),
+    'another store list not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("with_file", "promo_files")'),
+    'another count of stores with a price file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "promo_files")'),
+    'another count of stores with a promotion file not named (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'MEASURES = ("included", "with_file", "promo_files")', 'MEASURES = ("included", "with_file")'),
+    "the stored table's stores given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '[ours[measure], theirs[measure]]', '[theirs[measure], ours[measure]]'),
+    "the stores of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["files"].setdefault(day, {}).update(files)\n', '        found["files"][day] = files\n'),
+    'a store type only the stored report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in ours["columns"]}'),
+    'a store type only the rebuilt report has not looked at (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), 'for store_type in (*ours["columns"], *theirs["columns"])}', 'for store_type in theirs["columns"]}'),
+    'the stores of a store type only one report has not named (q29 compare)': ((_COMPARE, [_TB + 'test_a_store_type_s_list_is_named_by_store_type']), '             for store_type in (*rebuilt["columns"], *stored["columns"])}\n', '             for store_type in rebuilt["columns"] if store_type in stored["columns"]}\n'),
+    'a store type with no product given no line (q29 compare)': ((_COMPARE, [_TB + 'test_every_store_type_of_a_chain_read_has_its_line']), '.update(nothing | changes)', '.update(changes)'),
+    'every store type said to be the same (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), '.update(nothing | changes)', '.update(changes | nothing)'),
+    "the changes of one chain put in the place of another's (q29 compare)": ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), '    found["changes"].setdefault(day, {}).update(nothing | changes)\n', '    found["changes"][day] = nothing | changes\n'),
+    "the promotion files' names not compared, only how many (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [max(len(ours) - len(theirs), 0), max(len(theirs) - len(ours), 0)]\n'),
+    "the names only the stored table has given as the rebuilt one's (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '    return [len(ours - theirs), len(theirs - ours)]\n', '    return [len(theirs - ours), len(ours - theirs)]\n'),
+    "the promotion files' names not named (q29 compare)": ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), '        found["promotion_names"].setdefault(day, {})[slug] = names\n', '        pass\n'),
+    'the names of promotion files that were there and not read said to be missing (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), _COMPARE_NAMES, '    ours, theirs = (set((report["promotions"] or {"files": []})["files"]) for report in (rebuilt, stored))\n'),
+    'promotions not read not named (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD, ""),
+    'promotions not read named only beside a stored table (q29 compare)': ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), _COMPARE_UNREAD + _COMPARE_NO_STORED, _COMPARE_NO_STORED + _COMPARE_UNREAD),
+    'the rebuilt and the stored table changed round (q29 compare)': ((_COMPARE, [_TB + 'test_other_files_or_another_store_list_are_named']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "stored" / "tables", home / "tables"))'),
+    'a table compared with itself (q29 compare)': ((_COMPARE, [_TB + 'test_each_change_is_counted_in_its_own_column']), 'for tables in (home / "tables", home / "stored" / "tables"))', 'for tables in (home / "tables", home / "tables"))'),
+    'a table with no report ending in a traceback (q29 compare)': ((_COMPARE, [_TB + 'test_a_table_with_no_report_is_red_and_named']), '    if report is None:\n', '    if False:\n'),
+    'nothing read by this code taken for nothing changed (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_read_by_this_source_is_red']), '    if not found["days"]:\n', '    if False:\n'),
+    'the comparison made before the stored tables are copied (q29 compare)': ((_COMPARE, [_TB + 'test_nothing_is_compared_before_the_stored_tables_are_copied']), '    if copy is None:\n', '    copy = copy or {"at": None}\n    if False:\n'),
+    'stores whose promotion files were there and not read said to have none (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', ']'),
+    "the rebuilt table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(stored, stored)]'),
+    "the stored table's promotions, not read, said to have no stores with a file (q29 compare)": ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if measure != "promo_files" or _both_read(rebuilt, rebuilt)]'),
+    'another store list passed over where the promotions were not read (q29 compare)': ((_COMPARE, [_TB + 'test_promotion_files_not_read_are_not_said_to_differ']), 'if measure != "promo_files" or _both_read(rebuilt, stored)]', 'if _both_read(rebuilt, stored)]'),
+    "the stored table's unread promotions not named (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), '    _unread(found, "stored", day, slug, theirs)\n', ''),
+    "the rebuilt and the stored table's unread promotions changed round (q29 compare)": ((_COMPARE, [_TB + 'test_promotions_not_read_are_named']), 'found["promotions_error"][side].setdefault(', 'found["promotions_error"][{"rebuilt": "stored", "stored": "rebuilt"}[side]].setdefault('),
+    'the time of the copy left out of the comparison (q29 compare)': ((_COMPARE, [_TB + 'test_a_comparison_says_which_copy_it_was_made_from']), '"stored_at": copy["at"], ', '"stored_at": None, '),
+    'a copy begun during a comparison not looked for (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if False:'),
+    'a copy ended during a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if read(copied) is None:'),
+    'a copy still going on after a comparison passed over (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_begun_during_a_comparison_makes_it_red']), '    if read(copied) != copy:', '    if (read(copied) or copy) != copy:'),
+    'a chain with promotion files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PriceFull"]:\n'),
+    'a chain with price files alone taken for one with no files (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), '        if not any(wrote[kind] for kind in KINDS):\n', '        if not wrote["PromoFull"]:\n'),
+    'a day with promotion files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PriceFull"] for chain in chains.values())'),
+    'a day with price files alone taken for one with none (q29 compare)': ((_COMPARE, [_TB + 'test_a_chain_with_one_kind_of_file_is_read_and_not_one_with_none']), 'any(chain[kind] for chain in chains.values() for kind in KINDS)', 'any(chain["PromoFull"] for chain in chains.values())'),
+    'another count of price files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PriceFull": 0} != wrote | {"PriceFull": 0}:'),
+    'another count of promotion files since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"PromoFull": 0} != wrote | {"PromoFull": 0}:'),
+    'another store list since the read passed over (q29 compare)': ((_COMPARE, [_TB + 'test_only_days_read_by_the_present_source_are_compared']), 'note["found"] != wrote:', 'note["found"] | {"store_list": 0} != wrote | {"store_list": 0}:'),
+    'a day read said to be compared with no stored table (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "', '.join(found['changes']) or", "', '.join(found['days']) or"),
+    'no day compared said with no word (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), " or 'no day'}", '}'),
+    'the chain-days with no stored table not told by the step (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), "{len(found['no_stored'])}", '0'),
+    "the days not read left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["other_code"].keys()'),
+    "the days read by other code left out of the step's count (q29 compare)": ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', 'found["unfinished"].keys()'),
+    'a day left out for two reasons counted twice (q29 compare)': ((_MAIN, [_TB + 'test_the_step_says_which_days_it_compared']), 'found["unfinished"].keys() | found["other_code"].keys()', '[*found["unfinished"], *found["other_code"]]'),
+    'an earlier comparison left where one is refused (q29 compare)': ((_COMPARE, [_TB + 'test_a_red_comparison_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
+    'the comparison not written down (q29 compare)': ((_COMPARE, [_TB + 'test_the_same_tables_give_no_change']), '    write(out, found)\n', ''),
+    "DuckDB's overflow in the project's own folder (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), 'connect({TEMP_DIRECTORY_VAR: str(spill)})', 'connect({})'),
+    "DuckDB's overflow left after a comparison (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    finally:\n        pass\n'),
+    "DuckDB's overflow left after a comparison that failed (q29 compare)": ((_COMPARE, [_TB + 'test_what_does_not_fit_in_memory_stays_under_data_rebuild']), '    finally:\n        remove(home, spill)\n', '    except ZeroDivisionError:\n        pass\n    remove(home, spill)\n'),
+    'the stored tables not copied (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), _COMPARE_COPY, ""),
+    'the time of a copy written before it ends (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), _COMPARE_COPY + _COMPARE_AT, _COMPARE_AT + _COMPARE_COPY),
+    'the time of an earlier copy left beside tables copied in part (q29 compare)': ((_COMPARE, [_TB + 'test_a_copy_cut_off_leaves_no_time_of_an_earlier_one']), '    remove(home, note)\n', ''),
+    "the time of the copy not by Israel's clock (q29 compare)": ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'now.astimezone(ISRAEL)', 'now'),
+    'the time of the copy to the minute (q29 compare)': ((_COMPARE, [_TB + 'test_stored_copies_the_items_tables_and_says_when']), 'timespec="seconds"', 'timespec="minutes"'),
+    'a day between two weeks lost (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'min(start + timedelta(days=5), last)'),
+    'a day counted in two weeks (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'min(start + timedelta(days=7), last)'),
+    'the last week running past the last day (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), 'min(start + timedelta(days=6), last)', 'start + timedelta(days=6)'),
+    'the last day of a range that ends a week left out (q29 deals)': ((_DEALS, [_TD + 'test_weeks_cover_every_day_once']), '(last - first).days + 1, 7)', '(last - first).days, 7)'),
+    'the rebuilt days left out of the mix (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), _DEALS_IN_PLACE, ''),
+    'a rebuilt day put in the mix only where a stored one is (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '        folders[folder.relative_to(ours)] = folder\n', '        if folder.relative_to(ours) in folders:\n            folders[folder.relative_to(ours)] = folder\n'),
+    'a rebuilt day put in the mix only where no stored one is (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '        folders[folder.relative_to(ours)] = folder\n', '        folders.setdefault(folder.relative_to(ours), folder)\n'),
+    'a stored table copied over (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), _DEALS_IN_PLACE + _DEALS_LINKS, _DEALS_LINKS + _DEALS_IN_PLACE.replace("folders[folder.relative_to(ours)] = folder", "[((mixed / path.relative_to(ours)).parent.mkdir(parents=True, exist_ok=True), (mixed / path.relative_to(ours)).write_bytes(path.read_bytes())) for path in folder.iterdir()]")),
+    'the tables copied, not linked (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), 'os.link(path, mixed / name / path.name)', '(mixed / name / path.name).write_bytes(path.read_bytes())'),
+    'an earlier mix left in the new one (q29 deals)': ((_DEALS, [_TD + 'test_mix_puts_the_rebuilt_days_in_place_and_leaves_the_stored_alone']), '    remove(home, mixed.parent)\n', ''),
+    'the check of compare.json before the mix dropped (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    found = compared(home)\n    stored', '    found = read(home / "compare.json")\n    stored'),
+    'the stored tables copied again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'if read(home / "stored" / "at.json") != {"at": found["stored_at"]} or any(', 'if any('),
+    'the stored tables being copied again not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'read(home / "stored" / "at.json") != {"at": found["stored_at"]} or', 'read(home / "stored" / "at.json") not in (None, {"at": found["stored_at"]}) or'),
+    'a stored table replaced since with no word of a copy not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or any(\n            file_times(home, day, slug)["stored"] != found["times"][day][slug]["stored"]\n            for day, slug in _chain_days(found)):', ':'),
+    'the first chain-day alone looked at again (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    for day, slug in _chain_days(found):\n', '    for day, slug in _chain_days(found)[:1]:\n'),
+    'a rebuilt table away as it was compared not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_read_again_during_the_comparison_is_red']), ' and items_path(home / "tables", slug, date.fromisoformat(day)).is_file()):\n', '):\n'),
+    'a chain-day being read again not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '    if not (note.is_file() and items_path(', '    if not (items_path('),
+    'a chain-day read again by other code not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), '(reading["src"] != found["code"]["src"] or not wrote', '(not wrote'),
+    'a day being fetched again not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or not wrote or ', ' or '),
+    'a chain-day fetched again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'or reading["found"] != wrote[slug]\n', '\n'),
+    'a chain-day fetched and read again since not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'now["note"] != then["note"] or ', ''),
+    'a chain-day read again on a clock set back not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), 'now["note"] != then["note"]', 'now["note"] > then["note"]'),
+    'a rebuilt table replaced under its note not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_table_gone_since_compare_is_red']), ' or now["rebuilt"] != then["rebuilt"])', ')'),
+    'a reading by another commit with the same src/ refused (q29 deals)': ((_DEALS, [_TD + 'test_the_comparison_is_given_back_whole_when_nothing_changed']), 'reading["src"] != found["code"]["src"] or', '{"src": reading["src"], "commit": reading["commit"]} != found["code"] or'),
+    'a chain-day read again during the comparison not noticed (q29 deals)': ((_COMPARE, [_TD + 'test_a_chain_day_read_again_during_the_comparison_is_red']), '    write(out, found)\n    return found\n', '    found["times"] = {day: {slug: file_times(home, day, slug) for slug in chains["read"]}\n                      for day, chains in found["days"].items()}\n    write(out, found)\n    return found\n'),
+    'the times of the files taken once they were compared (q29 deals)': ((_COMPARE, [_TB + 'test_a_comparison_says_which_files_it_was_made_from']), '    write(out, found)\n    return found\n', '    found["times"] = {day: {slug: file_times(home, day, slug) for slug in chains["read"]}\n                      for day, chains in found["days"].items()}\n    write(out, found)\n    return found\n'),
+    'a chain-day dbt did not count not noticed (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), '    _all_counted(name, tables, first, last, counts)\n', ''),
+    'the first day not looked at for its counts (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'if str(first) <= day <= str(last):', 'if str(first) < day <= str(last):'),
+    'the last day not looked at for its counts (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'if str(first) <= day <= str(last):', 'if str(first) <= day < str(last):'),
+    'a day counted at another chain taken for counted (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'report["columns"].keys() - counts.get(day, {}).keys()', 'not counts.get(day)'),
+    'a chain-day counted at one store type taken for whole (q29 deals)': ((_DEALS, [_TD + 'test_a_chain_day_dbt_gives_no_count_for_is_red']), 'report["columns"].keys() - counts.get(day, {}).keys()', 'not report["columns"].keys() & counts.get(day, {}).keys()'),
+    'a count asked for before the first day counted (q29 deals)': ((_DEALS, [_TD + 'test_a_stored_day_with_no_report_is_red']), 'if str(first) <= day <= str(last):', 'if day <= str(last):'),
+    'a stored day with no report passed over (q29 deals)': ((_DEALS, [_TD + 'test_a_stored_day_with_no_report_is_red']), 'if report is None or report["columns"]', 'if report is not None and report["columns"]'),
+    'a table of counts that is not there ending in a traceback (q29 deals)': ((_DEALS, [_TD + 'test_what_duckdb_says_of_the_counts_is_cut_to_one_line']), 'except duckdb.Error as why:', 'except ZeroDivisionError as why:'),
+    "DuckDB's words of the counts over several lines (q29 deals)": ((_DEALS, [_TD + 'test_what_duckdb_says_of_the_counts_is_cut_to_one_line']), '{str(why).splitlines()[0]}', '{why}'),
+    'days counted backwards said by the step (q29 deals)': ((_MAIN, [_TD + 'test_the_step_says_when_no_stored_day_is_left_to_count']), '    if counted["first"] > counted["last"]:\n', '    if False:\n'),
+    "dbt's options taken from this process's settings (q29 deals)": ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("GROCERY_",)'),
+    "this process's settings of the project's own given to dbt (q29 deals)": ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("DBT_",)'),
+    'the user the sync checks kept from it (q29 deals)': ((_COMMANDS, [_TM + 'test_dbt_gets_none_of_its_settings_from_this_process']), 'KEPT_FROM.get(Path(name[0]).name, ())', '("GIT_", "DBT_", "GROCERY_")'),
+    'dbt told by a setting to count nothing (q29 deals)': ((_COMMANDS, [_TD + 'test_a_change_to_an_early_day_moves_a_later_day_s_deals']), '"dbt": ("DBT_", "GROCERY_")', '"dbt": ("GROCERY_",)'),
+    'the deals counted before any comparison (q29 deals)': ((_DEALS, [_TD + 'test_nothing_is_counted_before_a_comparison']), '    if found is None:\n        raise Refused("the stored tables have not been compared: run `compare` first")\n', ''),
+    'an earlier count left beside a red one (q29 deals)': ((_DEALS, [_TD + 'test_a_count_cut_off_leaves_no_earlier_one']), '    remove(home, out)\n', ''),
+    'a copy with no stored table in it not told plainly (q29 deals)': ((_DEALS, [_TD + 'test_no_stored_table_at_all_is_red']), '    if not days:\n', '    if False:\n'),
+    'the days from the last rebuilt one on (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'min(found["days"])', 'max(found["days"])'),
+    'the days to the first stored one alone (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'max(days)', 'min(days)'),
+    'both sets counted from the stored (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '"rebuilt": mix(home, _chain_days(found))}', '"rebuilt": mix(home, _chain_days(found)) and stored}'),
+    'both sets counted from the rebuilt (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'sets = {"stored": stored, "rebuilt": mix(home, _chain_days(found))}', 'sets = dict.fromkeys(("stored", "rebuilt"), mix(home, _chain_days(found)))'),
+    'dbt not told where the tables are (q29 deals)': ((_DEALS, [_TD + 'test_a_change_to_an_early_day_moves_a_later_day_s_deals']), '{"tables": str(tables)} | judged', 'judged'),
+    'every week judged from the first day (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'first_judged=str(start)', 'first_judged=str(first)'),
+    'every week judged to the last day (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'last_judged=str(end)', 'last_judged=str(last)'),
+    "a week's counts read for the days outside it too (q29 deals)": ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), 'WHERE day BETWEEN ? AND ? ', 'WHERE ? <= ? '),
+    'the once-made tables made for each week (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    dbt("+int_day_prices", "stg_store_type_days")\n    counts = {}\n    for start, end in weeks(first, last):\n', '    counts = {}\n    for start, end in weeks(first, last):\n        dbt("+int_day_prices", "stg_store_type_days")\n'),
+    "dbt's database of an earlier count kept (q29 deals)": ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    remove(home, home / "dbt")\n', ''),
+    'one database for both sets (q29 deals)': ((_DEALS, [_TD + 'test_dbt_is_asked_a_week_at_a_time_over_both_sets']), '    work = home / "dbt" / name\n    work.mkdir(parents=True)\n', '    work = home / "dbt" / "both"\n    work.mkdir(parents=True, exist_ok=True)\n'),
+    'a rebuilt day with no stored table left out of the count (q29 deals)': ((_DEALS, [_TD + 'test_a_rebuilt_day_with_no_stored_table_is_counted_with_the_rebuilt_alone']), 'for day, chains in found["days"].items() for slug in chains["read"]]', 'for day, chains in found["days"].items() for slug in chains["read"]\n            if [day, slug] not in found["no_stored"]]'),
+    "dbt's database left at its own place (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), ', env={"GROCERY_DBT_DB": str(database)})', ')'),
+    "dbt's own files left beside its models (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), '                   "--target-path", str(work / "target"), "--log-path", str(work / "logs"),\n', '                   "--log-path", str(work / "logs"),\n'),
+    "dbt's log left beside its models (q29 deals)": ((_DEALS, [_TM + 'test_no_step_writes_outside_data_rebuild']), '"--log-path", str(work / "logs"),\n', '\n'),
+    "the step's line with the last day for the first (q29 deals)": ((_MAIN, [_TD + 'test_the_step_says_which_days_it_counted']), "{counted['first']} to {counted['last']}", "{counted['last']} to {counted['last']}"),
+    'the line on the days rebuilt dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'f"Rebuilt {_many(len(compare[\'days\']), \'day\')}, {_days(compare[\'days\'])}, with the code of commit "\n            f"{compare[\'code\'][\'commit\'][:7]} (src/ as in that commit).",\n            ', ''),
+    "the line on the stored tables' time dropped (q29 report)": ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), ',\n            f"Stored tables as the archive held them on {copied:%-d %B %Y} at {copied:%H:%M}."]', ']'),
+    'the line of counts dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), _REPORT_COUNT, '        pass\n'),
+    'the table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if changed:\n', '    if False:\n'),
+    'the line on other days dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'said += [_line("Other days whose deal count moved", _others(deals, {one[:2] for one in changed})),\n             _line("Not the', 'said += [_line("Not the'),
+    'the line on other files dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), _REPORT_FILES, ''),
+    'the line on promotions not read dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), ',\n             _line("Promotions not read", _chains(unread["rebuilt"]))]', ']'),
+    'the line on promotions not read in the stored table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '    if unread["stored"]:\n', '    if False:\n'),
+    'the line on promotions not read in the stored table printed for none (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if unread["stored"]:\n', '    if True:\n'),
+    "the promotions the stored table lacks given for the rebuilt one's (q29 report)": ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '_chains(unread["rebuilt"])', '_chains(unread["stored"])'),
+    'the line on chains with no files dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), 'said += [_no_files(compare["days"], deals["stored"]),\n             _line(', 'said += [_line('),
+    'the line on a new column dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), ',\n             _line("Only in today\'s tables, not counted as a change", _columns(compare["one_side"]["rebuilt"]))]', ']'),
+    'the line on a column gone dropped (q29 report)': ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), '    if compare["one_side"]["stored"]:\n', '    if False:\n'),
+    'the line on a column gone printed for none (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '    if compare["one_side"]["stored"]:\n', '    if True:\n'),
+    'the line on days read by other code dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), 'said += [_line("Days read by other code, left out", _chains(compare["other_code"])),\n             ', 'said += ['),
+    'the line on days not finished dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), '             _line("Days begun and not finished, left out", _chains(compare["unfinished"])),\n', ''),
+    'the line on days with no stored table dropped (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), ',\n             _line("No stored table to compare with", _chains(no_stored))]', ']'),
+    'the deals before and after swapped (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), 'for tables in ("stored", "rebuilt")', 'for tables in ("rebuilt", "stored")'),
+    "another day's deals before and after swapped (q29 report)": ((_REPORT, [_TP + 'test_the_report_is_the_design_s_example']), '{before:,} to {after:,}', '{after:,} to {before:,}'),
+    '0 of 0 said to be the same (q29 report)': ((_REPORT, [_TP + 'test_with_no_stored_table_for_any_day_nothing_is_said_to_be_the_same']), '    if every:\n', '    if True:\n'),
+    'a day read with no stored table left out of those read (q29 report)': ((_REPORT, [_TP + 'test_a_store_type_day_with_no_stored_table_is_read_and_not_the_same']), ' + sum(len(columns_of(slug)) for _, slug in compare["no_stored"])', ''),
+    'a heading with no line under it (q29 report)': ((_REPORT, [_TP + 'test_nothing_changed_says_so_plainly']), '    if changed:\n', '    if True:\n'),
+    'a store-type day that came out the same given a line (q29 report)': ((_REPORT, [_TP + 'test_nothing_changed_says_so_plainly']), ' if name != "products")', ')'),
+    'a day whose products alone differ said to be the same (q29 report)': ((_REPORT, [_TP + 'test_any_one_change_gives_its_day_a_line']), 'for name in COUNTS if name != "products")', 'for name in COUNTS[2:])'),
+    'a day whose other columns alone differ said to be the same (q29 report)': ((_REPORT, [_TP + 'test_any_one_change_gives_its_day_a_line']), 'for name in COUNTS if name != "products")', 'for name in COUNTS[1:-1])'),
+    'cells not under their heading (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), 'cell.ljust(width)', 'cell'),
+    'cells against the end of their column (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), 'cell.ljust(width)', 'cell.rjust(width)'),
+    'numbers without their commas (q29 report)': ((_REPORT, [_TP + 'test_the_lines_go_by_day_then_store_type_and_their_cells_start_under_their_heading']), '*(f"{counts[name]:,}" for name in COUNTS)', '*(f"{counts[name]}" for name in COUNTS)'),
+    'a store type gone from the code stopping the report (q29 report)': ((_REPORT, [_TP + 'test_a_store_type_no_longer_in_the_code_goes_by_its_key']), ' if store_type in BY_KEY else store_type', ''),
+    'the line on days before the first counted dropped (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '        if any(date.fromisoformat(day) < FIRST_COUNTED for day, _, _ in changed):\n', '        if False:\n'),
+    'the line on days before the first counted printed for none (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '        if any(date.fromisoformat(day) < FIRST_COUNTED for day, _, _ in changed):\n', '        if True:\n'),
+    'the first counted day said to have no deal counted (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), 'date.fromisoformat(day) < FIRST_COUNTED', 'date.fromisoformat(day) <= FIRST_COUNTED'),
+    'an early day that came out the same said to have a change (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), '< FIRST_COUNTED for day, _, _ in changed)', '< FIRST_COUNTED for day, _, _ in every)'),
+    'the first counted day a day early (q29 report)': ((_REPORT, [_TP + 'test_a_line_under_the_table_says_why_an_early_day_shows_no_deals']), 'timedelta(days=MIN_FRONT_DAYS)', 'timedelta(days=MIN_FRONT_DAYS - 1)'),
+    'another store type of a changed day left out of the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), '(day, store_type) not in above', 'day not in {at for at, _ in above}'),
+    'a day with a line above among the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), ' if (day, store_type) not in above\n             and (after', '\n             if (after'),
+    'a rebuilt day that came out the same left out of the other days (q29 report)': ((_REPORT, [_TP + 'test_a_rebuilt_day_that_came_out_the_same_is_among_the_other_ones']), '{one[:2] for one in changed}', '{one[:2] for one in every}'),
+    'the greatest fall taken for the greatest move (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), 'abs(one[3] - one[2])', 'one[2] - one[3]'),
+    'the least move taken for the greatest (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), '= max(moved, key=', '= min(moved, key='),
+    'the store types not the most often first (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), '.most_common()', '.items()'),
+    'the store type of the greatest move not named (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_more_store_types']), 'f" at {_type(store_type)}"', '""'),
+    'the other days of one store type said as of more (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type']), '        if len(often) > 1:\n', '        if True:\n'),
+    'one other day said as of more (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type_day']), '    if len(moved) == 1:\n', '    if False:\n'),
+    'the other days with their year (q29 report)': ((_REPORT, [_TP + 'test_the_other_days_line_with_one_store_type']), 'year=False)\n    often', 'year=True)\n    often'),
+    'days not in a row said to be (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), '    if (days[-1] - days[0]).days == len(days) - 1:\n', '    if True:\n'),
+    'days in a row said as a list (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), '    if (days[-1] - days[0]).days == len(days) - 1:\n', '    if len(days) == 1:\n'),
+    'the month of days in two months said once (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if (day.year, day.month) == (after.year, after.month):', 'if day.year == after.year:'),
+    'the year of days in two years said once (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if year and day.year != after.year else', 'if year and after == date.min else'),
+    'the year said with every month (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if year and day.year != after.year else', 'if year else'),
+    'one day said as of more (q29 report)': ((_REPORT, [_TP + 'test_days_in_a_row_are_a_range_and_others_a_list']), 'if count == 1 else', 'if count == 0 else'),
+    'a day on which nothing was read with empty brackets (q29 report)': ((_REPORT, [_TP + 'test_the_report_names_what_was_not_read']), " or 'nothing read'", ''),
+    'a stored table said to be there that is not (q29 report)': ((_REPORT, [_TP + 'test_a_chain_with_no_files_and_no_stored_table_is_not_said_to_have_one']), 'any(column.key in stored.get(day, {}) for column in columns_of(slug))', 'True'),
+    'a chain with no files and no stored table not told apart (q29 report)': ((_REPORT, [_TP + 'test_a_chain_with_no_files_and_no_stored_table_is_not_said_to_have_one']), '("" if there else " (no stored table either)")', '""'),
+    'the stores on the list not named (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), '"on the list", "with a file"', '"with a file", "on the list"'),
+    "the store list of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), "{_many(measures[measure][0], 'store')} {words}, {measures[measure][1]:,}", "{_many(measures[measure][1], 'store')} {words}, {measures[measure][0]:,}"),
+    'other files named by one measure alone (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for measure, words in STORES.items() if measure in measures]', 'for measure, words in STORES.items() if measure in measures][:1]'),
+    'a day whose promotion files alone differ not named (q29 report)': ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for day in sorted({*files, *names}):', 'for day in sorted(files):'),
+    "the promotion files' names not looked at (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'in names.get(day, {}).items():', 'in ():'),
+    "the promotion files of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_other_files_and_store_lists_are_named_measure_by_measure']), 'for slug, (ours, theirs) in names', 'for slug, (theirs, ours) in names'),
+    'two columns said as one (q29 report)': ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), "'s' if len(columns) > 1 else ''", "''"),
+    "the columns of one table given for the other's (q29 report)": ((_REPORT, [_TP + 'test_a_column_of_one_table_alone_is_named_by_table']), '_columns(compare["one_side"]["rebuilt"])', '_columns(compare["one_side"]["stored"])'),
+    'a report of tables read again since (q29 report)': ((_REPORT, [_TD + 'test_a_table_gone_since_compare_is_red']), 'found, deals = compared(home), read(counted)', 'found, deals = read(home / "compare.json"), read(counted)'),
+    'an earlier report left beside a red one (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), '    remove(home, out)\n', ''),
+    'the deals of another comparison reported (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), ' or counted.stat().st_mtime_ns < (home / "compare.json").stat().st_mtime_ns:', ':'),
+    'a report with no deals counted not told plainly (q29 report)': ((_REPORT, [_TP + 'test_the_deals_of_another_comparison_are_not_reported']), '    if deals is None or counted', '    if counted'),
+    'the report not saved (q29 report)': ((_REPORT, [_TP + 'test_the_step_prints_the_report_and_saves_it']), '    write_whole(out, words)\n', ''),
+    'half a report left when its writing is cut off (q29 report)': ((_REPORT, [_TP + 'test_the_report_is_written_whole_or_not_at_all']), '    write_whole(out, words)\n', '    out.write_text(words)\n'),
+    'the report not printed (q29 report)': ((_MAIN, [_TP + 'test_the_step_prints_the_report_and_saves_it']), '    print(report.report(given.home), end="")\n', '    report.report(given.home)\n'),
+    'the job with a timetable (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'schedule=None', 'schedule="@daily", start_date=__import__("datetime").datetime(2026, 11, 1, tzinfo=__import__("datetime").timezone.utc), catchup=False'),
+    'the job made paused (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'is_paused_upon_creation=False', 'is_paused_upon_creation=True'),
+    'two reports at once (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'max_active_runs=1, ', ''),
+    'a red step of the report tried again by itself (q29 report)': ((_REPORT_JOB, [_JP_MADE]), 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    '`report` before `deals` (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("deals") >> step("report")', 'step("report") >> step("deals")'),
+    '`compare` before `stored` (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("stored") >> step("compare")', 'step("compare") >> step("stored")'),
+    '`deals` and `report` side by side (q29 report)': ((_REPORT_JOB, [_JP_ORDER]), 'step("deals") >> step("report")', '[step("deals"), step("report")]'),
+    'a red step of the report not stopping the rest (q29 report)': ((_REPORT_JOB, [_JP + "test_a_red_step_stops_those_after_it"]), 'append_env=True)', 'append_env=True, trigger_rule="all_done")'),
+    'a step of the report given another command (q29 report)': ((_REPORT_JOB, [_JP_STEPS]), 'python -m rebuild {name}', 'python -m shopper.build {name}'),
+    'a step of the report run from another folder (q29 report)': ((_REPORT_JOB, [_JP_STEPS]), 'cwd=str(ROOT)', 'cwd=str(ROOT / "dags")'),
+    "a step of the report without the project's code (q29 report)": ((_REPORT_JOB, [_JP_STEPS]), 'env={"PYTHONPATH": "src:offline"}', 'env={"PYTHONPATH": "src"}'),
+    "a step of the report without this process's settings (q29 report)": ((_REPORT_JOB, [_JP_STEPS]), ', append_env=True)', ')'),
+    "the report's job with nothing said on its page (q29 report)": ((_REPORT_JOB, [_JP + "test_its_page_says_what_it_does"]), ',\n         doc_md=__doc__)', ')'),
+    "the report's job importing the project's code (q29 report)": ((_REPORT_JOB, ["tests/test_airflow_project.py::test_the_job_files_import_airflow_and_the_standard_library_alone"]), 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
     "sync.sh: the archive bucket read before the identity check (q42 archive)": (SYNC_SCRIPT, _SYNC_IDENTITY + _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE, _SYNC_ARCHIVE_COMMENT + _SYNC_ARCHIVE + _SYNC_IDENTITY),
     "sync.sh: a failed read of the collector stack refused in the wrong words (q42 archive)": (SYNC_SCRIPT, "--output text) || {\n", "--output text) || true || {\n"),
     "sync.sh: any name taken for the archive bucket (q42 archive)": (SYNC_SCRIPT, '  "$ARCHIVE_PREFIX"?*) ;;\n', "  *) ;;\n"),
@@ -3917,10 +4463,10 @@ MUTATIONS = {
     "the leaf with the most products picked (q50 words)": (SHOP_WORDINDEX, "(KINDS.index(node.kind), node.count, len(node.prefix), node.prefix)", "(KINDS.index(node.kind), -node.count, len(node.prefix), node.prefix)"),
     "a part-typed start picked before a whole token (q50 words)": (SHOP_WORDINDEX, 'KINDS = ("leaf", "whole", "start")', 'KINDS = ("leaf", "start", "whole")'),
     "a one-character word picking a file (q50 words)": (SHOP_WORDINDEX, "    if len(today) >= SHOWN or not any(len(word) >= 2 for word in words):\n", "    if len(today) >= SHOWN or not any(len(word) >= 1 for word in words):\n"),
-    "a model name ranked before a published one (q50 words)": (SHOP_WORDINDEX, "            return number, int(first >= published)\n", "            return number, int(first < published)\n"),
+    "a model name ranked before a published one (q50 words)": (SHOP_WORDINDEX, "            return number, 0, int(first >= published)\n", "            return number, 0, int(first < published)\n"),
     "the title's step merged into another name's (q50 words)": (SHOP_WORDINDEX, "        lambda i: i == 0 and names[i].startswith(query),\n        lambda i: i > 0 and names[i].startswith(query),\n", "        lambda i: False,\n        lambda i: names[i].startswith(query),\n"),
-    "step 4 across two names (q50 words)": (SHOP_WORDINDEX, "        lambda i: all(word in toks[i] for word in words),\n", "        lambda i: all(any(word in name for name in toks) for word in words),\n"),
-    "ties by barcode before the title (q50 words)": (SHOP_WORDINDEX, "    return (*_step(query, words, item, toks), item[4], item[0])\n", "    return (*_step(query, words, item, toks), item[0], item[4])\n"),
+    "step 5 across two names (q50 words)": (SHOP_WORDINDEX, "        lambda i: all(word in toks[i] for word in words),\n", "        lambda i: all(any(word in name for name in toks) for word in words),\n"),
+    "ties by barcode before the title (q50 words)": (SHOP_WORDINDEX, "    return (*_step(query, words, item, toks, asked), item[4], item[0])\n", "    return (*_step(query, words, item, toks, asked), item[0], item[4])\n"),
     "a whole-token node flagged (q50 words)": (SHOP_WORDINDEX, '    flagged = node.kind == "start" and len(words) > 1 and node.count > TOP\n', '    flagged = node.kind != "leaf" and len(words) > 1 and node.count > TOP\n'),
     "a missing part raised (q50 words)": (SHOP_WORDINDEX, "        if not isinstance(part, list):\n", "        if isinstance(part, dict):\n"),
     "today's list left out of the 50 (q50 words)": (SHOP_WORDINDEX, "    room = SHOWN - len(today)\n", "    room = SHOWN\n"),
@@ -3928,7 +4474,7 @@ MUTATIONS = {
     "a today's entry shown in today's layout (q50 words)": (SHOP_WORDINDEX, "    shown = [held.get(item[0]) or as_word_entry(item) for item in today]\n", "    shown = [held.get(item[0]) or item for item in today]\n"),
     "a product shown twice from parts of two builds (q50 words)": (SHOP_WORDINDEX, "            if item[0] in held:\n                continue\n", "            if False:\n                continue\n"),
     # the Phase 1 review's F3: the word index's rules that had no planted bug
-    "step 6 judged by its first word's name (q50 words)": (SHOP_WORDINDEX, "        return 6, int(max(firsts) >= published)\n", "        return 6, int(min(firsts) >= published)\n"),
+    "step 7 judged by its first word's name (q50 words)": (SHOP_WORDINDEX, "        return 7, 0, int(max(firsts) >= published)\n", "        return 7, 0, int(min(firsts) >= published)\n"),
     "a part one byte over the limit (q50 words)": (SHOP_WORDINDEX, "        if part and size + len(item) + 1 > limit:\n", "        if part and size + len(item) > limit:\n"),
     "a one-character word walking the manifest (q50 words)": (SHOP_WORDINDEX, "        for end in range(2, len(word) + 1):\n", "        for end in range(min(2, len(word)), len(word) + 1):\n"),
     "a word missing from the manifest skipped (q50 words)": (SHOP_WORDINDEX, "            if not _is_node(known):     # missing, or of another shape: read as no token starting with the word\n                return None\n", "            if not _is_node(known):     # missing, or of another shape: read as no token starting with the word\n                break\n"),
@@ -3966,8 +4512,8 @@ MUTATIONS = {
     "titles ordered by UTF-16 unit in the script (q50 script)": (SHOP_SEARCH_JS, "    const x = a.codePointAt(i);\n    const y = b.codePointAt(i);\n", "    const x = a.charCodeAt(i);\n    const y = b.charCodeAt(i);\n"),
     "runs inside a word not split in the script (q50 script)": (SHOP_SEARCH_JS, r"    for (const run of word.match(/[\p{L}\p{N}]+/gu) || []) found.add(run);" + "\n", ""),
     "a one-character word picking a file in the script (q50 script)": (SHOP_SEARCH_JS, "words.some((word) => Array.from(word).length >= 2)", "words.some((word) => Array.from(word).length >= 1)"),
-    "a model name ranked before a published one in the script (q50 script)": (SHOP_SEARCH_JS, "    if (first !== -1) return [step + 1, first >= published ? 1 : 0];\n", "    if (first !== -1) return [step + 1, first < published ? 1 : 0];\n"),
-    "step 4 across two names in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => words.every((word) => tokens[i].includes(word)),\n", "    (name, i) => words.every((word) => tokens.some((held) => held.includes(word))),\n"),
+    "a model name ranked before a published one in the script (q50 script)": (SHOP_SEARCH_JS, "    if (first !== -1) return [step + 3, 0, first >= published ? 1 : 0];\n", "    if (first !== -1) return [step + 3, 0, first < published ? 1 : 0];\n"),
+    "step 5 across two names in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => words.every((word) => tokens[i].includes(word)),\n", "    (name, i) => words.every((word) => tokens.some((held) => held.includes(word))),\n"),
     "the flagged sentence never shown (q50 script)": (SHOP_SEARCH_JS, '(found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "")', '""'),
     "a flagged 50 ending with the cap's line (q50 script)": (SHOP_SEARCH_JS, "listing(root, found.shown, words, found.flagged, found.matched)", "listing(root, found.shown, words, false, found.matched)"),
     "a flagged 50 given the flagged line as well (q50 script)": (SHOP_SEARCH_JS, "found.flagged && found.shown.length < MAX_SHOWN ?", "found.flagged ?"),
@@ -3985,7 +4531,7 @@ MUTATIONS = {
     # the Phase 1 review's F3: the script's rules that had no planted bug
     "a part-typed start picked before a whole token in the script (q50 script)": (SHOP_SEARCH_JS, 'const KINDS = ["leaf", "whole", "start"];', 'const KINDS = ["leaf", "start", "whole"];'),
     "the title's step merged into another name's in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => i === 0 && name.startsWith(query),\n    (name, i) => i > 0 && name.startsWith(query),\n", "    (name, i) => false,\n    (name, i) => name.startsWith(query),\n"),
-    "step 6 judged by its first word's name in the script (q50 script)": (SHOP_SEARCH_JS, "Math.max(...firsts) >= published", "Math.min(...firsts) >= published"),
+    "step 7 judged by its first word's name in the script (q50 script)": (SHOP_SEARCH_JS, "Math.max(...firsts) >= published", "Math.min(...firsts) >= published"),
     "a node's key spelt by UTF-16 unit in the script (q50 script)": (SHOP_SEARCH_JS, 'Array.from(prefix, hex).join("-")', 'prefix.split("").map(hex).join("-")'),
     "a one-character word walking the manifest in the script (q50 script)": (SHOP_SEARCH_JS, "    for (let end = 2; end <= letters.length; end++) {\n", "    for (let end = Math.min(2, letters.length); end <= letters.length; end++) {\n"),
     "a one-word search reading every part in the script (q50 script)": (SHOP_SEARCH_JS, "    if (words.length === 1 && added.length >= room) break;\n", ""),
@@ -5790,7 +6336,7 @@ MUTATIONS = {
     'a 90% interval (q50 score)': (NAMES_SCORE, 'PERCENTILES = (25, 975)', 'PERCENTILES = (50, 950)'),
     'nearest rank one place up (q50 score)': (NAMES_SCORE, '    return ordered[(len(ordered) * per_mille + 999) // 1000 - 1]\n', '    return ordered[(len(ordered) * per_mille + 999) // 1000]\n'),
     'the products in input order (q50 score)': (NAMES_SCORE, '    for search in sorted(searches, key=lambda search: search.barcode):\n', '    for search in searches:\n'),
-    '50 better matches named for a product ranked above a match the word index added (q50 score)': (NAMES_SCORE, '    if len(shown) >= MAX_SHOWN and (things or _below_every_added(parts, shown, known, code, word_entry)):\n', '    if len(shown) >= MAX_SHOWN:\n'),
+    '50 better matches named for a product ranked above a match the word index added (q50 score)': (NAMES_SCORE, '    if len(shown) >= MAX_SHOWN and (things or _below_every_added(text, parts, shown, known, code, word_entry)):\n', '    if len(shown) >= MAX_SHOWN:\n'),
     "today's products taken for the word index's matches (q50 score)": (NAMES_SCORE, '    added = [place(found) for found in shown if found not in known]\n', '    added = [place(found) for found in shown]\n'),
     "a style's total line not marked weighted (q50 score)": (NAMES_SCORE, '    total = key.split("/")[0] in STYLES\n', '    total = False\n'),
     "row A's Python writing bytecode into the checkout (q50 score)": (NAMES_SCORE, '"-I", "-B", "-c"', '"-I", "-c"'),
@@ -5825,17 +6371,17 @@ MUTATIONS = {
     'the names after --share dropped (q73 split)': (MUTATION_CHECK, '    return arguments[:at] + arguments[at + 2:], (k, n)\n', '    return arguments[:at], (k, n)\n'),
     'a bad --share refused without saying why (q73 split)': (MUTATION_CHECK, '        print(why)\n        return 2\n', '        return 2\n'),
     'an empty share passing (q73 split)': (MUTATION_CHECK, '        if not dealt:\n', '        if False:\n'),
-    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', ''),
-    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")\n', '        print(f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs.")\n'),
-    'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4"]\n'),
-    'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "2/4", "4/4"]\n'),
-    'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/4", "2/4", "3/4", "4/4"]\n', '        share: ["1/4", "2/4", "3/4", "4/4"]\n        again: ["first", "second"]\n'),
+    'the opening line left out (q73 split)': (MUTATION_CHECK, '        print(opening)\n', '        pass\n'),
+    "the opening line giving the whole count as the share's (q73 split)": (MUTATION_CHECK, '        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."\n', '        opening = f"Share {k} of {n}: {len(chosen):,} of {len(chosen):,} planted bugs."\n'),
+    'a share left out of the weekly run (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "3/5", "4/5"]\n'),
+    'a weekly share listed twice, in place of another (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "2/5", "4/5", "5/5"]\n'),
+    'every weekly share run twice, by a second list in the matrix (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_the_weekly_shares_hold_every_planted_bug_exactly_once"]), '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n', '        share: ["1/5", "2/5", "3/5", "4/5", "5/5"]\n        again: ["first", "second"]\n'),
     'the weekly planted-bug step without --share (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py\n'),
     'a second weekly step running every planted bug (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_its_own_share_and_nothing_more"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: python scripts/mutation_check.py\n'),
     'one weekly share failing cancelling the others (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_one_weekly_job_failing_leaves_the_others_running"]), '      fail-fast: false\n', '      fail-fast: true\n'),
-    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n'),
+    'the weekly tests run after the planted bugs (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n'),
     'the weekly tests narrowed to one file (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector', '      - run: pytest tests/test_mutation_targets.py --cov=collector'),
-    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov-fail-under=95\n        continue-on-error: true\n'),
+    'the weekly tests let fail, the planted bugs run on (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n', '      - run: pytest --cov=collector --cov=src/basket --cov=src/shopper --cov=offline/names --cov=offline/rebuild --cov-fail-under=95\n        continue-on-error: true\n'),
     'the weekly planted bugs run after the tests fail (q73 split)': ((".github/workflows/mutations.yml", ["tests/test_mutation_targets.py::test_each_weekly_job_runs_every_push_s_tests_before_its_share"]), '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n', '      - run: python scripts/mutation_check.py --share ${{ matrix.share }}\n        if: always()\n'),
     'a run with no --share run as share 1 of 1 (q73 split)': (MUTATION_CHECK, '        return arguments, None\n', '        return arguments, (1, 1)\n'),
     "a PNG row's Paeth filter read as Up (q62 frames)": (FRAMES_PNG, 'value = paeth(left, up, upLeft);', 'value = up;'),
@@ -6866,7 +7412,6 @@ MUTATIONS = {
     'a sale that fails S9 on the plain label (q79 no deal)': (SHOP_PRODUCT, '    if found.call in NO_DEAL_CALLS:\n        return "no-deal"\n', '    if found.call == "no_deal":\n        return "no-deal"\n'),
     'a sale that fails S9 ranked with the lines in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (2, 0, place)\n'),
     'a sale that fails S9 ranked before the savings in the badge row (q79 no deal)': (SHOP_PRODUCT, '    return (1, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n', '    return (0, 0, place) if found.call in NO_DEAL_CALLS else (2, 0, place)\n'),
-    "the dated note without M's sentence (q99 words)": (SHOP_PAGES, ' M counts the same way throughout. ', ' '),
     'the dated note without its otherwise (q79 no deal)': (SHOP_PAGES, 'the listed price that day; otherwise it is No deal.",', 'the listed price that day.",'),
     'M said to leave out the No deals of S9 (q79 no deal)': (SHOP_PAGES, '"promotion counting today (S3) that passes the same bar, a No deal with no saving among them "', '"promotion counting today (S3) that passes the same bar, a No deal with no saving left out "'),
     "S4's same-price reason not the product page's (q79 no deal)": (SHOP_PAGES, '(\\"{NO_LOWER}\\"); "', '(\\"The sale takes nothing off.\\"); "'),
@@ -7587,11 +8132,11 @@ MUTATIONS = {
     "a Hebrew \"without\" word unread (q88 parts)": (SHOP_LOOSER, 'BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])', 'BEFORE = frozenset(WORDS["before"]["en"])'),
     "an English \"without\" word unread (q88 parts)": (SHOP_LOOSER, 'BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])', 'BEFORE = frozenset(WORDS["before"]["he"])'),
     "a \"without\" word with a vav in front unread (q88 parts)": (SHOP_LOOSER, ', "ובלי", "וללא",\n                      "ובלא", "ונטול", "ונטולת", "ונטולי", "ונטולות", "ונטולה", "ונטולימ"]', ']'),
-    "a \"without\" word with nothing after it read (q88 parts)": (SHOP_LOOSER, "        if word in BEFORE and at + 1 < len(words):\n", "        if word in BEFORE:\n"),
-    "\"added\" taken for the thing (q88 parts)": (SHOP_LOOSER, 'thing = at + 2 if words[at + 1] in WORDS["added"] and at + 2 < len(words) else at + 1', "thing = at + 1"),
-    "\"added\" with nothing after it skipped (q88 parts)": (SHOP_LOOSER, 'words[at + 1] in WORDS["added"] and at + 2 < len(words) else', 'words[at + 1] in WORDS["added"] else'),
+    "a \"without\" word with nothing after it read (q88 parts)": (SHOP_LOOSER, '        if word in WITHOUT and at + 1 < len(words) and not', '        if word in WITHOUT and not'),
+    "\"added\" taken for the thing (q88 parts)": (SHOP_LOOSER, '    if words[thing] in WORDS["added"] and thing + 1 < len(words):\n        thing += 1\n', ''),
+    "\"added\" with nothing after it skipped (q88 parts)": (SHOP_LOOSER, 'words[thing] in WORDS["added"] and thing + 1 < len(words):', 'words[thing] in WORDS["added"]:'),
     "a part about a thing not marked (q88 parts)": (SHOP_LOOSER, "parts.append(Part(((words[thing],),), without=True))", "parts.append(Part(((words[thing],),)))"),
-    "a second thing never seen (q88 parts)": (SHOP_LOOSER, "    return Parsed(tuple(parts), not second)\n", "    return Parsed(tuple(parts), True)\n"),
+    "a second thing never seen (q88 parts)": (SHOP_LOOSER, '    return Parsed(tuple(parts), not second, ', '    return Parsed(tuple(parts), True, '),
     "a word before the thing taken for a second one (q88 parts)": (SHOP_LOOSER, "            since = min(since, thing + 1)\n", "            since = 0\n"),
     "a second thing looked for after the last \"without\" only (q88 parts)": (SHOP_LOOSER, "            since = min(since, thing + 1)\n", "            since = thing + 1\n"),
     "a thing with its own \"without\" taken for a second one (q88 parts)": (SHOP_LOOSER, "_several(word) if place in things else place >= since and _second(word)", "place >= since and _second(word)"),
@@ -7602,16 +8147,16 @@ MUTATIONS = {
     "a comma or a slash in a later word unseen (q88 parts)": (SHOP_LOOSER, "    return attached or word in WORDS[\"also\"] or _several(word)\n", "    return attached or word in WORDS[\"also\"]\n"),
     "a comma or a slash in the thing's own word unseen (q88 parts)": (SHOP_LOOSER, "_several(word) if place in things else place >= since and _second(word)", "False if place in things else place >= since and _second(word)"),
     "a comma or a slash before the thing counted (q88 parts)": (SHOP_LOOSER, "_several(word) if place in things else place >= since and _second(word)", "_several(word) or (place >= since and _second(word))"),
-    "a second \"without\" word taken for a second thing (q88 parts)": (SHOP_LOOSER, 'word.startswith(WORDS["vav"]) and word not in BEFORE and', 'word.startswith(WORDS["vav"]) and'),
-    "\"and a half\" taken for a second thing (q88 parts)": (SHOP_LOOSER, ' and word not in BEFORE and word != WORDS["half_more"]\n', " and word not in BEFORE\n"),
-    "\"free\" not just after its word read (q88 parts)": (SHOP_LOOSER, "ordinary_at == at - 1 and LATIN", "ordinary_at is not None and LATIN"),
-    "\"free\" after a size read (q88 parts)": (SHOP_LOOSER, "ordinary_at == at - 1 and LATIN", "at and LATIN"),
-    "\"free\" after a Hebrew word read (q88 parts)": (SHOP_LOOSER, " and LATIN.fullmatch(words[at - 1]) and not (", " and not ("),
+    "a second \"without\" word taken for a second thing (q88 parts)": (SHOP_LOOSER, 'word.startswith(WORDS["vav"]) and word not in WITHOUT and', 'word.startswith(WORDS["vav"]) and'),
+    "\"and a half\" taken for a second thing (q88 parts)": (SHOP_LOOSER, ' and word not in WITHOUT and word != WORDS["half_more"]\n', ' and word not in WITHOUT\n'),
+    "\"free\" not just after its word read (q88 parts)": (SHOP_LOOSER, 'ordinary_at == at - 1 and _free', 'ordinary_at is not None and _free'),
+    "\"free\" after a size read (q88 parts)": (SHOP_LOOSER, 'ordinary_at == at - 1 and _free', 'at and _free'),
+    "\"free\" after a Hebrew word read (q88 parts)": (SHOP_LOOSER, '(food or LATIN.fullmatch(words[at - 1]) is not None)', 'True'),
     "\"free\" after a word with a digit unread (q88 parts)": (SHOP_LOOSER, 'LATIN = re.compile(r"[a-z0-9-]+")', 'LATIN = re.compile(r"[a-z-]+")'),
     "\"free\" after a word with a hyphen unread (q88 parts)": (SHOP_LOOSER, 'LATIN = re.compile(r"[a-z0-9-]+")', 'LATIN = re.compile(r"[a-z0-9]+")'),
-    "\"free range\" read as without (q88 parts)": (SHOP_LOOSER, ' and not (\n                at + 1 < len(words) and "range".startswith(words[at + 1])):\n', ":\n"),
-    "a half-typed \"free range\" read as without (q88 parts)": (SHOP_LOOSER, '"range".startswith(words[at + 1])', '"range" == words[at + 1]'),
-    "a word that goes on past \"range\" read as it (q88 parts)": (SHOP_LOOSER, '"range".startswith(words[at + 1])', 'words[at + 1].startswith("ra")'),
+    "\"free range\" read as without (q88 parts)": (SHOP_LOOSER, ' and after != "range" and (food', ' and (food'),
+    'a half-typed "free range" read as it (q88 parts)': (SHOP_LOOSER, 'after != "range"', 'not (after and "range".startswith(after))'),
+    "a word that goes on past \"range\" read as it (q88 parts)": (SHOP_LOOSER, 'after != "range"', 'not after.startswith("range")'),
     "a word ending in \"-free\" unread (q88 parts)": (SHOP_LOOSER, "        elif word.endswith(FREE) and word != FREE:\n", "        elif False:\n"),
     "\"-free\" alone read as without nothing (q88 parts)": (SHOP_LOOSER, "        elif word.endswith(FREE) and word != FREE:\n", "        elif word.endswith(FREE):\n"),
     "an amount of six digits read (q88 parts)": (SHOP_LOOSER, 'AMOUNT = re.compile(r"([0-9]{1,5}', 'AMOUNT = re.compile(r"([0-9]{1,6}'),
@@ -7643,11 +8188,11 @@ MUTATIONS = {
     "the script's table not Python's (q88 parts)": (SEARCH_JS_FOR_LOOSER, '    "en": ["no", "without"]\n', '    "en": ["no"]\n'),
     "a Hebrew \"without\" word unread in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);", "const BEFORE = LOOSER.before.en;"),
     "an English \"without\" word unread in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "const BEFORE = LOOSER.before.he.concat(LOOSER.before.en);", "const BEFORE = LOOSER.before.he;"),
-    "a \"without\" word with nothing after it read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "    if (BEFORE.includes(word) && at + 1 < words.length) {\n", "    if (BEFORE.includes(word)) {\n"),
-    "\"added\" taken for the thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "const thing = LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ? at + 2 : at + 1;", "const thing = at + 1;"),
-    "\"added\" with nothing after it skipped in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "LOOSER.added.includes(words[at + 1]) && at + 2 < words.length ?", "LOOSER.added.includes(words[at + 1]) ?"),
+    "a \"without\" word with nothing after it read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '    if (WITHOUT.includes(word) && at + 1 < words.length && !', '    if (WITHOUT.includes(word) && !'),
+    "\"added\" taken for the thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.added.includes(words[thing]) && follows()) thing += 1;\n', ''),
+    "\"added\" with nothing after it skipped in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, 'LOOSER.added.includes(words[thing]) && follows()', 'LOOSER.added.includes(words[thing])'),
     "a part about a thing not marked in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "{ forms: [[word]], without: true, size: false }", "{ forms: [[word]], without: false, size: false }"),
-    "a second thing never seen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "  return { parts, adds: !second };\n", "  return { parts, adds: true };\n"),
+    "a second thing never seen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '  return { parts, adds: !second, ', '  return { parts, adds: true, '),
     "a word before the thing taken for a second one in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "      since = Math.min(since, thing + 1);\n", "      since = 0;\n"),
     "a second thing looked for after the last \"without\" only in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "      since = Math.min(since, thing + 1);\n", "      since = thing + 1;\n"),
     "a thing with its own \"without\" taken for a second one in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "(things.has(place) ? isSeveral(word) : place >= since && isSecond(word))", "(place >= since && isSecond(word))"),
@@ -7658,16 +8203,16 @@ MUTATIONS = {
     "a comma or a slash in a later word unseen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "  return attached || LOOSER.also.includes(word) || isSeveral(word);\n", "  return attached || LOOSER.also.includes(word);\n"),
     "a comma or a slash in the thing's own word unseen in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "(things.has(place) ? isSeveral(word) : place >= since && isSecond(word))", "(!things.has(place) && place >= since && isSecond(word))"),
     "a comma or a slash before the thing counted in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "(things.has(place) ? isSeveral(word) : place >= since && isSecond(word))", "(isSeveral(word) || (place >= since && isSecond(word)))"),
-    "a second \"without\" word taken for a second thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "word.startsWith(LOOSER.vav) && !BEFORE.includes(word) &&", "word.startsWith(LOOSER.vav) &&"),
-    "\"and a half\" taken for a second thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, " && !BEFORE.includes(word) && word !== LOOSER.half_more;", " && !BEFORE.includes(word);"),
+    "a second \"without\" word taken for a second thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, 'word.startsWith(LOOSER.vav) && !WITHOUT.includes(word) &&', 'word.startsWith(LOOSER.vav) &&'),
+    "\"and a half\" taken for a second thing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, ' && !WITHOUT.includes(word) && word !== LOOSER.half_more;', ' && !WITHOUT.includes(word);'),
     "\"free\" not just after its word read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "ordinaryAt === at - 1 &&", "ordinaryAt !== null &&"),
     "\"free\" after a size read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "ordinaryAt === at - 1 &&", "at > 0 &&"),
-    "\"free\" after a Hebrew word read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, " && /^[a-z0-9-]+$/.test(words[at - 1]) &&", " &&"),
+    "\"free\" after a Hebrew word read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '(food || /^[a-z0-9-]+$/.test(words[at - 1]));', 'true;'),
     "\"free\" after a word with a digit unread in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "/^[a-z0-9-]+$/", "/^[a-z-]+$/"),
     "\"free\" after a word with a hyphen unread in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "/^[a-z0-9-]+$/", "/^[a-z0-9]+$/"),
-    "\"free range\" read as without in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '!(at + 1 < words.length && "range".startsWith(words[at + 1]))', "true"),
-    "a half-typed \"free range\" read as without in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '"range".startsWith(words[at + 1])', '"range" === words[at + 1]'),
-    "a word that goes on past \"range\" read as it in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, '"range".startsWith(words[at + 1])', 'words[at + 1].startsWith("ra")'),
+    "\"free range\" read as without in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, ' && words[at + 1] !== "range" && (food', ' && (food'),
+    'a half-typed "free range" read as it in the script (q88 parts)': (SEARCH_JS_FOR_LOOSER, 'words[at + 1] !== "range"', '!(words[at + 1] && "range".startsWith(words[at + 1]))'),
+    "a word that goes on past \"range\" read as it in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, 'words[at + 1] !== "range"', '!(words[at + 1] ?? "").startsWith("range")'),
     "a word ending in \"-free\" unread in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "    } else if (word.endsWith(FREE) && word !== FREE) {\n", "    } else if (false) {\n"),
     "\"-free\" alone read as without nothing in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "    } else if (word.endsWith(FREE) && word !== FREE) {\n", "    } else if (word.endsWith(FREE)) {\n"),
     "an amount of six digits read in the script (q88 parts)": (SEARCH_JS_FOR_LOOSER, "/^([0-9]{1,5}(?:", "/^([0-9]{1,6}(?:"),
@@ -7720,10 +8265,10 @@ MUTATIONS = {
     "a short form with a point in it unread after digits (q88 without)": (SHOP_LOOSER, "(lamed and run + after in thing.short)", '(lamed and (before == "" or before.isalpha()) and run + after in thing.short)'),
     "a thing after another's short form unread (q88 without)": (SHOP_LOOSER, "        if run in SHORT_LAMED and joined(at + 1):\n", "        if run in thing.short and joined(at + 1):\n"),
     "a thing after a short form with no lamed read (q88 without)": (SHOP_LOOSER, 'for word in row["short"] if word.startswith(WORDS["lamed"]))', 'for word in row["short"])'),
-    "\"free\" in a name unread (q88 without)": (SHOP_LOOSER, "        if run == \"free\" and thing.named(before, False) and after not in WORDS[\"free_otherwise\"]:\n", "        if False:\n"),
-    "\"free\" before the thing read (q88 without)": (SHOP_LOOSER, "        if run == \"free\" and thing.named(before, False) and after not in WORDS[\"free_otherwise\"]:\n", "        if run == \"free\" and thing.named(after, False):\n"),
+    "\"free\" in a name unread (q88 without)": (SHOP_LOOSER, '        if run == "free" and ENGLISH.fullmatch(before) and thing.named(before, False) and (\n                after not in WORDS["free_otherwise"]):\n', '        if False:\n'),
+    "\"free\" before the thing read (q88 without)": (SHOP_LOOSER, '        if run == "free" and ENGLISH.fullmatch(before) and thing.named(before, False) and (\n                after not in WORDS["free_otherwise"]):\n', '        if run == "free" and thing.named(after, False):\n'),
     "\"free\" first in a name read with its last word (q88 without)": (SHOP_LOOSER, 'runs[at - 1] if at else "", _at(', "runs[at - 1], _at("),
-    "\"free range\" and \"free from\" in a name read (q88 without)": (SHOP_LOOSER, " and after not in WORDS[\"free_otherwise\"]:\n", ":\n"),
+    "\"free range\" and \"free from\" in a name read (q88 without)": (SHOP_LOOSER, ' and (\n                after not in WORDS["free_otherwise"]):\n', ':\n'),
     "\"non\" in a name unread (q88 without)": (SHOP_LOOSER, 'SAID = CUT | BEFORE | frozenset(WORDS["said"]["en"])', "SAID = CUT | BEFORE"),
     "a \"without\" word in a name unread (q88 without)": (SHOP_LOOSER, "SAID = CUT | BEFORE | frozenset(", "SAID = frozenset("),
     "a shortened \"without added\" unread (q88 without)": (SHOP_LOOSER, 'CUT = frozenset(WORDS["before"]["he"] + WORDS["said"]["he"])', 'CUT = frozenset(WORDS["before"]["he"])'),
@@ -7774,7 +8319,7 @@ MUTATIONS = {
     "only the four letters of a part taken off for a diet (q88 without)": (SHOP_LOOSER, 'in WORDS["diet_attached"]:', 'in WORDS["attached"]:'),
     "a \"without\" word given near matches (q88 without)": (SHOP_LOOSER, 'NOT_NEAR = BEFORE | frozenset(WORDS["low"])', 'NOT_NEAR = frozenset(WORDS["low"])'),
     "a \"low\" word given near matches (q88 without)": (SHOP_LOOSER, 'NOT_NEAR = BEFORE | frozenset(WORDS["low"]) |', "NOT_NEAR = BEFORE |"),
-    "\"non\" given near matches (q88 without)": (SHOP_LOOSER, "\"non\", \"low\", \"מופחת\"]", "\"low\", \"מופחת\"]"),
+    "\"non\" given near matches (q88 without)": (SHOP_LOOSER, '"non", "low", "מופחת", ', '"low", "מופחת", '),
     "a diet's word given near matches (q88 without)": (SHOP_LOOSER, 'form in NOT_NEAR or _begins(form, DIET) for', 'form in NOT_NEAR for'),
     "a diet's word read whole only (q88 without)": (SHOP_LOOSER, '_begins(form, DIET)', 'form in DIET'),
     "a short form given near matches (q88 without)": (SHOP_LOOSER, '"diet": ["לל", ', '"diet": ['),
@@ -7800,9 +8345,9 @@ MUTATIONS = {
     "a short form with a point in it unread after digits in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "(lamed && thing.short.includes(run + after))", r"(lamed && !/^\p{N}/u.test(before) && thing.short.includes(run + after))"),
     "a thing after another's short form unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "if (SHORT_LAMED.includes(run) &&", "if (thing.short.includes(run) &&"),
     "a thing after a short form with no lamed read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "SHORT.filter((word) => word.startsWith(LOOSER.lamed));", "SHORT;"),
-    "\"free\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "    if (run === \"free\" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;\n", ""),
-    "\"free\" before the thing read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, 'if (run === "free" && named(before, thing, false) && !LOOSER.free_otherwise.includes(after)) return true;', 'if (run === "free" && named(after, thing, false)) return true;'),
-    "\"free range\" and \"free from\" in a name read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, " && !LOOSER.free_otherwise.includes(after)) return true;", ") return true;"),
+    "\"free\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, '    if (run === "free" && /^[a-z]+$/.test(before) && named(before, thing, false) &&\n        !LOOSER.free_otherwise.includes(after)) return true;\n', ''),
+    "\"free\" before the thing read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, '    if (run === "free" && /^[a-z]+$/.test(before) && named(before, thing, false) &&\n        !LOOSER.free_otherwise.includes(after)) return true;\n', '    if (run === "free" && named(after, thing, false)) return true;\n'),
+    "\"free range\" and \"free from\" in a name read in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, ' &&\n        !LOOSER.free_otherwise.includes(after)) return true;', ') return true;'),
     "\"non\" in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = BEFORE.concat(LOOSER.said.he);"),
     "a \"without\" word in a name unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = LOOSER.said.he.concat(LOOSER.said.en);"),
     "a shortened \"without added\" unread in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, "const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);", "const SAID = BEFORE.concat(LOOSER.said.en);"),
@@ -7858,8 +8403,8 @@ MUTATIONS = {
     "a diet's word read whole only in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, 'begins(form, DIET)', 'DIET.includes(form)'),
     # the looser search itself (q88, Task 3): when it runs, which files it reads, its matches, its list, a failure
     "a list shown with no \"without\" searched on (q88 rules)": (SHOP_LOOSER, "    if (found.shown and not things) or all(", "    if all("),
-    "a size alone searched on (q88 rules)": (SHOP_LOOSER, " or all(part.size for part in parts) or not filed:", " or not filed:"),
-    "the manifest read for one-character words (q88 rules)": (SHOP_LOOSER, " for part in parts) or not filed:", " for part in parts):"),
+    "a size alone searched on (q88 rules)": (SHOP_LOOSER, '    if (found.shown and not things) or all(part.size for part in parts):\n', '    if found.shown and not things:\n'),
+    "the manifest read for one-character words (q88 rules)": (SHOP_LOOSER, '    if not filed:                                            # "ללא ג"; but "g free" is a brand, and stands\n        return answer() if WITHOUT.isdisjoint(words) else failed()\n', ''),
     "a search that could show nothing read on (q88 rules)": (SHOP_LOOSER, "    if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add\n        return answer()\n", ""),
     "a list beside a second thing left unjudged (q88 rules)": (SHOP_LOOSER, "    if not found.shown and not parsed.adds: ", "    if not parsed.adds: "),
     "a \"without\" search with a list left as it is (q88 rules)": (SHOP_LOOSER, "(found.shown and not things)", "found.shown"),
@@ -7909,8 +8454,8 @@ MUTATIONS = {
     "a damaged node read as a word nobody has (q88 rules)": (SHOP_LOOSER, "    return manifest if all(_is_node(nodes[start]) for start in starts if start in nodes) else None\n", "    return manifest\n"),
     "a key read twice named twice (q88 rules)": (SHOP_LOOSER, "list(dict.fromkeys(keys))", "keys"),
     "a list shown with no \"without\" searched on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (found.shown.length > 0 && things.length === 0) return answer();\n", ""),
-    "a size alone searched on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();\n", "  if (!hasWordOfTwo(filed)) return answer();\n"),
-    "the manifest read for one-character words in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (parts.every((part) => part.size) || !hasWordOfTwo(filed)) return answer();\n", "  if (parts.every((part) => part.size)) return answer();\n"),
+    "a size alone searched on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, '  if (parts.every((part) => part.size)) return answer();\n', ''),
+    "the manifest read for one-character words in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', ''),
     "a search that could show nothing read on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add\n", ""),
     "a list beside a second thing left unjudged in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "found.shown.length === 0 && !adds", "!adds"),
     "a \"without\" search with a list left as it is in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "found.shown.length > 0 && things.length === 0", "found.shown.length > 0"),
@@ -7934,7 +8479,7 @@ MUTATIONS = {
     "a match not asked whether it is without in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "forms.includes(undefined) || !fits(entry)) continue;", "forms.includes(undefined)) continue;"),
     "a form after the first not tried in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "part.forms.find((form) => holdsWords", "part.forms.slice(0, 1).find((form) => holdsWords"),
     "the last form held taken for the first in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "part.forms.find((form) => holdsWords", "part.forms.slice().reverse().find((form) => holdsWords"),
-    "the matches ranked by the words typed in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "others.push([stepIn(words.join(\" \"), words, entry), entry]);", "others.push([stepIn(typed.join(\" \"), typed, entry), entry]);"),
+    "the matches ranked by the words typed in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "others.push([stepIn(words.join(\" \"), words, entry, askedOf(words, english)), entry]);", "others.push([stepIn(typed.join(\" \"), typed, entry, askedOf(typed, english)), entry]);"),
     "a product's later entry read over its first in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "    for (const entry of part) if (!held.has(entry[0])) held.set(entry[0], entry);\n", "    for (const entry of part) held.set(entry[0], entry);\n"),
     "a looser list never flagged in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "firstOnly && parts.length > 1", "false"),
     "a looser list of one part flagged in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "firstOnly && parts.length > 1", "firstOnly"),
@@ -7987,7 +8532,7 @@ MUTATIONS = {
     "the size's group not first (q88 near)": (SHOP_LOOSER, "(not parts[place].size, len(groups[place]), place)", "(len(groups[place]), place)"),
     "the smallest group not next (q88 near)": (SHOP_LOOSER, "(not parts[place].size, len(groups[place]), place)", "(not parts[place].size, place)"),
     "a tie between groups to the last part (q88 near)": (SHOP_LOOSER, "len(groups[place]), place)", "len(groups[place]), -place)"),
-    "a near group in name order (q88 near)": (SHOP_LOOSER, "_order_key(\" \".join(by), by, item, toks), item", "(item[4], item[0]), item"),
+    "a near group in name order (q88 near)": (SHOP_LOOSER, "_order_key(\" \".join(by), by, item, toks, _asked(by, english))\n", "(item[4], item[0])\n"),
     "eleven near matches (q88 near)": (SHOP_LOOSER, "NEAR = 10 ", "NEAR = 11 "),
     "nine near matches (q88 near)": (SHOP_LOOSER, "NEAR = 10 ", "NEAR = 9 "),
     "the words a near match holds left out (q88 near)": (SHOP_LOOSER, "{item[0]: by for item, by in near}", "{}"),
@@ -7997,7 +8542,7 @@ MUTATIONS = {
     "near matches flagged (q88 near)": (SHOP_LOOSER, "for item, _ in near], False,", "for item, _ in near], True,"),
     "near matches for two parts in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR_PARTS = 3;", "NEAR_PARTS = 2;"),
     "no near match for three parts in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR_PARTS = 3;", "NEAR_PARTS = 4;"),
-    "near matches for a diet in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, " && takesNear(typed)) {", ") {"),
+    "near matches for a diet in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, ' &&\n      takesNear(typed)) {', ') {'),
     "near matches beside a list never read in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, " && todayRead &&", " &&"),
     "near matches after a start's first 50 in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "matched.size === 0 && !firstOnly &&", "matched.size === 0 &&"),
     "near matches in place of the rules' own in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "if (matched.size === 0 && !firstOnly", "if (!firstOnly"),
@@ -8046,7 +8591,7 @@ MUTATIONS = {
     "the first thing's short forms alone refused (q88 near)": (SHOP_LOOSER, "SHORT = frozenset(word for row in WORDS[\"things\"] for", "SHORT = frozenset(word for row in WORDS[\"things\"][:1] for"),
     "a diet's whole words given near matches (q88 near)": (SHOP_LOOSER, " | frozenset(WORDS[\"diet_words\"])", ""),
     "a diet's whole words read as starts (q88 near)": (SHOP_LOOSER, 'form in NOT_NEAR or _begins(form, DIET)', '_begins(form, (*NOT_NEAR, *DIET))'),
-    "the later starts of a diet's words given near matches (q88 near)": (SHOP_LOOSER, ', "כשלפ", "pesach", "ויגנ", "ויגאנ",\n             "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת"],', '],'),
+    "the later starts of a diet's words given near matches (q88 near)": (SHOP_LOOSER, ', "כשלפ", "pesach", "ויגנ", "ויגאנ",\n             "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת", "דייאט", "דייט", "צימחונ", "צימחי"],', '],'),
     "a diet's word half typed given near matches (q88 near)": (SHOP_LOOSER, '_begins(form, DIET)', 'form.startswith(DIET)'),
     "three letters of a diet's word enough (q88 near)": (SHOP_LOOSER, '(len(run) >= START_FROM and', '(len(run) >= 3 and'),
     "four letters of a diet's word too few (q88 near)": (SHOP_LOOSER, '(len(run) >= START_FROM and', '(len(run) > START_FROM and'),
@@ -8096,7 +8641,7 @@ MUTATIONS = {
     'a "without" search not judged taken for one that was (q88 score)': (NAMES_SCORE, '        stands = len(shown) < MAX_SHOWN\n', '        stands = False\n'),
     'a full "without" list taken for the word index\'s own answer (q88 score)': (NAMES_SCORE, '        stands = len(shown) < MAX_SHOWN\n', '        stands = True\n'),
     'a full "without" list\'s products compared by rank (q88 score)': (NAMES_SCORE, '(things or _below_every_added(', '(_below_every_added('),
-    'a miss of the looser step ranked by its title alone (q88 score)': (NAMES_SCORE, '        return order_key(_held(parts, item), item)\n', '        return item[4], item[0]\n'),
+    'a miss of the looser step ranked by its title alone (q88 score)': (NAMES_SCORE, '        return order_key(_held(parts, item), item, typed=text)\n', '        return item[4], item[0]\n'),
     'a second thing not named as the cause (q88 score)': (NAMES_SCORE, '    if not parsed.adds:\n', '    if False:\n'),
     'a held English name shown in row C (q88 score)': (NAMES_SCORE, 'held=frozenset(release.held)', 'held=frozenset()'),
     "a search-only release's English shown in row C (q88 score)": (NAMES_SCORE, 'shown=release.shown', 'shown=True'),
@@ -8110,12 +8655,12 @@ MUTATIONS = {
     "the release's checks before the held-out refusal (q88 score)": (NAMES_MAIN_FOR_SCORE, '    if args.half is None or args.checkout is None:\n        raise Stop("score: give --half', '    if args.release is not None and args.extras is None:\n        raise Stop("score: --release")\n    if args.half is None or args.checkout is None:\n        raise Stop("score: give --half'),
     # the fix wave after the whole-branch review (q88): a thing to avoid gets no near match, what "and" carries in a name,
     # short forms at a name's end, the millilitre, a start's first 50, and the words added to the table
-    'a thing to avoid given near matches (q88 wave)': (SHOP_LOOSER, '            if any(_begins(form, AVOIDED) and not form.startswith(OTHERS) for form in forms):\n                return False\n', ''),
-    'a thing to avoid given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'forms.some(isAvoided) || ', ''),
-    'a thing to avoid read whole only (q88 wave)': (SHOP_LOOSER, '_begins(form, AVOIDED)', 'form in AVOIDED'),
-    'a thing to avoid read whole only in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, AVOIDED)', 'AVOIDED.includes(form)'),
-    'protein and halva refused near matches, as milk is (q88 wave)': (SHOP_LOOSER, ' and not form.startswith(OTHERS) for', ' for'),
-    'protein and halva refused near matches, as milk is in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, ' && !startsWithOne(form, LOOSER.others);', ';'),
+    'a thing to avoid given near matches (q88 wave)': (SHOP_LOOSER, '        if _foods(word, AVOIDED):\n            return False\n', ''),
+    'a thing to avoid given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '    foodsIn(word, AVOIDED).length > 0 || ', '    '),
+    'a thing to avoid read whole only (q88 wave)': (SHOP_LOOSER, '_begins(form, starts)', 'form in starts'),
+    'a thing to avoid read whole only in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, starts)', 'starts.includes(form)'),
+    'protein and halva refused near matches, as milk is (q88 wave)': (SHOP_LOOSER, '(_begins(form, starts) and not form.startswith(OTHERS))', '_begins(form, starts)'),
+    'protein and halva refused near matches, as milk is in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, ' && !startsWithOne(form, LOOSER.others)));', '));'),
     'sesame given near matches (q88 wave)': (SHOP_LOOSER, ', *WORDS["diet_things"])', ',)'),
     'sesame given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '.concat(LOOSER.diet_things);', ';'),
     'the plural "without" words unread (q88 wave)': (SHOP_LOOSER, ' "נטולות", "נטולה", "נטולימ",', ''),
@@ -8158,7 +8703,7 @@ MUTATIONS = {
     'a millilitre read as "without" in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, ' && before !== LOOSER.mem;', ';'),
     'a millilitre opening a short form (q88 wave)': (SHOP_LOOSER, '(lamed and run + after in thing.short)', '(run == WORDS["lamed"] and run + after in thing.short)'),
     'a millilitre opening a short form in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'if (lamed && thing.short.includes(run + after))', 'if (run === LOOSER.lamed && thing.short.includes(run + after))'),
-    '"clean of" and its kind given near matches (q88 wave)': (SHOP_LOOSER, ', "נקי", "נקייה", "נקיות", "נקיימ", "פחות",\n                   "מהדרינ", "בדצ"],', '],'),
+    '"clean of" and its kind given near matches (q88 wave)': (SHOP_LOOSER, ', "נקי", "נקייה", "נקיות", "נקיימ", "פחות",\n                   "מהדרינ", "בדצ", "קיטו"],', '],'),
     "a barcode an object of the script knows given that object's words (q88 wave)": (SEARCH_JS_FOR_LOOSER, '(Object.prototype.hasOwnProperty.call(matched, code) ? matched[code] : words)', '(matched[code] || words)'),
     'a label cut at a bare "without" vouching with a model\'s name (q88 wave)': (SHOP_LOOSER, '    return len(rest[0]) if len(rest) == 1', '    if ends and not rest:\n        return 1\n    return len(rest[0]) if len(rest) == 1'),
     'a label cut at a bare "without" vouching with a model\'s name in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '  return rest.length === 1 && starts', '  if (end !== -1 && rest.length === 0) return 1;\n  return rest.length === 1 && starts'),
@@ -8184,8 +8729,8 @@ MUTATIONS = {
     'a third letter taken off a thing to avoid in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'while (forms.length < 3 &&', 'while (forms.length < 4 &&'),
     'a second letter taken off for a diet (q88 wave)': (SHOP_LOOSER, 'for form in forms[:2]):', 'for form in forms):'),
     'a second letter taken off for a diet in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'forms.slice(0, 2).some(isDiet)', 'forms.some(isDiet)'),
-    'a thing to avoid half typed given near matches (q88 wave)': (SHOP_LOOSER, '_begins(form, AVOIDED)', 'form.startswith(AVOIDED)'),
-    'a thing to avoid half typed given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, AVOIDED)', 'startsWithOne(form, AVOIDED)'),
+    'a thing to avoid half typed given near matches (q88 wave)': (SHOP_LOOSER, '_begins(form, starts)', 'form.startswith(starts)'),
+    'a thing to avoid half typed given near matches in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, 'begins(form, starts)', 'startsWithOne(form, starts)'),
     # The alert the first morning Rami Levy's store copies left out for a RewardType 6 link pass 5 (q92 gifts), and the
     # method page's words on codes 12 and 6 (q92 method)
     'the alert every morning while over the limit (q92 gifts)': (SHOP_HISTORY, '        if before is None or before[0] <= limit:\n', '        if True:\n'),
@@ -8298,13 +8843,22 @@ MUTATIONS = {
     'the list rule without the deals left off (q99 words)': (SHOP_WORDS, 'are shown. A deal on a product that "\n    "fewer than half the stores sell still counts as a deal, but is left off the list. Every', 'are shown. Every'),
     "the list's entry without its half of the stores (q99 words)": (SHOP_PAGES, ' (P6), and at least half the column\'s stores "\n         "with a price file list it that day (P1). ', ' (P6). "\n         "'),
     'N said to be the products listed (q99 words)': (SHOP_PAGES, 'N is every product whose verdict there is "\n         "Deal and that passes the same bar of days, listed or not, "', 'N is every product listed, shown or not, "'),
-    'the note without its second day (q99 words)': (SHOP_PAGES, 'across {day}, or across {few}.', 'across {day}.'),
-    "the note's second day written by hand (q99 words)": (SHOP_PAGES, '    few = _day(FEW_JUDGED_FROM)\n', '    few = "30 December 2026"\n'),
+    'the note without its second day (q99 words)': (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, TWO_SIDED'),
+    "the note's second day written by hand (q99 words)": (SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED', 'sorted({JUDGED_FROM, date(2026, 12, 30), TWO_SIDED'),
     'the old test ended a day late (q99 words)': (SHOP_PAGES, '_day(FEW_JUDGED_FROM - timedelta(days=1))', '_day(FEW_JUDGED_FROM)'),
     # The dbt layer drops S9's test on the number of stores from the code's day (q99: docs/few-stores.md)
     'the old test dropped a day early (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}' - 1) and d.sale_price < d.listed_shown) as judged\n"),
     'the old test dropped a day late (q99 dbt)': (DBT_PRODUCT_DEALS, "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day >= date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n", "        d.day < date '{{ var('judged_from') }}'\n            or ((d.wide or d.day > date '{{ var('few_judged_from') }}') and d.sale_price < d.listed_shown) as judged\n"),
     "the day the old test ends not the code's (q99 dbt)": (DBT_PROJECT, 'few_judged_from: "2026-12-30"', 'few_judged_from: "2026-12-31"'),
+    # product_deals' first and last day judged: a week at a time, for reading past days again (q29)
+    "the first day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", ''),
+    "the last day's setting not read (q29 dbt)": (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", ''),
+    'the first day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day >= date '{{ var('first_judged') }}'\n", "        and d.day > date '{{ var('first_judged') }}'\n"),
+    'the last day left out of the range (q29 dbt)': (DBT_PRODUCT_DEALS, "        and d.day <= date '{{ var('last_judged') }}'\n", "        and d.day < date '{{ var('last_judged') }}'\n"),
+    'the history cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n", "        and h.day between t.day - {{ var('read_days') }} and t.day - 1\n        {%- if var('first_judged') %}\n        and h.day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'the products covered cut at the first day judged (q29 dbt)': (DBT_PRODUCT_DEALS, "    where wide and not hole\n", "    where wide and not hole\n        {%- if var('first_judged') %}\n        and day >= date '{{ var('first_judged') }}'\n        {%- endif %}\n"),
+    'a first day judged by default (q29 dbt)': (DBT_PROJECT, 'first_judged: ""', 'first_judged: "2026-01-01"'),
+    'a last day judged by default (q29 dbt)': (DBT_PROJECT, 'last_judged: ""', 'last_judged: "2026-12-31"'),
     # The weighed alert at under half, not only at none (q83: docs/weighed-prices.md, W6)
     "no alert when a count falls to under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if today.weighed == 0 and found.weighed >= 1:'),
     "exactly half taken for under half (q83 alert)": (SHOP_HISTORY, 'if 2 * today.weighed < found.weighed:', 'if 2 * today.weighed <= found.weighed and found.weighed >= 1:'),
@@ -8325,6 +8879,470 @@ MUTATIONS = {
     "a None handed on as an empty value (q58 scripts)": (
         RUNNER_NONE, '{key: value for key, value in env.items() if value is not None}',
         '{key: value or "" for key, value in env.items()}'),
+    # In an English search the thing itself first (q100: docs/search-order-and-typos.md, change 1)
+    'a Hebrew search takes the step (q100 order)': (SHOP_WORDINDEX, '    return LATIN.search(query) is not None and HEBREW.search(query) is None\n', '    return (LATIN.search(query) is not None) != (HEBREW.search(query) is not None)\n'),
+    'a search that mixes the languages takes the step (q100 order)': (SHOP_WORDINDEX, '    return LATIN.search(query) is not None and HEBREW.search(query) is None\n', '    return LATIN.search(query) is not None\n'),
+    'a search with no letter in it takes the step (q100 order)': (SHOP_WORDINDEX, '    return LATIN.search(query) is not None and HEBREW.search(query) is None\n', '    return HEBREW.search(query) is None\n'),
+    'a joining word does not end the phrase (q100 order)': (SHOP_WORDINDEX, '        if (place and word in JOINING) or word.startswith("("):\n', '        if word.startswith("("):\n'),
+    'a joining word that opens a name ends the phrase (q100 order)': (SHOP_WORDINDEX, '        if (place and word in JOINING) or word.startswith("("):\n', '        if word in JOINING or word.startswith("("):\n'),
+    'a bracket does not end the phrase (q100 order)': (SHOP_WORDINDEX, '        if (place and word in JOINING) or word.startswith("("):\n', '        if place and word in JOINING:\n'),
+    'a comma does not end the phrase (q100 order)': (SHOP_WORDINDEX, '            if word != ",":\n                kept.append(word[:-1])\n            break\n', '            if word != ",":\n                kept.append(word[:-1])\n            continue\n'),
+    "the comma left on the phrase's last word (q100 order)": (SHOP_WORDINDEX, '            if word != ",":\n                kept.append(word[:-1])\n            break\n', '            if word != ",":\n                kept.append(word)\n            break\n'),
+    'a comma inside a word ends the phrase (q100 order)': (SHOP_WORDINDEX, '        if word.endswith(","):\n', '        if "," in word:\n'),
+    'a comma standing alone kept as a word (q100 order)': (SHOP_WORDINDEX, '            if word != ",":\n                kept.append(word[:-1])\n            break\n', '            kept.append(word[:-1])\n            break\n'),
+    "the amounts at a phrase's end kept (q100 order)": (SHOP_WORDINDEX, '    while end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):\n', '    while end and words[end - 1] in PACK:\n'),
+    "the pack words at a phrase's end kept (q100 order)": (SHOP_WORDINDEX, '    while end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):\n', '    while end and AMOUNT.fullmatch(words[end - 1]):\n'),
+    "one word dropped at a phrase's end and no more (q100 order)": (SHOP_WORDINDEX, '    while end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):\n', '    if end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):\n'),
+    'a part of a word read as an amount (q100 order)': (SHOP_WORDINDEX, '    while end and (words[end - 1] in PACK or AMOUNT.fullmatch(words[end - 1])):\n', '    while end and (words[end - 1] in PACK or AMOUNT.match(words[end - 1])):\n'),
+    'a half-typed last word fits (q100 order)': (SHOP_WORDINDEX, '    if before < 0 or " ".join(phrase[before:]) not in asked.ends:\n', '    if before < 0 or (" ".join(phrase[before:]) not in asked.ends and not " ".join(phrase[before:]).startswith(asked.ends[0])):\n'),
+    'the words anywhere in the phrase fit (q100 order)': (SHOP_WORDINDEX, '    if before < 0 or " ".join(phrase[before:]) not in asked.ends:\n', '    if before < 0 or (" ".join(phrase[before:]) not in asked.ends and not set(asked.left) <= set(phrase)):\n'),
+    'the first name that fits taken, not the one with the fewest words before (q100 order)': (SHOP_WORDINDEX, '            return 2, *min(fitting)\n', '            return 2, *fitting[0]\n'),
+    "a chain's name before one with fewer words before (q100 order)": (SHOP_WORDINDEX, '            return 2, *min(fitting)\n', '            return 2, *min(fitting, key=lambda place: (place[1], place[0]))\n'),
+    "a model's name before a chain's in the English step (q100 order)": (SHOP_WORDINDEX, '            return 2, *min(fitting)\n', '            return 2, *min(fitting, key=lambda place: (place[0], -place[1]))\n'),
+    "a model's name before a chain's among names equal to the search (q100 order)": (SHOP_WORDINDEX, '        return 1, 0, int(names.index(query) >= published)\n', '        return 1, 0, int(names.index(query) < published)\n'),
+    'a name equal to the search after the English step (q100 order)': (SHOP_WORDINDEX, '    if query in names:\n', '    if query in names and not (asked and any(_words_before(name, asked) is not None for name in names)):\n'),
+    'the words before left out of the order (q100 order)': (SHOP_WORDINDEX, '    return (*_step(query, words, item, toks, asked), item[4], item[0])\n', '    return (*_step(query, words, item, toks, asked)[::2], item[4], item[0])\n'),
+    'the title alone asked (q100 order)': (SHOP_WORDINDEX, '        places = [(_words_before(name, asked), int(i >= published)) for i, name in enumerate(names)]\n', '        places = [(_words_before(name, asked), int(i >= published)) for i, name in enumerate(names[:1])]\n'),
+    "nothing set aside at a search's end (q100 order)": (SHOP_WORDINDEX, '    left = _trimmed(list(words)) if english else []\n', '    left = list(words) if english else []\n'),
+    'a word set aside not asked for (q100 order)': (SHOP_WORDINDEX, '    return before if all(word in held or f"{word}," in held for word in asked.aside) else None\n', '    return before\n'),
+    'a word set aside asked for as part of a word (q100 order)': (SHOP_WORDINDEX, '    held = name.split(" ")\n', '    held = name\n'),
+    "a word set aside asked for in another of the product's names (q100 order)": (SHOP_WORDINDEX, '        places = [(_words_before(name, asked), int(i >= published)) for i, name in enumerate(names)]\n', '        held = [word for name in names for word in name.split(" ")]\n        alone = _Asked(asked.left, asked.ends, asked.start, [word for word in asked.aside if word not in held])\n        places = [(_words_before(name, alone), int(i >= published)) for i, name in enumerate(names)]\n'),
+    'a word set aside not found before a comma (q100 order)': (SHOP_WORDINDEX, '    return before if all(word in held or f"{word}," in held for word in asked.aside) else None\n', '    return before if all(word in held for word in asked.aside) else None\n'),
+    'a search with nothing left fits every name (q100 order)': (SHOP_WORDINDEX, '    if not left:\n        return None\n', '    if not left:\n        return _Asked([], [""], "", list(words)) if english else None\n'),
+    'a Hebrew search takes the step in the script (q100 order)': (SHOP_SEARCH_JS, '  return /[a-z]/.test(query) && !/[\\u05d0-\\u05ea]/.test(query);\n', '  return /[a-z]/.test(query) !== /[\\u05d0-\\u05ea]/.test(query);\n'),
+    'a search that mixes the languages takes the step in the script (q100 order)': (SHOP_SEARCH_JS, '  return /[a-z]/.test(query) && !/[\\u05d0-\\u05ea]/.test(query);\n', '  return /[a-z]/.test(query);\n'),
+    'a search with no letter in it takes the step in the script (q100 order)': (SHOP_SEARCH_JS, '  return /[a-z]/.test(query) && !/[\\u05d0-\\u05ea]/.test(query);\n', '  return !/[\\u05d0-\\u05ea]/.test(query);\n'),
+    'a joining word does not end the phrase in the script (q100 order)': (SHOP_SEARCH_JS, '    if ((place > 0 && PHRASE.joining.includes(word)) || word.startsWith("(")) break;\n', '    if (word.startsWith("(")) break;\n'),
+    'a joining word that opens a name ends the phrase in the script (q100 order)': (SHOP_SEARCH_JS, '    if ((place > 0 && PHRASE.joining.includes(word)) || word.startsWith("(")) break;\n', '    if (PHRASE.joining.includes(word) || word.startsWith("(")) break;\n'),
+    'a bracket does not end the phrase in the script (q100 order)': (SHOP_SEARCH_JS, '    if ((place > 0 && PHRASE.joining.includes(word)) || word.startsWith("(")) break;\n', '    if (place > 0 && PHRASE.joining.includes(word)) break;\n'),
+    'a comma does not end the phrase in the script (q100 order)': (SHOP_SEARCH_JS, '      if (word !== ",") kept.push(word.slice(0, -1));\n      break;\n', '      if (word !== ",") kept.push(word.slice(0, -1));\n      continue;\n'),
+    "the comma left on the phrase's last word in the script (q100 order)": (SHOP_SEARCH_JS, '      if (word !== ",") kept.push(word.slice(0, -1));\n      break;\n', '      if (word !== ",") kept.push(word);\n      break;\n'),
+    'a comma inside a word ends the phrase in the script (q100 order)': (SHOP_SEARCH_JS, '    if (word.endsWith(",")) {\n', '    if (word.includes(",")) {\n'),
+    'a comma standing alone kept as a word in the script (q100 order)': (SHOP_SEARCH_JS, '      if (word !== ",") kept.push(word.slice(0, -1));\n      break;\n', '      kept.push(word.slice(0, -1));\n      break;\n'),
+    "the amounts at a phrase's end kept in the script (q100 order)": (SHOP_SEARCH_JS, '  while (end > 0 && (PHRASE.pack.includes(words[end - 1]) || AMOUNT.test(words[end - 1]))) end -= 1;\n', '  while (end > 0 && PHRASE.pack.includes(words[end - 1])) end -= 1;\n'),
+    "the pack words at a phrase's end kept in the script (q100 order)": (SHOP_SEARCH_JS, '  while (end > 0 && (PHRASE.pack.includes(words[end - 1]) || AMOUNT.test(words[end - 1]))) end -= 1;\n', '  while (end > 0 && AMOUNT.test(words[end - 1])) end -= 1;\n'),
+    "one word dropped at a phrase's end and no more in the script (q100 order)": (SHOP_SEARCH_JS, '  while (end > 0 && (PHRASE.pack.includes(words[end - 1]) || AMOUNT.test(words[end - 1]))) end -= 1;\n', '  if (end > 0 && (PHRASE.pack.includes(words[end - 1]) || AMOUNT.test(words[end - 1]))) end -= 1;\n'),
+    'a part of a word read as an amount in the script (q100 order)': (SHOP_SEARCH_JS, 'const AMOUNT = /^[0-9.,/%x*-]+[a-z]*$/;', 'const AMOUNT = /^[0-9.,/%x*-]+[a-z]*/;'),
+    'a half-typed last word fits in the script (q100 order)': (SHOP_SEARCH_JS, '  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;\n', '  if (before < 0 || (!ends.includes(phrase.slice(before).join(" ")) && !phrase.slice(before).join(" ").startsWith(ends[0]))) return null;\n'),
+    'the words anywhere in the phrase fit in the script (q100 order)': (SHOP_SEARCH_JS, '  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;\n', '  if (before < 0 || (!ends.includes(phrase.slice(before).join(" ")) && !left.every((word) => phrase.includes(word)))) return null;\n'),
+    'the first name that fits taken, not the one with the fewest words before in the script (q100 order)': (SHOP_SEARCH_JS, '\n      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);\n', ';\n'),
+    "a chain's name before one with fewer words before in the script (q100 order)": (SHOP_SEARCH_JS, '\n      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);\n', '\n      .sort((a, b) => a[1] - b[1] || a[0] - b[0]);\n'),
+    "a model's name before a chain's in the English step in the script (q100 order)": (SHOP_SEARCH_JS, '\n      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);\n', '\n      .sort((a, b) => a[0] - b[0] || b[1] - a[1]);\n'),
+    "a model's name before a chain's among names equal to the search in the script (q100 order)": (SHOP_SEARCH_JS, 'return [1, 0, equal >= published ? 1 : 0];\n', 'return [1, 0, equal < published ? 1 : 0];\n'),
+    'a name equal to the search after the English step in the script (q100 order)': (SHOP_SEARCH_JS, '  if (equal !== -1) return', '  if (equal !== -1 && (asked === null || names.every((name) => wordsBefore(name, asked) === null))) return'),
+    'the words before left out of the order in the script (q100 order)': (SHOP_SEARCH_JS, 'a[0] - b[0] || a[1] - b[1] || a[2] - b[2] ||\n', 'a[0] - b[0] || a[2] - b[2] ||\n'),
+    'the title alone asked in the script (q100 order)': (SHOP_SEARCH_JS, '    const fitting = names.map((name, i) => [wordsBefore(name, asked), i >= published ? 1 : 0])\n', '    const fitting = names.slice(0, 1).map((name, i) => [wordsBefore(name, asked), i >= published ? 1 : 0])\n'),
+    "nothing set aside at a search's end in the script (q100 order)": (SHOP_SEARCH_JS, '  const left = english ? trimmed(words) : [];\n', '  const left = english ? words : [];\n'),
+    'a word set aside not asked for in the script (q100 order)': (SHOP_SEARCH_JS, '  return aside.every((word) => held.includes(word) || held.includes(word + ",")) ? before : null;\n', '  return before;\n'),
+    'a word set aside asked for as part of a word in the script (q100 order)': (SHOP_SEARCH_JS, '  const held = name.split(" ");\n', '  const held = name;\n'),
+    "a word set aside asked for in another of the product's names in the script (q100 order)": (SHOP_SEARCH_JS, '    const fitting = names.map((name, i) => [wordsBefore(name, asked), i >= published ? 1 : 0])\n', '    const alone = { ...asked, aside: asked.aside.filter((word) => !names.join(" ").split(" ").includes(word)) };\n    const fitting = names.map((name, i) => [wordsBefore(name, alone), i >= published ? 1 : 0])\n'),
+    'a word set aside not found before a comma in the script (q100 order)': (SHOP_SEARCH_JS, '  return aside.every((word) => held.includes(word) || held.includes(word + ",")) ? before : null;\n', '  return aside.every((word) => held.includes(word)) ? before : null;\n'),
+    'a search with nothing left fits every name in the script (q100 order)': (SHOP_SEARCH_JS, '  if (left.length === 0) return null;\n', '  if (left.length === 0) return english ? { left, ends: [""], start: "", aside: words } : null;\n'),
+    'the search as typed not normalised (q100 order)': (SHOP_WORDINDEX, 'in_english(wanted if typed is None else normalize(typed))', 'in_english(wanted if typed is None else typed)'),
+    "any script's digit read in an amount (q100 order)": (SHOP_WORDINDEX, 'AMOUNT = re.compile(r"[0-9.,', 'AMOUNT = re.compile(r"[\\d.,'),
+    '"and" a joining word (q100 order)': (SHOP_WORDINDEX, '"without", "no"],\n', '"without", "no", "and"],\n'),
+    "a big word's files in the old order (q100 order)": (SHOP_WORDINDEX, '    asked = _asked([prefix], in_english(prefix))\n', '    asked = None\n'),
+    "a joining word missing from the script's table (q100 order)": (SHOP_SEARCH_JS, '"on", "by", "without", "no"],\n  "pack"', '"on", "without", "no"],\n  "pack"'),
+    "the word step's list in the old order in the script (q100 order)": (SHOP_SEARCH_JS, '  const asked = askedOf(words, inEnglish(wanted));\n', '  const asked = null;\n'),
+    'a looser list in the old order (q100 order)': (SHOP_LOOSER, '        asked = _asked(matched[code], english)\n', '        asked = None\n'),
+    'a looser list asked by the words matched (q100 order)': (SHOP_LOOSER, '        asked = _asked(matched[code], english)\n', '        asked = _asked(matched[code], in_english(" ".join(matched[code])))\n'),
+    'a near list in the old order (q100 order)': (SHOP_LOOSER, 'toks, _asked(by, english))\n', 'toks, None)\n'),
+    'a near list asked by the words matched (q100 order)': (SHOP_LOOSER, 'toks, _asked(by, english))\n', 'toks, _asked(by, in_english(" ".join(by))))\n'),
+    'a looser list in the old order in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, 'others.push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);', 'others.push([stepIn(words.join(" "), words, entry, null), entry]);'),
+    'a looser list asked by the words matched in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, 'others.push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);', 'others.push([stepIn(words.join(" "), words, entry, askedOf(words, inEnglish(words.join(" ")))), entry]);'),
+    'a near list in the old order in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, 'groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);', 'groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry, null), entry]);'),
+    'a near list asked by the words matched in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, 'groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);', 'groups[forms.indexOf(undefined)].push([stepIn(words.join(" "), words, entry, askedOf(words, inEnglish(words.join(" ")))), entry]);'),
+    'a miss ranked by the words matched, not the search as typed (q100 order)': (NAMES_SCORE, '        return order_key(_held(parts, item), item, typed=text)\n', '        return order_key(_held(parts, item), item)\n'),
+    'a plural does not count (q100 order)': (SHOP_WORDINDEX, '    if before < 0 or " ".join(phrase[before:]) not in asked.ends:\n', '    if before < 0 or " ".join(phrase[before:]) != asked.ends[0]:\n'),
+    'a plural in "es" does not count (q100 order)': (SHOP_WORDINDEX, '    if text.endswith(ES):\n        ends.append(f"{text}es")\n', ''),
+    'any longer word that starts with the word counts (q100 order)': (SHOP_WORDINDEX, '    if before < 0 or " ".join(phrase[before:]) not in asked.ends:\n', '    if before < 0 or (" ".join(phrase[before:]) not in asked.ends and not re.fullmatch(re.escape(asked.ends[0]) + "[a-z]*", " ".join(phrase[before:]))):\n'),
+    'a plural counts for a word before the last (q100 order)': (SHOP_WORDINDEX, '    if asked.start not in name:          # a main phrase is a run of the name\'s words: most names need no more\n        return None\n    phrase = main_phrase(name)\n    before = len(phrase) - len(asked.left)\n    if before < 0 or " ".join(phrase[before:]) not in asked.ends:\n', '    phrase = main_phrase(name)\n    before = len(phrase) - len(asked.left)\n    if before < 0 or (" ".join(phrase[before:]) not in asked.ends and any(held not in (word, f"{word}s", f"{word}es")\n                                  for held, word in zip(phrase[before:], asked.left))):\n'),
+    "today's own list in the old order (q100 order)": (SHOP_WORDINDEX, '    asked = _asked(words, in_english(query))\n', '    asked = None\n'),
+    '"/" no mark of an amount (q100 order)': (SHOP_WORDINDEX, 'AMOUNT = re.compile(r"[0-9.,/%x*-]', 'AMOUNT = re.compile(r"[0-9.,%x*-]'),
+    '"*" no mark of an amount (q100 order)': (SHOP_WORDINDEX, 'AMOUNT = re.compile(r"[0-9.,/%x*-]', 'AMOUNT = re.compile(r"[0-9.,/%x-]'),
+    '"-" no mark of an amount (q100 order)': (SHOP_WORDINDEX, 'AMOUNT = re.compile(r"[0-9.,/%x*-]', 'AMOUNT = re.compile(r"[0-9.,/%x*]'),
+    '"," no mark of an amount (q100 order)': (SHOP_WORDINDEX, 'AMOUNT = re.compile(r"[0-9.,/%x*-]', 'AMOUNT = re.compile(r"[0-9./%x*-]'),
+    'a plural does not count in the script (q100 order)': (SHOP_SEARCH_JS, '  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;\n', '  if (before < 0 || phrase.slice(before).join(" ") !== ends[0]) return null;\n'),
+    'a plural in "es" does not count in the script (q100 order)': (SHOP_SEARCH_JS, '  if (PHRASE.es.some((ending) => text.endsWith(ending))) ends.push(text + "es");\n', ''),
+    'any longer word that starts with the word counts in the script (q100 order)': (SHOP_SEARCH_JS, '  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;\n', '  if (before < 0 || (!ends.includes(phrase.slice(before).join(" ")) && !(phrase.slice(before).join(" ").startsWith(ends[0]) && /^[a-z]*$/.test(phrase.slice(before).join(" ").slice(ends[0].length))))) return null;\n'),
+    'a plural counts for a word before the last in the script (q100 order)': (SHOP_SEARCH_JS, '  if (!name.includes(start)) return null;   // a main phrase is a run of the name\'s words: most names need no more\n  const phrase = mainPhrase(name);\n  const before = phrase.length - left.length;\n  if (before < 0 || !ends.includes(phrase.slice(before).join(" "))) return null;\n', '  const phrase = mainPhrase(name);\n  const before = phrase.length - left.length;\n  if (before < 0 || (!ends.includes(phrase.slice(before).join(" ")) && !left.every((word, i) => [word, word + "s", word + "es"].includes(phrase[before + i])))) return null;\n'),
+    "today's own list in the old order in the script (q100 order)": (SHOP_SEARCH_JS, 'ranked(wanted, words, asked, today.map(asWordEntry))', 'ranked(wanted, words, null, today.map(asWordEntry))'),
+    '"/" no mark of an amount in the script (q100 order)': (SHOP_SEARCH_JS, 'const AMOUNT = /^[0-9.,/%x*-]', 'const AMOUNT = /^[0-9.,%x*-]'),
+    '"*" no mark of an amount in the script (q100 order)': (SHOP_SEARCH_JS, 'const AMOUNT = /^[0-9.,/%x*-]', 'const AMOUNT = /^[0-9.,/%x-]'),
+    '"-" no mark of an amount in the script (q100 order)': (SHOP_SEARCH_JS, 'const AMOUNT = /^[0-9.,/%x*-]', 'const AMOUNT = /^[0-9.,/%x*]'),
+    '"," no mark of an amount in the script (q100 order)': (SHOP_SEARCH_JS, 'const AMOUNT = /^[0-9.,/%x*-]', 'const AMOUNT = /^[0-9./%x*-]'),
+    'a word in "ies" gets no "y" form (q100 order)': (SHOP_WORDINDEX, '    found |= {_y_form(token): None for token in found}\n', ''),
+    'a word as short as "pies" gets a "y" form (q100 order)': (SHOP_WORDINDEX, 'IES = re.compile("[a-z]{2,}ies")', 'IES = re.compile("[a-z]{1,}ies")'),
+    'the "ies" form no plural in the English step (q100 order)': (SHOP_WORDINDEX, '        ends.append(f"{start}ies")\n', ''),
+    'the quick test asks for the whole text (q100 order)': (SHOP_WORDINDEX, '    if asked.start not in name: ', '    if asked.ends[0] not in name: '),
+    'a word in "ies" gets no "y" form in the script (q100 order)': (SHOP_SEARCH_JS, '  for (const token of Array.from(found)) found.add(yForm(token));\n', ''),
+    'a word as short as "pies" gets a "y" form in the script (q100 order)': (SHOP_SEARCH_JS, 'const IES = /^[a-z]{2,}ies$/;', 'const IES = /^[a-z]{1,}ies$/;'),
+    'the "ies" form no plural in the English step in the script (q100 order)': (SHOP_SEARCH_JS, '  if (inIes) ends.push(start + "ies");\n', ''),
+    'the quick test asks for the whole text in the script (q100 order)': (SHOP_SEARCH_JS, '  if (!name.includes(start)) return null;', '  if (!name.includes(ends[0])) return null;'),
+    '"es" counts after any word (q100 order)': (SHOP_WORDINDEX, '    if text.endswith(ES):\n        ends.append(f"{text}es")\n', '    ends.append(f"{text}es")\n'),
+    'a character that is no letter a to z counts before "ies" (q100 order)': (SHOP_WORDINDEX, 'IES = re.compile("[a-z]{2,}ies")', 'IES = re.compile(r"[^\\W_]{2,}ies")'),
+    'a plural typed takes a singular (q100 order)': (SHOP_WORDINDEX, '    ends = [text, f"{text}s"]\n', '    ends = [text, f"{text}s", text.removesuffix("s")]\n'),
+    'near matches without the "y" forms (q100 order)': (SHOP_LOOSER, '        whole = {token for name in toks for token in name}\n', '        whole = {token for name, held_ in zip(item[4:], toks) for token in held_ if token in name}\n'),
+    '"es" counts after any word in the script (q100 order)': (SHOP_SEARCH_JS, '  if (PHRASE.es.some((ending) => text.endsWith(ending))) ends.push(text + "es");\n', '  ends.push(text + "es");\n'),
+    'a character that is no letter a to z counts before "ies" in the script (q100 order)': (SHOP_SEARCH_JS, 'const IES = /^[a-z]{2,}ies$/;', 'const IES = /^[\\p{L}\\p{N}]{2,}ies$/u;'),
+    'a plural typed takes a singular in the script (q100 order)': (SHOP_SEARCH_JS, '  const ends = [text, text + "s"];\n', '  const ends = [text, text + "s", text.replace(/s$/, "")];\n'),
+    'near matches without the "y" forms in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, '    const tokens = new Set(entry.slice(4).flatMap(tokensOf));\n', '    const tokens = new Set(entry.slice(4).flatMap((name) => tokensOf(name).filter((token) => name.includes(token))));\n'),
+    # A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
+    "a deal of two sides read as the price of one (q101 rule)": (
+        SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a deal of two sides read as the price of one, in the golden (q101 golden)": (
+        ITEMS_FOR_SHOP_GOLDEN, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+    "a condition held only when it names the same product (q101 rule)": (
+        SHOP_ITEMS, 'structs = [_struct(slug, link, listed, more) for link in shown]',
+        'structs = [_struct(slug, link, listed, more if any(\n'
+        '        other["kind"] is None for other in by_promotion[link["promotion_id"]]) else frozenset()) for link in shown]'),
+    "the all-zero code taken for a product (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE reward_type = '0'\n"),
+    "a condition under 1 taken as one (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 0'),
+    "a condition that asks for exactly 1 let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 1'),
+    "a condition whose quantity does not read let by (q101 rule)": (
+        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1',
+        '(asked := number(quantity)) is not None and asked >= 1'),
+    "a condition under a chain's own code never seen (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE gs1 AND reward_type = '0' AND ltrim(code, '0') <> ''\n"),
+    "a priced link taken for a condition (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE ltrim(code, '0') <> ''\n"),
+    "a condition at one store type held at every other (q101 rule)": (
+        SHOP_ITEMS, '(link["column"], link["promotion_id"]) in more', 'link["promotion_id"] in {pair[1] for pair in more}'),
+    "a two-sided deal at some stores read as the price of one (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]',
+        '    if link["wide"] and link["kind"] is not None and (link["column"]'),
+    "a condition counted only when half the stores write it (q101 rule)": (
+        SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
+        "    WHERE reward_type = '0' AND wide AND ltrim(code, '0') <> ''\n"),
+    "a two-sided deal off sale with its price (q101 rule)": (
+        SHOP_ITEMS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal off sale moves the forecasts (q101 rule)": (
+        ITEMS_FOR_TWO_SIDED_FORECASTS, '        if link["wide"] and link["kind"] is not None:\n',
+        '        if link["wide"] and link["kind"] is not None and (link["column"], link["promotion_id"]) not in more:\n'),
+    "a two-sided deal's kind dropped with its price (q101 rule)": (
+        SHOP_ITEMS, '"kind": link["kind"],\n',
+        '"kind": None if (link["column"], link["promotion_id"]) in more else link["kind"],\n'),
+    "the condition side's own item given the reason (q101 rule)": (
+        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]', '    if (link["column"]'),
+    "a two-sided deal left valid (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'high=None, valid=False, why=', 'high=None, why='),
+    "a two-sided deal's price kept (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, low'),
+    "a two-sided deal's range kept (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'price=None, low=None, high=None, valid=False', 'price=None, valid=False'),
+    "a two-sided deal's quantity dropped with its price (q101 rule)": (
+        DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, buy=_ONE, price=None, low'),
+    "a percent off that asks for two read as the price of one (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if False:'),
+    "a percent off that asks for one not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and asked is not None and asked >= 1:'),
+    "a weighed percent off held to one kilogram (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:', 'if asked is not None and asked > 1:'),
+    "a percent off whose quantity does not read not read (q101 rule)": (
+        SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
+        'if per == "unit" and (asked is None or asked > 1):'),
+    "P4 without a deal of two sides (q101 words)": (
+        SHOP_PAGES, 'A deal on a further item (\\"the second at "\n     "half price\\", \\"3 + 1 free\\") is not the price of '
+        'one, so its price is not read. Every', 'Every'),
+    "the note without a deal of two sides (q101 words)": (
+        SHOP_PAGES, '            f"From {unread}, a sale that needs a second item (\\"the second at half price\\", \\"3 + 1 '
+        'free\\") is no "\n            f"longer read as the price of one. Charts', '            f"Charts'),
+    "the note without the old prices still in the charts (q101 words)": (
+        SHOP_PAGES, ' Charts may show such prices from earlier days until {read_until}. "\n', ' "\n'),
+    "a second item's price said to leave the charts a day early (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS - 2)'),
+    "a second item's price said to stay a day longer (q101 words)": (
+        SHOP_PAGES, 'timedelta(days=READ_DAYS - 1)', 'timedelta(days=READ_DAYS)'),
+    "the last day a second item's price can be shown written by hand (q101 words)": (
+        SHOP_PAGES, '_day(TWO_SIDED_UNREAD_FROM + timedelta(days=READ_DAYS - 1))', '"29 March 2027"'),
+    "one day named twice in the note (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})',
+        'sorted([JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM])'),
+    "N said to be like for like across the day a second item's price is not read (q101 words)": (
+        SHOP_PAGES, 'sorted({JUDGED_FROM, FEW_JUDGED_FROM, TWO_SIDED_UNREAD_FROM})', 'sorted({JUDGED_FROM, FEW_JUDGED_FROM})'),
+    "the first day of a deal of two sides written by hand (q101 words)": (
+        SHOP_PAGES, '    unread = _day(TWO_SIDED_UNREAD_FROM)\n', '    unread = "30 December 2026"\n'),
+    "the first day of a deal of two sides moved alone (q101 words)": (
+        VERDICT_FOR_SHOP_PAGES, 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 30)', 'TWO_SIDED_UNREAD_FROM = date(2026, 12, 31)'),
+    # What a "without" search rules out besides its first thing, "free" after a Hebrew word, and fish in the singular
+    # (q104): each rule in Python, then in the script
+    '"free" after a Hebrew word in a name read (q104 without)': (SHOP_LOOSER, ' and ENGLISH.fullmatch(before)', ''),
+    '"free" after a Hebrew word in a name read in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' && /^[a-z]+$/.test(before)', ''),
+    '"free" after a number in a name read (q104 without)': (SHOP_LOOSER, 'ENGLISH = re.compile(r"[a-z]+")', 'ENGLISH = re.compile(r"[a-z0-9]+")'),
+    '"free" after a number in a name read in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '/^[a-z]+$/', '/^[a-z0-9]+$/'),
+    'a list judged by its first thing alone (q104 without)': (SHOP_LOOSER, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parts if part.without]\n'),
+    'a list judged by its first thing alone in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  const { parts, adds, things } = partsOf(typed);\n', '  const { parts, adds } = partsOf(typed);\n  const things = parts.filter((part) => part.without).map((part) => part.forms[0][0]);\n'),
+    'the word after "or" let through (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[at - 1]] if at else []'),
+    'the word after "or" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', 'at > 0 ? [row[at - 1]] : []'),
+    'the word before "or" let through (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[after]]'),
+    'the word before "or" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', '[row[after]]'),
+    'the last word taken for one before the first (q104 without)': (SHOP_LOOSER, '[row[at - 1], row[after]] if at else [row[after]]', '[row[at - 1], row[after]]'),
+    'the last word taken for one before the first in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'at > 0 ? [row[at - 1], row[after]] : [row[after]]', '[row.at(at - 1), row[after]]'),
+    '"or" read as "and" (q104 without)': (SHOP_LOOSER, '3 if piece in EITHER else 2', '2'),
+    '"or" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'EITHER.includes(piece) ? 3 : 2', '2'),
+    '"and" read as "or" (q104 without)': (SHOP_LOOSER, '3 if piece in EITHER else 2', '3'),
+    '"and" read as "or" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'EITHER.includes(piece) ? 3 : 2', '3'),
+    'a word with a "without" of its own ruled out twice (q104 without)': (SHOP_LOOSER, ' if how == 3 and not its_own]', ' if how == 3]'),
+    'a word with a "without" of its own ruled out twice in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '.filter(([, itsOwn]) => !itsOwn)', ''),
+    '"added" after "or" taken for the thing (q104 without)': (SHOP_LOOSER, 'after = at + 1 if word in WORDS["added"] and at + 1 < len(row) else at', 'after = at'),
+    '"added" after "or" taken for the thing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'const after = LOOSER.added.includes(word) && at + 1 < row.length ? at + 1 : at;', 'const after = at;'),
+    '"added" after "or" with nothing after it skipped (q104 without)': (SHOP_LOOSER, 'word in WORDS["added"] and at + 1 < len(row) else', 'word in WORDS["added"] else'),
+    '"added" after "or" with nothing after it skipped in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.added.includes(word) && at + 1 < row.length ?', 'LOOSER.added.includes(word) ?'),
+    'a food after "and" let through (q104 without)': (SHOP_LOOSER, '        if own or listed:', '        if own:'),
+    'a food after "and" let through in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'own || listed)', 'own)'),
+    'a food nothing joins to the thing ruled out (q104 without)': (SHOP_LOOSER, '        if own or listed:', '        if True:'),
+    'a food nothing joins to the thing ruled out in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (own || listed) found', 'if (true) found'),
+    "a food in the thing's own word let through (q104 without)": (SHOP_LOOSER, '        if own or listed:', '        if listed:'),
+    "a food in the thing's own word let through in the script (q104 without)": (SEARCH_JS_FOR_LOOSER, 'own || listed)', 'listed)'),
+    'two things, each with its "without", read as a list (q104 without)': (SHOP_LOOSER, '        if how and not (own and (at == 0 or row[at - 1][1])):\n', '        if how:\n'),
+    'two things, each with its "without", read as a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (how === 0 || (own && (at === 0 || row[at - 1][1]))) return;\n', '    if (how === 0) return;\n'),
+    'a joining word before the first word joining it to the last (q104 without)': (SHOP_LOOSER, '(at == 0 or row[at - 1][1])', 'row[at - 1][1]'),
+    'a joining word before the first word joining it to the last in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(at === 0 || row[at - 1][1])', 'row.at(at - 1)[1]'),
+    'a word with its "without" before the joining word never listed (q104 without)': (SHOP_LOOSER, 'not (own and (at == 0 or row[at - 1][1]))', 'not own'),
+    'a word with its "without" before the joining word never listed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(own && (at === 0 || row[at - 1][1]))', 'own'),
+    '"and" attached to a word joining nothing (q104 without)': (SHOP_LOOSER, '        joined = max(joined, 2 * _attached(words[place]))\n', ''),
+    '"and" attached to a word joining nothing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (isAttached(word)) joined = Math.max(joined, 2);\n', ''),
+    'a comma or a slash joining nothing (q104 without)': (SHOP_LOOSER, '                joined = max(joined, 1 if piece in WORDS["pauses"] else 2)\n', '                pass\n'),
+    'a comma or a slash joining nothing in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '        joined = Math.max(joined, LOOSER.pauses.includes(piece) ? 1 : 2);\n', ''),
+    'a lone vav taken for a word (q104 without)': (SHOP_LOOSER, ' or piece == WORDS["vav"]\n', '\n'),
+    'a lone vav taken for a word in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' || piece === LOOSER.vav ||\n', ' ||\n'),
+    'a second "without" with nothing after it shown a list (q104 without)': (SHOP_LOOSER, '\n                              or (piece in WITHOUT and not _in_name(words, place))):', '):'),
+    'a second "without" with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, ' ||\n          (WITHOUT.includes(piece) && !inName(words, place)))) {', ')) {'),
+    'a thing named by its "without" read as a joining word (q104 without)': (SHOP_LOOSER, '            elif not own and (piece', '            elif (piece'),
+    'a thing named by its "without" read as a joining word in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '} else if (!own && (LOOSER.also', '} else if ((LOOSER.also'),
+    "two things in a thing's word read as one (q104 without)": (SHOP_LOOSER, 'list(filter(None, MARK.split(thing))) or [thing]]', '[thing]]'),
+    "two things in a thing's word read as one in the script (q104 without)": (SEARCH_JS_FOR_LOOSER, '(parts.length > 0 ? parts : [thing])', '[thing]'),
+    'a thing of a mark alone lost (q104 without)': (SHOP_LOOSER, 'list(filter(None, MARK.split(thing))) or [thing]]', 'filter(None, MARK.split(thing))]'),
+    'a thing of a mark alone lost in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '(parts.length > 0 ? parts : [thing])', 'parts'),
+    'what stands before the first "without" read as its list (q104 without)': (SHOP_LOOSER, 'range(max(since - 1, 0), len(words))', 'range(len(words))'),
+    'what stands before the first "without" read as its list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '    if (place < since - 1) return;\n', ''),
+    'a joining word with nothing after it shown a list (q104 without)': (SHOP_LOOSER, 'row[-1] if not joined else ("", False, joined)', 'row[-1]'),
+    'a joining word with nothing after it shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'joined === 0 ? end : ["", false, joined];', 'end;'),
+    'a second thing half typed shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if own and several:\n'),
+    'a second thing half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'own && several'),
+    'a second thing half typed after its own "without" shown a list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if how:\n'),
+    'a second thing half typed after its own "without" shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'how > 0'),
+    'the first thing half typed emptying the list (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if how or own:\n'),
+    'the first thing half typed emptying the list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'how > 0 || (own && several)', 'how > 0 || own'),
+    'a last word nothing joins read as half typed (q104 without)': (SHOP_LOOSER, '    if how or (own and several):\n', '    if True:\n'),
+    'a last word nothing joins read as half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (how > 0 || (own && several)) {', 'if (true) {'),
+    '"and" left on a word half typed (q104 without)': (SHOP_LOOSER, '    if len(runs) == 1 and _attached(word):\n        typed = typed[1:]\n', ''),
+    '"and" left on a word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (runs.length === 1 && isAttached(word)) typed = typed.slice(1);\n', ''),
+    'a letter taken off a word after its vav and a hyphen (q104 without)': (SHOP_LOOSER, 'if len(runs) == 1 and _attached(word):', 'if _attached(word):'),
+    'a letter taken off a word after its vav and a hyphen in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (runs.length === 1 && isAttached(word))', 'if (isAttached(word))'),
+    '"added" half typed shown a list (q104 without)': (SHOP_LOOSER, 'in WORDS["added"] + (WORDS["inside"] if inside else [])):', 'in (WORDS["inside"] if inside else [])):'),
+    '"added" half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.added.concat(inside ? LOOSER.inside : [])', '(inside ? LOOSER.inside : [])'),
+    'a thing ruled out twice over (q104 without)': (SHOP_LOOSER, '    return tuple(dict.fromkeys(found))\n', '    return tuple(found)\n'),
+    'a thing ruled out twice over in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  return Array.from(new Set(found));\n', '  return found;\n'),
+    'fish in the singular given near matches (q104 without)': (SHOP_LOOSER, 'form in WHOLE\n            or (', '('),
+    'fish in the singular given near matches in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'WHOLE.includes(form) ||\n    (', '('),
+    'fish found at the start of cereals (q104 without)': (SHOP_LOOSER, 'form in WHOLE\n', 'form.startswith(WHOLE)\n'),
+    'fish found at the start of cereals in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'WHOLE.includes(form) ||\n', 'startsWithOne(form, WHOLE) ||\n'),
+    'a label without cereals read as without fish (q104 without)': (SHOP_LOOSER, '    if word in WORDS["things_whole"]:\n', '    if False:\n'),
+    'a label without cereals read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.things_whole.includes(word)) {\n', '  if (false) {\n'),
+    'a label cut at "without fi" read as without fish (q104 without)': (SHOP_LOOSER, 'return run in self.starts and not last', 'return run in self.starts'),
+    'a label cut at "without fi" read as without fish in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'if (whole) return starts.includes(run) && !last;', 'if (whole) return starts.includes(run);'),
+    'a joining word half typed shown a list (q104 without)': (SHOP_LOOSER, '[*WITHOUT, *(WORDS["also"] if beside else [])]', 'WITHOUT'),
+    'a joining word half typed shown a list in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.concat(before?.[1] ? LOOSER.also : [])', 'WITHOUT'),
+    'a letter further on read as a joining word half typed (q104 without)': (SHOP_LOOSER, '[*WITHOUT, *(WORDS["also"] if beside else [])]', '[*WITHOUT, *WORDS["also"]]'),
+    'a letter further on read as a joining word half typed in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.concat(before?.[1] ? LOOSER.also : [])', 'WITHOUT.concat(LOOSER.also)'),
+    "a miss judged by the search's first thing alone (q104 without)": (NAMES_SCORE, '    things = parsed.things\n', '    things = [part.forms[0][0] for part in parsed.parts if part.without]\n'),
+    '"nor" read as "and" (q104 without)': (SHOP_LOOSER, 'frozenset(WORDS["also"]) - {"and"}', 'frozenset(WORDS["also"]) - {"and", "nor"}'),
+    '"nor" read as "and" in the script (q104 without)': (SEARCH_JS_FOR_LOOSER, 'also.filter((word) => word !== "and")', 'also.filter((word) => word !== "and" && word !== "nor")'),
+    # The other ways a search says "without": "free" after a Hebrew food, "there is no", butter and three foods more after
+    # "and", and foods as some labels misspell them (q102): each rule in Python, then in the script, whose table one entry
+    # above breaks
+    '"free" after a Hebrew food unread (q102 words)': (SHOP_LOOSER, '(food or LATIN.fullmatch(', '(LATIN.fullmatch('),
+    '"free" after a Hebrew food unread in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '(food || /^[a-z0-9-]+$/', '(/^[a-z0-9-]+$/'),
+    'butter before "free" let through (q102 words)': (SHOP_LOOSER, '_foods(words[at - 1], LISTED) != []', '_foods(words[at - 1], AVOIDED) != []'),
+    'butter before "free" let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'foodsIn(words[at - 1], LISTED)', 'foodsIn(words[at - 1], AVOIDED)'),
+    'a second "without" half typed shown a list (q102 words)': (SHOP_LOOSER, '[*WITHOUT, *(WORDS["also"] if beside else [])]', '(WORDS["also"] if beside else [])'),
+    'a second "without" half typed shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.concat(before?.[1] ? LOOSER.also : [])', '(before?.[1] ? LOOSER.also : [])'),
+    'a second "without" half typed held back only right after the thing (q102 words)': (SHOP_LOOSER, '[*WITHOUT, *(WORDS["also"] if beside else [])]', '([*WITHOUT, *WORDS["also"]] if beside else [])'),
+    'a second "without" half typed held back only right after the thing in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.concat(before?.[1] ? LOOSER.also : [])', '(before?.[1] ? WITHOUT.concat(LOOSER.also) : [])'),
+    'a second "without" held back from its second letter only (q102 words)': (SHOP_LOOSER, 'any(word.startswith(row[-1][0]) for word in [*WITHOUT', 'any(word.startswith(row[-1][0]) and row[-1][0] not in "wn" for word in [*WITHOUT'),
+    'a second "without" held back from its second letter only in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '.some((word) => word.startsWith(end[0]))) {', '.some((word) => word.startsWith(end[0]) && !"wn".includes(end[0]))) {'),
+    'a litre read as a "without" half typed (q102 words)': (SHOP_LOOSER, '    if ordinary and row and', '    if row and'),
+    'a litre read as a "without" half typed in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (ordinary && end &&', '  if (end &&'),
+    'a brand\'s "In" at the end read as a "without" half typed (q102 words)': (SHOP_LOOSER, ' and not _in_name(words, len(words) - 1):', ':'),
+    'a brand\'s "In" at the end read as a "without" half typed in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, ' && !inName(words, words.length - 1) &&\n', ' &&\n'),
+    '"fre" after a food left to the brand (q102 words)': (SHOP_LOOSER, '        return food and after == ""\n', '        return False\n'),
+    '"fre" after a food left to the brand in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'return food && at === words.length - 1;', 'return false;'),
+    '"fre" after any word read as "free" (q102 words)': (SHOP_LOOSER, '        return food and after == ""\n', '        return after == ""\n'),
+    '"fre" after any word read as "free" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'return food && at === words.length - 1;', 'return at === words.length - 1;'),
+    '"fre" with a word after it read as "free" (q102 words)': (SHOP_LOOSER, '        return food and after == ""\n', '        return food\n'),
+    '"fre" with a word after it read as "free" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'return food && at === words.length - 1;', 'return food;'),
+    'butter cookies before a comma and "gluten free" ruled out (q102 words)': (SHOP_LOOSER, 'wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])', 'wanted = False'),
+    'butter cookies before a comma and "gluten free" ruled out in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2)', 'const wanted = false'),
+    'butter before "and" and "gluten free" let through (q102 words)': (SHOP_LOOSER, 'wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])', 'wanted = at < first'),
+    'butter before "and" and "gluten free" let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2)', 'const wanted = at < first'),
+    '"and" right before "gluten free" unseen between it and the butter (q102 words)': (SHOP_LOOSER, 'wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])', 'wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first])'),
+    '"and" right before "gluten free" unseen between it and the butter in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2)', 'const wanted = at < first && row.slice(at + 1, first).every(([, , how]) => how < 2)'),
+    'what joins the butter to the word before it taken for what follows it (q102 words)': (SHOP_LOOSER, 'wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1])', 'wanted = at < first and all(how < 2 for _, _, how in row[at:first + 1])'),
+    'what joins the butter to the word before it taken for what follows it in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const wanted = at < first && row.slice(at + 1, first + 1).every(([, , how]) => how < 2)', 'const wanted = at < first && row.slice(at, first + 1).every(([, , how]) => how < 2)'),
+    '"and" attached to the "free" word read as a comma (q102 words)': (SHOP_LOOSER, 'joined = max(joined, 2 * _attached(', 'joined = max(joined, 1 * _attached('),
+    '"and" attached to the "free" word read as a comma in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'if (isAttached(word)) joined = Math.max(joined, 2);', 'if (isAttached(word)) joined = Math.max(joined, 1);'),
+    '"butter & gluten free" read as a pause (q102 words)': (SHOP_LOOSER, '1 if piece in WORDS["pauses"] else 2', '1'),
+    '"butter & gluten free" read as a pause in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.pauses.includes(piece) ? 1 : 2', '1'),
+    'a comma before "gluten free" read as "and" (q102 words)': (SHOP_LOOSER, '1 if piece in WORDS["pauses"] else 2', '2'),
+    'a comma before "gluten free" read as "and" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.pauses.includes(piece) ? 1 : 2', '2'),
+    '"butter free," with its mark glued on let through (q102 words)': (SHOP_LOOSER, ' or row[at + 1][0] == "free")', ')'),
+    '"butter free," with its mark glued on let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, ' && row[at + 1][0] !== "free";', ';'),
+    '"butter-free," with its mark glued on let through (q102 words)': (SHOP_LOOSER, 'word.endswith(FREE) or row[at + 1]', 'row[at + 1]'),
+    '"butter-free," with its mark glued on let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '!word.endsWith(FREE) && row[at + 1]', 'row[at + 1]'),
+    'a second "without" half typed after a glued mark shown a list (q102 words)': (SHOP_LOOSER, 'word.startswith(row[-1][0]) for word in [*WITHOUT', 'word.startswith(words[-1]) for word in [*WITHOUT'),
+    'a second "without" half typed after a glued mark shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '.some((word) => word.startsWith(end[0]))) {', '.some((word) => word.startsWith(words[words.length - 1]))) {'),
+    'almonds before a comma and "gluten free" let through (q102 words)': (SHOP_LOOSER, 'AVOIDED if wanted else LISTED)', '() if wanted else LISTED)'),
+    'almonds before a comma and "gluten free" let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'wanted ? AVOIDED : LISTED', 'wanted ? [] : LISTED'),
+    'a "without" search of one letter left unjudged (q102 words)': (SHOP_LOOSER, '        return answer() if WITHOUT.isdisjoint(words) else failed()\n', '        return answer()\n'),
+    'a "without" search of one letter left unjudged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', '  if (!hasWordOfTwo(filed)) return answer();\n'),
+    'a brand of one letter and "free" judged (q102 words)': (SHOP_LOOSER, '        return answer() if WITHOUT.isdisjoint(words) else failed()\n', '        return failed()\n'),
+    'a brand of one letter and "free" judged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', '  if (!hasWordOfTwo(filed)) return failed();\n'),
+    'a "without" search of one letter and a size left unjudged (q102 words)': (SHOP_LOOSER, '    if picked is None:\n        return failed()\n', '    if picked is None:\n        return answer()\n'),
+    'a "without" search of one letter and a size left unjudged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (picked === null) return failed();\n', '  if (picked === null) return answer();\n'),
+    'a "without" search given near matches (q102 words)': (SHOP_LOOSER, 'not first_only and not things and today_read', 'not first_only and today_read'),
+    'a "without" search given near matches in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '!firstOnly && things.length === 0 && todayRead', '!firstOnly && todayRead'),
+    '"there is no" unread (q102 words)': (SHOP_LOOSER, 'WITHOUT = BEFORE | frozenset(WORDS["there_is_no"])', 'WITHOUT = BEFORE'),
+    '"there is no" unread in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const WITHOUT = BEFORE.concat(LOOSER.there_is_no);', 'const WITHOUT = BEFORE;'),
+    '"there is no" with a vav in front unread (q102 words)': (SHOP_LOOSER, '"there_is_no": ["אינ", "ואינ"]', '"there_is_no": ["אינ"]'),
+    '"there is no" in a name taken for "without" (q102 words)': (SHOP_LOOSER, 'SAID = CUT | BEFORE | frozenset(', 'SAID = CUT | WITHOUT | frozenset('),
+    '"there is no" in a name taken for "without" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const SAID = BEFORE.concat(LOOSER.said.he, LOOSER.said.en);', 'const SAID = WITHOUT.concat(LOOSER.said.he, LOOSER.said.en);'),
+    'a brand\'s "In" read as "there is no" (q102 words)': (SHOP_LOOSER, ' and not _in_name(words, at):', ':'),
+    'a brand\'s "In" read as "there is no" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, ' && !inName(words, at)) {', ') {'),
+    '"Klik In" and "built in" read as "there is no" (q102 words)': (SHOP_LOOSER, '"named_in": ["אול אינ", "קליק אינ", "בילד אינ"]', '"named_in": ["אול אינ"]'),
+    'a brand\'s "In" at the end taken for a second "without" (q102 words)': (SHOP_LOOSER, 'piece in WITHOUT and not _in_name(words, place)', 'piece in WITHOUT'),
+    'a brand\'s "In" at the end taken for a second "without" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.includes(piece) && !inName(words, place)', 'WITHOUT.includes(piece)'),
+    'a second "there is no" with nothing after it shown a list (q102 words)': (SHOP_LOOSER, 'piece in WITHOUT and not _in_name(', 'piece in BEFORE and not _in_name('),
+    'a second "there is no" with nothing after it shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'WITHOUT.includes(piece) && !inName(', 'BEFORE.includes(piece) && !inName('),
+    '"in it" taken for the thing (q102 words)': (SHOP_LOOSER, '    if words[at] in WORDS["there_is_no"] and words[thing] in WORDS["inside"] and thing + 1 < len(words):\n        thing += 1\n', ''),
+    '"in it" taken for the thing in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (LOOSER.there_is_no.includes(words[at]) && LOOSER.inside.includes(words[thing]) && follows()) thing += 1;\n', ''),
+    '"in it" with nothing after it skipped (q102 words)': (SHOP_LOOSER, 'words[thing] in WORDS["inside"] and thing + 1 < len(words):', 'words[thing] in WORDS["inside"]:'),
+    '"in it" with nothing after it skipped in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.inside.includes(words[thing]) && follows()', 'LOOSER.inside.includes(words[thing])'),
+    '"in it" skipped after any "without" (q102 words)': (SHOP_LOOSER, 'words[at] in WORDS["there_is_no"] and words[thing] in', 'words[thing] in'),
+    '"in it" skipped after any "without" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.there_is_no.includes(words[at]) && LOOSER.inside', 'LOOSER.inside'),
+    'the way to "in it" shown a list (q102 words)': (SHOP_LOOSER, 'WORDS["added"] + (WORDS["inside"] if inside else [])', 'WORDS["added"]'),
+    'the way to "in it" shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LOOSER.added.concat(inside ? LOOSER.inside : [])', 'LOOSER.added'),
+    'the way to "in it" seen after any "without" (q102 words)': (SHOP_LOOSER, 'own and "".join(words[-2:-1]) in WORDS["there_is_no"])', 'own)'),
+    'the way to "in it" seen after any "without" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'own && LOOSER.there_is_no.includes(words[words.length - 2])', 'own'),
+    'the way to "in it" seen after a brand\'s "In" (q102 words)': (SHOP_LOOSER, 'own and "".join(words[-2:-1]) in WORDS["there_is_no"])', '"".join(words[-2:-1]) in WORDS["there_is_no"])'),
+    'the way to "in it" seen after a brand\'s "In" in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'own && LOOSER.there_is_no.includes(words[words.length - 2])', 'LOOSER.there_is_no.includes(words[words.length - 2])'),
+    'butter after "and" let through (q102 words)': (SHOP_LOOSER, 'LISTED = (*AVOIDED, *WORDS["second_things"])', 'LISTED = AVOIDED'),
+    'butter after "and" let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const LISTED = AVOIDED.concat(LOOSER.second_things);', 'const LISTED = AVOIDED;'),
+    'butter refused near matches (q102 words)': (SHOP_LOOSER, '        if _foods(word, AVOIDED):\n', '        if _foods(word, LISTED):\n'),
+    'butter refused near matches in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'foodsIn(word, AVOIDED).length > 0 || ', 'foodsIn(word, LISTED).length > 0 || '),
+    'butter half typed after "and" shown a list (q102 words)': (SHOP_LOOSER, 'for start in LISTED + WHOLE if', 'for start in AVOIDED + WHOLE if'),
+    'butter half typed after "and" shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LISTED.concat(WHOLE).filter(', 'AVOIDED.concat(WHOLE).filter('),
+    'a food known only whole half typed shown a list (q102 words)': (SHOP_LOOSER, 'for start in LISTED + WHOLE if', 'for start in LISTED if'),
+    'a food known only whole half typed shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'LISTED.concat(WHOLE).filter(', 'LISTED.filter('),
+    'butter in Hebrew after "and" let through (q102 words)': (SHOP_LOOSER, '"second_things": ["חמאה", "חמאת", ', '"second_things": ['),
+    'cheese in Hebrew after "and" let through (q102 words)': (SHOP_LOOSER, ' "גבינ", "שמנת"', ' "שמנת"'),
+    'cream in Hebrew after "and" let through (q102 words)': (SHOP_LOOSER, ' "שמנת", "שמנית",', ''),
+    'yogurt in Hebrew after "and" let through (q102 words)': (SHOP_LOOSER, ' "יוגור", "יוגרט",', ''),
+    'butter in English after "and" let through (q102 words)': (SHOP_LOOSER, ' "butter", "chees"', ' "chees"'),
+    'cheese in English after "and" let through (q102 words)': (SHOP_LOOSER, ' "chees",', ''),
+    'cream in English after "and" let through (q102 words)': (SHOP_LOOSER, ' "cream", "yogur",', ' "yogur",'),
+    'yogurt in English after "and" let through (q102 words)': (SHOP_LOOSER, ' "yogur",\n                      "yoghur"]', ']'),
+    'the foods as labels misspell them given near matches (q102 words)': (SHOP_LOOSER, '"sulfite",                           # beside the things above, for `takes_near` and `_things`\n                    "בטנימ", "שמשומ", "שומשמ", "שבולת", "גולטנ", "פאקנ", "כסמינ", "קוקס", "חיטת", "shugar",\n                    "tahina"],', '"sulfite"],'),
+    'lactose as two labels misspell it unread (q102 words)': (SHOP_LOOSER, '"starts": ["לקטוז", "לקטז", "lactose"]', '"starts": ["לקטוז", "lactose"]'),
+    'the misspelled foods read whole alone unread (q102 words)': (SHOP_LOOSER, 'WHOLE = (*WORDS["things_whole"], *WORDS["spelled_whole"])', 'WHOLE = tuple(WORDS["things_whole"])'),
+    'the misspelled foods read whole alone unread in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const WHOLE = LOOSER.things_whole.concat(LOOSER.spelled_whole);', 'const WHOLE = LOOSER.things_whole;'),
+    'pesto refused near matches, as the start of a misspelled pistachio (q102 words)': (SHOP_LOOSER, 'form in WHOLE\n', '_begins(form, WHOLE)\n'),
+    'pesto refused near matches, as the start of a misspelled pistachio in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'WHOLE.includes(form) ||\n', 'begins(form, WHOLE) ||\n'),
+    'a misspelled word of a diet given near matches (q102 words)': (SHOP_LOOSER, ', "דייאט", "דייט", "צימחונ", "צימחי"],', '],'),
+    'keto as two labels misspell it given near matches (q102 words)': (SHOP_LOOSER, ', "קיטו"],', '],'),
+    'a steam iron refused near matches, as the start of a misspelled keto (q102 words)': (SHOP_LOOSER, '"diet": ["לל", ', '"diet": ["קיטו", "לל", '),
+    # Reading past days again, with Airflow (q29): the guard, the days job, Airflow's environment and its tests' Python
+    'a run of any kind let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if run_type != "backfill":\n', '    if False:\n'),
+    "the day taken by UTC's date (q29 days)": (REBUILD_KIND_AND_DAY, 'now.astimezone(ISRAEL).date()', 'now.date()'),
+    'today let through (q29 days)': (REBUILD_KIND_AND_DAY, '    if day >= today:\n', '    if day > today:\n'),
+    "the day judged before the run's kind (q29 days)": (REBUILD_ORDER, '    if run_type != "backfill":\n', '    if run_type != "backfill" and day < now.astimezone(ISRAEL).date():\n'),
+    "Israel's winter time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-2")'),
+    "Israel's summer time all year (q29 days)": (REBUILD_MIDNIGHT, 'ZoneInfo("Asia/Jerusalem")', 'ZoneInfo("Etc/GMT-3")'),
+    "a time with no zone read as this machine's (q29 days)": (REBUILD_NO_ZONE, '    if now.utcoffset() is None:\n', '    if False:\n'),
+    'a run of no kind refused without saying so (q29 days)': (REBUILD_KIND_AND_DAY, "{run_type or 'of no kind'}", '{run_type}'),
+    'the free space asked for a tenth of what a day needs (q29 days)': (REBUILD_ROOM, 'NEEDED = 3_000_000_000', 'NEEDED = 300_000_000'),
+    '3 GB free, to the byte, refused (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if free <= NEEDED:\n'),
+    'a full disk let through (q29 days)': (REBUILD_ROOM, '    if free < NEEDED:\n', '    if False:\n'),
+    'a job file Airflow cannot load (q29 days)': (DAYS_JOB_LOADS, '    fetch >> reads >> clear\n', '    fetch >> reads >> clear >> fetch\n'),
+    '`clear` given a copy into AWS (q29 days)': (DAYS_JOB_STEPS, _DAYS_CLEAR, _DAYS_AWS),
+    'a chain missing (q29 days)': (DAYS_JOB_STEPS, '"carrefour", "yochananof")', '"carrefour")'),
+    "the steps run by whatever Python comes first (q29 days)": (DAYS_JOB_STEPS, 'exec .venv/bin/python -m', 'exec python -m'),
+    'the steps started in the job files\' folder (q29 days)': (DAYS_JOB_STEPS, 'cwd=str(ROOT)', 'cwd=str(ROOT / "dags")'),
+    "the steps without this computer's own settings (q29 days)": (DAYS_JOB_STEPS, 'append_env=True', 'append_env=False'),
+    '`clear` waiting for no one (q29 days)': (DAYS_JOB_ORDER, '    fetch >> reads >> clear\n', '    fetch >> reads\n'),
+    'the chains read before the fetch (q29 days)': (DAYS_JOB_RED_FETCH, '    fetch >> reads >> clear\n', '    reads >> clear\n'),
+    '`PYTHONPATH` of src alone (q29 days)': (DAYS_JOB_CALLS, '"src:offline"', '"src"'),
+    "the run's kind not given as its plain word (q29 days)": (DAYS_JOB_CALLS, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "a chain read for the day after the grid's (q29 days)": (DAYS_JOB_CALLS, '"read --day {{ ds }} --chain "', '"read --day {{ macros.ds_add(ds, 1) }} --chain "'),
+    'a skipped chain holding `clear` (q29 days)': (DAYS_JOB_SKIPPED, ', trigger_rule="none_failed")', ')'),
+    '`clear` run beside a red chain (q29 days)': (DAYS_JOB_RED, 'trigger_rule="none_failed"', 'trigger_rule="all_done"'),
+    "a schedule in Israel's time (q29 days)": (DAYS_JOB_MADE, 'start_date=datetime(2026, 11, 1, tzinfo=timezone.utc)', 'start_date=datetime(2026, 11, 1, tzinfo=__import__("zoneinfo").ZoneInfo("Asia/Jerusalem"))'),
+    'a schedule of weeks (q29 days)': (DAYS_JOB_MADE, 'schedule="@daily"', 'schedule="@weekly"'),
+    'the job made switched on (q29 days)': (DAYS_JOB_MADE, 'is_paused_upon_creation=True', 'is_paused_upon_creation=False'),
+    'every day since the first caught up on (q29 days)': (DAYS_JOB_MADE, 'catchup=False', 'catchup=True'),
+    'two runs at once of a kind other than a backfill (q29 days)': (DAYS_JOB_MADE, 'max_active_runs=1', 'max_active_runs=2'),
+    'a red step tried again by itself (q29 days)': (DAYS_JOB_MADE, 'default_args={"retries": 0}', 'default_args={"retries": 1}'),
+    "the job's first day a day after the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2026, 11, 2,'),
+    "the job's first day a year before the archive's (q29 days)": (DAYS_JOB_FIRST, 'datetime(2026, 11, 1,', 'datetime(2025, 11, 1,'),
+    "the job file importing the project's code (q29 days)": (DAYS_JOB_IMPORTS, 'from airflow.sdk import DAG\n', 'from airflow.sdk import DAG\nfrom basket.chains import SLUGS\n'),
+    "a pin of Airflow's environment left loose (q29 days)": (AIRFLOW_PINS, 'tzdata==', 'tzdata>='),
+    "a pin of Airflow's environment left out (q29 days)": (AIRFLOW_PINS, 'zipp==4.1.2\n', ''),
+    'an Airflow pinned that the header does not ask for (q29 days)': (AIRFLOW_ASKED, '\napache-airflow==3.4.0\n', '\napache-airflow==3.4.1\n'),
+    "a pytest pinned in Airflow's environment that the header does not ask for (q29 days)": (AIRFLOW_ASKED, '\npytest==9.1.1\n', '\npytest==9.1.0\n'),
+    "the pins held to another Airflow's list (q29 days)": (AIRFLOW_ASKED, 'airflow/constraints-3.4.0/', 'airflow/constraints-3.4.1/'),
+    'the cutoff a day short of a month (q29 days)': (AIRFLOW_CUTOFF, 'uploaded before 2026-11-29 (midnight', 'uploaded before 2026-11-30 (midnight'),
+    "the pins of Airflow's environment found by a later cutoff than the file names (q29 days)": (AIRFLOW_INSTALL, '--uploaded-prior-to=2026-11-29T00:00:00Z -c', '--uploaded-prior-to=2026-12-29T00:00:00Z -c'),
+    "Airflow's environment installed unchecked in the file's own words (q29 days)": (AIRFLOW_INSTALL, ' && .venv-airflow/bin/pip check', ''),
+    "a package uploaded after the cutoff taken on CI for Airflow's environment (q29 days)": (CI_FOR_AIRFLOW_INSTALL, ' --uploaded-prior-to=2026-11-29T00:00:00Z', ''),
+    "Airflow's environment built from source packages in the weekly run (q29 days)": (WEEKLY_FOR_AIRFLOW_INSTALL, '.venv-airflow/bin/pip install --no-deps --only-binary=:all:', '.venv-airflow/bin/pip install --no-deps'),
+    'the Airflow tests narrowed on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS.replace("\n", " -k loads\n")),
+    'the Airflow tests let fail on CI (q29 days)': (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    "CI's Airflow job let fail (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + '    continue-on-error: true\n'),
+    "CI's Airflow job run for some pushes alone (q29 days)": (CI_FOR_AIRFLOW_TESTS, _AIRFLOW_JOB, _AIRFLOW_JOB + "    if: github.event_name == 'pull_request'\n"),
+    'Airflow made in the main job too (q29 days)': (CI_FOR_AIRFLOW_TESTS, '      - run: cfn-lint', '      - run: python -m venv .venv-airflow\n      - run: cfn-lint'),
+    'the weekly run without the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, ''),
+    'the weekly Airflow tests let fail, the planted bugs run on (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_TESTS + '        continue-on-error: true\n'),
+    'the weekly planted bugs run before the Airflow tests (q29 days)': (WEEKLY_FOR_AIRFLOW_TESTS, _AIRFLOW_TESTS, _AIRFLOW_SHARE + _AIRFLOW_TESTS),
+    "Airflow's environment not ignored (q29 days)": (GITIGNORE_FOR_AIRFLOW, '\n.venv-airflow\n', '\n'),
+    "Airflow's install read as the project's own (q29 days)": (DEV_PINS_TEST, ' and AIRFLOW_PIP not in line]\n', ']\n'),
+    "any line that names Airflow's folder left out of the pip check (q29 days)": (DEV_PINS_LEFT_OUT, ' and AIRFLOW_PIP not in line]\n', ' and ".venv-airflow/" not in line]\n'),
+    "an unpinned package in the weekly run, on a line that names Airflow's folder (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: pip install left-pad && ls .venv-airflow/bin\n'),
+    "an unpinned package in the weekly run's Airflow environment, by its Python (q29 days)": (WEEKLY_FOR_DEV_PINS, _AIRFLOW_MADE, _AIRFLOW_MADE + '      - run: .venv-airflow/bin/python -m pip install left-pad\n'),
+    "a planted bug's tests run by the wrong Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable\n', '    python = sys.executable\n'),
+    "a test only named after Airflow run by Airflow's Python (q29 days)": (AIRFLOW_OWN_PYTHON, '    return all(test.startswith("tests_airflow/") for test in tests)\n', '    return all("airflow" in test for test in tests)\n'),
+    "a missing Airflow environment found out bug by bug (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if False:\n'),
+    "Airflow's environment asked for when no bug chosen needs it (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if not _airflow_whole():\n'),
+    "a half-made Airflow environment taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if needed and not (ROOT / AIRFLOW_PYTHON).exists():\n'),
+    "an Airflow environment with no pytest taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import airflow"], cwd=ROOT,\n'),
+    "an Airflow environment with no Airflow taken for a whole one (q29 days)": (AIRFLOW_WHOLE, '"import airflow, pytest"], cwd=ROOT,\n', '"import pytest"], cwd=ROOT,\n'),
+    "a missing Airflow environment crashing the check (q29 days)": (AIRFLOW_WHOLE, '        except OSError:  # no such Python\n', '        except ValueError:\n'),
+    "Airflow's folder made in the user's own by the check (q29 days)": (AIRFLOW_OWN_PYTHON, 'env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0\n', 'env=os.environ, capture_output=True).returncode == 0\n'),
+    "the share's line printed before a missing Airflow environment's (q29 days)": (AIRFLOW_WHOLE, '    if needed and not _airflow_whole():\n', '    if share:\n        print(opening)\n    if needed and not _airflow_whole():\n'),
+    'a planted bug aimed at tests of both folders (q29 days)': (BOTH_FOLDERS, 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads"])\n', 'DAYS_JOB_LOADS = ("dags/rebuild_days.py", [_J + "test_the_file_loads", _G + "test_under_3_gb_free_nothing_is_fetched"])\n'),
+    'the page open to the whole network (q29 start)': (START_LISTENS, 'export AIRFLOW__API__HOST=127.0.0.1 ', 'export AIRFLOW__API__HOST=0.0.0.0 '),
+    "the scheduler's port for its logs left open (q29 start)": (START_LISTENS, 'start scheduler --skip-serve-logs;', 'start scheduler;'),
+    'two steps at once (q29 start)': (START_ONE_STEP, 'export AIRFLOW__CORE__PARALLELISM=1 ', 'export AIRFLOW__CORE__PARALLELISM=2 '),
+    'the running step not killed at a stop (q29 start)': (START_STOPS, _KILL_STEPS, ''),
+    "the scheduler stopped before the page's server (q29 start)": (START_STOPS, _STOP_PAGE + _STOP_SCHEDULER, _STOP_SCHEDULER + _STOP_PAGE),
+    'a part of Airflow left running at a stop (q29 start)': (START_STOPS, _STOP_PROCESSOR, ''),
+    "Ctrl+C reaching Airflow's parts themselves (q29 start)": (START_STOPS, 'os.setsid(); ', ''),
+    'a stop asked for told as a failure (q29 start)': (START_STOPS, "trap 'stop; exit 0'", "trap 'stop; exit 1'"),
+    "the page's server waited for as long as a request stays open (q29 start)": (START_STOPS, 'start api-server --worker-timeout 10;', 'start api-server;'),
+    'the step of a scheduler that died left running (q29 start)': (START_DIES, 'pgrep -g "$scheduler"', 'pgrep -P "$scheduler"'),
+    'a command started between the look at a step and its end (q29 start)': (START_DIES, '  kill -STOP "$1" 2>/dev/null || true\n', ''),
+    'a part of Airflow that died not noticed (q29 start)': (START_DIES, 'while alive; do sleep 2; done', 'while :; do sleep 2; done'),
+    "the page's password open to the computer's other accounts (q29 start)": (START_PRIVATE, 'chmod 700 "$AIRFLOW_HOME"', 'chmod 755 "$AIRFLOW_HOME"'),
+    'a second start let through (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if false; then\n'),
+    'a second start on another port let through (q29 start)': (START_TWICE, 'case "$(ps -A -ww -o args=)" in', 'case "" in'),
+    'a port held by a program that never answers taken for a free one (q29 start)': (START_TWICE, 'if [ "$heard" -ne 7 ]; then\n', 'if [ "$heard" -eq 0 ]; then\n'),
+    'a program that never answers waited for without end (q29 start)': (START_TWICE, 'curl -s -m 5 -o', 'curl -s -o'),
+    'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
+    "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
+    "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
     # The look's left-over flaws (q41). The chart: on a phone a mark is hidden with its name, save near today
     "a mark near the first date shown on a phone (q41 chart)": (
         SHOP_CHART, '''early = ' class="near"' if unnamed else ""''', 'early = ""'),
@@ -8478,8 +9496,33 @@ def run_limited(args: list[str], limit: float | None, drain: float = DRAIN_SECON
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 
+AIRFLOW_PYTHON = Path(".venv-airflow", "bin", "python")
+
+
+def _airflow(tests: list[str]) -> bool:
+    """Whether `tests` are Airflow's, all under tests_airflow/ (no planted bug names tests of both folders:
+    tests/test_mutation_targets.py)."""
+    return all(test.startswith("tests_airflow/") for test in tests)
+
+
+def _airflow_whole() -> bool:
+    """Whether Airflow's environment can run its tests: its Python imports airflow and pytest. An install that failed
+    leaves the Python alone, and a run there exits 1, which reads as a test that failed. Airflow makes its home folder as
+    it is imported: here one that is thrown away."""
+    import tempfile  # here, not with the imports at the top: other docs cite the top's line numbers (q73)
+    with tempfile.TemporaryDirectory() as home:
+        try:
+            return subprocess.run([str(ROOT / AIRFLOW_PYTHON), "-c", "import airflow, pytest"], cwd=ROOT,
+                                  env=os.environ | {"AIRFLOW_HOME": home}, capture_output=True).returncode == 0
+        except OSError:  # no such Python
+            return False
+
+
 def _pytest(tests: list[str]) -> list[str]:
-    return [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
+    """The run of `tests`: Airflow's with its own environment's Python, where alone they pass, every other with this
+    one."""
+    python = str(ROOT / AIRFLOW_PYTHON) if _airflow(tests) else sys.executable
+    return [python, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
 
 
 def _doubt(clean: subprocess.CompletedProcess | None, clean_limit: float) -> str | None:
@@ -8540,7 +9583,8 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
 
     The run then opens with one line, the share's count of the mutations chosen. Exit code 2, with one line saying why
     and before anything runs, for a --share given twice, with nothing after it, or not two whole numbers k/N with
-    1 <= k <= N, and for a share that holds none (a job that ran nothing must not pass)."""
+    1 <= k <= N, for a share that holds none (a job that ran nothing must not pass), and for a mutation to be run whose
+    tests need Airflow's environment where there is none, or a half-made one (every such run would read as caught)."""
     try:
         wanted, share = take_share(wanted)
     except BadShare as why:
@@ -8560,8 +9604,15 @@ def main(wanted: list[str], limit: float = TIME_LIMIT, clean_limit: float = CLEA
         if not dealt:
             print(f"Share {k} of {n} holds none of the {len(chosen):,} planted bugs chosen.")
             return 2
-        print(f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs.")
+        opening = f"Share {k} of {n}: {len(dealt):,} of {len(chosen):,} planted bugs."
         chosen = {name: chosen[name] for name in dealt}
+    needed = any(_airflow(tests) for (_, tests), _, _ in chosen.values())
+    if needed and not _airflow_whole():
+        print("No whole .venv-airflow here, which a planted bug's tests need: requirements-airflow.txt says how to make "
+              "it.")
+        return 2
+    if share:
+        print(opening)
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
     originals = {}
     missed = []

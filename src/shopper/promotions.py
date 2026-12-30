@@ -18,7 +18,8 @@ sees only a promotion's own fields, drops coupons as they are read. The kinds: 1
 3 a fixed price, as the texts read at all five chains. S2's second reading: a `RewardType` 0 link has no kind and
 never a price effect, whether or not it carries a `DiscountedPrice` (Rami Levy writes one on the condition side of
 its two-group promotions, Shufersal on nearly every coupon's), so an item is on promotion only through a link of a
-kind.
+kind. It is the promotion's condition ("buy this"), so where it names a product and asks for 1 or more, no link of the
+promotion prices one item alone (q101; `shopper.items`, which reads a promotion's links together, holds that rule).
 
 P5, the conditions the fields give. Minimum spend is the largest `MinPurchaseAmount` above zero over every group of
 the promotion, the item-less groups and the `RewardType` 0 group included, since that is where the files put it

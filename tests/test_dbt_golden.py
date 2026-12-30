@@ -31,6 +31,7 @@ golden's tables with the column dropped from every one, and over a copy with it 
 import json
 import shutil
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -113,8 +114,8 @@ def published(site: Path) -> None:
     - `site-days/2026-04-30.json`: Shufersal Universe's front ("The verdicts", Universe, day 120): 5 deals of the 8
       checked (U12's sale a no deal by S9, q79, in M), the front list's rows U2, U3, U8 and U7 by saving, each with
       the days its reason rests on, U11's deal counted and left off the list (few stores, q99); and the
-      11 promotions on 11 products of the promotions line, Universe's promotions running on day 120 at its three
-      stores (60, 62 to 68 and 70 to 72; 69 at store 81 alone does not count). Shufersal Deal's front: no promotion
+      12 promotions on 12 products of the promotions line, Universe's promotions running on day 120 at its three
+      stores (60, 62 to 68 and 70 to 73; 69 at store 81 alone does not count). Shufersal Deal's front: no promotion
       runs there on day 120 (G1's run of 110 to 116 and G5's promotion 50 of 99 to 106 have ended), so 0 of 0 and 0
       promotions.
       Shufersal Sheli's front as the full golden's 90 days give it ("The verdicts", G3 at Sheli, day 120): 1 deal of
@@ -130,7 +131,7 @@ def published(site: Path) -> None:
     """
     day = day_of(LAST).isoformat()
     publish(site, "site-days", {"day": day, "columns": {
-        "shufersal-universe": front(5, 8, 11, 11, UNIVERSE_SHOWN),
+        "shufersal-universe": front(5, 8, 12, 12, UNIVERSE_SHOWN),
         "shufersal-deal": front(0, 0, 0, 0),
         "shufersal-sheli": front(1, 1, 1, 1, ((G3, "7.90", "10.90", "3.00", 90),))}})
     shufersal = basket_chain("15.10", ("7.60", "7.00", "8.20"), 5)
@@ -210,7 +211,8 @@ def test_product_deals_gives_the_golden_s_ten_rows_at_universe(clean):
     """At Shufersal Universe on 30 April, a row for each product a promotion counts for (U1 to U8, U11 and U12), each
     as the golden works it ("The verdicts", Universe, day 120): today's price, the usual price and the saving, the days
     tracked, priced and on sale, whether it passes the front list's bar, and the verdict. No U9 row (its promotion at
-    store 81 alone, not wide), no U10 row (its 6.50 twice the listed 3.00 or more, not valid). U11 (its promotion
+    store 81 alone, not wide), no U10 row (its 6.50 twice the listed 3.00 or more, not valid) and no U13 row (a deal of
+    two sides, its price not read, so not valid: q101, with no edit of the model). U11 (its promotion
     counts, though store 81 alone lists it, its row not wide) is judged by its price from the golden's first page day
     (q99), a deal; U12 (its sale at its listed 6.50) is no deal by S9 (q79), with no usual price and no saving,
     checked: in M and never in N."""
@@ -242,6 +244,28 @@ def test_store_type_deals_gives_8_checked_and_5_deals_at_universe(clean):
         (8, 5, 1, 1)]
 
 
+def test_a_range_of_days_is_judged_as_the_whole_is(clean, GOLDEN_VARS, tmp_path):
+    """product_deals and store_type_deals run again on a copy of the clean build's database with the first and the last
+    day judged (the vars first_judged and last_judged) at 24 and 28 April: on those days, the clean build's rows, each
+    day judged over the same history before it. On every other day product_deals has no row, and store_type_deals,
+    which has a row for every day of the items reports, counts nothing."""
+    database = tmp_path / clean.database.name
+    shutil.copy(clean.database, database)
+    first, last = date(2026, 4, 24), date(2026, 4, 28)
+    ranged = {**GOLDEN_VARS, "first_judged": first.isoformat(), "last_judged": last.isoformat()}
+    done = run_dbt(["run", "--select", "product_deals", "store_type_deals"], tmp_path / "work", ranged, database)
+    assert done.code == 0, done.output
+    between = f"day between date '{first}' and date '{last}'"
+    for rows in (f"select * from product_deals where {between} order by store_type, day, barcode",
+                 f"select * from store_type_deals where {between} order by store_type, day"):
+        whole = query(clean.database, rows)
+        assert whole != [], rows
+        assert query(database, rows) == whole, rows
+    assert query(database, f"select count(*) from product_deals where not ({between})") == [(0,)]
+    assert query(database, f"select distinct checked, deals, on_sale_every_tracked_day, on_sale_more_than_half "
+                           f"from store_type_deals where not ({between})") == [(0, 0, 0, 0)]
+
+
 def test_basket_prices_gives_the_golden_s_medians(clean):
     """Each chain's G1, G2 and G6 on 30 April ("The basket"): G6 the median over the chain's stores, Shufersal's the
     7.60 of its five stores' 7.00 to 8.20 (Universe's three list no basket item), Carrefour's the 8.30 of its five,
@@ -263,13 +287,13 @@ def test_basket_prices_gives_the_golden_s_medians(clean):
 
 
 def test_promotion_reach_at_universe_on_its_last_day(clean):
-    """Universe's promotions on listed products running on 30 April: 12 (60 and 62 to 72; 61 ended on day 101), 11
+    """Universe's promotions on listed products running on 30 April: 13 (60 and 62 to 73; 61 ended on day 101), 12
     at its three stores, so at most branches (71 on U11, which store 81 alone lists, among them), and 69 at store 81
     alone, at some; none with a restriction or a minimum spend."""
     assert query(clean.database, "select promotions, at_most_branches, at_some_branches, restricted, with_min_spend "
                                  "from promotion_reach "
                                  "where store_type = 'shufersal-universe' and day = date '2026-04-30'") == [
-        (12, 11, 1, 0, 0)]
+        (13, 12, 1, 0, 0)]
 
 
 def test_the_items_tables_weighed_is_the_golden_s_marks(clean):
@@ -575,9 +599,9 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
       with Sheli's figures for G3 (product_deals has a G3 row at Sheli that day, none at Yochananof); Osher Ad's 0 of 0
       and 1 promotion (982), as the model gives.
     - 29 April (new): Sheli's hole; City's, on a day Carrefour has no items table; Deal's 1 of 0 where the model gives 0
-      of 0; Universe's 2 of 3 and 3 promotions as the model gives, but U3's shown usual 9.80.
-    - 28 April (new): Sheli's promotion hole; Universe's 2 of 3 as the model gives, but its promotions 4 where the model
-      gives 3 (listed: it differs by its promotions count alone). 1 May (new): Deal's 1 of 1 and a shown row of G5, on a
+      of 0; Universe's 2 of 3 and 4 promotions as the model gives, but U3's shown usual 9.80.
+    - 28 April (new): Sheli's promotion hole; Universe's 2 of 3 as the model gives, but its promotions 5 where the model
+      gives 4 (listed: it differs by its promotions count alone). 1 May (new): Deal's 1 of 1 and a shown row of G5, on a
       day Shufersal has
       no items table; City's 0 of 0 and 3 promotions, on a day Carrefour has no promotions row.
     The basket day files: 30 April: Rami Levy's G6 median 7.40, G1 lowest 4.90 and G2 highest 2.60, each the one figure
@@ -774,10 +798,10 @@ def plant_bad_rows(tables: Path, site: Path) -> None:
     publish(site, "site-days", {"day": day_of(LAST - 1).isoformat(), "columns": {
         "shufersal-sheli": front(0, 0, None, None), "carrefour-city": front(0, 0, 0, 0),
         "shufersal-deal": front(1, 0, 0, 0),
-        "shufersal-universe": front(2, 3, 3, 3, ((U2, "6.90", "8.90", "2.00", 26),
+        "shufersal-universe": front(2, 3, 4, 4, ((U2, "6.90", "8.90", "2.00", 26),
                                                  (U3, "7.90", "9.80", "2.00", 25)))}})
     publish(site, "site-days", {"day": day_of(LAST - 2).isoformat(), "columns": {
-        "shufersal-sheli": front(0, 0, None, None), "shufersal-universe": front(2, 3, 4, 3)}})
+        "shufersal-sheli": front(0, 0, None, None), "shufersal-universe": front(2, 3, 5, 4)}})
     publish(site, "site-days", {"day": day_of(LAST + 1).isoformat(), "columns": {
         "shufersal-deal": front(1, 1, 0, 0, ((G5, "4.50", "6.00", "1.50", 88),)), "carrefour-city": front(0, 0, 3, 3)}})
     # The basket day files.

@@ -199,6 +199,12 @@ def test_the_rule_constants_are_the_python_s():
     assert found["judged_from"] < found["few_judged_from"]
 
 
+def test_every_day_is_judged_by_default():
+    # product_deals' first and last day judged, both left open
+    found = _project()["vars"]
+    assert (found["first_judged"], found["last_judged"]) == ("", "")
+
+
 def test_the_store_types_are_the_nine():
     assert _project()["vars"]["store_types"] == {column.key: column.slug for column in COLUMNS}
 

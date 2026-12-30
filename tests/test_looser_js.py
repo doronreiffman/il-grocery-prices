@@ -9,10 +9,11 @@ from shopper.looser import WORDS, search
 from shopper.search import SCRIPT, pieces
 from shopper.words import NEVER
 from shopper.wordindex import MANIFEST, Extra, files, node_key
-from test_looser import (BAG_SEARCHES, BAGS, BREAD, FIT_CASES, FULL, FULL_SEARCH, NEAR_CASES, NEAR_FAILS, PANTRY,
-                         PART_CASES, SNACKS, _product, _shelf, _words, asked)
-from test_search_js import (CAPPED, FAILED, FLAGGED, FLAGGED_50, NOTHING_LINE, _late, _listed_codes, _parsed, _row,
-                            _rows, _run, _search, _served)
+from test_looser import (ALL_IN, BAG_SEARCHES, BAGS, BREAD, BUTTER, DRINKS, FIT_CASES, FREE_BRAND, FULL, FULL_SEARCH,
+                         NEAR_CASES, NEAR_FAILS, ONE_LETTER, PANTRY, PART_CASES, PISTACHIO, SNACKS, THING_CASES,
+                         _product, _shelf, _words, asked, parsed)
+from test_search_js import (CAPPED, FAILED, FLAGGED, NOTHING_LINE, _late, _listed_codes, _parsed, _row, _rows, _run,
+                            _search, _served)
 from test_wordindex import _item
 
 
@@ -30,7 +31,13 @@ def test_the_scripts_table_is_the_pythons():
 
 def test_a_searchs_parts():
     found = _run("parts", [_words(search) for search, _, _ in PART_CASES])
-    assert _differ(PART_CASES, found, [{"parts": parts, "adds": adds} for _, parts, adds in PART_CASES]) == []
+    assert _differ(PART_CASES, found, [parsed(search) for search, _, _ in PART_CASES]) == []
+
+
+def test_what_a_product_must_be_without():
+    """The same things in the same order."""
+    found = _run("parts", [_words(search) for search, _ in THING_CASES])
+    assert _differ(THING_CASES, found, [parsed(search) for search, _ in THING_CASES]) == []
 
 
 def test_who_may_say_without():
@@ -99,6 +106,26 @@ def test_a_without_search_that_empties_the_list_says_nothing_found():
         assert _page(SNACKS, typed)["html"] == NOTHING_LINE, typed
 
 
+def test_a_food_named_second_is_not_shown():
+    for shelf, typed in ((DRINKS, "ללא סוכר או שקדים"), (DRINKS, "ללא סוכר או"), (DRINKS, "ללא סוכר ושקדים")):
+        assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
+    assert _listed_codes(_page(DRINKS, "ללא סוכר או סויה")["html"]) == [DRINKS.codes["neither"]]
+    assert _listed_codes(_page(PISTACHIO, "ללא פיסטוק")["html"]) == [PISTACHIO.codes["without"]]
+
+
+def test_the_other_ways_of_saying_without():
+    """"Free" after a Hebrew food, "אין" and butter after "and", as the search box answers them; and the brands."""
+    for shelf, typed, names in ((FREE_BRAND, "בוטנים free", ["without"]), (ALL_IN, "אין בוטנים", ["without"]),
+                                (BUTTER, "ללא סוכר ו חמאה", ["neither"])):
+        html = _page(shelf, typed)["html"]
+        assert _listed_codes(html) == [shelf.codes[name] for name in names], typed
+        assert _lines(html) == [CAUTION], typed
+    for typed in ("חלב free", "גבינה free", "egg free r", "gluten free with", "חלב fre"):
+        assert _page(FREE_BRAND, typed)["html"] == NOTHING_LINE, typed
+    html = _page(ALL_IN, "אול אין בוטנים")["html"]
+    assert _listed_codes(html) == [ALL_IN.codes["peanut"]] and _lines(html) == []
+
+
 def test_a_kept_product_shows_the_english_its_word_entry_holds():
     """50 in today's list, for which the word index is not read: only the looser step's files hold the English."""
     html = _page(FULL, FULL_SEARCH)["html"]
@@ -152,16 +179,23 @@ NOODLES_AND_SUGAR = _shelf({
 NOODLES_WITH_SUGAR = _shelf({f"both {number}": _product(f"Noodles sugar {number}") for number in range(60)}, 2000)
 
 
+FREEZERS = _shelf({
+    **{f"plain {number}": _product(f"Freezer plain {number}") for number in range(60)},
+    **{f"sugar {number}": _product(f"Freezer and sugar {number}") for number in range(5)},          # among the first 50
+}, 2000)
+
+
 def test_a_without_list_ends_with_the_caution():
     """Whichever step the list came from: today's products that fit, others too, or, when no part of the search has a
-    file to read, today's list as it was. After any other line; never under an empty list, or a search that names
-    nothing to be without."""
+    file to read, today's that fit by the names today shows. After any other line; never under an empty list, or a
+    search that names nothing to be without."""
     for shelf, typed, lines in ((SNACKS, "ללא גלוטן", []), (BREAD, "לחם בלי גלוטן", []), (FULL, FULL_SEARCH, [CAPPED]),
-                                (NOODLES_AND_SUGAR, "no s", [FLAGGED]), (NOODLES_WITH_SUGAR, "no s", [FLAGGED_50])):
+                                (ONE_LETTER, "ללא ח", []), (FREEZERS, "s free", [FLAGGED])):     # a brand of one letter
         html = _page(shelf, typed)["html"]
         assert html.endswith("</ul>" + "".join([*lines, CAUTION])) and _lines(html) == [*lines, CAUTION], typed
     for shelf, typed in ((SNACKS, "ללא בוטנים"), (SNACKS, "ללא גלוטן ובוטנים"), (NOODLES_AND_SUGAR, "no sug"),
-                         (NOODLES_WITH_SUGAR, "no sug")):                   # judged, though of more than 50
+                         (NOODLES_WITH_SUGAR, "no sug"),                    # judged, though of more than 50,
+                         (NOODLES_AND_SUGAR, "no s"), (NOODLES_WITH_SUGAR, "no s")):           # or of one letter
         assert _page(shelf, typed)["html"] == NOTHING_LINE, typed
     for shelf, typed in ((SNACKS, "חטיף קוקוס"), (SNACKS, "gluten"), (BREAD, "לחם")):
         html = _page(shelf, typed)["html"]

@@ -48,8 +48,8 @@ The misses. Every search whose product is not among the first 10, with its cause
 the 50. In row A, because today's list was full (50 products, none of them it), or because today's search does not find
 it. In every other row (`_cause`), worked with that row's own names, the first of these that is so:
   - dropped: the search says "without" (`shopper.looser.parse`), and the product does not fit it: by its word entry it
-    is not without each thing named (`fits_without`), or it was in today's list and went. This comes first, whatever
-    else stands in its way, since such a search is not to show it;
+    is not without each thing the search rules out (`Parsed.things`), or it was in today's list and went. This comes
+    first, whatever else stands in its way, since such a search is not to show it;
   - nothing added: a "without" search that names a second thing (`Parsed.adds`) shows what fits of the word index's own
     answer and no more. The product fits and holds every part, but lacks a word as typed, so that answer never had it,
     however full the list. The same is said last, of one that holds each word too, when the list has room;
@@ -61,8 +61,9 @@ it. In every other row (`_cause`), worked with that row's own names, the first o
     list of near matches comes here;
   - 50 better matches fill the list: it holds 50, and the product ranks below every one the search added to today's
     products, which are kept whatever their rank. The order is `shopper.wordindex.order_key`'s, by the words typed or,
-    when the looser step ran, by those each product holds of the parts. A full "without" list needs no comparing: what
-    fits of the word index's own answer comes first, whatever its rank, and with 50 there is no room for another;
+    when the looser step ran, by those each product holds of the parts, the search as typed telling whether it is an
+    English one. A full "without" list needs no comparing: what fits of the word index's own answer comes first,
+    whatever its rank, and with 50 there is no room for another;
   - no word file read holds it: a search of one-character words reads none; a part-typed start keeps only its first 50
     by that start alone, so a search of several words can rank a product it never read above the ones it shows. (Of a
     "without" search over such a start, the word index may have read it, and cut it before what does not fit went.)
@@ -345,12 +346,13 @@ def _held(parts: Sequence[Part], item: list) -> str | None:
     return None if None in forms else " ".join(word for form in forms for word in form)
 
 
-def _below_every_added(parts: Sequence[Part], shown: list[str], known: set[str], code: str, word_entry) -> bool:
-    """Whether the product ranks, by the words each holds of the parts, below every product the search added to
-    today's (`known`); False when it added none."""
+def _below_every_added(text: str, parts: Sequence[Part], shown: list[str], known: set[str], code: str,
+                       word_entry) -> bool:
+    """Whether the product ranks, by the words each holds of the search's parts, below every product the search `text`
+    added to today's (`known`); False when it added none."""
     def place(found: str) -> tuple:
         item = word_entry(found)
-        return order_key(_held(parts, item), item)
+        return order_key(_held(parts, item), item, typed=text)
 
     added = [place(found) for found in shown if found not in known]
     return bool(added) and place(code) > max(added)
@@ -360,7 +362,7 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
     """Why a row other than A does not show the product among the 50 (the module's docstring, "The misses")."""
     words, item, known = normalize(text).split(" "), word_entry(code), {found[0] for found in today}
     parsed, typed = parse(words), [Part(((word,),)) for word in words]
-    things = [part.forms[0][0] for part in parsed.parts if part.without]
+    things = parsed.things
     if things and (code in known or not all(fits_without(item, thing) for thing in things)):
         return 'dropped: a "without" search it does not fit'
     if not parsed.adds and _held(parsed.parts, item) is not None and _held(typed, item) is None:
@@ -375,7 +377,7 @@ def _cause(text: str, shown: list[str], today: list[list], code: str, word_entry
     parts = typed if stands else parsed.parts       # what the list asks of a product
     if _held(parts, item) is None:
         return "a word starts no token of it"
-    if len(shown) >= MAX_SHOWN and (things or _below_every_added(parts, shown, known, code, word_entry)):
+    if len(shown) >= MAX_SHOWN and (things or _below_every_added(text, parts, shown, known, code, word_entry)):
         return "50 better matches"
     if not parsed.adds:
         return NOTHING_ADDED

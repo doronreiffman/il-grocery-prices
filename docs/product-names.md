@@ -47,7 +47,7 @@ A failure even if everything else works: a model's name shown as the chain's, or
 | 9 | The English name may add the kind of product from general knowledge ("Old Spice deodorant"), marked as written by AI. | Owner, 2026-11-23 |
 | 10 | Kind (category) is dropped as a field. | Owner, 2026-11-23 |
 | 11 | Search keeps today's pieces and lookup unchanged, with a word index beside them: a whole word keeps its full list, a part-typed start its first 50. Its files keep fixed names, as today's pieces do. | Owner, 2026-11-23 |
-| 12 | Every product today's search shows stays among the 50 shown, ranked by best match in section 5's seven steps. | Owner, 2026-11-23 |
+| 12 | Every product today's search shows stays among the 50 shown, ranked by best match in the steps of section 5. | Owner, 2026-11-23 |
 | 13 | Scoring: a frozen held-out half; today's search and a word index with no model as baselines; misses and cost printed; size as agreement, not truth. | Owner, 2026-11-18 |
 | 14 | No hand-written test searches. Source 2: 300 products, written once in Cursor by Grok 4.7. | Owner, 2026-11-23 |
 | 15 | The score: the product searched for is in the first 10 results. | Owner, 2026-11-23 |
@@ -158,7 +158,7 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 **The word index** adds the products that search misses.
 
 - *Names filed:* the published names, the model's names, and the registry's size in Latin letters, never shown: "80g" and "80ml" both, since the registry does not tell them apart, and from 1,000 also "1.5kg" and "1.5l". Counts are not filed.
-- *Tokens:* each space-separated word of a normalised name, and each run of letters and digits inside one: "דאו.דריי" gives itself, "דאו" and "דריי".
+- *Tokens:* each space-separated word of a normalised name, and each run of letters and digits inside one: "דאו.דריי" gives itself, "דאו" and "דריי". Since 28 December 2026 a word in "ies" gives its "y" form too, so "strawberry" finds "Strawberries" ([search-order-and-typos.md](search-order-and-typos.md)).
 - *A match:* every search word starts some token of the product, in any of its names. A one-character word filters and never picks a file. When that finds nothing, or the search asks for something "without" an ingredient, the page goes on to a looser search over the same files ([looser-search.md](looser-search.md)).
 - *Files:* every start of two or more characters of a token is a node. A node whose products fit `PIECE_MAX` (150,000 bytes, `src/shopper/search.py:45`) is one file, a leaf. A bigger node has a child for each next character. If it is a whole token of some product ("שוקולד", "milk") it also keeps every product, in parts, in the order a search of that word shows; if only the start of longer tokens ("שוקו"), its first 50.
 - *Lookup:* a manifest lists every node, its product count, its parts and whether it is a whole token. Each search word of two or more characters walks it to a leaf, or to the big node where the word ends. The script reads the leaf with the fewest products; with no leaf, the whole-token node with the fewest; else the part-typed start with the fewest. A one-word search reads a big node's parts until it has enough; a several-word search reads them all.
@@ -168,12 +168,15 @@ Decided by the owner on 2026-11-23 (decisions 11 and 12), after a throwaway meas
 **The list shown.** Every product today's search shows, then the word index's best matches until there are 50, each product once, ordered by the first step that fits:
 
 1. a name equal to the search;
-2. the title (the longest name) starts with the search;
-3. another name starts with it;
-4. every word is a whole token of one name;
-5. every word starts a token of one name;
-6. the words are spread over several names;
-7. today's match only: the search sits inside a name.
+2. in an English search, a name whose main phrase ends with the words typed (added on 28 December 2026, below);
+3. the title (the longest name) starts with the search;
+4. another name starts with it;
+5. every word is a whole token of one name;
+6. every word starts a token of one name;
+7. the words are spread over several names;
+8. today's match only: the search sits inside a name.
+
+Step 2 is there because an English name usually ends with the thing itself ("vanilla ice cream"), where a Hebrew one opens with it: a search in Latin letters with no Hebrew letter asks for names whose main phrase, the words before "in", "with", "for" and the like, less the amounts at its end, ends with the words typed, the fewest words before them first. The rules and the figures are in [search-order-and-typos.md](search-order-and-typos.md). The measurements below were made with the seven steps before it, and name them by their old numbers.
 
 Within a step a published name's match comes before the model's. Ties end in today's order, the normalised title and then the barcode (`src/shopper/static/search.js:228`; today's own list is ordered so in `byName`, `:137-140`). When today's search alone fills the 50 the word index is not used, so a better match outside them does not show (each key typed while that letter's piece is still on its way may fetch its own first word file early, before the 50 are known, and each goes unused). The tokenizer and the ranking each exist in Python and in the script, held together by shared tests, as `normalize` is today (`src/shopper/search.py:5-10`).
 
@@ -276,6 +279,16 @@ Both sources are drawn by seed from one recorded registry day. The trial's 50 pr
 **Run to run.** The same request can give another answer, and no sampling parameter can be set. So Opus reads the held-out products three times. The first reading is named, before any score is seen, as the one scored and the one that goes live. All three scores are shown.
 
 **Also on the scorecard:** the searches only one of two rows found; the read of 200, names that add a kind counted apart; the brand counts, the review list's size and the size table; readings dropped, refused, cut off; the full runs' measured cost, Opus's and Sonnet's as the second reader, and Haiku's, projected and labelled so; the model that wrote source 2; that all three models are one vendor's. Every miss goes in a document in this repository. The README's copy is updated by hand at each release.
+
+### The scorecard of 24 December 2026
+
+927 test searches were set aside while the names and the search were tuned, then scored once. A search counts as a hit when the product it was written for is among the first 10 results. The [README](../README.md#does-the-ai-help-people-find-a-product) holds the table of results; these are its notes.
+
+The old search is the site's before 4 December 2026. In brackets, the 95% range. The first three rows are weighted by how many of the nine store formats sell a product, to match the site's list. The last row types names the new search already holds, so there the AI names could only do harm, and did none.
+
+- **Where it falls short:** almost half of the everyday-word searches still miss, and the AI names cost 8 searches that the new search found without them. [Every miss](product-names-misses.md) is listed with its reason.
+- **Who wrote the searches:** another AI wrote the everyday, brand and English ones, not shoppers.
+- **Are the names right?** Two other AI models read 200 names, and a person judged those either called wrong, plus 20 picked at random. At least 6 were wrong, over the limit of 4 set beforehand, so none were published. After a check held back the doubtful ones, a fresh 200, read the same way, had 2 wrong.
 
 ## 9. The key and the spending cap
 

@@ -16,7 +16,8 @@
    The word index (the product-names plan's Task 2):
    tokensOf    [name, ...]                                  -> [[token, ...], ...]
    asWordEntry [today's entry, ...]                         -> [word entry, ...]
-   stepOf      [[query, entry], ...]                        -> [[step, model], ...]
+   mainPhrase  [name, ...]                                  -> [[word, ...], ...]
+   stepOf      [[query, entry], ...]                        -> [[step, words before, model], ...]
    pickNode    [[manifest, [word, ...]], ...]               -> [{kind, prefix, count, parts} or null, ...]
    words       {files: {key: json}, queries: [[query, today], ...]}
                                                             -> [{shown: [barcode, ...], flagged, read}, ...]: wordsFor
@@ -25,7 +26,8 @@
                once, beside today's lookup (q70); an answer neither a string nor null as {neither: its text}
 
    A looser search (docs/looser-search.md; shopper/looser.py's twins):
-   parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds}, ...]
+   parts       [[word, ...], ...]                           -> [{parts: [{forms, without, size}, ...], adds, things},
+               ...]
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
    looser      {files: {key: json}, queries: [[query, today, todayRead?], ...]}
@@ -382,6 +384,7 @@ async function words({ files, queries }, script) {
 async function wordIndex(op, payload, script) {
   if (op === "tokensOf") return payload.map((name) => script.tokensOf(name));
   if (op === "asWordEntry") return payload.map((entry) => script.asWordEntry(entry));
+  if (op === "mainPhrase") return payload.map((name) => script.mainPhrase(name));
   if (op === "stepOf") return payload.map(([query, entry]) => script.stepOf(query, entry));
   if (op === "pickNode") return payload.map(([manifest, terms]) => script.pickNode(manifest, terms));
   if (op === "words") return words(payload, script);
