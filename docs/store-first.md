@@ -99,7 +99,7 @@ Shopper text names neither "shelf price" nor "listed price"; the fold-outs and t
 | Deal reason | "Usually ₪11.90, sales included (9 days tracked)." |
 | No deal reason, always on | "It's been ₪10.90 or less on 9 of the 9 days tracked." |
 | No deal reason, small | "Only ₪0.40 below its usual ₪3.20 (12 days tracked)." |
-| Condition | "Club members only" / "When you buy 2" |
+| Condition | "Club members only" / "2 for ₪26.00" |
 | Last this low | "Last this low: 12 October, at ₪9.90." / "Lowest in the 10 days tracked." |
 | How often | "On sale on 9 of the 9 days before today." |
 | No verdict | "No sale today" / "New today: no price history yet." / "On sale at some stores only" / "On sale, but the sale price could not be read" / "Sale prices could not be read today" / "On sale most days; earlier sale prices could not be read" / "Not sold at Carrefour Market today, last seen 3 November" |

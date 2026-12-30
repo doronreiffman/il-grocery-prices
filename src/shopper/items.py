@@ -63,9 +63,14 @@ A deal of two sides is not the price of one item (q101; docs/two-sided-deals.md,
 `RewardType` 0 links are what it asks for: when one of them in the column names a product (a code not all zeros, which
 is a minimum spend's; a chain's own code counts) and asks for 1 or more (a `MinQty` that does not read counts as
 asking; under 1 it is the chains' mark for any weight), what its links of a kind say is a further item's price or
-several items', so their deals lose it (`_needing_more`, then `shopper.deals.needs_more`), and nothing else: the item
-is still on promotion, the promotion's kind, dates, conditions, `buy` and stores as before. The rule's second test, a
-percent-off link that asks for more than one, needs that link alone and is `shopper.deals.deal`'s.
+several items' (`_needing_more`). So the struct holds the whole deal, "the second at half price" as 2 for one listed
+price and a half: its quantity in `buy` and its price each, where the fields give them (docs/whole-deal.md, "The
+reading"; `_whole`). They do when the item is on the condition side itself, on a link that at least half as many of the
+column's stores carry as list the item (`listing`); when every link of the condition side, all-zero codes apart, sits in
+one group and asks for the same whole quantity; and when the shown link says what the further item costs
+(`shopper.deals.whole_deal`). Otherwise the deal has no price (`shopper.deals.needs_more`). Nothing else changes either
+way: the item is still on promotion, the promotion's kind, dates, conditions and stores as before. The rule's second
+test, a percent-off link that asks for more than one, needs that link alone and is `shopper.deals.deal`'s.
 
 The reader's input (the second pre-flight's S9). When promotions were read, `texts.parquet` beside the promotions
 table holds one row per distinct (`PromotionID`, `PromotionDescription`, start, end) as published, over every store's
@@ -102,7 +107,7 @@ from basket.rules import (ChainPrice, apply_filters, chain_day, chain_prices, ch
 from basket.stores import Store
 from basket.units import Size, plain
 from shopper.columns import members, outside, under_floor
-from shopper.deals import StorePrices, deal, needs_more, to_agora
+from shopper.deals import Deal, StorePrices, deal, needs_more, to_agora, whole_deal
 from shopper.promofile import PromotionFormatChanged
 from shopper.promos import PERCENT_OFF, PromoReport, PromoText, promotions_path
 from shopper.promotions import in_day, number
@@ -134,7 +139,7 @@ _LINKS = """
 # What each column's promotions ask for on their condition sides (`RewardType` 0): a code of zeros only is a minimum
 # spend's, no product. Every code, a chain's own included, which `_LINKS` never reads.
 _CONDITIONS = """
-    SELECT DISTINCT "column", promotion_id, min_qty FROM read_parquet({path}, hive_partitioning = false)
+    SELECT DISTINCT "column", promotion_id, group_id, min_qty FROM read_parquet({path}, hive_partitioning = false)
     WHERE reward_type = '0' AND ltrim(code, '0') <> ''
 """
 
@@ -247,13 +252,30 @@ def _weighed(con: duckdb.DuckDBPyConnection, rows: str = "column_rows") -> dict[
     """).fetchall()}
 
 
-def _needing_more(con: duckdb.DuckDBPyConnection, path: Path) -> frozenset[tuple[str, str]]:
+def _needing_more(con: duckdb.DuckDBPyConnection, path: Path) -> dict[tuple[str, str], Decimal | None]:
     """The (column, promotion) pairs of the promotions table at `path` whose condition side names a product and asks for
-    1 or more (q101: docs/two-sided-deals.md, "The rule (step one)"). A condition under 1 is the chains' mark for any
-    weight (0.010 kg), so none; a quantity that does not read counts as asking."""
-    conditions = con.execute(_CONDITIONS.format(path=sql_text(path))).fetchall()
-    return frozenset((column, promotion_id) for column, promotion_id, quantity in conditions
-                     if (asked := number(quantity)) is None or asked >= 1)
+    1 or more (q101: docs/two-sided-deals.md, "The rule (step one)"), each with the quantity it asks for (`_asked`). A
+    condition under 1 is the chains' mark for any weight (0.010 kg), so none; a quantity that does not read counts as
+    asking."""
+    quantities: dict[tuple[str, str], set[Decimal | None]] = {}
+    groups: dict[tuple[str, str], set[str]] = {}
+    for column, promotion_id, group_id, quantity in con.execute(_CONDITIONS.format(path=sql_text(path))).fetchall():
+        quantities.setdefault((column, promotion_id), set()).add(number(quantity))
+        groups.setdefault((column, promotion_id), set()).add(group_id)
+    return {pair: _asked(found, groups[pair]) for pair, found in quantities.items()
+            if any(quantity is None or quantity >= 1 for quantity in found)}
+
+
+def _asked(quantities: Set[Decimal | None], groups: Set[str]) -> Decimal | None:
+    """The one whole quantity a condition side asks for (docs/whole-deal.md, "The reading"); None when its links differ
+    in it or sit in more than one group ("one of these and one of those"), or when it does not read, is not whole, or
+    with the further item would not fit the table's `buy`."""
+    if len(groups) > 1 or len(quantities) > 1:
+        return None
+    (quantity,) = quantities
+    if quantity is None or quantity != quantity.to_integral_value() or quantity + 1 >= BUY_LIMIT:
+        return None
+    return quantity
 
 
 def _link_groups(result: duckdb.DuckDBPyConnection) -> Iterator[tuple[tuple[str, str], list[dict[str, Any]]]]:
@@ -281,17 +303,29 @@ def _shown(links: list[dict[str, Any]]) -> dict[str, Any]:
                                         link["code"]))
 
 
-def _struct(slug: str, link: dict[str, Any], listed: Decimal, more: Set[tuple[str, str]]) -> dict[str, Any]:
-    """The struct of one promotion on the item, its deal from the shown link, without its price when the promotion is
-    one of `more` and the link has a kind (q101)."""
+def _whole(item: Mapping[str, str], links: list[dict[str, Any]], price: ChainPrice, asked: Decimal | None,
+           stores: StorePrices | None) -> Deal | None:
+    """The whole deal of a promotion that needs another item (q101: docs/whole-deal.md, "The reading"), from the shown
+    link's fields (`item`), when it asks for one quantity (`asked`) and names the item itself: a `RewardType` 0 link of
+    the promotion's `links` on it, carried by at least half as many stores as list it. Else None."""
+    own = any(link["item"]["RewardType"] == "0" and covers(link["stores"], price.listing) for link in links)
+    return whole_deal(item, asked, price.median, stores) if own and asked is not None else None
+
+
+def _struct(slug: str, link: dict[str, Any], links: list[dict[str, Any]], price: ChainPrice,
+            more: Mapping[tuple[str, str], Decimal | None]) -> dict[str, Any]:
+    """The struct of one promotion on the item, its deal from the shown link (`link`, of the promotion's `links` on the
+    item); when the promotion is one of `more` and the link has a kind, the whole deal's, or without its price where the
+    fields do not give it (q101)."""
     stores = None if link["discounted_median"] is None else StorePrices(
         link["discounted_median"], link["discounted_low"], link["discounted_high"])
     item = link["item"]
     if stores is None and link["kind"] == PERCENT_OFF:   # no store's price the promotions table could hold
         item = {**item, "DiscountedPrice": ""}
-    found = deal(slug, item, listed, stores)
-    if link["kind"] is not None and (link["column"], link["promotion_id"]) in more:
-        found = needs_more(found)
+    found = deal(slug, item, price.median, stores)
+    pair = (link["column"], link["promotion_id"])
+    if link["kind"] is not None and pair in more:
+        found = _whole(item, links, price, more[pair], stores) or needs_more(found)
     return {"promotion_id": link["promotion_id"], "description": link["description"],
             "start": link["start"].isoformat(), "end": link["end"].isoformat(), "kind": link["kind"],
             "buy": _buy(found.buy, item), "price": _two(found.price),
@@ -301,10 +335,10 @@ def _struct(slug: str, link: dict[str, Any], listed: Decimal, more: Set[tuple[st
             "min_spend": _text(link["min_spend"]), "stores": link["stores"], "wide": link["wide"]}
 
 
-def _on_item(slug: str, day: date, links: list[dict[str, Any]], listed: Decimal,
-             more: Set[tuple[str, str]]) -> tuple[bool, date | None, list, int]:
+def _on_item(slug: str, day: date, links: list[dict[str, Any]], price: ChainPrice,
+             more: Mapping[tuple[str, str], Decimal | None]) -> tuple[bool, date | None, list, int]:
     """The item's day in its column: on promotion, the next start, the structs and the valid deals of the day; `more`,
-    the promotions that need another item (`_needing_more`)."""
+    the promotions that need another item, each with the quantity it asks for (`_needing_more`)."""
     on, starts, by_promotion = False, [], {}
     for link in links:
         fields = json.loads(link["fields"])
@@ -315,7 +349,7 @@ def _on_item(slug: str, day: date, links: list[dict[str, Any]], listed: Decimal,
                 starts.append(link["start"])
         by_promotion.setdefault(link["promotion_id"], []).append(link)
     shown = [_shown(promotion) for promotion in by_promotion.values()]
-    structs = [_struct(slug, link, listed, more) for link in shown]
+    structs = [_struct(slug, link, by_promotion[link["promotion_id"]], price, more) for link in shown]
     valid = sum(1 for link, struct in zip(shown, structs) if link["in_day"] and struct["valid"])
     structs.sort(key=lambda struct: (struct["start"], by_number(struct["promotion_id"])))
     return on, min(starts, default=None), structs, valid
@@ -324,7 +358,7 @@ def _on_item(slug: str, day: date, links: list[dict[str, Any]], listed: Decimal,
 def _rows(slug: str, day: date, prices: Mapping[tuple[str, str], ChainPrice],
           sizes: Mapping[tuple[str, str], Size | None], names: Mapping[tuple[str, str], str],
           weighed: Mapping[tuple[str, str], bool], with_file: Mapping[str, int], links: Iterator | None,
-          more: Set[tuple[str, str]], counts: dict[str, Counter]) -> Iterator[tuple]:
+          more: Mapping[tuple[str, str], Decimal | None], counts: dict[str, Counter]) -> Iterator[tuple]:
     """The table's rows in (column, code) order, the links joined as they come; each column's counts kept."""
     pending = None if links is None else next(links, None)
     for key in sorted(prices):
@@ -336,7 +370,7 @@ def _rows(slug: str, day: date, prices: Mapping[tuple[str, str], ChainPrice],
             while pending is not None and pending[0] < key:
                 pending = next(links, None)
             here = pending[1] if pending is not None and pending[0] == key else []
-            on, next_start, structs, valid = _on_item(slug, day, here, price.median, more)
+            on, next_start, structs, valid = _on_item(slug, day, here, price, more)
             counts[column]["on_promotion"] += on
             counts[column]["valid_deals"] += valid
         counts[column]["items"] += 1
@@ -396,7 +430,7 @@ def write_items(tables_dir: Path, slug: str, day: date, stores: Sequence[Store],
         sizes = chain_sizes(con, None, rows="column_rows")
         names = _names(con)
         weighed = _weighed(con)
-        links, more = None, frozenset()
+        links, more = None, {}
         if promo is not None:
             linked = promotions_path(tables_dir, slug, day)
             more = _needing_more(con, linked)      # before the links: they stream from the one connection

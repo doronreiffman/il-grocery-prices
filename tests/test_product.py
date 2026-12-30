@@ -806,8 +806,9 @@ def test_the_condition_beside_the_verdict():
     body = _sections(_render(*_one("6.00", deal)))[DEAL]
     paragraphs = _paragraphs(body)
     assert paragraphs[:3] == ["At Shufersal Deal: DEAL · ₪3.00 off", "Usually ₪6.00, sales included (90 days tracked).",
-                              "Club members only; When you buy 2"]
-    assert _label(body)[1].endswith('<p class="conditions">Club members only; When you buy 2</p>')
+                              "Club members only; 2 for ₪6.00"]
+    assert _label(body)[1].endswith('<p class="conditions">Club members only; 2 for ₪6.00</p>')
+    assert "Deal price ₪3.00 per unit, buy 2" in _read(_fold(body)) and "When you buy" not in body
     assert "Club members only" not in _sections(_render(*_one("6.00", _struct("3.00"))))[DEAL]
 
 
@@ -863,7 +864,7 @@ def test_each_promotion_today_with_its_conditions_from_the_fields():
         f"<small>{MORNING}; {AT_SOME_STORES}</small>"]
     assert "PLACEHOLDER-DESCRIPTION" not in page            # the chain's text is not shown
     # beside the verdict, the judged promotion's conditions in shopper words
-    assert "Club members only; The chain's card holders only; When you buy 3; Minimum spend ₪150.00" in page
+    assert "Club members only; The chain's card holders only; 3 for ₪10.00; Minimum spend ₪150.00" in page
 
 
 def test_a_promotion_starting_or_ending_today_runs_today():
@@ -1116,7 +1117,7 @@ def test_a_badge_names_its_parts_conditions_in_small_print():
     club = _struct("3.00", kind="n_for_m", buy="2", restrictions=["club"])
     page = _render(*_one("6.00", club))
     named = re.findall(r'<p class="conditions">(.*?)</p>', _sections(page)[DEAL])
-    assert named == ["Club members only; When you buy 2"]
+    assert named == ["Club members only; 2 for ₪6.00"]
     assert _badge_of(page, DEAL) == (f'Shufersal Deal<i> · </i><span class="cost"><strong>₪3.00</strong><i> · </i>'
                                      f'<small>{named[0]}</small></span><i> · </i><b>DEAL · ₪3.00 off</b>')
     either = _render(*_one("10.00", _struct("8.00", restrictions=["club"], promotion_id="2"), _struct("7.00")))

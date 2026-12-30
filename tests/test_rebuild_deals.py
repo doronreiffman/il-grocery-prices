@@ -392,7 +392,7 @@ def test_the_step_says_when_no_stored_day_is_left_to_count(days, capsys):
 def test_a_change_to_an_early_day_moves_a_later_day_s_deals(tmp_path, monkeypatch):
     """dbt itself, over the golden's Shufersal days (tests/test_dbt_golden.py; tests/shopper_golden.py, "The
     verdicts"). U3 is at 9.90 on days 93 to 105 and on sale at 7.90 from day 106, so on day 120 its 26 tracked days are
-    half and half and the higher middle is 9.90: a deal, one of Universe's 5. With day 105 read as 7.90 the middle is
+    half and half and the higher middle is 9.90: a deal, one of Universe's 6. With day 105 read as 7.90 the middle is
     7.90, on day 120 and, of 25 days, on day 119, and its sale is no deal on either. No table of those two days
     changed. This process has settings of dbt's own, which would have it count nothing."""
     monkeypatch.setenv("DBT_EMPTY", "1")
@@ -419,7 +419,7 @@ def test_a_change_to_an_early_day_moves_a_later_day_s_deals(tmp_path, monkeypatc
     days.compare()
     same = deals(days.root, days.home, run)
     assert same["stored"] == same["rebuilt"]
-    assert same["stored"].keys() == {str(last)} and same["stored"][str(last)]["shufersal-universe"] == 5
+    assert same["stored"].keys() == {str(last)} and same["stored"][str(last)]["shufersal-universe"] == 6
     table = rebuilt(early)
     with duckdb.connect() as con:
         con.execute("CREATE TABLE lowered AS SELECT * REPLACE (if(\"column\" = 'shufersal-universe', 7.9, listed) AS "
@@ -431,5 +431,5 @@ def test_a_change_to_an_early_day_moves_a_later_day_s_deals(tmp_path, monkeypatc
     differ = {(day, store_type): (count, moved["rebuilt"][day][store_type])
               for day, counts in moved["stored"].items() for store_type, count in counts.items()
               if moved["rebuilt"][day][store_type] != count}
-    assert differ == {(str(day_of(119)), "shufersal-universe"): (2, 1), (str(last), "shufersal-universe"): (5, 4)}
+    assert differ == {(str(day_of(119)), "shufersal-universe"): (3, 2), (str(last), "shufersal-universe"): (6, 5)}
     assert moved["stored"][str(last)] == same["stored"][str(last)]
