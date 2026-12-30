@@ -46,7 +46,7 @@ None: Tasks 1 and 2 both edit `scripts/mutation_check.py` and the golden's pin, 
 
 ## Global Constraints
 
-- **Worktree:** `../il-grocery-prices-q101-whole-deal`, branch `q101-whole-deal`, cut from main 55e133c. `PY` is `../il-grocery-prices/.venv/bin/python`; dbt's environment is the main checkout's `.venv-dbt`, linked in the worktree before Task 1. `$LOCK` is `python3 ../il-grocery-prices/.claude/records/scripts/one_at_a_time.py`: `$LOCK <limit in seconds> <command>`.
+- **Worktree:** `../il-grocery-prices-q101-whole-deal`, branch `q101-whole-deal`, cut from main 55e133c. `PY` is `../il-grocery-prices/.venv/bin/python`; dbt's environment is the main checkout's `.venv-dbt`, linked in the worktree before Task 1. `$LOCK` is the lock script the brief names: `$LOCK <limit in seconds> <command>`.
 - **No stored field is added or renamed,** and `kind`, dates, conditions, `stores` and `wide` of an entry stay as they are.
 - **No date in the code.** The three constants in `shopper.verdict` and the dated note stay as they are.
 - **Untouched:** `git diff main -- src/shopper/static src/shopper/verdict.py src/shopper/forecast.py dbt/models` prints nothing at the end.
@@ -184,6 +184,8 @@ None: Tasks 1 and 2 both edit `scripts/mutation_check.py` and the golden's pin, 
 - [ ] **Step 5: The tidying:** "Charts may show such prices from earlier days until 29 March 2027." leaves the note, with its two planted bugs on that day and its test, and the golden's pin; the dbt layer gets one setting, `pages_compared_from`, the re-read's day, read in the macro `without_known_store_pages` alone (dbt/macros/published_differences.sql), with a golden case on each side of it and a planted bug; `known_differences` stays as it is. CI, his go, a deploy.
 
 ## Deviations
+
+- **Task 1 (30 December 2026).** The plan did not name `tests/test_rebuild_deals.py`, which counts the golden's Universe deals through dbt: 6 and 5 on 30 April and 3 and 2 on the 29th, where it held 5 and 4, and 2 and 1. Found by the task's review. A test of the whole deal from a `RewardType` 10 link, the files' own form, joined `tests/test_items.py`. One clause was added to the docstring of `shopper.verdict` on the day such a deal's price was first not read; its code is untouched.
 
 ## Questions for the owner
 
