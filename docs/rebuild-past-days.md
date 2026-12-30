@@ -127,8 +127,8 @@ On 29 December 2026, on the 8 GB Mac with other work running:
 - **Time:** 58 minutes for the seven days, 4.6 to 10.6 a day, of which the download took from half a minute to four and a half. The report took a minute.
 - **Stopped once:** the AWS sign-in ran out between two days, and the five days left failed at `fetch` within seconds, "ExpiredToken". After a new sign-in, "Missing and Errored Runs" ran those five and nothing else.
 - **What came out different:** no product and no price. Of the 61 store-type days read, Osher Ad's seven came out the same, and 53 changed for one reason alone, the deals that need a second item, as in the rehearsal. At Shufersal the products changed went from about 18 a store type to about 320 on 21 December, when a batch of "1+1" sales for its credit card began.
-- **What came back:** Rami Levy's sales of 24 December, which the code of that morning could not read. Its stored table counts no deal that day; read again, 1,006.
-- **The files:** the same stores and store lists as the stored tables on every day. Yochananof has no files on the 19th and the 20th, and was skipped.
+- **What the stored table lacks:** Rami Levy's sales of 24 December, which the code of that morning could not read. Its stored table counts no deal that day; read again, 1,006.
+- **The files:** the same stores and store lists as the stored tables on every day. The archive has no files of Yochananof's for the 19th and the 20th, so it was skipped.
 
 Not yet tried: a Mac that sleeps in the middle (by Airflow's settings a step silent for 300 seconds is marked failed).
 
