@@ -3939,20 +3939,20 @@ MUTATIONS = {
     "no half-shekel step for prices under a shekel apart (q36 chart)": (SHOP_CHART, '    steps = [Decimal("0.5")] if 0 < high - low < 1 else []\n', '    steps = []\n'),
     "a sale starting today not drawn (q36 chart)": (SHOP_CHART, 'known.append((last, found.today_price, found.counting))', 'known.append((last, found.today_price, found.counting)) if not found.counting else None'),
     "the dates a week apart on a long history (q36 chart)": (SHOP_CHART, '    monthly = span >= WEEKLY_UNDER\n', '    monthly = False\n'),
-    "a date near an end shown on a phone (q36 chart)": (SHOP_CHART, """near = "" if NEAR[0] <= share <= NEAR[1] else ' class="near"'""", 'near = ""'),
+    "a date near an end shown on a phone (q36 chart)": (SHOP_CHART, 'near = \' class="near"\' if unnamed or share > NEAR[1] else ""', 'near = ""'),
     "the table's lowest leaving today out (q36 chart)": (SHOP_CHART, '    ends = extremes(found)  ', '    ends = extremes(__import__("dataclasses").replace(found, today_price=None))  '),
     "a lowest of today given a date (q36 chart)": (SHOP_CHART, 'TODAY_WORD if seen is None else short_day(seen)', 'short_day(seen or day)'),
     "text in the lines' SVG (q36 chart)": (SHOP_CHART, """preserveAspectRatio="none">{lines}</svg>'""", """preserveAspectRatio="none">{lines}{"".join(over)}</svg>'"""),
     "the lines' SVG keeping its aspect (q36 chart)": (SHOP_CHART, ' preserveAspectRatio="none">{lines}', '>{lines}'),
     "the usual price's words always above its line (q36 chart)": (SHOP_CHART, '        y = level - LIFT if above or not below else level + 15\n', '        y = level - LIFT\n'),
     "no tick under today on price_unread (q36 chart)": (SHOP_CHART, '    if found.call == "price_unread":', '    if False:'),
-    "a date's name written into the first date (q36 chart)": (SHOP_CHART, 'share < NAMED[0] or share > NAMED[1]', 'share > NAMED[1]'),
-    "a date's name written out of the plot (q36 chart)": (SHOP_CHART, 'share < NAMED[0] or share > NAMED[1]', 'share < NAMED[0]'),
+    "a date's name written into the first date (q36 chart)": (SHOP_CHART, "            if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read as theirs\n                continue\n", ""),
+    "a date's name written out of the plot (q36 chart)": (SHOP_CHART, '            if share > NAMED[1]:  ', '            if False:  '),
     "the usual label watching the whole span (q36 chart)": (SHOP_CHART, 'for at, height in line_at.items() if 10 * (at + 1) > 7 * span]', 'for at, height in line_at.items()]'),
     "a single price given half-shekel steps (q36 chart)": (SHOP_CHART, 'if 0 < high - low < 1 else []', 'if high - low < 1 else []'),
-    "a date at NEAR's edge hidden on a phone (q36 chart)": (SHOP_CHART, 'NEAR[0] <= share <= NEAR[1]', 'NEAR[0] < share < NEAR[1]'),
+    "a date at NEAR's edge hidden on a phone (q36 chart)": (SHOP_CHART, 'share > NEAR[1]', 'share >= NEAR[1]'),
     "every week's name on a phone at 28 days (q36 chart)": (SHOP_CHART, 'span >= ALTERNATE_WEEKS and', 'span > ALTERNATE_WEEKS and'),
-    "the even weeks' names hidden on a phone (q36 chart)": (SHOP_CHART, '(last - at) // 7 % 2:', '(last - at) // 7 % 2 == 0:'),
+    "the even weeks' names hidden on a phone (q36 chart)": (SHOP_CHART, '(last - at) // 7 % 2)', '(last - at) // 7 % 2 == 0)'),
     # the site's look (q36), the owner's read of 2026-11-16: the chart as one line, the price paid each day; its key and
     # table; its words, the method page's sentences and its stylesheet rules
     "a sale day drawn in ink (q36 chart)": (SHOP_CHART, '        pens["sale" if sale else "paid"].stroke((at, level), (at + 1, level))\n', '        pens["paid"].stroke((at, level), (at + 1, level))\n'),
@@ -9343,6 +9343,70 @@ MUTATIONS = {
     'a start with no environment let through (q29 start)': (START_NOT_MADE, 'if [ ! -x "$BIN/airflow" ]; then\n', 'if false; then\n'),
     "the run's kind not given as its plain word, so a range asked for refused (q29 start)": (DAYS_JOB_RANGE, 'dag_run.run_type.value }}")', 'dag_run.run_type }}")'),
     "every run's kind written into the job as a backfill's (q29 start)": (DAYS_JOB_TIMED, '--run-type {{ dag_run.run_type.value }}")', '--run-type backfill")'),
+    # The look's left-over flaws (q41). The chart: on a phone a mark is hidden with its name, save near today
+    "a mark near the first date shown on a phone (q41 chart)": (
+        SHOP_CHART, '''early = ' class="near"' if unnamed else ""''', 'early = ""'),
+    "a mark at NEAR's first edge hidden on a phone (q41 chart)": (
+        SHOP_CHART, 'share < NEAR[0] or (', 'share <= NEAR[0] or ('),
+    "a mark near today hidden on a phone (q41 chart)": (
+        SHOP_CHART, 'if unnamed else ""', 'if unnamed or share > NEAR[1] else ""'),
+    "an odd week's mark shown on a phone with no name (q41 chart)": (
+        SHOP_CHART, '''early = ' class="near"' if unnamed else ""''',
+        '''early = ' class="near"' if share < NEAR[0] else ""'''),
+    # ... and under 8% of the span no mark is written at any width (the owner's yes, 2026-12-29)
+    "a mark with no name left inside the first date's words (q41 chart)": (
+        SHOP_CHART,
+        "            if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read "
+        "as theirs\n                continue\n            p = _percent(share)\n",
+        "            p = _percent(share)\n            if share < NAMED[0]:\n"
+        """                over.append(f'<line class="near" x1="{p}%" x2="{p}%" y1="{PLOT}" y2="{PLOT + 6}"/>')\n"""
+        "                continue\n"),
+    "a mark at 8% of the span itself left out (q41 chart)": (
+        SHOP_CHART, "            if share < NAMED[0]:  ", "            if share <= NAMED[0]:  "),
+    # ... and today's price of ₪1,000 or more is written smaller on a phone, so it ends inside the screen
+    "a price of a thousand shekels at every other price's size (q41 chart)": (
+        SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = ""'),
+    "a thousand shekels itself at every other price's size (q41 chart)": (
+        SHOP_CHART, 'if found.today_price >= LONG else ""', 'if found.today_price > LONG else ""'),
+    "every price written smaller (q41 chart)": (
+        SHOP_CHART, 'long = " long" if found.today_price >= LONG else ""', 'long = " long"'),
+    "a price written smaller from a hundred shekels (q41 chart)": (SHOP_CHART, "LONG = 1000 ", "LONG = 100 "),
+    "a long price in place of its colour's class (q41 chart)": (
+        SHOP_CHART, """class="{mark}{long}" x=""", """class="{long.strip() or mark}" x="""),
+    "a long price at the price's own size (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.9375rem}"),
+    "a long price a pixel too large for a phone (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.875rem}"),
+    "a long price under the chart's smallest words (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.6875rem}"),
+    "the price's rule given more weight than a long price's (q41 look)": (
+        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}",
+        ".chart svg text.paid,.chart svg text.sale{font-size:.9375rem}"),
+    "a long price smaller at every width (q41 look)": (
+        LOOK, ".chart .near{display:none}\n.chart text.long{font-size:.8125rem}\n",
+        ".chart .near{display:none}\n}\n.chart text.long{font-size:.8125rem}\n@media (max-width:47.99rem){\n"),
+    "a long price smaller on a desktop too (q41 look)": (
+        LOOK, ".chart text.paid,.chart text.sale{font-size:.9375rem}\n",
+        ".chart text.paid,.chart text.sale{font-size:.9375rem}\n"
+        "@media (min-width:48rem){.chart text.long{font-size:.8125rem}}\n"),
+    "a long price in the second ink (q41 look)": (
+        LOOK, ".chart text.long{font-size:.8125rem}", ".chart text.long{font-size:.8125rem;fill:var(--ink-2)}"),
+    # ... and a store page's fold-out starts at its list's last rule: no empty band between two rules
+    "a store page's fold-out a row below its list (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", ".t-store details{border-top:0}"),
+    "a store page's fold-out under a second rule (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", ".t-store details{margin-top:0}"),
+    "every page's fold-out without its top rule (q41 look)": (
+        LOOK, ".t-store details{margin-top:0;border-top:0}", "details{margin-top:0;border-top:0}"),
+    "a product page's fold-out without its top rule (q41 look)": (
+        LOOK, "section[data-column]>details{margin-top:0}", "section[data-column]>details{margin-top:0;border-top:0}"),
+    "a phone's store list without its last rule (q41 look)": (
+        LOOK, "align-items:start;padding:.9rem 0;border-bottom:1px solid var(--line)}", "align-items:start;padding:.9rem 0}"),
+    "a table's rows without their rule (q41 look)": (
+        LOOK, "th,td{padding:.7rem 1rem .7rem 0;border-bottom:1px solid var(--line);", "th,td{padding:.7rem 1rem .7rem 0;"),
+    "a store page's fold-out given its space back on a phone (q41 look)": (
+        LOOK, "@media (max-width:47.99rem){\n.chart .near{display:none}\n",
+        "@media (max-width:47.99rem){\n.chart .near{display:none}\n.t-store details{margin-top:1.5rem}\n"),
 }
 
 

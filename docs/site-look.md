@@ -177,7 +177,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 
 **Filters** ("Hide club-only deals", "Hide deals with a minimum spend"): real checkboxes, hidden from sight, each label drawing a 20-pixel square with an ink edge that fills when checked. The keyboard's focus shows on the label.
 
-**Fold-outs** (`details`): the title in bold over a hairline, a 2.5-pixel rule under the whole, the browser's own triangle. On a product page and a store page the rule under is a dashed seam while closed and solid once open, with a rule down the gutter and a small corner that turns down into it when one is opened.
+**Fold-outs** (`details`): the title in bold over a hairline (a store page's has none of its own: "Under the table", below), a 2.5-pixel rule under the whole, the browser's own triangle. On a product page and a store page the rule under is a dashed seam while closed and solid once open, with a rule down the gutter and a small corner that turns down into it when one is opened.
 
 **"Elsewhere today".** The heading in the narrow cut under a 2.5-pixel rule; each other store type a row 48 pixels high: its name in bold at the left, its small label at the right. When that store type's part has a price today, the row gains a second line (67 pixels in all): the price in bold at the right, under the small label, so the prices stand in one column, their points in line (a weighed product's "a kilogram" in small print under the figure); at the left of that line, in small print in the second ink, the conditions that price needs ("Club members only"). With no store picked the same rows stand first, as the picker, with no heading (store-first's rule).
 
@@ -198,6 +198,7 @@ A line that is not a verdict ("No sale today", "On sale at some stores only", "S
 - **On a desktop** the table has four columns: the product's name in bold with its barcode under it; the small green label, in its shade, with the condition under it; the price today in bold, right-aligned; the usual price in the second ink, right-aligned.
 - **On a phone** each row is a block: the name and barcode; under them the label at the left with its condition, and at the right the price today in bold over "Usually ₪26.80". Nothing scrolls sideways. The table keeps its table roles for screen readers.
 - With no row to show, the line the page already has ("None yet: a product needs 20 days of price history first.") stands as the headline and the table says "No deals to show."
+- **Under the table** the fold-out "How a deal passes" starts at the table's last rule, with no space above it and no top rule of its own. Before this rule (written 29 December 2026) a plain fold-out's 24 pixels and its hairline stood there, and the band between the two rules read as an empty row.
 
 **A product page.** The name; the names as each chain lists it, and after them, when the page shows one, the English name written by AI ("The English name"); the barcode and size line, and right after it the "Scan a barcode" button, hidden until the script runs. Then, for the picked store type, the label, the chart with its table (and its key when a sale or an unread sale price is drawn), "Last this low" and "How often" as two ruled lines, and the fold-out. On a desktop (64rem and up, while the script runs) the page is two columns of a 12-column grid: the label, chart and facts in eight, "Elsewhere today" in four, level with the label. The states:
 
@@ -228,9 +229,9 @@ As the owner redrew it on 2026-11-16, after reading the built pages ("What the o
 **What is drawn.**
 
 - **Up:** the price, on an axis of round ₪ values with a light gridline at each: the smallest step of 1, 2, 5, 10, 20, 50 ... shekels that holds every drawn price in at most five steps and at least two; half a shekel for prices less than a shekel apart; no price on the bottom line; not from zero. The prices drawn are the days' prices, today's price and the usual price. A sale day's listed price is not drawn, so it does not stretch the axis.
-- **Across:** each calendar day from the first tracked day to today, today the last; the first tracked day's date at the left; a mark and a name each week under 46 days, each month from 46; a name written only between 8% and 91% of the span, a phone hiding those outside 22% to 84% and, from 28 days, every other week's.
+- **Across:** each calendar day from the first tracked day to today, today the last; the first tracked day's date at the left; a mark and a name each week under 46 days, each month from 46; a name written only between 8% and 91% of the span, a phone hiding those outside 22% to 84% and, from 28 days, every other week's. Under 8% of the span no mark is drawn either, at any width, so the first date stands alone at the left: the mark with no name stood inside the first date's words and read as that date's (measured on the sample pages, 2026-12-29: 1 February's mark 13 pixels into "30 Jan" at 1,280 pixels, 4 at 320, 6 at 390). A phone hides the mark with its name from 8% to 22% and on the other weeks it leaves out from 28 days, for the same reason: a mark with no name stood inside a date's words or right after them and read as that date's (9 April's mark 8 pixels after "3 Apr" on a 320-pixel screen). Near today, past 84% on a phone and past 91% at any width, a month's mark is drawn without its name: no words stand under it.
 - **The line:** what the product cost each day. A tracked day's price is its day price (S1: the lower of the listed price and the lowest promotion that counts that day). Today's is the verdict's price today (S3), the same figure as the label's "Price today". A 2-pixel ink step line on the days with no sale; on the days a promotion counted, the same line in the sale's green at 3.5 pixels, with the steps down into the sale and back out of it, so a sale reads as one notch.
-- **Today:** one dot at the line's end, at today's price; beside it, in a column of its own, the price in the line's colour there (green when a promotion counts today) and "today" under the price; a weighed product's price has "a kilogram" under it, in the chart's small print, then "today". With no price today (an unread sale price, sale prices not read today, not sold, too few files) the line ends at its last day with a price, and "today" stands alone on the dates' line; an unread sale price keeps its tick under today.
+- **Today:** one dot at the line's end, at today's price; beside it, in a column of its own, the price in the line's colour there (green when a promotion counts today) and "today" under the price; a weighed product's price has "a kilogram" under it, in the chart's small print, then "today". On a phone a price of ₪1,000 or more is set at 13 pixels, where every other price is at 15: the column leaves a price 68 pixels there, and "₪4990.00" at 15 pixels is 72.4 wide, so it was cut 4.4 pixels at the screen's edge; at 13 it is 62.8, as "₪999.90" is 63.4 at 15 (measured in Chrome 159, 2026-12-29). From 48rem, where the page's sides are wider, it was never cut and stays at 15. A price of ₪10,000 or more is still cut on a phone, by 2.5 pixels at 320 and 390, and none is known. With no price today (an unread sale price, sale prices not read today, not sold, too few files) the line ends at its last day with a price, and "today" stands alone on the dates' line; an unread sale price keeps its tick under today.
 - **The usual price** (S2, with a Deal or No deal): dashes in the second ink at its height, on every day of the span except those on which the line runs within 6 pixels of that height. Its words, "usually ₪9.90", are always written, at the right, 8 pixels above the level; below it instead when the line runs just above in the last 30% of the days (a point, a dotted stretch, or a step crossing that band) and below is free. At the very top of the plot the words stand in the chart's top margin.
 - **A day with no price** (no record that day, promotions not read, the product not listed, or a sale whose price could not be read): when seven or fewer such days lie in a row between two days with a price, the line goes on dotted at the last price, in the colour of the day it carries, and steps at the next day with a price. When more than seven, the line stops and starts again: a gap. Nothing is carried past the last day with a price. No number counts a carried day.
 - **A sale day whose price could not be read:** short ticks in the sale's green standing on the date line under that day, 7 pixels high, 2 on and 2 off.
@@ -255,7 +256,7 @@ As the owner redrew it on 2026-11-16, after reading the built pages ("What the o
 <path class="paid" d="M0 3H5M6 3H7M8 3H9V0H10V3H15"/>
 <path class="sale" d="M15 3V178H16"/></svg>
 <svg class="over" aria-hidden="true"><text class="usually" x="100%" dx="-12" y="-5">usually ₪9.90</text>
-<text y="217">1 Nov</text><line x1="6.25%" x2="6.25%" y1="200" y2="206"/> ... </svg>
+<text y="217">1 Nov</text><line x1="50%" x2="50%" y1="200" y2="206"/> ... </svg>
 </div>
 <svg class="now" aria-hidden="true"><circle class="sale" cy="178" r="4.5"/>
 <text class="sale" x="12" y="183">₪2.90</text><text class="end" x="12" y="197">today</text></svg>
@@ -765,6 +766,7 @@ section .not-sold{margin-top:.5rem}
 .stats small{margin-top:.15rem;font:500 .78125rem/1.2 var(--text)}
 .fact{max-width:none;padding:.7rem 0;border-top:1px solid var(--line)}
 section[data-column]>details{margin-top:0}
+.t-store details{margin-top:0;border-top:0}
 .today small,ul.deals small{display:block}
 .elsewhere{margin-top:2.5rem;padding-top:.7rem;border-top:var(--rule)}
 nav.badges{display:grid;margin-top:1.5rem;border-top:1px solid var(--line)}
@@ -834,6 +836,7 @@ svg.calibration circle{fill:var(--ink)}
 @media (max-width:22.49rem){.stats td{font-size:1.25rem}}
 @media (max-width:47.99rem){
 .chart .near{display:none}
+.chart text.long{font-size:.8125rem}
 table.front thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 table.front,table.front tbody{display:block}
 table.front tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;align-items:start;padding:.9rem 0;border-bottom:1px solid var(--line)}

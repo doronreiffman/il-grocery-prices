@@ -269,6 +269,40 @@ def _declared(selector: str) -> dict[str, str]:
     return dict(rule.declarations)
 
 
+# Measured in Chrome 159 at the price's 15 pixels, in the site's fonts (2026-12-29); the figures are tabular, so every
+# price of as many characters is as wide: "₪999.90", the widest price under ₪1,000, and "₪4990.00", any price from
+# ₪1,000 to ₪9,999.99.
+SEVEN_AT_15, EIGHT_AT_15 = 63.42, 72.39
+
+
+def test_a_long_price_is_no_wider_than_the_widest_ordinary_one():
+    """The chart's today column (q41): a price has the column's 64 pixels, less its start (`chart.NOW_X`), and main's
+    side after them. On a phone that side is 16 pixels: 68 in all, in which "₪999.90" ends 4.58 pixels inside the
+    screen and "₪4990.00" ended 4.39 past it, cut. There `.chart text.long`, the class a price of ₪1,000 or more
+    carries (tests/test_chart.py), sets a size not under the chart's 12 pixels at which eight characters are no wider
+    than seven at the price's own 15. From 48rem main's side is 32 pixels, 84 in all, the price was never cut and it
+    keeps its 15 pixels: the rule is the phone's alone, the one rule for the class. It sets nothing else, so the price
+    keeps its colour and weight; it comes after the price's rule, of the same weight, so on a phone it wins."""
+    from shopper import chart
+
+    price, long = ".chart text.paid,.chart text.sale", ".chart text.long"
+    assert _declared(price) == {"font-size": ".9375rem"} and _pixels(".9375rem") == 15
+    named = [rule for rule in _rules() if re.search(r"\.long(?![\w-])", rule.selector)]
+    assert [(rule.media, rule.selector) for rule in named] == [(PHONE, long)]
+    assert [name for name, _ in named[0].declarations] == ["font-size"]
+    size = _pixels(dict(named[0].declarations)["font-size"])
+    assert 12 <= size < 15
+    column = _pixels(_declared(".chart .now")["width"]) - chart.NOW_X
+    side = _pixels(_declared(".wrap,main")["padding"].split()[1])
+    assert (side, column + side) == (16, 68) and SEVEN_AT_15 < column + side < EIGHT_AT_15
+    assert EIGHT_AT_15 * size / 15 <= SEVEN_AT_15
+    (wide,) = [rule for rule in _rules() if rule.media == TABLET and rule.selector == ".wrap,main"]
+    assert dict(wide.declarations) == {"padding-left": "2rem", "padding-right": "2rem"}
+    assert column + _pixels("2rem") == 84 > EIGHT_AT_15
+    order = [(rule.media, rule.selector) for rule in _rules()]
+    assert order.index(("", price)) < order.index((PHONE, long))
+
+
 def test_the_date_line_is_quiet_and_the_dotted_stretch_is_not_the_usual_price():
     """The one line (docs/site-look.md, "The chart", the owner's of 2026-11-16): the date line and the dates' marks are
     1 pixel in the second ink, never the price line's colour or weight, so the date line never reads as a price; the
@@ -1272,6 +1306,33 @@ def test_the_corner_turns_and_nothing_else_moves():
     heights = [(rule.media, rule.selector, _declaration(name, value)) for rule in fold
                for name, value in rule.declarations if HEIGHTS.fullmatch(name)]
     assert heights == [("", CORNER, "height:2.5px")]
+
+
+def test_a_store_pages_fold_out_starts_at_its_lists_last_rule():
+    """A store page's list ends on a hairline: each row's bottom edge, a cell's on a desktop and the row's own on a
+    phone. A plain fold-out starts 24 pixels lower with a hairline of its own, so under the list "How a deal passes"
+    stood between two rules with an empty band above it, which read as an empty row (q41; measured in headless Chrome
+    159 on the golden pages, 2026-12-29: 24 pixels from rule to rule at 320 and 390 pixels, 24.5 at 1,280). On a store
+    page the fold-out takes neither the space nor the edge, so it starts at the list's last rule; a product page's
+    keeps its edge, under facts that are ruled above, not below; every other page's keeps both."""
+    plain = _declared("details")
+    assert (plain["margin-top"], plain["border-top"]) == ("1.5rem", "1px solid var(--line)")
+    assert _declared(".t-store details") == {"margin-top": "0", "border-top": "0"}
+    assert _declared("section[data-column]>details") == {"margin-top": "0"}
+    hairline = "1px solid var(--line)"
+    assert _declared("th,td")["border-bottom"] == hairline                    # a desktop's row: each cell's edge
+    (row,) = [rule for rule in _rules() if rule.media == PHONE and rule.selector == "table.front tr"]
+    assert dict(row.declarations)["border-bottom"] == hairline                 # a phone's row: its own edge
+    (cells,) = [rule for rule in _rules() if rule.media == PHONE and rule.selector == "table.front th,table.front td"]
+    assert dict(cells.declarations)["border"] == "0"                           # so a phone's row has the one rule
+    # no other rule whose subject is a `details` tag sets the space above it or its top edge, at any width
+    top = re.compile(r"margin(?:-(?:top|block|block-start))?"
+                     r"|border(?:-(?:top|block|block-start))?(?:-(?:style|width|color))?")
+    tops = [(rule.media, rule.selector) for rule in _unprefixed()
+            if any(top.fullmatch(name) for name, _ in rule.declarations)
+            and any(re.match(r"(?i:details)(?![\w-])", subject) and not PSEUDO_ELEMENT.search(_outside(subject))
+                    for subject in (_compounds(part)[-1] for part in split(rule.selector, ",")))]
+    assert tops == [("", "details"), ("", "section[data-column]>details"), ("", ".t-store details")]
 
 
 def test_the_seam_dresses_product_and_store_pages_alone():

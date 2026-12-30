@@ -44,23 +44,36 @@ Four SVGs in a row, and only one of them scales, so no word ever shrinks:
   again when below is as busy, or the level is under 20 pixels from the date line. Above is allowed at the very top of
   the plot: the words then stand in the chart's top margin. Then the first tracked day's date at the left, and
   between it and today a mark and a name at each month's first day when the span is WEEKLY_UNDER days or more, else a
-  mark and a date every seventh day back from today. Every mark is drawn. A name whose day's share of the span is
-  outside NAMED is never written, so on a screen of 48rem or more, where all the rest show, none runs into the first
-  date's words or out of the plot into the today column. A phone's plot is 142 pixels narrower than its screen (178 at
-  320), and there `class="near"` hides a name outside NEAR and, on a weekly span of ALTERNATE_WEEKS days or more,
-  every name an odd number of weeks before today (7, 21, 35 days back). With NEAR alone, on a 320-pixel screen, the
-  week names would come within 5 pixels of each other from 28 days, and the one a week before today would run out of
-  the plot below about a 400-pixel screen (into "today" at 320). Hiding the odd weeks keeps the week names a phone
-  shows 46 pixels or more apart at 320, each ending inside the plot (but a month's name at 84%, up to half a pixel
-  past it).
+  mark and a date every seventh day back from today. A name whose day's share of the span is outside NAMED is never
+  written, so on a screen of 48rem or more, where all the rest show, none runs into the first date's words or out of
+  the plot into the today column. Past NAMED's second, near today, the mark is still written, alone. Under NAMED's
+  first it is not, at any width: 8% of the narrowest plot that shows every name is 41 pixels, the first date's widest
+  words, so the mark alone stood inside those words and read as that date's (measured 2026-12-29 at 1,280 pixels:
+  1 February's mark 13.2 pixels into "30 Jan"); the first date stands alone at the left. A phone's plot is 142 pixels
+  narrower than its screen (178 at 320), and there `class="near"` hides a name outside NEAR and, on a weekly span of
+  ALTERNATE_WEEKS days or more, every name an odd number of weeks before today (7, 21, 35 days back). It hides the
+  mark with its name under NEAR's first and on those odd weeks: with no name of its own there, a mark stood inside a
+  date's words or right after them and read as that date's (measured 2026-12-29 on a 320-pixel screen: 9 April's mark
+  8 pixels after "3 Apr"; and on spans of 30 to 45 days an odd week's mark inside the words of the week before it). A
+  month's mark near today, past NEAR's second, stays without its name: no words stand under it. With NEAR alone, on a
+  320-pixel screen, the week names would come within 5 pixels of each other from 28 days, and the one a week before
+  today would run out of the plot below about a 400-pixel screen (into "today" at 320). Hiding the odd weeks keeps
+  the week names a phone shows 46 pixels or more apart at 320, each ending inside the plot (but a month's name at
+  84%, up to half a pixel past it).
 - `<svg class="now">`, today's column. With a price today: one dot at its height, the price beside it in the line's
   colour there (the sale's green when a promotion counts, `class="sale"`, else ink, `class="paid"`), and "today"
   (TODAY_WORD) WORD_DROP pixels under the price; when the part is by the kilogram (W4, `Verdict.by_kilogram`),
-  "a kilogram" (KILOGRAM) WORD_DROP under the price and "today" another WORD_DROP under that. With none
-  (price_unread, unread_today, not_sold, too_few): the line
-  ends at its last day with a price and "today" stands alone on the dates' line (the owner, 2026-11-11 and
-  2026-11-16: no price at today on an unread sale price or on a day whose sale prices were not read); on price_unread
-  the tick under today marks a sale whose price could not be read.
+  "a kilogram" (KILOGRAM) WORD_DROP under the price and "today" another WORD_DROP under that. A price of LONG
+  shekels or more also carries `class="long"`, which the stylesheet sets at 13 pixels on a phone, where every other
+  price is at 15: the column is 64 pixels wide, the price starts NOW_X in and a phone's screen ends 16 pixels after
+  the column, so a price has 68 pixels, and "₪4990.00" at 15 pixels is 72.4 wide (cut 4.4 pixels at the screen's
+  edge; at 13 it is 62.8, as "₪999.90" is 63.4 at 15; measured in Chrome 159, 2026-12-29). From 48rem the page's side
+  is 32 pixels, the price was never cut and stays at 15. On a phone a price of ₪10,000 or more would still pass the
+  edge, by 2.5 pixels; no store type has listed one (the highest listed price in the tables of 1 November to
+  27 December 2026 is ₪5250.00). With none (price_unread, unread_today, not_sold, too_few): the line ends at its
+  last day with a price and "today" stands alone on the dates' line (the owner, 2026-11-11 and 2026-11-16: no price
+  at today on an unread sale price or on a day whose sale prices were not read); on price_unread the tick under
+  today marks a sale whose price could not be read.
 
 After the chart, the key (`<p class="key">`), only for the marks that need words: CHART_KEY's "on sale" when a sale
 stretch is drawn (today's included), "on sale, price not read" when a tick is, each after an `<i>` swatch of its class
@@ -93,15 +106,17 @@ from shopper.words import (CHART_KEY, KILOGRAM, STATS_HEADS, TODAY_WORD, chart_l
 
 PLOT = 200                       # the plot's height in pixels; the SVGs beside it are 224 high with the dates
 AXIS_X, NOW_X = 40, 12           # the axis column's anchor (46 wide, less 6), the today column's text start (64 wide)
+LONG = 1000                      # today's price from this many shekels is smaller on a phone (`long`): 8 characters
 NEAR = (Fraction(22, 100), Fraction(84, 100))    # a date outside this share of the span is hidden on a phone
-# A date's name outside this share of the span is not written at all, its mark kept. Measured in headless Chrome under
-# look.css and its fonts (2026-11-16): the narrowest plot that shows every name is 516.7 pixels (a 1,024-pixel window,
-# where the script's two columns start; 594 at 768, 602 at 1,280); the widest first date, "28 May", is 40.8 pixels
-# wide, as is the widest name (the months' at most 23.9); a name starts 5 pixels after its mark. So on any plot of
-# 516.7 pixels or more (a screen of 48rem or more, where every name shows) a name from 8% clears the first date by 5.5
-# pixels or more, and one up to 91% ends inside the plot, short of the today column. A phone hides more (NEAR and
-# ALTERNATE_WEEKS), so the names it shows stay inside the plot down to a 320-pixel screen, but for a month's name at
-# exactly 84%, which ends up to half a pixel past it.
+# A date's name outside this share of the span is not written at all; its mark is kept past the second, near today,
+# and left out with it under the first. Measured in headless Chrome under look.css and its fonts (2026-11-16): the
+# narrowest plot that shows every name is 516.7 pixels (a 1,024-pixel window, where the script's two columns start; 594
+# at 768, 602 at 1,280); the widest first date, "28 May", is 40.8 pixels wide, as is the widest name
+# (the months' at most 23.9); a name starts 5 pixels after its mark. So on any plot of 516.7 pixels or more (a screen of
+# 48rem or more, where every name shows) a name from 8% clears the first date by 5.5 pixels or more, and one up to 91%
+# ends inside the plot, short of the today column. A phone hides more (NEAR and ALTERNATE_WEEKS), so the names it shows
+# stay inside the plot down to a 320-pixel screen, but for a month's name at exactly 84%, which ends up to half a pixel
+# past it.
 NAMED = (Fraction(8, 100), Fraction(91, 100))
 # From this many days, a weekly span's names an odd number of weeks before today are hidden on a phone too. A week is
 # 7/span x 178 pixels on a 320-pixel screen; a 40.8-pixel name with 5 pixels before the next one needs 45.8, which
@@ -267,23 +282,28 @@ def render_chart(found: Verdict, day: date) -> str:
         seen = first + timedelta(days=at)
         if (seen.day == 1) if monthly else (last - at) % 7 == 0:
             share = Fraction(at, span)
-            p = _percent(share)
-            over.append(f'<line x1="{p}%" x2="{p}%" y1="{PLOT}" y2="{PLOT + 6}"/>')
-            if share < NAMED[0] or share > NAMED[1]:            # its name would overlap: the mark alone
+            if share < NAMED[0]:      # its name would run into the first date's words, its mark alone read as theirs
                 continue
-            near = "" if NEAR[0] <= share <= NEAR[1] else ' class="near"'
-            if not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2:     # an odd week back: not on a phone
-                near = ' class="near"'
+            p = _percent(share)
+            # a phone shows no name this near the first date, nor on an odd week back of a long weekly span, and a
+            # mark alone there stands in a date's words or right after them and reads as that date's: hidden too
+            unnamed = share < NEAR[0] or (not monthly and span >= ALTERNATE_WEEKS and (last - at) // 7 % 2)
+            early = ' class="near"' if unnamed else ""
+            over.append(f'<line{early} x1="{p}%" x2="{p}%" y1="{PLOT}" y2="{PLOT + 6}"/>')
+            if share > NAMED[1]:      # its name would run out of the plot: the mark alone
+                continue
+            near = ' class="near"' if unnamed or share > NEAR[1] else ""      # near today the name goes, not the mark
             name = month_name(seen) if monthly else short_day(seen)
             over.append(f'<text{near} x="{p}%" dx="5" y="{DATES_Y}">{text(name)}</text>')
 
     if found.today_price is not None:               # one dot, its price, and "today" under the price
         mark = "sale" if found.counting else "paid"
         height = up(found.today_price)
+        long = " long" if found.today_price >= LONG else ""     # smaller on a phone, so it ends inside the screen
         unit = (f'<text x="{NOW_X}" y="{height + 5 + WORD_DROP}">{text(KILOGRAM)}</text>'
                 if found.by_kilogram else "")                                   # W4: under the price, then "today"
         now = (f'<circle class="{mark}" cy="{height}" r="4.5"/>'
-               f'<text class="{mark}" x="{NOW_X}" y="{height + 5}">₪{money(found.today_price)}</text>{unit}'
+               f'<text class="{mark}{long}" x="{NOW_X}" y="{height + 5}">₪{money(found.today_price)}</text>{unit}'
                f'<text class="end" x="{NOW_X}" y="{height + 5 + (2 if unit else 1) * WORD_DROP}">'
                f'{text(TODAY_WORD)}</text>')
     else:
