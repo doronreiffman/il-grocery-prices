@@ -187,4 +187,4 @@ None: Tasks 1 and 2 both edit `scripts/mutation_check.py` and the golden's pin, 
 
 ## Questions for the owner
 
-None. The two choices beside the design are under "Premises checked".
+None. The four choices beside the design are under "Premises checked".
