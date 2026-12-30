@@ -28,7 +28,7 @@ Built by Doron Reiffman ([LinkedIn](https://www.linkedin.com/in/doronreiffman)).
 | Site | a page for each of about 26,000 products, comparing 9 store formats (Shufersal alone has 4) |
 | Schedule | collected every morning from 06:30, on the site by about 12:45 (Israel time) |
 | Tests | more than 6,000, covering 99.9% of the Python code they measure, and more than 6,400 planted bugs that they must catch |
-| Cost | about $7 to $15 a month on AWS in the first year, more as the archive grows (an [estimate](docs/operations.md#cost); the AI-written names are extra) |
+| Cost | under $10 a month on AWS so far, growing slowly with the archive ([the parts](docs/operations.md#cost)); the AI-written names are extra |
 
 ## Why
 
