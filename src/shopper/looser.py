@@ -9,9 +9,14 @@ and split into Hebrew ("he") and English ("en") where a rule asks which. The scr
 
 Parts (`parse`). A search's words are read from the first on, and the first rule that fits takes one or more of them:
   1. a "before" word with a word after it: a part about the thing named, the word after it, or the one after that when
-     an "added" word stands between ("ללא תוספת סוכר" is about the sugar);
-  2. "free" just after a word of rule 5 in the letters a to z, digits and hyphens, and not before a start of "range":
-     that word's part becomes one about the thing it names. A word ending in "-free" is one about what stands before;
+     an "added" word stands between ("ללא תוספת סוכר" is about the sugar). "אין" (`there_is_no`) opens one too, with "in
+     it" (`inside`) after it or not ("אין בו בוטנים"), but not as the "In" of a name (`named_in`: "אול אין" is "All
+     In"). In a product's name it is only ever that, so there it says nothing;
+  2. "free" just after a word of rule 5 and not before the whole word "range": that word's part becomes one about the
+     thing it names. The word is in the letters a to z, digits and hyphens, or any other that names a food a list rules
+     out (`_foods`, below): "בוטנים free", "חמאה free", "eggs, free". After any other Hebrew word "free" is a brand.
+     "fre" as the search's last word does as much, but only after such a food, in either language: elsewhere it may be
+     "fresh". A word ending in "-free" is one about what stands before;
   3. a size: an amount (at most five digits and three decimals) and a unit, in two words or one; a fraction and a unit
      of kilos or litres; or a unit that stands alone, for one. "וחצי" after kilos or litres adds a half, but not after a
      fraction. It has two forms: the words as typed, and the size word the index files ("1.5kg"; below one, "500g");
@@ -32,12 +37,17 @@ word of `also`, "ו" or a mark, not both of which have a "without" of their own:
   - the word after "or" is ruled out, whatever it is, or the one after it when it is an "added" word; and so is the word
     before it, for "soy or gluten free";
   - so is each food of the table (`_foods`) the search names, joined or not, where a list is looked for: "ללא סוכר,
-    חלב או סויה", "ללא סוכר ושקדים". A word the table lacks may be a flavour: "נטול לקטוז וניל".
+    חלב או סויה", "ללא סוכר ושקדים". Here the table has four foods more (`second_things`: butter, cheese, cream and
+    yogurt), which nothing else in this module knows but "free" and "fre" (rule 2). One of the four that stands before
+    the first "without", with no more than `pauses` between them, is what the shopper wants: "butter cookies, gluten
+    free", but not "butter and gluten free", "butter & gluten free" or "butter free, gluten free". A word the table
+    lacks may be a flavour: "נטול לקטוז וניל".
 A word at the search's end may be half typed. When it is joined, or is a thing after the first, every food whose start
 it begins is ruled out too ("ללא סוכר או ס"); and every food there is, when it is a joining word or a second "without"
-with nothing after it ("ללא סוכר או", "ללא סוכר וללא"), or begins an "added" word. A joining word may be half typed too,
-right after what a "without" names ("ללא סוכר א", "sugar free o"). So from the joining word's first letter on, no list
-shows a food that the next letters rule out.
+with nothing after it ("ללא סוכר או", "ללא סוכר וללא"), or begins an "added" word or, right after "אין", "in it". Either
+may be half typed too: the "without" anywhere ("sugar free chocolate witho", "ללא סוכר בל"), so "with" holds the list
+back until the next word's first letter, and the joining word right after what a "without" names ("ללא סוכר א", "sugar
+free o"). So from their first letter on, no list shows a food that the next letters rule out.
 
 Who may say "without" (`fits_without`). A thing is known by the starts of its row in the table, in both languages: the
 row with a start the thing starts with or, from four characters, that starts with the thing. A thing with no row is
@@ -71,7 +81,10 @@ someone, and "Nothing found" cannot, so the rule is wide. It is a search with on
     word in Hebrew, or one of `diet_typed`. As typed alone: "מלא", whole wheat, less its first letter is "לא";
   - a run of letters, as it stands or without one letter that attaches, or two ("שמבוטנים"), that begins as a thing in
     the table does or one of `diet_things`, the other foods people avoid by name, and is none of `others`, or that is
-    one of `things_whole` (`_foods`). So no way of saying "without" has to be known: "נקי מבוטנים", "peanut safe";
+    one of `things_whole` or `spelled_whole` (`_foods`). So no way of saying "without" has to be known: "נקי מבוטנים",
+    "peanut safe". Both lists hold some foods as labels misspell them ("שמשום", "פסטוק"), whole where a start would take
+    another word: "פסטו" is pesto, "אגזמה" eczema. "לקטז" stands with lactose itself, since a label cut in it says the
+    same; a label cut in another ("ללא קופ") may be about something else;
   - a run of letters, as it stands or without one letter that attaches, that is a "before" or a "low" word or one of
     `diet_words`, or begins as one of `diet` or `diet_inside` does ("לל" opens the short forms).
 A run begins so (`_begins`) when it starts with the start or, from four characters, is itself the beginning of it
@@ -80,14 +93,17 @@ A run begins so (`_begins`) when it starts with the start or, from four characte
 The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
 nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
 False, so that nothing could be shown; when the search is sizes alone; and when no word of a part has the two characters
-the index files. Else the looser step reads more of the same files, the manifest first.
+the index files, unless the "without" stands before its thing ("ללא ג"): that search is answered as after a failure,
+below, while "g free" is a brand. Else the looser step reads more of the same files, the manifest first.
   - Which files. A form is looked up by its best word (`shopper.wordindex.pick`), and is out when no product has one of
     its words; a part with every form out is held by nobody. A part is read from the files of all its forms, each file
     once; its kind is the worst of theirs and its count the sum. The one part read is the best by kind, then count, then
     place in the search. A part with a form of one-character words alone picks no file, but products must hold it too;
-    when every part is such a one ("2 ג x"), the lookup's answer stands.
+    when every part is such a one ("2 ג x"), the lookup's answer stands, or that of a failure for a "without" search.
   - Matches. The products in those files that hold every part and, by `fits_without`, are without each of `things`. They
-    are ranked as the word index ranks, by the words of the first form each holds of each part.
+    are ranked as the word index ranks, by the words of the first form each holds of each part. Whether the search is
+    an English one ("An English search" in `shopper.wordindex`) is asked of it as typed: "without sugar" is, and puts
+    "Cola zero sugar" before "Sugar free sweets"; "snack של" is not, though "snack" alone ranks what it finds.
   - The list. Without a "without", the matches. With one, the lookup's products that fit, in their order, each judged by
     its entry in the files read, else by the one the lookup showed; then, when `adds`, the other matches. With a part
     held by nobody there are no matches, and no file is read.
@@ -98,7 +114,7 @@ A file that is missing, unreadable or of another shape ("Shapes" in `shopper.wor
 included, ends the step, and nothing is added. The lookup's answer stands; but for a "without" search its products are
 still judged, each by the entry the lookup showed, and those that fit are the list, not flagged. A failure may cost such
 a list a product that fits; it never leaves one that does not. So the one "without" list left unjudged is that of a
-search no part of which has a file to read ("ללא ג").
+brand of one letter ("g free").
 
 Near matches (`_near`). When the step above has nothing to show and is not flagged, today's own files were read, and the
 search has `NEAR_PARTS` parts or more and `takes_near` (a "without" search never does), the products that hold every
@@ -109,7 +125,8 @@ part but one are shown, the first `NEAR` of them.
     or of the best one when a part is held by nobody, which is then the part lacked. None are, and nothing is shown,
     when two parts are held by nobody, or when fewer parts than that can be looked up.
   - The order. Products that lack the same part stand together: those that lack a size first, then the smallest group,
-    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold.
+    then by the part's place in the search. Inside a group they are ranked as the matches are, by the words they hold,
+    and by the search as typed whether it is an English one.
 """
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -119,8 +136,9 @@ from itertools import groupby
 
 from basket.units import plain
 from shopper.search import normalize
-from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _is_entry, _is_node, _letter_or_digit, _load,
-                               _matches, _name_tokens, _order_key, lookup, node_key, pick)
+from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _asked, _is_entry, _is_node,
+                               _letter_or_digit, _load, _matches, _name_tokens, _order_key, in_english, lookup,
+                               node_key, pick)
 
 WORDS: dict = {
     "small": ["של", "עמ"],
@@ -128,10 +146,14 @@ WORDS: dict = {
     "before": {"he": ["בלי", "ללא", "בלא", "נטול", "נטולת", "נטולי", "נטולות", "נטולה", "נטולימ", "ובלי", "וללא",
                       "ובלא", "ונטול", "ונטולת", "ונטולי", "ונטולות", "ונטולה", "ונטולימ"],
                "en": ["no", "without"]},
+    "there_is_no": ["אינ", "ואינ"],                      # "without" too, in a search only,
+    "inside": ["בו", "בה", "בהמ"],                       # with "in it" after it or not,
+    "named_in": ["אול אינ", "קליק אינ", "בילד אינ"],     # but not in these: "All In", "Klik In", "built in"
     "said": {"he": ["ללת", "לת"], "en": ["non"]},        # beside the "before" words, in a product's name only
     "added": ["תוספת", "תוספ", "תוס", "תו", "ת", "added"],
     "also": ["או", "and", "or", "nor"],
-    "marks": [",", "/", "+", "&", ";"],                  # in a word of a search, it names more than one thing
+    "marks": [",", "/", "+", "&", ";"],                  # in a word of a search, it names more than one thing;
+    "pauses": [",", ";"],                                # these may stand between what is wanted and a "without"
     "free_otherwise": ["range", "from", "of"],           # after "free" in a name, it says nothing of the word before
     "low": ["דל", "דלת", "מופחת", "מופחתת", "מופחתי", "low", "reduced"],
     "units": {"kg": ["קילו", "קילוגרמ", "קג", "kilo", "kilos", "kg"],
@@ -148,7 +170,7 @@ WORDS: dict = {
                {"starts": ["סוכר", "sugar"],
                 "short": ["ללס", "ללתס", "ללתסכ", "לס", "לתס", "זירו", "zero", "unsweetened"], "carried": True},
                {"starts": ["מלח", "salt"], "short": ["ללתמ", "ללמ", "unsalted"], "carried": True},
-               {"starts": ["לקטוז", "lactose"], "short": []},
+               {"starts": ["לקטוז", "לקטז", "lactose"], "short": []},
                {"starts": ["חלב", "milk", "dairy"], "short": []},
                {"starts": ["בוטנ", "peanut"], "short": []},
                {"starts": ["אגוז", "nut"], "short": []},
@@ -162,23 +184,30 @@ WORDS: dict = {
     "diet": ["לל", "טבעונ", "טיבעונ", "צמחונ", "צמחי", "כשר", "פסח", "חלאל", "פרוו", "פרוה", "פארוו", "צליאק", "רגיש",
              "גלוטנ", "vegan", "vegetarian", "veggie", "plant", "kosher", "passover", "halal", "parve", "pareve",
              "gluten", "celiac", "coeliac", "sensitiv", "intoleran", "diabet", "כשלפ", "pesach", "ויגנ", "ויגאנ",
-             "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת"],
+             "keto", "קטוג", "diet", "דיאט", "non", "low", "מופחת", "דייאט", "דייט", "צימחונ", "צימחי"],
     "diet_things": ["שומשומ", "שקד", "לוז", "קשיו", "פיסטוק", "פקאנ", "מקדמי", "קוקוס", "חיטה", "חיטימ", "כוסמ",
                     "שיפונ", "שעורה", "שיבולת", "דגימ", "חרדל", "טחינ", "סלרי", "תורמוס", "שרימפס", "סרטנ", "חסילונ",
                     "צדפ", "סולפיט", "גופרית", "sesame", "almond", "hazelnut", "cashew", "walnut", "pistachio", "pecan",
                     "macadamia", "coconut", "wheat", "spelt", "rye", "barley", "oat", "fish", "mustard", "tahini",
                     "celery", "lupin", "shrimp", "prawn", "crab", "lobster", "shellfish", "sulphite",
-                    "sulfite"],                          # beside the things above, for `takes_near` and `_things`
-    "things_whole": ["דג"],                              # and these, whole: cereals start with it
+                    "sulfite",                           # beside the things above, for `takes_near` and `_things`
+                    "בטנימ", "שמשומ", "שומשמ", "שבולת", "גולטנ", "פאקנ", "כסמינ", "קוקס", "חיטת", "shugar",
+                    "tahina"],                           # and, as "לקטז" above, some of them misspelled on labels
+    "things_whole": ["דג"],                              # and these, whole: cereals start with it;
+    "spelled_whole": ["דגי", "פסטוק", "פסטוקי", "פסטוקימ", "אגז", "אגזי", "אגזימ", "בצימ", "קוסמינ",
+                      "קופאינ"],                         # and these: another word starts so, or is the start of one
+    "second_things": ["חמאה", "חמאת", "גבינ", "שמנת", "שמנית", "יוגור", "יוגרט", "butter", "chees", "cream", "yogur",
+                      "yoghur"],                         # and these, for `_things` alone
     "diet_inside": ["free", "allerg", "אלרג"],           # these anywhere in a word
     "diet_words": ["not", "חסר", "חסרי", "חסרת", "gf", "דלי", "דלות", "קטו", "נקי", "נקייה", "נקיות", "נקיימ", "פחות",
-                   "מהדרינ", "בדצ"],                     # these whole, not as starts
+                   "מהדרינ", "בדצ", "קיטו"],             # these whole, not as starts
     "diet_typed": ["לא", "ולא", "שלא", "אינ", "ואינ", "שאינ", "אינו", "אינה", "אינמ", "איננ", "שאינו", "שאינה", "שאינמ",
                    "שאיננ", "בלג", "בלס", "אפס", "safe", "veg"],     # these whole, and no letter taken off to find them
     "diet_whole": ["w/o", "0", "0%", "0.0", "0.0%"],     # these as the whole of a word, marks and all
     "diet_attached": ["ו", "ה", "ל", "ב", "ש", "מ", "כ"],     # the letters `takes_near` takes off
 }
 BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])
+WITHOUT = BEFORE | frozenset(WORDS["there_is_no"])                  # in a search
 CUT = frozenset(WORDS["before"]["he"] + WORDS["said"]["he"])        # after which a name may be cut in the thing
 SAID = CUT | BEFORE | frozenset(WORDS["said"]["en"])
 UNIT = {word: unit for unit, words in WORDS["units"].items() for word in words}
@@ -189,8 +218,11 @@ SHORT_LAMED = frozenset(word for row in WORDS["things"] for word in row["short"]
 SHORT = frozenset(word for row in WORDS["things"] for word in row["short"])
 AS_TYPED = SHORT | frozenset(WORDS["said"]["he"]) | frozenset(WORDS["diet_typed"])        # stop near matches as typed
 AVOIDED = (*(start for row in WORDS["things"] for start in row["starts"]), *WORDS["diet_things"])
+LISTED = (*AVOIDED, *WORDS["second_things"])                        # what a list rules out
+WHOLE = (*WORDS["things_whole"], *WORDS["spelled_whole"])           # and these, by the whole word alone
 EITHER = frozenset(WORDS["also"]) - {"and"}                         # "or": what stands beside it is ruled out
 MARK = re.compile("[" + re.escape("".join(WORDS["marks"])) + "]")
+APART = re.compile(f"({MARK.pattern})")                             # as MARK, to split by and keep the marks
 OTHERS = tuple(WORDS["others"])
 NOT_NEAR = BEFORE | frozenset(WORDS["low"]) | frozenset(WORDS["diet_words"])
 DIET = (*WORDS["diet"], *WORDS["diet_inside"])
@@ -204,6 +236,7 @@ AMOUNT = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)")           # and what i
 LATIN = re.compile(r"[a-z0-9-]+")
 ENGLISH = re.compile(r"[a-z]+")
 FREE = "-free"
+HALF_FREE = "fre"                    # as a search's last word
 
 
 @dataclass(frozen=True)
@@ -233,15 +266,14 @@ def parse(words: Sequence[str]) -> Parsed:
     while at < len(words):
         word = words[at]
         size = _size(words, at)
-        if word in BEFORE and at + 1 < len(words):
-            thing = at + 2 if words[at + 1] in WORDS["added"] and at + 2 < len(words) else at + 1
+        if word in WITHOUT and at + 1 < len(words) and not _in_name(words, at):
+            thing = _named_at(words, at)
             parts.append(Part(((words[thing],),), without=True))
             things.add(thing)
             said.update(range(at, thing))
             since = min(since, thing + 1)
             at = thing + 1
-        elif word == "free" and ordinary_at == at - 1 and LATIN.fullmatch(words[at - 1]) and not (
-                at + 1 < len(words) and "range".startswith(words[at + 1])):
+        elif ordinary_at == at - 1 and _free(words, at):
             parts[-1] = Part(((words[at - 1],),), without=True)
             said.add(at)
             things.add(at - 1)
@@ -264,23 +296,53 @@ def parse(words: Sequence[str]) -> Parsed:
     second = any(_several(word) if place in things else place >= since and _second(word)
                  for place, word in enumerate(words))
     named = dict(zip(sorted(things), (part.forms[0][0] for part in parts if part.without)))
-    return Parsed(tuple(parts), not second, _things(words, named, said, since) if named else ())
+    ruled_out = _things(words, named, said, since, ordinary_at == len(words) - 1) if named else ()
+    return Parsed(tuple(parts), not second, ruled_out)
 
 
-def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], since: int) -> tuple[str, ...]:
+def _in_name(words: Sequence[str], at: int) -> bool:
+    """Whether the word at a place is the "In" of a name with the word before it: "אול אין"."""
+    return " ".join(words[max(at - 1, 0):at + 1]) in WORDS["named_in"]
+
+
+def _named_at(words: Sequence[str], at: int) -> int:
+    """The place of the thing that the "without" at a place names: the word after it, but for "in it" after "אין" and
+    an "added" word, which may stand between when a word follows them."""
+    thing = at + 1
+    if words[at] in WORDS["there_is_no"] and words[thing] in WORDS["inside"] and thing + 1 < len(words):
+        thing += 1
+    if words[thing] in WORDS["added"] and thing + 1 < len(words):
+        thing += 1
+    return thing
+
+
+def _free(words: Sequence[str], at: int) -> bool:
+    """Whether the word at a place is "free", or "fre" half typed, and says "without" of the word before it (the
+    module's docstring, "Parts", 2)."""
+    after, food = _at(words, at + 1), _foods(words[at - 1], LISTED) != []
+    if words[at] == HALF_FREE:
+        return food and after == ""
+    return words[at] == "free" and after != "range" and (food or LATIN.fullmatch(words[at - 1]) is not None)
+
+
+def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], since: int,
+            ordinary: bool) -> tuple[str, ...]:
     """What a product must be without (the module's docstring, "What a product must be without"), each once. `named` is
-    what a "without" names, by its place, and `said` the places of the words that say it."""
+    what a "without" names, by its place, `said` the places of the words that say it, and `ordinary` whether the last
+    word is one of rule 5."""
     found = [piece for thing in named.values() for piece in list(filter(None, MARK.split(thing))) or [thing]]
     several = len(found) > 1
     row = []                             # each word, whether a "without" is its own, and how it is joined to the last:
-    joined = 0                           # 0 not at all, 1 by "and" or a mark, 2 by "or"
+    joined = 0                           # 0 not at all, 1 by a pause, 2 by "and" or another mark, 3 by "or"
     for place in range(max(since - 1, 0), len(words)):
         own = place in named or place in said
-        joined = max(joined, _attached(words[place]))
-        for number, piece in enumerate(MARK.split(named.get(place, words[place]))):
-            joined = max(joined, number > 0)
-            if not own and (piece in WORDS["also"] or piece == WORDS["vav"] or piece in BEFORE):
-                joined = max(joined, 2 if piece in EITHER else 1)
+        joined = max(joined, 2 * _attached(words[place]))
+        for piece in APART.split(named.get(place, words[place])):
+            if piece in WORDS["marks"]:
+                joined = max(joined, 1 if piece in WORDS["pauses"] else 2)
+            elif not own and (piece in WORDS["also"] or piece == WORDS["vav"]
+                              or (piece in WITHOUT and not _in_name(words, place))):
+                joined = max(joined, 3 if piece in EITHER else 2)
             elif piece:
                 row.append((piece, own, joined))
                 joined = 0
@@ -290,25 +352,35 @@ def _things(words: Sequence[str], named: Mapping[int, str], said: set[int], sinc
             listed = True
             after = at + 1 if word in WORDS["added"] and at + 1 < len(row) else at
             beside = [row[at - 1], row[after]] if at else [row[after]]
-            found += [other for other, its_own, _ in beside if how == 2 and not its_own]
-    found += [food for word, own, _ in row if own or listed for food in _foods(word)]
-    if len(row) > 1 and row[-2][1] and not row[-1][1] and any(word.startswith(row[-1][0]) for word in WORDS["also"]):
-        joined = 1                       # a joining word half typed, right after what a "without" names
+            found += [other for other, its_own, _ in beside if how == 3 and not its_own]
+    first = next((at for at, (_, own, _) in enumerate(row) if own), 0)
+    for at, (word, own, _) in enumerate(row):
+        if own or listed:
+            # butter cookies, a pause at most before the first "without", are what is wanted; "butter free," is not,
+            # though its mark, glued on, keeps the "free" from being read as one
+            wanted = at < first and all(how < 2 for _, _, how in row[at + 1:first + 1]) and not (
+                word.endswith(FREE) or row[at + 1][0] == "free")
+            found += _foods(word, AVOIDED if wanted else LISTED)
+    if ordinary and row and not _in_name(words, len(words) - 1):
+        beside = len(row) > 1 and row[-2][1]
+        if any(word.startswith(row[-1][0]) for word in [*WITHOUT, *(WORDS["also"] if beside else [])]):
+            joined = 1                   # a "without" half typed or, right after what one names, a joining word
     last, own, how = row[-1] if not joined else ("", False, joined)    # a joining word with nothing after it
     if how or (own and several):
-        found += _on_the_way(last)
+        found += _on_the_way(last, own and "".join(words[-2:-1]) in WORDS["there_is_no"])
     return tuple(dict.fromkeys(found))
 
 
-def _on_the_way(word: str) -> list[str]:
-    """The foods of the table that a search's last word may become: all of them for "" and on the way to "added"."""
+def _on_the_way(word: str, inside: bool) -> list[str]:
+    """The foods of the table that a search's last word may become: all of them for "", on the way to "added" and,
+    with `inside`, right after "אין", on the way to "in it"."""
     runs = _runs(word)
     typed = runs[-1] if runs else ""
     if len(runs) == 1 and _attached(word):
         typed = typed[1:]
-    if any(added.startswith(typed) for added in WORDS["added"]):
+    if any(between.startswith(typed) for between in WORDS["added"] + (WORDS["inside"] if inside else [])):
         typed = ""
-    return [start for start in AVOIDED if start.startswith(typed)]
+    return [start for start in LISTED + WHOLE if start.startswith(typed)]
 
 
 def _forms(word: str) -> tuple[tuple[str, ...], ...]:
@@ -324,7 +396,7 @@ def _several(word: str) -> bool:
 
 def _attached(word: str) -> bool:
     """Whether "and" is attached to a word."""
-    return word.startswith(WORDS["vav"]) and word not in BEFORE and word != WORDS["half_more"]
+    return word.startswith(WORDS["vav"]) and word not in WITHOUT and word != WORDS["half_more"]
 
 
 def _second(word: str) -> bool:
@@ -481,10 +553,11 @@ def _bare(run: str) -> list[str]:
     return forms
 
 
-def _foods(word: str) -> list[str]:
-    """The foods to avoid that a word of a search names, each as the word has it, less the letters attached."""
-    return [form for run in _runs(word) for form in _bare(run) if form in WORDS["things_whole"]
-            or (_begins(form, AVOIDED) and not form.startswith(OTHERS))]
+def _foods(word: str, starts: tuple[str, ...]) -> list[str]:
+    """The foods that a word of a search names, by `starts` or whole, each as the word has it, less the letters
+    attached."""
+    return [form for run in _runs(word) for form in _bare(run) if form in WHOLE
+            or (_begins(form, starts) and not form.startswith(OTHERS))]
 
 
 def takes_near(words: Sequence[str]) -> bool:
@@ -497,7 +570,7 @@ def takes_near(words: Sequence[str]) -> bool:
             return False
         if not AS_TYPED.isdisjoint([*runs, letters]):
             return False
-        if _foods(word):
+        if _foods(word, AVOIDED):
             return False
         for run in runs:
             forms = _bare(run)
@@ -521,7 +594,8 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
     key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read:
     then there is no near match."""
     found = lookup(read, query, today)
-    words = normalize(query).split(" ")
+    typed = normalize(query)
+    words, english = typed.split(" "), in_english(typed)
     parsed, keys = parse(words), list(found.read)
     parts = parsed.parts
     things = parsed.things
@@ -531,7 +605,7 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         return Answer(shown, flagged, near, matched or {}, list(dict.fromkeys(keys)))
 
     filed = {word for part in parts for form in part.forms for word in form if len(word) >= 2}
-    if (found.shown and not things) or all(part.size for part in parts) or not filed:
+    if (found.shown and not things) or all(part.size for part in parts):
         return answer()
     if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add
         return answer()
@@ -541,16 +615,18 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         return [item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]
 
     def failed() -> Answer:
-        """What is left when a file cannot be had, or holds a start's first 50 and no more."""
+        """What is left when there is no file to read, or it cannot be had, or holds a start's first 50 and no more."""
         return answer(judged({}), False) if things else answer()
 
+    if not filed:                                            # "ללא ג"; but "g free" is a brand, and stands
+        return answer() if WITHOUT.isdisjoint(words) else failed()
     manifest = _manifest(read, filed, keys)
     if manifest is None:
         return failed()
     nodes = [_nodes(manifest, part) for part in parts]
     picked = [] if None in nodes else min(filter(None, nodes), key=_cost, default=None)
     if picked is None:
-        return answer()
+        return failed()
     first_only = any(node.kind == "start" and node.count > TOP for node in picked)
     if first_only and things:
         return failed()
@@ -564,13 +640,14 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         forms = [next((form for form in part.forms if _matches(form, toks[code])), None) for part in parts]
         if None not in forms and _fits(item, things):
             matched[code] = tuple(word for form in forms for word in form)
-    if not matched and not first_only and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
-        near = _near(read, manifest, parts, keys)
+    if not matched and not first_only and not things and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
+        near = _near(read, manifest, parts, english, keys)
         return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
     kept = judged(held)
 
     def place(code: str) -> tuple:
-        return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code])
+        asked = _asked(matched[code], english)
+        return _order_key(" ".join(matched[code]), matched[code], held[code], toks[code], asked)
 
     others = matched.keys() - {item[0] for item in found.shown} if parsed.adds else ()
     brought = sorted(others, key=place)[:SHOWN - len(kept)]
@@ -578,10 +655,10 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
                   {code: matched[code] for code in brought})
 
 
-def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part],
+def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part], english: bool,
           keys: list[str]) -> list[tuple[list, tuple[str, ...]]]:
     """The near matches in order, each with the words of the parts it holds (the module's docstring, "Near matches");
-    none when a file cannot be read."""
+    none when a file cannot be read. `english` is whether the search as typed is an English one."""
     nodes = [_nodes(manifest, part, whole=True) for part in parts]
     nowhere = nodes.count(None)
     wanted = 1 if nowhere else 2
@@ -598,7 +675,8 @@ def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequenc
         forms = [next((form for form in part.forms if whole.issuperset(form)), None) for part in parts]
         if forms.count(None) == 1:
             by = tuple(word for form in forms if form for word in form)
-            groups[forms.index(None)].append((_order_key(" ".join(by), by, item, toks), item, by))
+            place = _order_key(" ".join(by), by, item, toks, _asked(by, english))
+            groups[forms.index(None)].append((place, item, by))
     places = sorted(range(len(parts)), key=lambda place: (not parts[place].size, len(groups[place]), place))
     return [(item, by) for place in places for _, item, by in sorted(groups[place])][:NEAR]
 

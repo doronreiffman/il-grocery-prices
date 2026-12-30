@@ -2,7 +2,7 @@
 
 **Grade:** production, a live public portfolio site; a small rule change.
 
-**Status:** approved by the owner on 28 December 2026, both questions answered as recommended (the end of this document); built the same day, each task reviewed on its own ([few-stores-plan.md](few-stores-plan.md)); not live yet. It replaces the first test of rule S9 ([honest-verdicts.md](honest-verdicts.md), section 4) and the ruling of 8 December 2026 on it (section 6). S9's second test, a sale price no lower than the listed price, stays. Files are under `src/shopper/` unless they say otherwise.
+**Status:** approved by the owner on 28 December 2026, both questions answered as recommended (the end of this document); built the same day, each task reviewed on its own ([few-stores-plan.md](few-stores-plan.md)); live since the site run of 30 December 2026, 12:33 Israel time, and that morning was read clean. It replaces the first test of rule S9 ([honest-verdicts.md](honest-verdicts.md), section 4) and the ruling of 8 December 2026 on it (section 6). S9's second test, a sale price no lower than the listed price, stays. Files are under `src/shopper/` unless they say otherwise.
 
 In short: price alone decides on the product page and its badges, N counts these deals, and the store page's list leaves them out.
 

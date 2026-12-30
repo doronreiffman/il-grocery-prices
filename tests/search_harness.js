@@ -16,7 +16,8 @@
    The word index (the product-names plan's Task 2):
    tokensOf    [name, ...]                                  -> [[token, ...], ...]
    asWordEntry [today's entry, ...]                         -> [word entry, ...]
-   stepOf      [[query, entry], ...]                        -> [[step, model], ...]
+   mainPhrase  [name, ...]                                  -> [[word, ...], ...]
+   stepOf      [[query, entry], ...]                        -> [[step, words before, model], ...]
    pickNode    [[manifest, [word, ...]], ...]               -> [{kind, prefix, count, parts} or null, ...]
    words       {files: {key: json}, queries: [[query, today], ...]}
                                                             -> [{shown: [barcode, ...], flagged, read}, ...]: wordsFor
@@ -383,6 +384,7 @@ async function words({ files, queries }, script) {
 async function wordIndex(op, payload, script) {
   if (op === "tokensOf") return payload.map((name) => script.tokensOf(name));
   if (op === "asWordEntry") return payload.map((entry) => script.asWordEntry(entry));
+  if (op === "mainPhrase") return payload.map((name) => script.mainPhrase(name));
   if (op === "stepOf") return payload.map(([query, entry]) => script.stepOf(query, entry));
   if (op === "pickNode") return payload.map(([manifest, terms]) => script.pickNode(manifest, terms));
   if (op === "words") return words(payload, script);

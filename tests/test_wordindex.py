@@ -1,7 +1,10 @@
 """The word index and its Python lookup (`shopper.wordindex`; the product-names plan's Task 1): tokens, size words, the
-word entry, the node files and their manifest, `pick`, the seven-step ranking, and `lookup`, checked against a brute-force
-answer over a seeded synthetic registry (`tests/words_registry.py`). Names and barcodes are synthetic."""
+word entry, the node files and their manifest, `pick`, the eight-step ranking with an English search's own step (q100),
+and `lookup`, checked against a brute-force answer over a seeded synthetic registry (`tests/words_registry.py`). Names
+and barcodes are synthetic."""
+import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
@@ -11,11 +14,14 @@ import pytest
 
 from shopper.history import Covered
 from shopper.search import PIECE_MAX, normalize, pieces, today_lookup
-from shopper.wordindex import (EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, SHOWN, TOP, VERSION, Extra, Found, Node,
-                               as_word_entry, entry, files, lookup, node_key, order_key, pick, size_words, step, tokens)
+from shopper.wordindex import (EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, PHRASE, SHOWN, TOP, VERSION, Extra,
+                               Found, Node, as_word_entry, entry, files, in_english, lookup, main_phrase, node_key,
+                               order_key, pick, size_words, step, tokens)
 from words_registry import brute, extras, matches, registry
 
 DAY = date(2026, 10, 1)
+HEBREW = re.compile("[\u05d0-\u05ea]")
+LATIN = re.compile("[a-zA-Z]")
 
 
 def _item(code, names, size=None):
@@ -30,6 +36,11 @@ def _catalogue(*items):
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _digest(value):
+    """The first 16 hex digits of the SHA-256 of a value's JSON."""
+    return hashlib.sha256(_encode(value)).hexdigest()[:16]
 
 
 def _today_entries(covered):
@@ -56,6 +67,20 @@ def _milk_and_chocolate(n):
 
 
 # tokens and size words
+
+IES_CASES = [                                      # a word in "ies" is a token in its "y" form too, after the others
+    ("frozen strawberries", ["frozen", "strawberries", "strawberry"]),
+    ("pies", ["pies"]), ("3ies", ["3ies"]), ("עוגיות", ["עוגיות"]),
+    ("blueberries-cherries", ["blueberries-cherries", "blueberries", "cherries", "blueberry", "cherry"]),
+    ("berry and berries", ["berry", "and", "berries"]),
+    ("ab3ies", ["ab3ies"]), ("\u05ea\u05d5\u05eaies", ["\u05ea\u05d5\u05eaies"]),      # letters a to z alone before it
+]
+
+
+def test_a_word_in_ies_is_a_token_in_its_y_form_too():
+    for name, expected in IES_CASES:
+        assert tokens(name) == expected, name
+
 
 def test_tokens():
     assert tokens("דאו.דריי") == ["דאו.דריי", "דאו", "דריי"]
@@ -264,20 +289,20 @@ def _word(code, names, published):
 # The crafted entries and their steps for STEP_QUERY; the script's twin is held to the same (tests/test_search_js.py).
 STEP_QUERY = "Milk 3"
 STEP_CASES = [
-    (_word("7290000000101", ["milk 3"], 1), (1, 0)),
-    (_word("7290000000102", ["fresh cream", "milk 3"], 1), (1, 1)),
-    (_word("7290000000201", ["milk 3% fat"], 1), (2, 0)),
-    (_word("7290000000301", ["fresh milk", "milk 3 pack"], 2), (3, 0)),
-    (_word("7290000000302", ["fresh milk", "milk 3 pack"], 1), (3, 1)),
-    (_word("7290000000401", ["fresh milk 3%"], 1), (4, 0)),
-    (_word("7290000000402", ["cream", "fresh milk 3%"], 1), (4, 1)),
-    (_word("7290000000501", ["fresh milky 30"], 1), (5, 0)),
-    (_word("7290000000502", ["cream", "fresh milky 30"], 1), (5, 1)),
-    (_word("7290000000601", ["fresh milk", "pack of 3"], 2), (6, 0)),     # whole tokens, but in two names
-    (_word("7290000000602", ["fresh milk", "pack of 3"], 1), (6, 1)),     # one word in the model's name only
-    (_word("7290000000701", ["semimilk 3"], 1), (7, 0)),
-    (_word("7290000000702", ["cream", "semimilk 3"], 1), (7, 1)),
-    (_word("7290000000703", ["cream"], 1), (7, 1)),
+    (_word("7290000000101", ["milk 3"], 1), (1, 0, 0)),
+    (_word("7290000000102", ["fresh cream", "milk 3"], 1), (1, 0, 1)),
+    (_word("7290000000201", ["milk 3% fat"], 1), (3, 0, 0)),
+    (_word("7290000000301", ["fresh milk", "milk 3 pack"], 2), (2, 0, 0)),
+    (_word("7290000000302", ["fresh milk", "milk 3 pack"], 1), (2, 0, 1)),
+    (_word("7290000000401", ["fresh milk 3%"], 1), (5, 0, 0)),
+    (_word("7290000000402", ["cream", "fresh milk 3%"], 1), (5, 0, 1)),
+    (_word("7290000000501", ["fresh milky 30"], 1), (6, 0, 0)),
+    (_word("7290000000502", ["cream", "fresh milky 30"], 1), (6, 0, 1)),
+    (_word("7290000000601", ["fresh milk", "pack of 3"], 2), (7, 0, 0)),     # whole tokens, but in two names
+    (_word("7290000000602", ["fresh milk", "pack of 3"], 1), (7, 0, 1)),     # one word in the model's name only
+    (_word("7290000000701", ["semimilk 3"], 1), (8, 0, 0)),
+    (_word("7290000000702", ["cream", "semimilk 3"], 1), (8, 0, 1)),
+    (_word("7290000000703", ["cream"], 1), (8, 0, 1)),
 ]
 STEP_TIES = [_word("7290000000404", ["b fresh milk 3%"], 1), _word("7290000000403", ["a fresh milk 3%"], 1),
              _word("7290000000405", ["a fresh milk 3%"], 1)]
@@ -287,13 +312,164 @@ def test_steps():
     query, cases, ties = STEP_QUERY, STEP_CASES, STEP_TIES
     for item, expected in cases:
         assert step(query, item) == expected, item
-    assert order_key(query, ties[0]) == (4, 0, "b fresh milk 3%", "7290000000404")
+    assert order_key(query, ties[0]) == (5, 0, 0, "b fresh milk 3%", "7290000000404")
+    [pack] = [item for item, _ in cases if item[0] == "7290000000301"]
+    assert order_key(query, pack, typed="MILK 3") == (2, 0, 0, "fresh milk", "7290000000301")   # typed is normalised
     everything = [item for item, _ in cases] + ties
-    expected = ["7290000000101", "7290000000102", "7290000000201", "7290000000301", "7290000000302",
+    expected = ["7290000000101", "7290000000102", "7290000000301", "7290000000302", "7290000000201",
                 "7290000000403", "7290000000405", "7290000000404", "7290000000401", "7290000000402",
                 "7290000000501", "7290000000502", "7290000000601", "7290000000602",
                 "7290000000701", "7290000000702", "7290000000703"]
     assert [item[0] for item in sorted(reversed(everything), key=lambda item: order_key(query, item))] == expected
+
+
+# an English search: the thing itself first (q100). The script is held to these cases too (tests/test_search_js.py).
+
+JOINING = ("in", "with", "for", "of", "from", "on", "by", "without", "no")
+PACKS = ("g", "gr", "kg", "ml", "l", "liter", "liters", "litre", "litres", "cm", "mm", "m", "meter", "meters", "metre",
+         "metres", "pack", "packs", "multipack", "units", "unit", "pieces", "pcs", "x", "no.")
+ES = ("s", "x", "z", "ch", "sh", "o")              # a word that ends so takes "es" for its plural
+PHRASE_CASES = [                                   # a name, its main phrase
+    ("mascarpone ice cream with cookies and milk chocolate", "mascarpone ice cream"),
+    ("cheese and spinach bourekas", "cheese and spinach bourekas"), ("mac & cheese 500 g", "mac & cheese"),
+    ("turkish coffee, pack of 3", "turkish coffee"), ("milk 3%, fresh", "milk"),
+    ("cookies,cream bar", "cookies,cream bar"),
+    ("salami (sliced) 200g", "salami"), ("cola(can)", "cola(can)"), ("roshen butter 82.5%", "roshen butter"),
+    ("beer 6x330ml", "beer"), ("cola 6 pack 1.5 l", "cola"), ("pack organizer", "pack organizer"),
+    ("socks xl", "socks"), ("gum 3d-mix", "gum 3d-mix"), ("tnuva milk 1% carton", "tnuva milk 1% carton"),
+    ("milk \u0663", "milk \u0663"), ("no frost freezer", "no frost freezer"), ("1.5kg", ""), ("6 pack", ""),
+    ("of tov chicken hot dogs", "of tov chicken hot dogs"), ("milk , fresh", "milk"), ("tea with, lemon", "tea with"),
+    ("osem spaghetti no. 8", "osem spaghetti"), ("no. 5 perfume", "no. 5 perfume"),
+    ("coconut cream 17-19%", "coconut cream"), ("bolt 1/2", "bolt"), ("wipes 5*100", "wipes"), ("cola 1,5", "cola"),
+    *[(f"iced tea {word} lemon", "iced tea") for word in JOINING],
+    *[(f"iced tea 2 {word}", "iced tea") for word in PACKS],
+]
+ENGLISH_CASES = [                                  # a search, a product's names, how many are published, its step
+    ("peanut butter", ["peanut butter"], 1, (1, 0, 0)), ("peanut butter", ["peanut butter 340g"], 1, (2, 0, 0)),
+    ("peanut butter", ["crunchy peanut butter"], 1, (2, 1, 0)), ("peanut butter", ["peanut butter bars"], 1, (3, 0, 0)),
+    ("ice cream", ["גלידה", "vanilla ice cream"], 1, (2, 1, 1)),
+    ("ice cream", ["vanilla ice cream", "mango ice cream"], 1, (2, 1, 0)),
+    ("ice cream", ["rich vanilla ice cream", "mango ice cream"], 1, (2, 1, 1)),
+    ("ice tub", ["ice cream tub"], 1, (5, 0, 0)), ("ice crea", ["vanilla ice cream"], 1, (6, 0, 0)),
+    ("cream", ["vanilla ice-cream"], 1, (5, 0, 0)), ("milk 3%", ["fresh milk 3%"], 1, (2, 1, 0)),
+    ("pack", ["beer 6 pack"], 1, (5, 0, 0)), ("with", ["tea with milk"], 1, (5, 0, 0)),
+    ("7", ["fresh 7"], 1, (5, 0, 0)),
+    ("coca cola", ["קוקה coca cola"], 1, (2, 1, 0)), ("חלב", ["משקה חלב"], 1, (5, 0, 0)),
+    ("חלב milk", ["משקה חלב milk"], 1, (5, 0, 0)),
+    ("50+", ["sunscreen spf 50+"], 1, (5, 0, 0)), ("hot dogs", ["of tov chicken hot dogs"], 1, (2, 3, 0)),
+    ("milk 3%", ["fresh milk 1l 3%"], 1, (2, 1, 0)), ("milk 1", ["ramat hagolan fresh milk 1%"], 1, (5, 0, 0)),
+    ("milk 3%", ["חלב 3%", "fresh milk"], 1, (7, 0, 1)), ("gloves m", ["medium nitrile gloves 80 pack"], 1, (6, 0, 0)),
+    ("eggs m", ["medium eggs m, 12 pack"], 1, (2, 1, 0)), ("beer 6 pack", ["goldstar beer 6 pack"], 1, (2, 1, 0)),
+    ("6 pack", ["beer 6 pack"], 1, (5, 0, 0)), ("7 up", ["diet 7 up"], 1, (2, 1, 0)),
+    ("lemon", ["lemons"], 1, (2, 0, 0)), ("lemon", ["organic lemons"], 1, (2, 1, 0)),
+    ("cherry tomato", ["cherry tomatoes"], 1, (2, 0, 0)), ("egg 12", ["large eggs 12 pack"], 1, (2, 1, 0)),
+    ("lemon", ["pink lemonade"], 1, (6, 0, 0)), ("egg noodle", ["fresh eggs noodles"], 1, (6, 0, 0)),
+    ("spaghetti no. 8", ["osem spaghetti no. 8"], 1, (2, 1, 0)),
+    ("spaghetti no. 8", ["osem spaghetti no. 5"], 1, (8, 0, 1)),
+    ("strawberry", ["strawberries"], 1, (2, 0, 0)), ("cherry", ["frozen pitted cherries"], 1, (2, 2, 0)),
+    ("frozen cherry", ["frozen cherries"], 1, (2, 0, 0)), ("frozen cherry", ["frozen sour cherries"], 1, (5, 0, 0)),
+    ("strawberry jam", ["strawberries jam"], 1, (5, 0, 0)),
+    ("cook", ["butter cookies"], 1, (6, 0, 0)),    # "ies" is the plural of a word in "y" alone,
+    ("ty", ["typhoon ties"], 1, (3, 0, 0)),        # and of none so short
+    ("tub", ["glue tubes"], 1, (6, 0, 0)), ("noodl", ["rice noodles"], 1, (6, 0, 0)),
+    ("glass", ["wine glasses"], 1, (2, 1, 0)), ("box", ["lunch boxes"], 1, (2, 1, 0)),
+    ("waltz", ["two waltzes"], 1, (2, 1, 0)), ("peach", ["dried peaches"], 1, (2, 1, 0)),
+    ("dish", ["glass dishes"], 1, (2, 1, 0)),
+    ("lemons", ["lemons and lemon"], 1, (3, 0, 0)),      # a plural typed takes no singular
+]
+
+
+def test_the_main_phrase():
+    assert PHRASE == {"joining": list(JOINING), "pack": list(PACKS), "es": list(ES)}
+    for name, phrase in PHRASE_CASES:
+        assert " ".join(main_phrase(name)) == phrase, name
+
+
+def test_the_thing_itself_first():
+    for query, names, published, expected in ENGLISH_CASES:
+        assert step(query, _word("7290000000999", names, published)) == expected, (query, names)
+
+
+def _step_off(monkeypatch):
+    """The order with no search taken for an English one: the English step off."""
+    monkeypatch.setattr("shopper.wordindex.in_english", lambda query: False)
+
+
+@pytest.mark.parametrize("n, same", [(20, True), (25, True), (26, False), (60, False)])
+def test_the_order_changes_what_is_shown_only_past_50(monkeypatch, n, same):
+    """`n` milk biscuits and `n` fresh milks, each named in English by the model alone: "milk" opens with the fresh
+    milks, and shows the products it showed without the step but where more than 50 could fill the list."""
+    biscuits = {f"72900010{k:05d}": Extra(f"Milk biscuit {k}", (f"Milk biscuit {k}",)) for k in range(n)}
+    fresh = {f"72900020{k:05d}": Extra(f"Fresh milk {k}", (f"Fresh milk {k}",)) for k in range(n)}
+    covered = _catalogue(*(_item(code, {"ramilevy": f"ביסקוויט {code[-2:]}"}) for code in biscuits),
+                         *(_item(code, {"ramilevy": f"חלב טרי {code[-2:]}"}) for code in fresh))
+
+    def shown():
+        built = dict(files(covered, {**biscuits, **fresh}, 2000))
+        assert json.loads(built[MANIFEST])["nodes"]["milk"][1] > 1        # a big word, in parts
+        return _codes(lookup(built.get, "milk", []))
+
+    now = shown()
+    _step_off(monkeypatch)
+    before = shown()
+    first = min(n, SHOWN)
+    assert len(now) == len(before) == min(2 * n, SHOWN)
+    assert set(now[:first]) <= set(fresh) and set(before[:first]) <= set(biscuits)
+    assert (set(now) == set(before)) == same
+
+
+def cucumbers():
+    """60 products the model calls "Cucumbers salad <k>" and five "Green cucumbers <k>", their files cut at 2,000 bytes.
+    No name holds the word "cucumber" itself, so its node is a start, with its first 50 alone stored. The index, and
+    the five's barcodes."""
+    salads = {f"72900010{k:05d}": Extra("", (f"Cucumbers salad {k}",)) for k in range(60)}
+    green = {f"72900020{k:05d}": Extra("", (f"Green cucumbers {k}",)) for k in range(5)}
+    covered = _catalogue(*(_item(code, {"ramilevy": f"סלט {code[-2:]}"}) for code in salads),
+                         *(_item(code, {"ramilevy": f"מלפפון {code[-2:]}"}) for code in green))
+    return dict(files(covered, {**salads, **green}, 2000)), list(green)
+
+
+def test_a_start_s_stored_50_puts_the_thing_itself_first():
+    """As a whole word's files do: a word typed that every name has in the plural alone."""
+    built, green = cucumbers()
+    count, parts, whole = json.loads(built[MANIFEST])["nodes"]["cucumber"]
+    assert (count, whole) == (65, 0) and parts > 1
+    codes = _codes(lookup(built.get, "cucumber", []))
+    assert len(codes) == SHOWN and codes[:5] == green
+
+
+def test_only_a_whole_english_word_s_parts_and_full_lists_move(world, monkeypatch):
+    """Against the same index and searches with the step off: no node's products or mark, no file but those of a whole
+    English word cut in parts, and no product shown but in a list of 50."""
+    covered, extra, entries, built = world
+    todays = pieces(covered)
+    calls = [(query, today_lookup(todays.get, query)) for query in _searches(covered, extra, entries)
+             if not HEBREW.search(query)]
+    now = dict(built[600])
+    shown = [_codes(lookup(now.get, query, today)) for query, today in calls]
+    english = {prefix for prefix in json.loads(now[MANIFEST])["nodes"] if in_english(prefix)}
+    _step_off(monkeypatch)
+    old = dict(files(covered, extra, 600))
+    nodes, old_nodes = (json.loads(read[MANIFEST])["nodes"] for read in (now, old))
+    assert {prefix: (count, whole) for prefix, (count, _, whole) in nodes.items()} == {
+        prefix: (count, whole) for prefix, (count, _, whole) in old_nodes.items()}
+
+    def bodies(read, prefix, parts):
+        return [read[node_key(prefix, part)] for part in (range(parts) if parts else [None])]
+
+    moved = {prefix for prefix in nodes
+             if bodies(now, prefix, nodes[prefix][1]) != bodies(old, prefix, old_nodes[prefix][1])}
+    assert "milk" in moved
+    assert all(prefix in english and nodes[prefix][1] and nodes[prefix][2] for prefix in moved), moved
+    seen = Counter()
+    for (query, today), codes in zip(calls, shown):
+        before = _codes(lookup(old.get, query, today))
+        if set(codes) != set(before):
+            assert len(codes) == len(before) == SHOWN, query
+            seen["other products"] += 1
+        else:
+            seen["the same list" if codes == before else "another order"] += 1
+    assert set(seen) == {"the same list", "another order", "other products"}, seen
 
 
 # lookup
@@ -314,6 +490,23 @@ def test_every_shown_entry_is_in_the_word_layout():
     assert shown[b.code] == entry(b, extra[b.code])
     for item in found.shown:
         assert type(item[3]) is int and 1 <= item[3] <= len(item) - 4 and all(type(name) is str for name in item[4:])
+
+
+JAM, FRUIT = "7290000000130", "7290000000147"
+BERRY_SEARCHES = {"strawberry": [FRUIT, JAM], "strawberr": [JAM, FRUIT]}      # half typed, no plural: by title
+
+
+def berries():
+    """Two products only the model names in English, the jam first by title: the catalogue and the index."""
+    covered = _catalogue(_item(JAM, {"ramilevy": "ריבת תות"}), _item(FRUIT, {"ramilevy": "תותים קפואים"}))
+    return covered, dict(files(covered, {JAM: Extra("Strawberry jam", ("Strawberry jam",)),
+                                         FRUIT: Extra("Strawberries 500 g", ("Strawberries 500 g",))}))
+
+
+def test_a_word_in_y_finds_the_plural_in_ies():
+    _, built = berries()
+    for query, expected in BERRY_SEARCHES.items():
+        assert _codes(lookup(built.get, query, [])) == expected, query
 
 
 def test_another_manifest_version_reads_no_word_file():
@@ -482,6 +675,24 @@ def test_one_character_words_and_a_full_today_read_no_file():
         assert lookup(read, query, today) == Found(_ranked(query, today), False, [])
 
 
+def full_today():
+    """25 products a chain calls "Milk biscuit <n>" and 25 "Mountain milk <n>": their word index, and today's list for
+    "milk", which holds all 50, the biscuits first by name."""
+    covered = _catalogue(*(_item(f"72900010{n:05d}", {"ramilevy": f"Milk biscuit {n}"}) for n in range(25)),
+                         *(_item(f"72900020{n:05d}", {"ramilevy": f"Mountain milk {n}"}) for n in range(25)))
+    today = today_lookup(pieces(covered).get, "milk")
+    assert len(today) == SHOWN and today[0][1] == "Milk biscuit 0"
+    return dict(files(covered)), today
+
+
+def test_todays_own_list_puts_the_thing_itself_first():
+    """Today's list is full, so no word file is read, and it is ranked by the same steps (q100)."""
+    built, today = full_today()
+    found = lookup(built.get, "milk", today)
+    assert found.read == [] and sorted(_codes(found)) == sorted(item[0] for item in today)
+    assert [item[1].split(" ")[0] for item in found.shown] == ["Mountain"] * 25 + ["Milk"] * 25
+
+
 # "&" in a model's Hebrew name (the owner, 15 December 2026, after the tuning passes)
 
 AMPERSAND_QUERIES = ["שולדרס", "הד", "הד&שולדרס", "הד&ש", "שמפו הד"]
@@ -561,3 +772,15 @@ def test_lookup_is_brute_force(world):
             if number % 50 == 0:
                 assert found.shown == sorted(found.shown, key=lambda item: order_key(query, item)), query
     assert {"today full", "flagged", "added", "none added", "leaf", "whole", "start", "no node"} <= set(seen), seen
+
+
+def test_a_hebrew_or_mixed_search_keeps_its_order(world):
+    """The English order (q100) moves no search that holds a Hebrew letter, and no file of a word that starts with one:
+    their lists and files, pinned on the code before it."""
+    covered, extra, entries, built = world
+    read, todays = dict(built[600]), pieces(covered)
+    searches = [query for query in _searches(covered, extra, entries) if HEBREW.search(query)]
+    lists = [[query, _codes(lookup(read.get, query, today_lookup(todays.get, query)))] for query in searches]
+    hebrew_files = [[key, body.decode()] for key, body in built[600] if key.startswith("search/w/05")]
+    assert (len(searches), sum(bool(LATIN.search(query)) for query in searches), len(hebrew_files)) == (5822, 2645, 790)
+    assert (_digest(lists), _digest(hebrew_files)) == ("ca0783f35ac1b1d4", "78897d08808169f5")

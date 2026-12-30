@@ -685,6 +685,13 @@ def test_a_miss_of_the_looser_step_is_worked_from_the_parts():
     assert _causes(sliced, "לחם אחיד תלמה") == {"last": NO_TOKEN}                # ten near matches come before it
 
 
+def test_a_mixed_search_s_miss_is_ranked_as_typed():
+    """"snack של" is ranked by "snack", but is no English search: the thing itself is not put first (q100), so the
+    salty snack is below the 50 snack bars."""
+    snacks = {**_many("snack bar", 50), **_made(salty="salty snack")}
+    assert _causes(snacks, "snack של") == {"salty": BETTER}
+
+
 def test_a_miss_of_the_index_s_own_answer_is_worked_from_the_words_typed():
     """When the word index's own answer stands, each word typed is asked of a product, a small word too: when it adds
     products, when it has today's alone ("inside" holds the search inside its words), and when the search is a size

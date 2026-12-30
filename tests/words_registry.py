@@ -150,7 +150,9 @@ def loose_searches(entries: list[list], seed: str) -> list[str]:
     rng = random.Random(seed)
     found = set()
     for entry in entries:
-        words = sorted({token for name in entry[4:] for token in tokens(name) if len(token) > 1})
+        # "cookies" is a token as "cooky" too, which stands in no name: were it drawn, the seed would give other searches
+        # than those tests/test_looser.py pins
+        words = sorted({token for name in entry[4:] for token in tokens(name) if len(token) > 1 and token in name})
         first, second, size = rng.choice(words), rng.choice(words), rng.choice(TYPED_SIZES)
         thing, other = rng.sample(THINGS, 2)
         made = (f"{first} של {second}", f"{first} ב{second}", f"{first} {size}", f"ללא {thing}", f"{first} בלי {thing}",
@@ -188,7 +190,8 @@ def brute_looser(entries: list[list], query: str, today: list[list]) -> tuple[li
         if None not in forms and fits(code):
             matched[code] = tuple(word for form in forms for word in form)
     kept = [code for code in first if fits(code)]
-    others = sorted(matched.keys() - set(first), key=lambda code: order_key(" ".join(matched[code]), by_code[code]))
+    others = sorted(matched.keys() - set(first),
+                    key=lambda code: order_key(" ".join(matched[code]), by_code[code], query))
     shown = (kept + others if parsed.adds else kept)[:SHOWN]
     return shown, {code: matched[code] for code in shown if code not in kept}
 
@@ -224,7 +227,7 @@ def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tu
             if [number for number, forms in enumerate(held) if not forms] == [place]:
                 matched[entry[0]] = tuple(word for forms in held if forms for word in forms[0])
                 group.append(entry)
-        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry))
+        group.sort(key=lambda entry: order_key(" ".join(matched[entry[0]]), entry, query))
         groups.append((not lacked.size, len(group), place, [entry[0] for entry in group]))
     shown = [code for *_, codes in sorted(groups) for code in codes][:NEAR]
     return shown, {code: matched[code] for code in shown}
