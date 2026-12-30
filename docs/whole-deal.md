@@ -2,7 +2,7 @@
 
 **Grade:** production, a live public portfolio site; a small change to how a promotion is read and one line of words.
 
-**Status:** approved by the owner on 30 December 2026, with the two changes at the end of this document written in; nothing is built. It is step two of [two-sided-deals.md](two-sided-deals.md) and takes in the line for ordinary "N for ₪M" sales, drafted apart before (q71): one design, one release. Files are under `src/shopper/`, line numbers main's at 55e133c. Every figure is of 30 December 2026 unless it names another day, from the site's own verdict code run that day over the build machine's tables: items tables of all 60 days from 1 November, promotions tables of 26 of them ("the 26 days": 1 to 10, 16, 23 and 25 to 30 November; 1 to 3, 11, 15, 22, 27 and 30 December). A part is a product at a store type; counts are of parts whose product has a page, unless they say otherwise.
+**Status:** approved by the owner on 30 December 2026, with the two changes at the end of this document written in, and built the same day; not live yet. What the build found is in the plan ([whole-deal-plan.md](whole-deal-plan.md), "Deviations"). It is step two of [two-sided-deals.md](two-sided-deals.md) and takes in the line for ordinary "N for ₪M" sales, drafted apart before (q71): one design, one release. Files are under `src/shopper/`, line numbers main's at 55e133c. Every figure is of 30 December 2026 unless it names another day, from the site's own verdict code run that day over the build machine's tables: items tables of all 60 days from 1 November, promotions tables of 26 of them ("the 26 days": 1 to 10, 16, 23 and 25 to 30 November; 1 to 3, 11, 15, 22, 27 and 30 December). A part is a product at a store type; counts are of parts whose product has a page, unless they say otherwise.
 
 **In short.** Two things change for a shopper, in one release:
 
@@ -46,7 +46,7 @@ The deal is then N = Z + 1 items for T = Z × the listed price + that price, wri
 
 - **Quantities that conflict,** do not read or are not whole: unread. On the 26 days one promotion had two quantities, Carrefour's cup for four sleeves, and it prices no listed product.
 - **Stores that differ in listed price:** the listed price is the store type's middle store's, as everywhere on the page, and test 4 holds the further item's price to it.
-- **A condition link under a chain's internal code** counts for test 2. A barcode on the priced side only fails test 1: "buy that, get this" is not its price.
+- **A condition link under a chain's internal code** counts for test 2. A barcode on the priced side only fails test 1: "buy that, get this" is not its price. Whether the condition link itself is by weight is not asked: of the 971 weighed ones on the 26 days, none asks for 1 or more.
 - **A deal over several products,** the cheaper one discounted: the price is that of N of this product, which is exact. The method page says so in one sentence and the line stays short (the earlier design had "the line must say so").
 
 On the 26 days, over every product listed, 17,339 of 22,362 such part-days read: the further item free on 15,481, at 50% off on 1,744, at 65% off on 114. Every total was whole agorot, and every priced link was already of the "N for ₪M" kind (`RewardType` 10 or 1), none weighed.
@@ -71,7 +71,7 @@ It is the usual case: 19,829 of the 30,775 parts whose price today is a sale's, 
 - **With the past read again,** 2,377 parts on 829 products change against the first day: the chart's lowest price on 1,498, "The last sale … at ₪X" on 665, the usual price on 341, the call on 212.
 - **Forecasts and their record.** None: none reads a price (forecast.py).
 - **The dbt models.** No edit. After the re-read, the comparison with the published store pages starts at its day, by one setting: listing each earlier page in `known_differences` could take some 450 lines.
-- **The golden pages.** U13, "the second at 50% off" at ₪8.00, reads "2 for ₪12.00", "Price today: ₪6.00"; U8 reads "2 for ₪9.00"; one product is added that stays unread.
+- **The golden pages.** U13, "the second at 50% off" at ₪8.00, reads "2 for ₪12.00", "Price today: ₪6.00"; U8 reads "2 for ₪9.00".
 
 ## The method page
 
