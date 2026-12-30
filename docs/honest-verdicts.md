@@ -84,7 +84,7 @@ Every miss is listed by its kind: not on the site; no sale on the page; another 
 **What each badge shows.** The name, then today's price, then the verdict or the plain line as now.
 - The price is the part's own "Price today": `Verdict.today_price` in `price_text`'s words (words.py:487-489). "Carrefour City · ₪23.90 · DEAL · ₪9.00 off". "Shufersal Deal · ₪19.90 · NO DEAL". "Rami Levy · ₪26.80 · no sale today". A weighed product: "₪50.00 a kilogram".
 - No price where the part has none: too few files, sale prices not read today, a sale whose price was not read (verdict.py:186-189, :221). Such a badge reads as it does now.
-- When the promotion judged has conditions, the badge names them in small print, in the part's own words (`conditions`, words.py:451-460): "When you buy 2", "Club members only". A price that needs a card must not sit bare beside one that does not.
+- When the promotion judged has conditions, the badge names them in small print, in the part's own words (`conditions`, words.py:451-460): "2 for ₪26.00", "Club members only". A price that needs a card must not sit bare beside one that does not.
 - The order stays: by saving, largest first; then a NO DEAL of a sale that fails S9, which has no saving (section 6); then the rest; each tie in the store types' fixed order (product.py:265-271). Sorting by price would rank the stores without saying so.
 
 **Words.** A price and nothing more. No word that ranks one store against another. The banned list stands as it is (`NEVER`, words.py:156-158), and the site check refuses a page that carries one of its phrases (check.py:20-21). The heading stays "Elsewhere today", so the price needs no "today" of its own.
