@@ -25,7 +25,7 @@
 | The check written for the re-read works | tried on 19 to 25 December, already read again by step one's code: every entry that differs is "now unread", no row's listed price, "on sale" or next sale moved, Rami Levy's 24 December apart | a query over both sets of tables |
 | 30 December's raw files are on the Mac, for a preview | yes, all five chains | `data/raw` |
 | The plan was reviewed | independently, 30 December, with a throwaway build of Tasks 1 and 2: the expected values, the golden's figures of 30 April and the design's counts came out as written; 4 Important and 7 Minor findings, checked at their sources and folded in, but one (the look beforehand stays at every day, as the design has it) | the review, kept in the project's records |
-| How the line looks at phone width | UNVERIFIED | Task 3 |
+| How the line looks at phone width | seen in Task 3: no page wider than 390 pixels, the line on one row in the label, the badge and the list | pictures of the built pages |
 
 **Four things settled here, beside the design.** The design adds a golden product that stays unread. This plan does not: U10 already holds "could not be read" in the golden, the forms that stay unread are unit tests, and a past sale day of unknown price is held by tests/test_chart.py and tests/test_product.py. A condition side in two groups ("buy one of these and one of those, get another at half") stays unread too: read as a whole deal it could say a false DEAL; the only one on the 26 days, Carrefour's cup, is unread already (Task 1). The analysis layer compares published pages from the re-read on, by one setting, since listing each earlier page by hand could take some 450 lines (Task 5). And from 30 December 2026 the stored entry of such a deal holds no price, so the re-read's check cannot compare with it on those few days; there it holds the further item's price between ₪0.00 and the listed price (Task 5).
 
@@ -172,7 +172,7 @@ None: Tasks 1 and 2 both edit `scripts/mutation_check.py` and the golden's pin, 
 - [ ] **Step 1: Not before** the first site run of 31 December 2026 (the search and page fixes) is read clean, so that one change is judged at a time.
 - [ ] **Step 2: On his go, merge and push;** CI green on main's commit.
 - [ ] **Step 3: On his go, deploy** by the project's scripts, after that day's pages are up and before 06:30 Israel time.
-- [ ] **Step 4: Read the first morning:** no alert; the counts of Step 2 of Task 3, as they fall that day; the four products of Step 3 on the live pages; no "When you buy 2" on any live page; memory and time beside the day before.
+- [ ] **Step 4: Read the first morning:** no alert; the counts of Step 2 of Task 3, as they fall that day; the four products of Step 3 on the live pages; on every live product page, two counts that were 0 on 30 December's build: "When you buy N" without "kilograms", and a total beside "a kilogram"; memory and time beside the day before. And one look at a Carrefour flyer or shelf: its files give the deal and 12 of its 13 promotions name none in words.
 - [ ] **Undoing it:** the design, "The first day, and undoing it".
 
 ### Task 5: The past days (main session; the spending on the owner's go)
@@ -186,6 +186,8 @@ None: Tasks 1 and 2 both edit `scripts/mutation_check.py` and the golden's pin, 
 ## Deviations
 
 - **Task 1 (30 December 2026).** The plan did not name `tests/test_rebuild_deals.py`, which counts the golden's Universe deals through dbt: 6 and 5 on 30 April and 3 and 2 on the 29th, where it held 5 and 4, and 2 and 1. Found by the task's review. A test of the whole deal from a `RewardType` 10 link, the files' own form, joined `tests/test_items.py`. One clause was added to the docstring of `shopper.verdict` on the day such a deal's price was first not read; its code is untouched.
+- **Task 3 (30 December 2026).** 30 December's site, built with main's code and with the branch's, moves as the design counted: 257 parts gain a price; N 5,544 to 5,589, M 30,633 to 30,878, 12 rows new among the lists' first 100; a total on 20,086 labels, "When you buy" left on 290, all by the kilogram; "could not be read" on 55 labels, 300 before.
+- **The whole-branch review (30 December 2026).** The branch's reading, run over every promotions table held, gave the design's 17,339 and 5,023, and read none cheaper than its description says. After it, a free further item is held to ₪0.00 at the lowest store as well as the highest. Its advice on the order of the release is the owner's to decide.
 
 ## Questions for the owner
 
