@@ -9050,8 +9050,10 @@ MUTATIONS = {
         SHOP_DEALS, 'if per == "unit" and asked is not None and asked > 1:',
         'if per == "unit" and (asked is None or asked > 1):'),
     "P4 without a deal of two sides (q101 words)": (
-        SHOP_PAGES, 'A deal on a further item (\\"the second at "\n     "half price\\", \\"3 + 1 free\\") is not the price of '
-        'one, so its price is not read. Every', 'Every'),
+        SHOP_PAGES, 'A deal on a further item (\\"the second at "\n     "half price\\", \\"1 + 1\\") is read as the whole '
+        'deal, \\"2 for ₪149.85\\", when the fields give the further item\'s "\n     "price or say it is free; otherwise '
+        '(\\"3 + 1 free\\" at one chain) its price is not read. Where such a deal spans "\n     "several products, the '
+        'price shown is for buying this product alone. Every', 'Every'),
     "the note without a deal of two sides (q101 words)": (
         SHOP_PAGES, '            f"From {unread}, a sale that needs a second item (\\"the second at half price\\", \\"3 + 1 '
         'free\\") is no "\n            f"longer read as the price of one. Charts', '            f"Charts'),
@@ -9463,6 +9465,31 @@ MUTATIONS = {
         SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["stores"] * 2 > price.listing'),
     "the condition's own link held to every store with a file (q101 whole)": (
         SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["wide"]'),
+    # A sale for two or more says its total, "2 for ₪26.00" (q71: docs/whole-deal.md, "The line")
+    "the total worked from the price shown (q71 line)": (
+        SHOP_DEALS, 'together = found.price * Fraction(found.buy)',
+        'together = Fraction(to_agora(found.price)) * Fraction(found.buy)'),
+    "a kilogram's deal given a total (q71 line)": (SHOP_DEALS, ' or found.per != "unit" or found.buy < 2', ' or found.buy < 2'),
+    "a part quantity given a total (q71 line)": (SHOP_DEALS, ' or found.buy != found.buy.to_integral_value():', ':'),
+    "a deal for one given a total (q71 line)": (SHOP_DEALS, ' or found.buy < 2 or', ' or'),
+    "a total rounded to fit (q71 line)": (
+        SHOP_DEALS, 'return to_agora(together) if (together * 100).denominator == 1 else None', 'return to_agora(together)'),
+    "the line worked from the entry's price for the eye (q71 line)": (
+        SHOP_WORDS, 'total(deal_from_row(struct))',
+        'total(deal_from_row({**struct, "price_exact": struct["price"] and str(struct["price"])}))'),
+    '"When you buy 2" kept beside the total (q71 line)': (
+        SHOP_WORDS, '        else:\n            found.append(f"When you buy', '        if True:\n            found.append(f"When you buy'),
+    "the total after the minimum spend (q71 line)": (
+        SHOP_WORDS, 'found.append(f"Minimum spend', 'found.insert(len(found) - (struct["buy"] != 1), f"Minimum spend'),
+    # The method page on both (docs/whole-deal.md, "The method page")
+    "P4 without the whole deal (q101 method)": (
+        SHOP_PAGES, 'is read as the whole deal, \\"2 for ₪149.85\\", when the fields give the further item\'s "\n     "price or '
+        'say it is free; otherwise (\\"3 + 1 free\\" at one chain) its price', 'is not the price of one, so its price'),
+    "P4 without what stays unread (q101 method)": (
+        SHOP_PAGES, '; otherwise (\\"3 + 1 free\\" at one chain) its price is not read. Where', '. Where'),
+    "P4 without whose price it is where a deal spans several products (q101 method)": (
+        SHOP_PAGES, 'Where such a deal spans "\n     "several products, the price shown is for buying this product alone. ', '"\n     "'),
+    "S3 with the old words (q101 method)": (SHOP_PAGES, '\\"2 for ₪26.00\\"', '\\"When you buy 2\\"'),
 }
 
 

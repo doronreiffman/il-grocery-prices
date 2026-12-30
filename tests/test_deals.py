@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, needs_more, to_agora, whole_deal
+from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, needs_more, to_agora, total, whole_deal
 from shopper.promofile import PromotionFormatChanged, Tally, read_promotions
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -137,6 +137,29 @@ def test_a_whole_deals_price_is_held_to_the_range_of_every_deal():
     # "1 + 1" on a product listed at 0.02: 0.01 each, which is not above the floor
     assert whole_deal(_further(rate="100", price="0.00"), ONE, Decimal("0.02"), _same("0.00")) == Deal(
         Fraction(1, 100), "unit", Decimal(2), None, None, False, "not above ₪0.01")
+
+
+@pytest.mark.parametrize("price, buy, together", [
+    (Fraction(13), "2", "26.00"),
+    (Fraction(10, 3), "3", "10.00"),                   # from the exact price: three of the ₪3.33 shown would be ₪9.99
+    (Fraction("74.925"), "2.000", "149.85"),           # a whole deal's, the quantity as the items table holds it
+], ids=["a pair", "a total that does not divide", "a whole deal"])
+def test_the_n_of_n_for_m_cost_their_total_together(price, buy, together):
+    """q71, docs/whole-deal.md, "The line": T, the exact price each times N, with its two places."""
+    found = total(Deal(price, "unit", Decimal(buy), None, None, True, None))
+    assert (found, str(found)) == (Decimal(together), together)
+
+
+@pytest.mark.parametrize("price, per, buy", [
+    (Fraction(13), "unit", "1"),
+    (Fraction(50), "unit", "2.5"),
+    (Fraction(50), "kg", "2"),                         # the shopper pays by the scale, whatever the quantity
+    (Fraction(50), "kg", "1.5"),
+    (Fraction(1, 3), "unit", "2"),
+    (None, "unit", "2"),
+], ids=["one", "a part quantity", "two kilograms", "1.5 kilograms", "not whole agorot", "no price"])
+def test_a_deal_with_no_total_to_say_gives_none(price, per, buy):
+    assert total(Deal(price, per, Decimal(buy), None, None, price is not None, None)) is None
 
 
 def test_n_for_m_is_m_over_n():

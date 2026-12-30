@@ -493,7 +493,7 @@ def test_a_row_shows_the_badge_its_condition_todays_price_and_the_usual_price():
     row = re.search(r"<tr data-column[^>]*>(.*?)</tr>", page).group(1)
     assert row == (f'<th scope="row" role="rowheader"><a href="../{page_path(CODE)}">{CHAIN_SPAN.format(TITLE)}</a>'
                    f'<small>{CODE}</small></th><td role="cell"><span class="badge deal-2">DEAL · ₪3.00 off</span>'
-                   '<small>Club members only; When you buy 2</small></td><td role="cell">₪3.50</td>'
+                   '<small>Club members only; 2 for ₪7.00</small></td><td role="cell">₪3.50</td>'
                    '<td role="cell">₪6.50</td>')
     kg = _deal_row(RAMI, listed="69.90", price="50.00", per="kg", buy="1.5", kind="n_for_m")
     cells = re.search(r"<tr data-column[^>]*>(.*?)</tr>", _storepage(_front(RAMI, rows=[kg]))).group(1)
@@ -1110,14 +1110,26 @@ def test_the_method_page_states_the_weighed_rule():
     assert rules.index("<b>P2 ") < rules.index("<b>Sold by weight.</b>") < rules.index("<b>P3 ")
 
 
-def test_the_method_page_says_a_deal_of_two_sides_gives_no_price_of_one():
-    """q101 (docs/two-sided-deals.md): P4 says it in one plain sentence; how the fields say it is
-    docs/shopper-site.md's. "N for ₪M" is no such deal: its price is all of the N's."""
+def test_the_method_page_says_how_a_deal_on_a_further_item_is_read():
+    """q101 (docs/whole-deal.md, "The method page"): P4 says when it is read as the whole deal, what stays unread, and
+    whose price it is where the deal spans several products; how the fields say it is docs/shopper-site.md's."""
     rule = unescape(_rule(_rules_of(_method()), "P4 "))
-    assert ('rounded to agorot. A deal on a further item ("the second at half price", "3 + 1 free") is not the price '
-            "of one, so its price is not read. Every deal must be above ₪0.01") in rule
+    assert ('rounded to agorot. A deal on a further item ("the second at half price", "1 + 1") is read as the whole '
+            'deal, "2 for ₪149.85", when the fields give the further item\'s price or say it is free; otherwise '
+            '("3 + 1 free" at one chain) its price is not read. Where such a deal spans several products, the price '
+            "shown is for buying this product alone. Every deal must be above ₪0.01") in rule
+    assert "is not the price of one" not in rule
     assert '"N for ₪M" (1 and 10) is M ÷ N, shown with "buy N"' in rule
     assert 'or whose fields give no price, is shown as "price not read" and never ranked' in rule
+
+
+def test_the_method_page_gives_the_conditions_as_the_pages_say_them():
+    """q71 (docs/whole-deal.md, "The method page"): S3's example of a sale for two is its total, and the old words are
+    nowhere on the page."""
+    rule = unescape(_rule(_rules_of(_method()), "S3 "))
+    assert ('Club-only and buy-N promotions count, their conditions from the chain\'s fields (P5) named beside the '
+            'verdict ("Club members only", "2 for ₪26.00").') in rule
+    assert "When you buy" not in _method()
 
 
 def test_the_method_page_says_what_codes_12_and_6_are():

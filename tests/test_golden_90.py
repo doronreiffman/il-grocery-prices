@@ -233,7 +233,7 @@ def test_the_golden_pages_windows_and_gaps(golden):
                 U2: ("On sale on 10 of the 27 days before today. The last sale before this one ended 11 April, at "
                      "₪6.90."),
                 U5: "New today: no price history yet.", U6: "Only ₪0.99 below its usual ₪5.00 (27 days tracked).",
-                U7: "DEAL · ₪1.00 off", U8: "When you buy 2", U9: "On sale at some stores only",
+                U7: "DEAL · ₪1.00 off", U8: "2 for ₪9.00", U9: "On sale at some stores only",
                 U10: "On sale, but the sale price could not be read",
                 U13: "DEAL · ₪2.00 off",
                 U11: "DEAL · ₪1.00 off",
@@ -263,18 +263,18 @@ def test_the_golden_pages_windows_and_gaps(golden):
             '</div><div class="pay"><div class="code" aria-hidden="true">'
             f'<small>{U10}</small></div></div></div>') in unread
     assert "Price today" not in unread
-    # U13, "the second at 50% off" (q101), is judged as the whole deal, one at ₪8.00 and one at ₪4.00: ₪6.00 each when
-    # you buy 2, on its label, in its badge and in its fold-out, and never the ₪4.00 the second one costs; its past days
-    # on the deal are at ₪6.00 too
+    # U13, "the second at 50% off" (q101), is judged as the whole deal, one at ₪8.00 and one at ₪4.00: "2 for ₪12.00" on
+    # its label and in its badge (q71), ₪6.00 each there and in its fold-out, and never the ₪4.00 the second one costs;
+    # its past days on the deal are at ₪6.00 too
     page = golden.page(DAYS, f"p/{U13}.html")
     whole, drawn = _section(page, "shufersal-universe"), _drawn(page, "shufersal-universe")
     assert ('<div class="tag deal-1"><div class="say"><p class="verdict">At Shufersal Universe: <b>DEAL · ₪2.00 off</b>'
             '</p><p class="reason">Usually ₪8.00, sales included (27 days tracked).</p>') in whole
-    for said in ("When you buy 2", "Price today: ₪6.00", "Lowest in the 24 days before this sale.",
+    for said in ("2 for ₪12.00", "Price today: ₪6.00", "Lowest in the 24 days before this sale.",
                  "On sale on 3 of the 27 days before today.", "Deal price ₪6.00 per unit, buy 2"):
         assert said in _text(whole), said
     badge = re.search(r'<a data-column="shufersal-universe"[^>]*>(.*?)</a>', page).group(1)
-    assert "₪6.00" in _text(badge) and "DEAL · ₪2.00 off" in _text(badge)
+    assert all(said in _text(badge) for said in ("₪6.00", "2 for ₪12.00", "DEAL · ₪2.00 off"))
     assert "The last sale" not in _text(whole) and "price not read" not in whole and "4.00" not in drawn
     # U11, sold at one store of three, is judged by its price (q99): a deal on the green label with its reason, and the
     # line under it saying how few stores sell it, as its fold-out counts them, which says too when it was last listed
@@ -298,6 +298,8 @@ def test_the_golden_pages_windows_and_gaps(golden):
     # sold at one store of three), and the headline counting them and U11 (q99)
     store = golden.page(DAYS, "store/shufersal-universe.html")
     assert [code for code, _ in _front_rows(store)] == [U2, U3, U13, U8, U7]
+    rows = dict(_front_rows(store))                                              # each sale for two by its total (q71)
+    assert "2 for ₪12.00" in rows[U13] and "2 for ₪9.00" in rows[U8] and "When you buy" not in store
     assert _lede(store) == (
         "At Shufersal Universe today: 6 of 9 products on sale are actually deals. Based on 27 days of prices.")
     assert "today: <b>6 of 9</b> products on sale" in store       # q78: days 92 to 119 but 110, its promotion hole

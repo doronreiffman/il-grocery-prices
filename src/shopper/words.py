@@ -83,8 +83,11 @@ kilogram, …"), a store page's price cells (`price_text`: "₪50.00 a kilogram"
 chart's text (`chart_summary`); a judged promotion's deal price keeps its own unit (P4). Earlier prices stay bare ("Last
 this low … at ₪65.00", "The last sale ended … at ₪50.00", W5). The conditions of the
 promotion judged (`conditions`): question K's phrases with a capital letter, "Club members only", "The chain's card
-holders only", "Some customers only", then "When you buy 2" ("When you buy 1.5 kilograms"), then "Minimum spend
-₪150.00"; a programme's name is the fold-out's, in the chain's span. Without a verdict, NO_VERDICT's line by call (the
+holders only", "Some customers only", then the total of a sale for two or more, "2 for ₪26.00" (q71:
+docs/whole-deal.md, "The line"; the total alone, the owner, 2026-12-30: the price each is "Price today"), or, where
+there is none to say (`shopper.deals.total`: by the kilogram, a part quantity, not whole agorot), "When you buy 1.5
+kilograms", then "Minimum spend ₪150.00"; a programme's name is the fold-out's, in the chain's span.
+Without a verdict, NO_VERDICT's line by call (the
 design's six and the plan's "No price history yet."), `basket.words.too_few` on a hole, or `not_sold`: "Not sold at
 Carrefour Market today, last seen 3 November" ("today" alone with no such day). Last this low (S6, `last_low`): "Last
 this low: 12 October, at ₪9.90." or "Lowest in the 10 days tracked." ("Lowest in the 83 days with a known price." when
@@ -164,7 +167,7 @@ from basket.record import money
 from basket.units import plain
 from basket.words import CHAIN_NAMES, METHOD_TITLE, NEVER as BASKET_NEVER, joined, too_few
 from shopper.columns import BY_KEY, COLUMNS, columns_of
-from shopper.deals import to_agora
+from shopper.deals import deal_from_row, to_agora, total
 from shopper.forecast import FIRST_RECORD_DAY
 from shopper.history import READ_DAYS, ColumnDay
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS
@@ -561,11 +564,16 @@ def not_sold(column: str, last: date | None) -> str:
 
 def conditions(struct: Mapping) -> list[str]:
     """The conditions of a promotion (a struct of the items table's `promotions`) in shopper words: question K's
-    phrases with a capital letter, in the order club, card, other; the quantity; the minimum spend."""
+    phrases with a capital letter, in the order club, card, other; what a sale for two or more costs together
+    (`shopper.deals.total`, from the exact price), or its quantity where there is no such total; the minimum spend."""
     found = [phrase[0].upper() + phrase[1:] for code, phrase in TARGET_PHRASES.items()
              if code in set(struct["restrictions"])]
     if struct["buy"] != 1:
-        found.append(f"When you buy {plain(struct['buy'])}{' kilograms' if struct['per'] == 'kg' else ''}")
+        quantity, together = plain(struct["buy"]), total(deal_from_row(struct))
+        if together is not None:
+            found.append(f"{quantity} for ₪{money(together)}")
+        else:
+            found.append(f"When you buy {quantity}{' kilograms' if struct['per'] == 'kg' else ''}")
     if struct["min_spend"] is not None:
         found.append(f"Minimum spend ₪{money(struct['min_spend'])}")
     return found

@@ -506,7 +506,9 @@ RULES = (
      "the price is not read); percent off (2) is the median of the counted stores' own "
      "DiscountedPrice, its lowest and highest shown, and it must agree with the rate: within ₪0.01 of the column's "
      "listed price × (1 − DiscountRate ÷ 100), rounded to agorot. A deal on a further item (\"the second at "
-     "half price\", \"3 + 1 free\") is not the price of one, so its price is not read. Every deal must be above ₪0.01 "
+     "half price\", \"1 + 1\") is read as the whole deal, \"2 for ₪149.85\", when the fields give the further item's "
+     "price or say it is free; otherwise (\"3 + 1 free\" at one chain) its price is not read. Where such a deal spans "
+     "several products, the price shown is for buying this product alone. Every deal must be above ₪0.01 "
      "and below twice the listed price. A deal that fails a check, "
      "or whose fields give no price, is shown as \"price not read\" and never ranked. A deal price is kept exactly, as "
      "a fraction; the pages show it to the agora, and every comparison a page states is worked on the figures it "
@@ -611,11 +613,12 @@ def judged_note() -> tuple[str, str]:
     docs/two-sided-deals.md, "What moves"), its first sentence and the rest: "The front page's list" gives both, where
     N and M are defined, and S4 the first alone (the owner, 2026-12-08: docs/honest-verdicts.md, section 6), so the
     page gives the note in full once. The price test holds from JUDGED_FROM; the test of the number of stores held from
-    JUDGED_FROM to the day before FEW_JUDGED_FROM, the first page day built without it; the price of a sale that needs
-    a second item is not read from TWO_SIDED_UNREAD_FROM, and since the days before it were not read again, it stays
-    among a page's past prices to the last page day whose READ_DAYS before it hold one of them. N changes across each
-    of the three days, named once where two are one. Short on purpose (the owner, 2026-12-29). The days are read as the
-    page is built and written as the page writes a day (`_day`)."""
+    JUDGED_FROM to the day before FEW_JUDGED_FROM, the first page day built without it; what a second item costs is
+    not read as the price of one from TWO_SIDED_UNREAD_FROM (P4 says how such a sale is read: docs/whole-deal.md), and
+    since the days before it were not read again, it stays among a page's past prices to the last page day whose
+    READ_DAYS before it hold one of them. N changes across each of the three days, named once where two are one. Short
+    on purpose (the owner, 2026-12-29). The days are read as the page is built and written as the page writes a day
+    (`_day`)."""
     day = _day(JUDGED_FROM)
     last = _day(FEW_JUDGED_FROM - timedelta(days=1))
     unread = _day(TWO_SIDED_UNREAD_FROM)
@@ -671,7 +674,7 @@ def store_rules() -> tuple[tuple[str, str], ...]:
          "count: listed across the column (P3), their price read (P4), with a price effect (RewardType 1, 2, 3 or 10, "
          "as in F1) and running today. Today's price is that promotion's price as shown, to the agora. Club-only and "
          "buy-N promotions count, their conditions from the chain's fields (P5) named beside the verdict (\"Club "
-         "members only\", \"When you buy 2\"). With none counting, today's price is the listed price (S6), unless one "
+         "members only\", \"2 for ₪26.00\"). With none counting, today's price is the listed price (S6), unless one "
          "listed across the column runs with its price not read: then there is no price today."),
         ("S4 Verdict.",
          "Deal when the saving, the usual price less today's price, "

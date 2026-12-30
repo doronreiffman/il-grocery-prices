@@ -209,6 +209,16 @@ def needs_more(found: Deal) -> Deal:
     return replace(found, price=None, low=None, high=None, valid=False, why=_NEEDS_MORE)
 
 
+def total(found: Deal) -> Decimal | None:
+    """What the N of an "N for ₪M" cost together (q71: docs/whole-deal.md, "The line"): the exact price times N, for a
+    deal by the unit whose N is a whole number of 2 or more; None for any other, with no price, or when that is not
+    whole agorot, so a page never says a total no till would ask."""
+    if found.price is None or found.per != "unit" or found.buy < 2 or found.buy != found.buy.to_integral_value():
+        return None
+    together = found.price * Fraction(found.buy)
+    return to_agora(together) if (together * 100).denominator == 1 else None
+
+
 def to_agora(price: Fraction) -> Decimal:
     """`price` to the agora, half up (a tie away from zero), read from the exact value: the deal price for the eye."""
     cents = math.floor(abs(price) * 100 + Fraction(1, 2))

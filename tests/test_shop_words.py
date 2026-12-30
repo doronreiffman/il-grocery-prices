@@ -22,6 +22,7 @@ from basket.words import CHAIN_NAMES, NEVER as BASKET_NEVER
 from names.prompt import FROZEN_PROMPT_SHA256
 from shopper import words
 from shopper.columns import COLUMNS
+from shopper.deals import to_agora
 from shopper.history import ColumnDay
 from shopper.promotions import RESTRICTIONS
 from shopper.verdict import DEAL_MIN, FAILS_S9, FRONT_LIMIT, NO_DEAL_CALLS
@@ -323,8 +324,12 @@ def _verdict(call="deal", column="carrefour-market", days=(), today=None, usual=
                    on_sale_today=on_sale, sold_at=sold_at, weighed=weighed)
 
 
-def _condition_struct(**more) -> dict:
-    found = {"restrictions": [], "programmes": [], "min_spend": None, "buy": Decimal("1"), "per": "unit"}
+def _condition_struct(price="13.00", **more) -> dict:
+    """A promotion's entry in the items table, `price` its exact price each: the fields its conditions are read from."""
+    exact = None if price is None else Fraction(price)
+    found = {"restrictions": [], "programmes": [], "min_spend": None, "buy": Decimal("1"), "per": "unit",
+             "price": None if exact is None else to_agora(exact), "price_exact": None if exact is None else str(exact),
+             "low": None, "high": None, "valid": exact is not None, "why": None}
     return found | more
 
 
@@ -348,7 +353,7 @@ def test_the_verdicts_words_are_the_designs_verbatim():
                      struct={"per": "unit"})
     assert [words.reason(small)] == _table("No deal reason, small")
     assert [*words.conditions(_condition_struct(restrictions=["club"])),
-            *words.conditions(_condition_struct(buy=Decimal("2")))] == _table("Condition")
+            *words.conditions(_condition_struct("13.00", buy=Decimal("2")))] == _table("Condition")
     low = _verdict(days=_days_of(*["12.90"] * 3), today="9.90")
     found = _days_of(*["12.90"] * 9, "9.90")
     lowered = _verdict(days=found, today="9.90", low=found[-1])
@@ -505,13 +510,39 @@ def test_a_weighed_verdict_is_a_kilograms():
     assert words.conditions(_condition_struct(buy=Decimal("1.500"), per="kg")) == ["When you buy 1.5 kilograms"]
 
 
+@pytest.mark.parametrize("price, buy, said", [
+    ("13.00", "2.000", ["2 for ₪26.00"]),
+    ("10/3", "3", ["3 for ₪10.00"]),                    # the total of the exact price, not of the ₪3.33 shown
+    ("74.925", "2", ["2 for ₪149.85"]),                 # "the second at half price", read as the whole deal (q101)
+    ("13.00", "1", []),
+    ("1/3", "2", ["When you buy 2"]),                   # two at ₪0.33 are neither ₪0.66 nor ₪0.67: no total is said
+    (None, "2", ["When you buy 2"]),
+    ("50.00", "2.5", ["When you buy 2.5"]),
+], ids=["a pair", "a total that does not divide", "a whole deal", "one", "not whole agorot", "no price",
+        "a part quantity"])
+def test_a_sale_for_two_or_more_says_its_total(price, buy, said):
+    """q71 (docs/whole-deal.md, "The line"; the owner, 2026-12-30: the total alone): "2 for ₪26.00" in place of "When
+    you buy 2", the price each being "Price today"; where there is no whole total to say, the quantity as before."""
+    assert words.conditions(_condition_struct(price, buy=Decimal(buy))) == said
+
+
+def test_a_kilograms_deal_says_no_total():
+    """q71: a deal by the kilogram keeps its quantity, a whole number of kilograms too: the scale sets what is paid."""
+    assert words.conditions(_condition_struct("50.00", buy=Decimal("2"), per="kg")) == ["When you buy 2 kilograms"]
+
+
+def test_the_total_stands_between_who_it_is_for_and_the_minimum_spend():
+    club = _condition_struct("3.50", restrictions=["club"], buy=Decimal("2"), min_spend=Decimal("150"))
+    assert words.conditions(club) == ["Club members only", "2 for ₪7.00", "Minimum spend ₪150.00"]
+
+
 def test_the_conditions_in_shopper_words():
-    """Question K's phrases with a capital letter, then the quantity, then the minimum spend; none for a plain
-    promotion; never a programme's name (the fold-out's, in the chain's span)."""
+    """Question K's phrases with a capital letter, then the total of a sale for two or more, then the minimum spend;
+    none for a plain promotion; never a programme's name (the fold-out's, in the chain's span)."""
     assert words.conditions(_condition_struct()) == []
     assert words.conditions(_condition_struct(restrictions=["other", "chain_card", "club"], programmes=["תו זהב"],
                                               buy=Decimal("3"), min_spend=Decimal("150"))) == [
-        "Club members only", "The chain's card holders only", "Some customers only", "When you buy 3",
+        "Club members only", "The chain's card holders only", "Some customers only", "3 for ₪39.00",
         "Minimum spend ₪150.00"]
 
 
@@ -926,8 +957,8 @@ def test_a_badge_says_todays_price_in_the_designs_words():
     kilogram = _verdict(column="ramilevy", today="50.00", usual="69.90", saving="19.90",
                         struct=_condition_struct(per="kg"))
     assert words.short_parts(kilogram)[1] == weighed
-    two = _verdict(column="ramilevy", today="5.00", usual="8.90", saving="3.90",
-                   struct=_condition_struct(buy=Decimal("2")))
+    two = _verdict(column="ramilevy", today="13.00", usual="24.90", saving="11.90",
+                   struct=_condition_struct("13.00", buy=Decimal("2")))
     members = _verdict("no_deal", column="ramilevy", today="8.50", usual="8.90", saving="0.40",
                        struct=_condition_struct(restrictions=["club"]))
     assert [words.short_parts(two)[2], words.short_parts(members)[2]] == [buy_2, club]
@@ -963,11 +994,11 @@ def test_a_badge_names_the_conditions_its_price_needs():
     price, in the part's own words (`conditions`, joined as the label joins them), so a price that needs a card never
     sits bare beside one that does not; a badge whose promotion has none, or with no promotion judged (its price the
     listed price), names none and has no empty part."""
-    every = _condition_struct(restrictions=["club"], buy=Decimal("2"), min_spend=Decimal("150"))
+    every = _condition_struct("23.90", restrictions=["club"], buy=Decimal("2"), min_spend=Decimal("150"))
     deal = _verdict(column="carrefour-city", today="23.90", usual="32.90", saving="9.00", struct=every)
     named = "; ".join(words.conditions(every))
     assert words.short_parts(deal) == ("Carrefour City", "₪23.90", named, "DEAL · ₪9.00 off")
-    assert named == "Club members only; When you buy 2; Minimum spend ₪150.00"
+    assert named == "Club members only; 2 for ₪47.80; Minimum spend ₪150.00"
     assert words.short_badge(deal) == f"Carrefour City · ₪23.90 · {named} · DEAL · ₪9.00 off"
     unknown = _verdict("mostly_unknown", column="osherad", today="3.00", struct=_condition_struct(restrictions=["club"]))
     assert words.short_badge(unknown) == ("Osher Ad · ₪3.00 · Club members only · on sale most days; earlier sale "
@@ -985,10 +1016,10 @@ def test_a_badge_of_a_sale_that_fails_s9_gives_its_price_and_conditions(call):
     wherever a NO DEAL shows, the badges included, so its badge too gives its part's own "Price today" (`price_line`'s
     figure) and the conditions that price needs, in section 2's order: the name, the price, the conditions, then NO
     DEAL; a weighed product's price a kilogram's; with no conditions, none, and no empty part."""
-    every = _condition_struct(restrictions=["club"], buy=Decimal("2"))
+    every = _condition_struct("8.90", restrictions=["club"], buy=Decimal("2"))
     found = _verdict(call, column="carrefour-city", today="8.90", struct=every)
     named = "; ".join(words.conditions(every))
-    assert named == "Club members only; When you buy 2"
+    assert named == "Club members only; 2 for ₪17.80"
     assert words.price_line(found) == f"{words.PRICE_TODAY} ₪8.90"
     assert words.short_parts(found) == ("Carrefour City", "₪8.90", named, "NO DEAL")
     assert words.short_badge(found) == f"Carrefour City · ₪8.90 · {named} · NO DEAL"
