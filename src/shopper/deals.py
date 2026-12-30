@@ -195,7 +195,7 @@ def whole_deal(item: Mapping[str, str], asked: Decimal, listed: Decimal | None,
     if listed is None or stores is None or item["bIsWeighted"] == "1" or number(item["MinQty"]) != 1:
         return None
     rate = item["DiscountRate"]
-    agreed = stores.high == 0 if number(rate) == 100 else rate_agrees(rate, stores.median, listed)
+    agreed = stores.low == stores.high == 0 if number(rate) == 100 else rate_agrees(rate, stores.median, listed)
     if not agreed:
         return None
     total = Fraction(asked) * Fraction(listed) + Fraction(stores.median)

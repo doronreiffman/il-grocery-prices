@@ -1147,9 +1147,9 @@ RULED = HONEST[HONEST.index("**Ruled by the owner after the build"):]          #
 
 def _judged_note(first: str, last: str, unread: str, read_until: str, changed: str) -> str:
     """The dated note (q99: docs/few-stores.md, "Method page"; q101: docs/two-sided-deals.md, "What moves"): the price
-    test from `first`, the test of the number of stores from `first` to `last`; the price of a sale that needs a second
-    item not read from `unread`, and still among a page's past prices until `read_until`; `changed`, the days across
-    which N is not like for like. Each day as the page writes one."""
+    test from `first`, the test of the number of stores from `first` to `last`; what a second item costs is not read as
+    the price of one from `unread`, and is still among a page's past prices until `read_until`; `changed`, the days
+    across which N is not like for like. Each day as the page writes one."""
     return (f"From {first}, a sale is a Deal only when the sale price is below the listed price that day; otherwise it "
             f"is No deal. From {first} to {last}, a sale was also No deal when fewer than half the store type's stores "
             f"with a price file listed the product that day; before {first} neither test applied. From "

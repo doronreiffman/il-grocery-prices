@@ -9434,7 +9434,7 @@ MUTATIONS = {
     "a further item's rate and price not compared (q101 whole)": (
         SHOP_DEALS, 'else rate_agrees(rate, stores.median, listed)', 'else number(rate) is not None'),
     "a free further item with a price written at a store (q101 whole)": (
-        SHOP_DEALS, 'agreed = stores.high == 0 if', 'agreed = stores.median == 0 if'),
+        SHOP_DEALS, 'agreed = stores.low == stores.high == 0 if', 'agreed = stores.low == stores.median == 0 if'),
     "a further item's link that asks for 2 read as one (q101 whole)": (
         SHOP_DEALS, ' or number(item["MinQty"]) != 1:', ':'),
     "a weighed further item read as a unit (q101 whole)": (SHOP_DEALS, ' or item["bIsWeighted"] == "1" or', ' or'),
@@ -9465,6 +9465,8 @@ MUTATIONS = {
         SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["stores"] * 2 > price.listing'),
     "the condition's own link held to every store with a file (q101 whole)": (
         SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["wide"]'),
+    "a free further item with a price below zero at a store (q101 whole)": (
+        SHOP_DEALS, 'agreed = stores.low == stores.high == 0 if', 'agreed = stores.high == 0 if'),
     # A sale for two or more says its total, "2 for ₪26.00" (q71: docs/whole-deal.md, "The line")
     "the total worked from the price shown (q71 line)": (
         SHOP_DEALS, 'together = found.price * Fraction(found.buy)',

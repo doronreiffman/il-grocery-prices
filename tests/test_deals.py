@@ -121,10 +121,11 @@ def test_a_further_item_costs_the_stores_median_not_the_links_own_price():
     (_further(bIsWeighted="1"), _same("2.50")),
     (_further(rate="", price="5.00"), _same("5.00")),       # "1 + 1" written with the full price and no rate
     (_further(rate="100", price="0.00"), StorePrices(Decimal(0), Decimal(0), ONE)),
+    (_further(rate="100", price="0.00"), StorePrices(Decimal("-0.50"), Decimal("-1.00"), Decimal("0.00"))),
     (_further(price="2.40"), _same("2.40")),
     (_further(), None),
-], ids=["asks for 2", "no quantity", "weighed", "no rate", "free, with a price at a store", "the rate disagrees",
-        "no store's price"])
+], ids=["asks for 2", "no quantity", "weighed", "no rate", "free, with a price at a store",
+        "free, with a price below zero at a store", "the rate disagrees", "no store's price"])
 def test_a_further_item_whose_fields_do_not_give_its_price_makes_no_whole_deal(link, stores):
     assert whole_deal(link, ONE, Decimal("5.00"), stores) is None
 
