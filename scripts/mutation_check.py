@@ -2288,7 +2288,7 @@ MUTATIONS = {
     'a zero link shown over a kind link (q22 items)': (SHOP_ITEMS, 'link["wide"], link["kind"] is None, by_number(link["group_id"]),', 'link["wide"], by_number(link["group_id"]),'),
     'promotions listed by id before start (q22 items)': (SHOP_ITEMS, '(struct["start"], by_number(struct["promotion_id"]))', '(by_number(struct["promotion_id"]), struct["start"])'),
     'promotions of one start listed by id as text (q22 items)': (SHOP_ITEMS, '(struct["start"], by_number(struct["promotion_id"]))', '(struct["start"], struct["promotion_id"])'),
-    'a percent-off deal priced without its stores (q22 items)': (SHOP_ITEMS, 'found = deal(slug, item, listed, stores)', 'found = deal(slug, item, listed, None)'),
+    'a percent-off deal priced without its stores (q22 items)': (SHOP_ITEMS, 'found = deal(slug, item, price.median, stores)', 'found = deal(slug, item, price.median, None)'),
     'the deal price written rounded only (q22 items)': (SHOP_ITEMS, '"price_exact": None if found.price is None else str(found.price)', '"price_exact": None if found.price is None else str(Fraction(_two(found.price)))'),
     'the price for the eye rounded down (q22 items)': (DEALS_FOR_SHOP_ITEMS, 'math.floor(abs(price) * 100 + Fraction(1, 2))', 'math.floor(abs(price) * 100)'),
     'a deal price too large to show written (q22 items)': (SHOP_ITEMS, '    if cents >= MAX_CENTS:\n        return None\n', ''),
@@ -8991,32 +8991,34 @@ MUTATIONS = {
     'near matches without the "y" forms in the script (q100 order)': (SEARCH_JS_FOR_LOOSER, '    const tokens = new Set(entry.slice(4).flatMap(tokensOf));\n', '    const tokens = new Set(entry.slice(4).flatMap((name) => tokensOf(name).filter((token) => name.includes(token))));\n'),
     # A deal of two sides is not the price of one item (q101: docs/two-sided-deals.md)
     "a deal of two sides read as the price of one (q101 rule)": (
-        SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+        SHOP_ITEMS, 'more = _needing_more(con, linked)', 'more = {}'),
     "a deal of two sides read as the price of one, in the golden (q101 golden)": (
-        ITEMS_FOR_SHOP_GOLDEN, 'more = _needing_more(con, linked)', 'more = frozenset()'),
+        ITEMS_FOR_SHOP_GOLDEN, 'more = _needing_more(con, linked)', 'more = {}'),
     "a condition held only when it names the same product (q101 rule)": (
-        SHOP_ITEMS, 'structs = [_struct(slug, link, listed, more) for link in shown]',
-        'structs = [_struct(slug, link, listed, more if any(\n'
-        '        other["kind"] is None for other in by_promotion[link["promotion_id"]]) else frozenset()) for link in shown]'),
+        SHOP_ITEMS, 'structs = [_struct(slug, link, by_promotion[link["promotion_id"]], price, more) for link in shown]',
+        'structs = [_struct(slug, link, by_promotion[link["promotion_id"]], price, more if any(\n'
+        '        other["kind"] is None for other in by_promotion[link["promotion_id"]]) else {}) for link in shown]'),
     "the all-zero code taken for a product (q101 rule)": (
         SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE reward_type = '0'\n"),
     "a condition under 1 taken as one (q101 rule)": (
-        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 0'),
+        SHOP_ITEMS, 'quantity is None or quantity >= 1 for', 'quantity is None or quantity > 0 for'),
     "a condition that asks for exactly 1 let by (q101 rule)": (
-        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1', '(asked := number(quantity)) is None or asked > 1'),
+        SHOP_ITEMS, 'quantity is None or quantity >= 1 for', 'quantity is None or quantity > 1 for'),
     "a condition whose quantity does not read let by (q101 rule)": (
-        SHOP_ITEMS, '(asked := number(quantity)) is None or asked >= 1',
-        '(asked := number(quantity)) is not None and asked >= 1'),
+        SHOP_ITEMS, 'quantity is None or quantity >= 1 for', 'quantity is not None and quantity >= 1 for'),
     "a condition under a chain's own code never seen (q101 rule)": (
         SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
         "    WHERE gs1 AND reward_type = '0' AND ltrim(code, '0') <> ''\n"),
     "a priced link taken for a condition (q101 rule)": (
         SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n", "    WHERE ltrim(code, '0') <> ''\n"),
     "a condition at one store type held at every other (q101 rule)": (
-        SHOP_ITEMS, '(link["column"], link["promotion_id"]) in more', 'link["promotion_id"] in {pair[1] for pair in more}'),
+        SHOP_ITEMS, '    if link["kind"] is not None and pair in more:\n'
+        '        found = _whole(item, links, price, more[pair], stores)',
+        '    if link["kind"] is not None and link["promotion_id"] in {held for _, held in more}:\n'
+        '        found = _whole(item, links, price, more.get(pair), stores)'),
     "a two-sided deal at some stores read as the price of one (q101 rule)": (
-        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]',
-        '    if link["wide"] and link["kind"] is not None and (link["column"]'),
+        SHOP_ITEMS, '    if link["kind"] is not None and pair in more:',
+        '    if link["wide"] and link["kind"] is not None and pair in more:'),
     "a condition counted only when half the stores write it (q101 rule)": (
         SHOP_ITEMS, "    WHERE reward_type = '0' AND ltrim(code, '0') <> ''\n",
         "    WHERE reward_type = '0' AND wide AND ltrim(code, '0') <> ''\n"),
@@ -9030,7 +9032,7 @@ MUTATIONS = {
         SHOP_ITEMS, '"kind": link["kind"],\n',
         '"kind": None if (link["column"], link["promotion_id"]) in more else link["kind"],\n'),
     "the condition side's own item given the reason (q101 rule)": (
-        SHOP_ITEMS, '    if link["kind"] is not None and (link["column"]', '    if (link["column"]'),
+        SHOP_ITEMS, '    if link["kind"] is not None and pair in more:', '    if pair in more:'),
     "a two-sided deal left valid (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'high=None, valid=False, why=', 'high=None, why='),
     "a two-sided deal's price kept (q101 rule)": (DEALS_FOR_SHOP_ITEMS, 'replace(found, price=None, low', 'replace(found, low'),
     "a two-sided deal's range kept (q101 rule)": (
@@ -9417,6 +9419,50 @@ MUTATIONS = {
     "a store page's fold-out given its space back on a phone (q41 look)": (
         LOOK, "@media (max-width:47.99rem){\n.chart .near{display:none}\n",
         "@media (max-width:47.99rem){\n.chart .near{display:none}\n.t-store details{margin-top:1.5rem}\n"),
+    # A deal on a further item read as the whole deal, "2 for ₪149.85" (q101 step two: docs/whole-deal.md): its price
+    # from the priced link's fields, then what the promotion asks for, and of which product
+    "the total without the items asked for (q101 whole)": (
+        SHOP_DEALS, 'total = Fraction(asked) * Fraction(listed) + Fraction(stores.median)',
+        'total = Fraction(stores.median)'),
+    "a whole deal's quantity the one asked for (q101 whole)": (
+        SHOP_DEALS, 'total / Fraction(asked + 1), "unit", asked + 1,', 'total / Fraction(asked), "unit", asked,'),
+    "a further item's rate not asked for (q101 whole)": (
+        SHOP_DEALS, 'else rate_agrees(rate, stores.median, listed)',
+        'else number(rate) is None or rate_agrees(rate, stores.median, listed)'),
+    "a further item's rate and price not compared (q101 whole)": (
+        SHOP_DEALS, 'else rate_agrees(rate, stores.median, listed)', 'else number(rate) is not None'),
+    "a free further item with a price written at a store (q101 whole)": (
+        SHOP_DEALS, 'agreed = stores.high == 0 if', 'agreed = stores.median == 0 if'),
+    "a further item's link that asks for 2 read as one (q101 whole)": (
+        SHOP_DEALS, ' or number(item["MinQty"]) != 1:', ':'),
+    "a weighed further item read as a unit (q101 whole)": (SHOP_DEALS, ' or item["bIsWeighted"] == "1" or', ' or'),
+    "a further item at its link's own price, not the stores' median (q101 whole)": (
+        SHOP_DEALS, 'Fraction(listed) + Fraction(stores.median)',
+        'Fraction(listed) + Fraction(number(item["DiscountedPrice"]))'),
+    "a further item's range kept on the entry (q101 whole)": (
+        DEALS_FOR_SHOP_ITEMS, 'asked + 1, None, None, listed', 'asked + 1, stores.low, stores.high, listed'),
+    "one of a condition side's two quantities taken (q101 whole)": (
+        SHOP_ITEMS,
+        '    if len(groups) > 1 or len(quantities) > 1:\n        return None\n    (quantity,) = quantities\n',
+        '    if len(groups) > 1:\n        return None\n    quantity = max(quantities, key=str)\n'),
+    "a condition side in two groups taken for one (q101 whole)": (
+        SHOP_ITEMS, '    if len(groups) > 1 or len(quantities) > 1:\n', '    if len(quantities) > 1:\n'),
+    "a condition's quantity that is not whole taken (q101 whole)": (
+        SHOP_ITEMS, ' or quantity != quantity.to_integral_value()', ''),
+    "a condition's quantity too large for the table taken (q101 whole)": (
+        SHOP_ITEMS, ' or quantity + 1 >= BUY_LIMIT', ''),
+    "a condition's quantity held to the table without the further item (q101 whole)": (
+        SHOP_ITEMS, ' or quantity + 1 >= BUY_LIMIT', ' or quantity >= BUY_LIMIT'),
+    "a product on the priced side only given the whole deal (q101 whole)": (
+        SHOP_ITEMS, ' if own and asked is not None else None', ' if asked is not None else None'),
+    "the priced link taken for the product's own condition (q101 whole)": (
+        SHOP_ITEMS, 'any(link["item"]["RewardType"] == "0" and covers(', 'any(covers('),
+    "the condition's own link at any number of stores (q101 whole)": (
+        SHOP_ITEMS, ' and covers(link["stores"], price.listing) for link in links)', ' for link in links)'),
+    "the condition's own link at exactly half the stores refused (q101 whole)": (
+        SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["stores"] * 2 > price.listing'),
+    "the condition's own link held to every store with a file (q101 whole)": (
+        SHOP_ITEMS, 'covers(link["stores"], price.listing)', 'link["wide"]'),
 }
 
 

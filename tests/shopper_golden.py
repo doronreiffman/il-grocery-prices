@@ -37,7 +37,7 @@ The products (`PRODUCTS`, `listed`, `promotions`):
   8.00. Never on promotion.
 - U1 to U13 at Universe's three stores alone, and nothing else there, each at the same price in the three unless said
   (`UNIVERSE`; the store-first design's "Building order" 1; U11 and U12, docs/honest-verdicts.md, section 4, and U11's
-  rule as it is now, docs/few-stores.md, q99; U13, docs/two-sided-deals.md, q101), each promotion a fixed price
+  rule as it is now, docs/few-stores.md, q99; U13, docs/whole-deal.md, q101), each promotion a fixed price
   (`RewardType` 3) unless said, listed in a promotion file on its days only:
   - U1, always on: 12.90 on days 92 to 120; 9.90 (promotion 60) on days 92 to 125.
   - U2, a monthly sale: 8.90 on days 92 to 120; 6.90 on days 95 to 101 (61) and on days 117 to 123 (62).
@@ -55,7 +55,7 @@ The products (`PRODUCTS`, `listed`, `promotions`):
   - U12, a sale at the listed price (S9, q79): 6.50 on days 92 to 120; 6.50 (72) on days 120 to 126.
   - U13, a deal of two sides, "the second at 50% off" (q101): 8.00 on days 92 to 120; promotion 73, on days 117 to
     123, asks for one of it in its first group (`RewardType` 0, `MinQty` 1) and prices the next in its second
-    (`RewardType` 2, `DiscountRate` 50.00, `DiscountedPrice` 4.00).
+    (`RewardType` 10, `MinQty` 1, `DiscountRate` 50.00, `DiscountedPrice` 4.00).
 
 The marks (`WEIGHED`; q81, docs/weighed-prices.md, section 4): every item of every price file says `<bIsWeighted>`, 1
 for G4 at both Rami Levy stores, U6 at Universe's store 81 alone and G5 at Deal's store 21 alone, 0 for every other. A
@@ -200,7 +200,7 @@ prices (S2), and the figures are as shown, to the agora.
   (1 to 49) are given all the same, 17 of them on sale.
 - Universe, day 120: the 90 days before are 30 to 119; Universe's records are 92 to 119, its promotions unread on day
   110, so a product listed from day 92 has 27 tracked days (92-109 and 111-119). Today every promotion running at all
-  three stores counts but U10's and U13's.
+  three stores counts but U10's.
   - U1: on sale every day at 9.90 (below 12.90): 27 at 9.90, usual 9.90, today 9.90: 0.00 off, no deal; on sale on 27
     of 27, one run into today, this sale, and none before it: no last sale, and no tracked day before this sale: no
     last this low, and its page says none (q78; before q78, day 119 at 9.90).
@@ -235,19 +235,18 @@ prices (S2), and the figures are as shown, to the agora.
     DEAL, "The sale price is no lower than the regular price.", no usual price and no saving; today's price 6.50, last
     this low before this
     sale, which starts today, day 119 at 6.50 (q78); on sale on 0 of 27, no last sale.
-  - U13 (q101): 4.00 is what the second one costs, never one's price, so promotion 73 is carried with its price not
-    read: on sale with its price unread, no verdict, as U10, and no price today, no last this low, no today mark on its
-    chart. Read as one item's, it would be 4.00 off, a deal. Its sale began on day 117, so days 117 to 119 are sale days
-    of unknown price, the chart's ticks: 24 of its 27 tracked days have a day price, all 8.00; on sale on 3 of 27, the
-    run of 117 to 119 this sale, so no last sale.
+  - U13 (q101): 4.00 is what the second one costs, never one's price, so promotion 73 is read as the whole deal: one at
+    8.00 and one at 4.00, 12.00 for 2, 6.00 each, buy 2. Its sale began on day 117: 24 days at 8.00 (92-109, 111-116)
+    and 3 on sale at 6.00 (117-119); of the 27 sorted, the 14th (index 13) is 8.00. Today 6.00: 2.00 off, deal-1 (read
+    as one item's, 4.00 off); on sale on 3 of 27, the run of 117 to 119 this sale, so no last sale, and none of the 24
+    days before it at or below 6.00: the lowest in the 24 days before this sale (q78).
   The deals with 20 days with records in the 30 before (days 90 to 119: Universe's 92 to 119, 28, its promotion hole a
-  record; U3 27): U2, U3, U7, U8 and U11; N = 5. The front list: those that at least half the stores sell, so all but
-  U11 (q99): U2 (2.00), U3 (2.00, after U2 by barcode), U8 (1.50) and U7 (1.00). Checked
-  (a promotion counting today, the bar passed): U1, U2, U3, U6, U7, U8, U11 and U12; M = 8 (U4 and U5 under the bar;
-  U12 passes it, 28 days, a NO DEAL by S9, in M and never in N; U13 passes it, 28 days, and is in neither: no promotion
-  with a price read, q101). The promotions line counts every
+  record; U3 27): U2, U3, U7, U8, U11 and U13; N = 6. The front list: those that at least half the stores sell, so all
+  but U11 (q99): U2, U3 and U13 (2.00 each, by barcode), U8 (1.50) and U7 (1.00). Checked
+  (a promotion counting today, the bar passed): U1, U2, U3, U6, U7, U8, U11, U12 and U13; M = 9 (U4 and U5 under the
+  bar; U12 passes it, 28 days, a NO DEAL by S9, in M and never in N). The promotions line counts every
   promotion listed across Universe today on a product it lists: 60, 62 to 68 and 70 to 73, 12 on 12 products (69 at
-  store 81 alone is not across), "8 of those products are counted above". The headline: "5 of 8 products on sale are
+  store 81 alone is not across), "9 of those products are counted above". The headline: "6 of 9 products on sale are
   actually deals. Based on 27 days of prices." (q78): Universe's days tracked, 92 to 119 but its promotion hole of 110.
 
 The basket. Shufersal's G6 is the median of its five stores' 7.00, 7.20, 7.60, 8.00 and 8.20: 7.60, Yesh Chesed's own,
@@ -387,7 +386,7 @@ UNIVERSE_PROMOTIONS = (
 )
 # U13's deal of two sides, "the second at 50% off", at the three stores (q101): its groups, and its first and last day
 U13_SIDES = (_group("1", [_item(U13, reward="0", price="")]),
-             _group("2", [_item(U13, reward="2", rate="50.00", price="4.00")]))
+             _group("2", [_item(U13, reward="10", rate="50.00", price="4.00")]))
 U13_DEAL = (117, 123)
 
 

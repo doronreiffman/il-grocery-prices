@@ -505,7 +505,8 @@ def test_an_item_takes_the_kind_link_of_the_lowest_group_as_a_number(tmp_path):
                             _group("2", [_item(B, reward="3", price="4.50")]))
     _, rows = _run(tmp_path, LISTED, {"1": [two_groups, zero_first], "2": [two_groups, zero_first]})
     assert _price_on(rows[(SHELI, A)]) == [("90", "fixed_price", Decimal("4.00"), True, None, True)]   # group 9's
-    # not the 0 link, which has no kind; its price is not read, since the 0 link asks for one first (q101)
+    # not the 0 link, which has no kind; its price is not read, since the 0 link asks for one first and the priced link
+    # carries no rate to say what the next one costs (q101)
     assert _price_on(rows[(SHELI, B)]) == [("91", "fixed_price", None, False, "needs more than one item", True)]
 
 
@@ -563,7 +564,8 @@ def test_a_promotions_conditions_reach_its_struct(tmp_path):
                                                                                  Decimal("100.00"))
 
 
-# A deal of two sides is not the price of one item (q101, docs/two-sided-deals.md)
+# A deal of two sides is not the price of one item (q101, docs/two-sided-deals.md): it is the whole deal's where the
+# fields give it (docs/whole-deal.md), and not read where they do not
 
 NEEDS_MORE = "needs more than one item"
 ZEROS = "0" * 13     # the code a chain writes on the condition side of a minimum spend
@@ -584,6 +586,11 @@ def _half(code=A, price="2.50"):
     return _item(code, reward="2", rate="50.00", price=price)
 
 
+def _full(code=A):
+    """"1 + 1" written at the full price, the listed 5.00, with no rate: no field says what the second one costs."""
+    return _item(code, reward="10", min_qty="1", price="5.00")
+
+
 def _priced(row):
     """Each of the row's promotions: its price as each field holds it, whether it is valid, and why not."""
     return [(p["price"], p["price_exact"], p["low"], p["high"], p["valid"], p["why"]) for p in row["promotions"]]
@@ -591,46 +598,55 @@ def _priced(row):
 
 UNREAD = (None, None, None, None, False, NEEDS_MORE)
 HALF = (Decimal("2.50"), "5/2", Decimal("2.500"), Decimal("2.500"), True, None)
+WHOLE = (Decimal("3.75"), "15/4", None, None, True, None)   # one at 5.00 and one at 2.50: 2 for 7.50
 
 
 def _at_sheli(tmp_path, *promotions, priced=LISTED):
     return _run(tmp_path, priced, {"1": list(promotions), "2": list(promotions)})
 
 
-def test_a_product_on_both_sides_of_a_deal_has_no_price_and_is_still_on_sale(tmp_path):
+def test_a_product_on_both_sides_of_a_deal_is_priced_as_the_whole_deal(tmp_path):
     """Carrefour's bedding, "the second at 50% off" (7290014637191, promotion 0011468930): the priced link's price is
-    what the second one costs. Everything but the price stays: the kind, the dates, the conditions, the stores."""
+    what the second one costs, so the entry's is the two's, each. Everything but the price and the quantity stays: the
+    kind, the dates, the conditions, the stores."""
     report, rows = _at_sheli(tmp_path, _sides("150", [_buy()], [_half()], spend="30", **CLUB))
     row = rows[(SHELI, A)]
-    assert _priced(row) == [UNREAD]
+    assert _priced(row) == [WHOLE]
     (struct,) = row["promotions"]
     assert (struct["promotion_id"], struct["kind"], struct["buy"], struct["per"], struct["start"], struct["end"],
             struct["restrictions"], struct["programmes"], struct["min_spend"], struct["stores"], struct["wide"]) == (
-        "150", "percent_off", Decimal("1.000"), "unit", date(2026, 11, 1), date(2026, 11, 28), ["club"], ["a club"],
+        "150", "percent_off", Decimal("2.000"), "unit", date(2026, 11, 1), date(2026, 11, 28), ["club"], ["a club"],
         Decimal("30.00"), 2, True)
     assert row["on_promotion"] is True and row["listed"] == Decimal("5.00")
-    assert (report.columns[SHELI].on_promotion, report.columns[SHELI].valid_deals) == (1, 0)
-    assert deal_from_row(struct).price is None
+    assert (report.columns[SHELI].on_promotion, report.columns[SHELI].valid_deals) == (1, 1)
+    assert deal_from_row(struct).price == Fraction(15, 4)
 
 
 @pytest.mark.parametrize("asked, link, kind, buy", [
     ("3", _item(A, reward="1", min_qty="3", price="15.00"), "n_for_m", "3"),   # "3 + 1 free", at the price of three
-    ("1", _item(A, reward="10", min_qty="1", price="5.00"), "n_for_m", "1"),   # "1+1" with the full price
+    ("1", _full(), "n_for_m", "1"),                                            # "1+1" with the full price
     ("1", _item(A, reward="3", price="2.50"), "fixed_price", "1"),
-    ("1", _item(A, reward="2", rate="100.00", price="0.00"), "percent_off", "1"),   # the free item priced at 0.00
-], ids=["3 + 1 free", "1 + 1", "a fixed price", "free at 0.00"])
-def test_every_form_of_a_two_sided_deal_has_no_price(tmp_path, asked, link, kind, buy):
+], ids=["3 + 1 free", "1 + 1", "a fixed price"])
+def test_every_form_of_a_two_sided_deal_with_no_rate_has_no_price(tmp_path, asked, link, kind, buy):
     _, rows = _at_sheli(tmp_path, _sides("151", [_buy(min_qty=asked)], [link]))
     row = rows[(SHELI, A)]
     assert _priced(row) == [UNREAD] and row["on_promotion"] is True
     assert (row["promotions"][0]["kind"], row["promotions"][0]["buy"]) == (kind, Decimal(buy))
 
 
+def test_a_free_further_item_is_priced_as_the_whole_deal(tmp_path):
+    """"1 + 1" written with a rate of 100 and 0.00 for the further item: two for the price of one."""
+    _, rows = _at_sheli(tmp_path, _sides("151", [_buy()], [_item(A, reward="2", rate="100.00", price="0.00")]))
+    row = rows[(SHELI, A)]
+    assert _priced(row) == [(Decimal("2.50"), "5/2", None, None, True, None)] and row["on_promotion"] is True
+    assert (row["promotions"][0]["kind"], row["promotions"][0]["buy"]) == ("percent_off", Decimal(2))
+
+
 def test_a_two_sided_deal_to_come_is_still_said_to_start(tmp_path):
     later = _sides("152", [_buy()], [_half()], start="2026-11-09", end="2026-11-30")
     _, rows = _at_sheli(tmp_path, later)
     row = rows[(SHELI, A)]
-    assert (row["next_start"], row["on_promotion"], _priced(row)) == (date(2026, 11, 9), False, [UNREAD])
+    assert (row["next_start"], row["on_promotion"], _priced(row)) == (date(2026, 11, 9), False, [WHOLE])
 
 
 def test_a_condition_on_another_product_takes_the_price_too(tmp_path):
@@ -662,11 +678,46 @@ def test_a_product_beside_the_all_zero_code_is_still_a_condition(tmp_path):
     assert _priced(rows[(SHELI, A)]) == [UNREAD]
 
 
-@pytest.mark.parametrize("asked, read", [("0.010", True), ("0.99", True), ("0", True), ("1", False), ("1.00", False),
-                                         ("2", False), ("", False), ("-", False), ("1E+5000", False)])
-def test_a_condition_asks_from_one_up_or_when_its_quantity_is_no_number(tmp_path, asked, read):
+TWO_AND_ONE = (Decimal("4.17"), "25/6", None, None, True, None)   # two at 5.00 and one at 2.50: 3 for 12.50
+
+
+@pytest.mark.parametrize("asked, found, buy", [
+    ("0.010", HALF, 1), ("0.99", HALF, 1), ("0", HALF, 1), ("1", WHOLE, 2), ("1.00", WHOLE, 2), ("2", TWO_AND_ONE, 3),
+    ("", UNREAD, 1), ("-", UNREAD, 1), ("1E+5000", UNREAD, 1), ("1.5", UNREAD, 1),
+    ("999999999", UNREAD, 1), ("9999999999", UNREAD, 1)])   # with one more, past the nine digits the table holds
+def test_a_condition_asks_from_one_up_or_when_its_quantity_is_no_number(tmp_path, asked, found, buy):
     _, rows = _at_sheli(tmp_path, _sides("157", [_buy(min_qty=asked)], [_half()]))
-    assert _priced(rows[(SHELI, A)]) == [HALF if read else UNREAD]
+    row = rows[(SHELI, A)]
+    assert _priced(row) == [found] and row["promotions"][0]["buy"] == buy
+
+
+def test_a_condition_too_large_for_the_table_stops_no_other_promotion(tmp_path):
+    """Its own price is not read; the day's other promotions are, as is every other product's."""
+    _, rows = _at_sheli(tmp_path, _sides("157", [_buy(min_qty="9999999999")], [_half()]),
+                        _sides("171", [_buy(B)], [_half(B)]))
+    assert _priced(rows[(SHELI, A)]) == [UNREAD] and _priced(rows[(SHELI, B)]) == [WHOLE]
+
+
+@pytest.mark.parametrize("condition, found", [
+    ([_buy(), _buy(B, "2")], UNREAD), ([_buy(), _buy(B, "0.010", weighed="1")], UNREAD),
+    ([_buy(), _buy(INTERNAL, "2")], UNREAD), ([_buy(), _buy(B)], WHOLE), ([_buy(), _buy(B, "1.00")], WHOLE),
+], ids=["1 or 2 of another", "1, or any weight of another", "1, or 2 under a chain's own code", "1 of either",
+        "1 of either, written 1.00"])
+def test_a_condition_side_that_asks_for_two_quantities_gives_no_whole_deal(tmp_path, condition, found):
+    _, rows = _at_sheli(tmp_path, _sides("172", condition, [_half()]))
+    assert _priced(rows[(SHELI, A)]) == [found]
+
+
+def test_a_condition_side_in_two_groups_gives_no_whole_deal(tmp_path):
+    """"Buy one of A and one of B, and the next A is at half": dearer than two of A. A minimum spend's all-zero code, in
+    a group of its own, is no product to buy."""
+    both = _promotion("173", _group("1", [_buy()]), _group("2", [_buy(B)]), _group("3", [_half()]))
+    _, rows = _at_sheli(tmp_path / "both", both)
+    assert _priced(rows[(SHELI, A)]) == [UNREAD]
+    spend = _promotion("173", _group("1", [_buy(ZEROS)], min_purchase="100"), _group("2", [_buy()]),
+                       _group("3", [_half()]))
+    _, rows = _at_sheli(tmp_path / "spend", spend)
+    assert _priced(rows[(SHELI, A)]) == [WHOLE]
 
 
 def test_a_kilogram_price_with_a_limit_stays_a_kilograms_price(tmp_path):
@@ -685,15 +736,17 @@ def test_one_condition_of_several_is_enough(tmp_path):
 
 def test_a_store_type_whose_files_give_no_condition_side_reads_the_price(tmp_path):
     """One promotion, written with its condition side at Sheli's stores and without it at Deal's: each store type is
-    read by its own files, and one store of a type writing the condition is enough there."""
+    read by its own files. One of Sheli's two stores writes the condition, half of those listing the product: enough
+    for the whole deal."""
     both, priced_only = _sides("160", [_buy()], [_half()]), _promotion("160", _group("2", [_half()]))
     _, rows = _run(tmp_path, LISTED, {"1": [both], "2": [priced_only], "3": [priced_only], "4": [priced_only]})
-    assert _priced(rows[(SHELI, A)]) == [UNREAD] and _priced(rows[(DEAL, A)]) == [HALF]
+    assert _priced(rows[(SHELI, A)]) == [WHOLE] and _priced(rows[(DEAL, A)]) == [HALF]
 
 
-def test_one_store_of_three_writing_the_condition_is_enough(tmp_path):
+def test_one_store_of_three_writing_the_condition_takes_the_price_and_gives_none(tmp_path):
     """Shufersal's "1+1" on candles (promotion 4673299, November 2026): the condition side in the files of fewer than
-    half a store type's stores, the priced link in most of them. One store writing the condition is enough."""
+    half a store type's stores, the priced link in most of them. One store writing the condition is enough to say the
+    price is not one item's, and too few for the whole deal."""
     stores = STORES + (_store("7", "1"),)                # Sheli's three counted stores
     both, priced_only = _sides("169", [_buy()], [_half()]), _promotion("169", _group("2", [_half()]))
     _, rows = _run(tmp_path, {**LISTED, "7": [(A, "5.00")]}, {"1": [both], "2": [priced_only], "7": [priced_only]},
@@ -701,6 +754,15 @@ def test_one_store_of_three_writing_the_condition_is_enough(tmp_path):
     row = rows[(SHELI, A)]
     assert _priced(row) == [UNREAD]
     assert (row["promotions"][0]["wide"], row["promotions"][0]["stores"], row["on_promotion"]) == (True, 3, True)
+
+
+def test_the_conditions_stores_are_held_to_those_listing_the_product(tmp_path):
+    """Two of Sheli's three stores list the product: one of the two writing its condition side is half of them, and
+    fewer than half of all three."""
+    stores = STORES + (_store("7", "1"),)
+    both, priced_only = _sides("174", [_buy()], [_half()]), _promotion("174", _group("2", [_half()]))
+    _, rows = _run(tmp_path, {**LISTED, "7": [(B, "5.00")]}, {"1": [both], "2": [priced_only], "7": []}, stores=stores)
+    assert rows[(SHELI, A)]["listing"] == 2 and _priced(rows[(SHELI, A)]) == [WHOLE]
 
 
 def test_a_two_sided_deal_at_some_stores_has_no_price_either(tmp_path):
@@ -716,7 +778,7 @@ def test_a_two_sided_deal_at_some_stores_has_no_price_either(tmp_path):
 
 def test_another_promotion_on_the_product_keeps_its_price(tmp_path):
     plain = _one("162", _item(A, reward="3", price="4.00"))
-    report, rows = _at_sheli(tmp_path, _sides("161", [_buy()], [_half()]), plain)
+    report, rows = _at_sheli(tmp_path, _sides("161", [_buy()], [_full()]), plain)
     row = rows[(SHELI, A)]
     assert [(p["promotion_id"], p["price"], p["valid"], p["why"]) for p in row["promotions"]] == [
         ("161", None, False, NEEDS_MORE), ("162", Decimal("4.00"), True, None)]
@@ -752,11 +814,11 @@ def _copied(tables, days):
         shutil.copytree(here, items_path(tables, SLUG, day).parent)
 
 
-def test_a_two_sided_deal_through_the_verdict(tmp_path):
+def test_a_two_sided_deal_not_read_through_the_verdict(tmp_path):
     """With no edit of its own past the items table: no price today and no verdict, in neither count of the headline;
     each past day of the deal a sale day of unknown price; and a second promotion that counts is judged."""
     plain = _one("167", _item(B, reward="3", price="3.00"))
-    _at_sheli(tmp_path, _sides("166", [_buy(), _buy(B)], [_half(), _half(B)]), plain)
+    _at_sheli(tmp_path, _sides("166", [_buy(), _buy(B)], [_full(), _full(B)]), plain)
     tables = tmp_path / "tables"
     _copied(tables, [DAY + timedelta(days=n) for n in range(1, 21)])
     last = DAY + timedelta(days=20)
@@ -771,6 +833,23 @@ def test_a_two_sided_deal_through_the_verdict(tmp_path):
     assert checked(other, pair, history.column_days, last)
 
 
+def test_a_whole_deal_through_the_verdict(tmp_path):
+    """With no edit of its own past the items table: on its first day, after 20 at the listed 5.00, "the second at 50%
+    off" is judged at its price each, a deal in both counts of the headline; beside a plain 3.00, the cheaper one is."""
+    plain = _one("176", _item(B, reward="3", price="3.00"))
+    _at_sheli(tmp_path / "on", _sides("175", [_buy(), _buy(B)], [_half(), _half(B)]), plain)
+    _at_sheli(tmp_path / "off")
+    tables, last = tmp_path / "off" / "tables", DAY + timedelta(days=20)
+    _copied(tables, [DAY + timedelta(days=n) for n in range(1, 20)])
+    shutil.copytree(items_path(tmp_path / "on" / "tables", SLUG, DAY).parent, items_path(tables, SLUG, last).parent)
+    found, pair, history = _read_back(tables, last, SHELI, A)
+    assert (found.call, found.today_price, found.struct["promotion_id"], found.struct["buy"], found.usual,
+            found.saving) == ("deal", Decimal("3.75"), "175", Decimal(2), Decimal("5.00"), Decimal("1.25"))
+    assert checked(found, pair, history.column_days, last) and counted_deal(found, pair, history.column_days, last)
+    other, _, _ = _read_back(tables, last, SHELI, B)
+    assert (other.today_price, other.struct["promotion_id"]) == (Decimal("3.00"), "176")
+
+
 def test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule(tmp_path, monkeypatch):
     """No forecast reads a price: the day's forecasts file is the same bytes, and a frozen day scores the same, whether
     a two-sided deal's price is read or not. A is on the deal on some days, B never; the deal's days are the table with
@@ -779,7 +858,7 @@ def test_the_forecasts_and_their_outcomes_are_the_same_with_and_without_the_rule
     files, outcomes, prices = [], [], []
     for ruled in (True, False):
         if not ruled:
-            monkeypatch.setattr(items_module, "_needing_more", lambda con, path: frozenset())
+            monkeypatch.setattr(items_module, "_needing_more", lambda con, path: {})
         root = tmp_path / ("with" if ruled else "without")
         _at_sheli(root / "on", deal_)
         _run(root / "off", LISTED, {"1": [], "2": []})
