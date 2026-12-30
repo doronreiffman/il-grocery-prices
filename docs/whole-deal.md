@@ -38,7 +38,7 @@ Then, after the first clean morning and on the owner's word, the past days are r
 A promotion can have a condition side ("buy this": links of `RewardType` 0) and a priced side ("and get that for"). Since step one, one whose condition side names a product gives no price at all (items.py:250-256, :293-294). From step two, a product's entry gets the whole deal's price when all four hold at its store type:
 
 1. **The product is on the condition side itself,** under its own barcode, on a link that at least half as many stores carry as list the product.
-2. **One quantity.** Every condition link of the promotion there, a chain's own codes included, asks for the same whole number Z, 1 or more.
+2. **One quantity, in one group.** Every condition link of the promotion there, a chain's own codes included, sits in one group and asks for the same whole number Z, 1 or more. (The group was added by the plan's review: "buy one of these and one of those" is a dearer deal than Z of this product.)
 3. **The priced link** shown for the product (items.py:276-281) is by the unit, asks for exactly 1 and carries a rate.
 4. **The rate and the further item's price agree.** The price is the middle store's `DiscountedPrice` on that link, the median percent off already takes. At a rate of 100 it is ₪0.00 at every store; under 100 it is within ₪0.01 of the listed price less the rate, percent off's own check (`rate_agrees`, deals.py:106-112).
 
@@ -70,7 +70,7 @@ It is the usual case: 19,829 of the 30,775 parts whose price today is a sale's, 
 - **The lists.** 12 new rows among the 100 shown on the nine lists; 6 with the past read again.
 - **With the past read again,** 2,377 parts on 829 products change against the first day: the chart's lowest price on 1,498, "The last sale … at ₪X" on 665, the usual price on 341, the call on 212.
 - **Forecasts and their record.** None: none reads a price (forecast.py).
-- **The dbt models.** No edit. After the re-read, each published store-page day the tables no longer give goes into `known_differences` (dbt/dbt_project.yml:57-73); how many was not measured.
+- **The dbt models.** No edit. After the re-read, the comparison with the published store pages starts at its day, by one setting: listing each earlier page in `known_differences` could take some 450 lines.
 - **The golden pages.** U13, "the second at 50% off" at ₪8.00, reads "2 for ₪12.00", "Price today: ₪6.00"; U8 reads "2 for ₪9.00"; one product is added that stays unread.
 
 ## The method page
@@ -93,7 +93,7 @@ Every stored day before the first day was read by older code: before 30 December
 2. **What its report must show.** Prices are meant to change, so "the same" is not the test. On every store-type day: nothing under "Not in both", "Prices changed" or "Other" (so no listed price, "on sale" or coming sale's date moved), and changes under "Sales changed" alone, none at Osher Ad. Then a short script, written for this one re-read, passes each entry that differs as one of two kinds only: now unread for needing a second item, or now "N for" with a total of N − 1 listed prices plus the price the stored entry held. Anything else stops the re-read until it is explained.
 3. **The first day's morning read clean.**
 4. **The owner's word, asked again; then the re-read:** the four chains' days from 1 November to the day before the first day, in AWS with the deployed build, by hand ([operations.md](operations.md), "The manual runs"). Osher Ad's files hold no condition side. Rami Levy's 24 December is left as stored: its sales, unread that morning, would come back, and that is not this change (this document's call).
-5. **The next morning's run** reads the new past. After it, the note's sentence about charts goes, and `known_differences` gains the days the dbt layer's own tests name.
+5. **The next morning's run** reads the new past. After it, the note's sentence about charts goes, and the dbt layer compares published pages from that day on.
 
 **What stays as published:** the forecasts, their scores and the ledger; each past day's day file and site-day file; the archive's raw files. No past page is built again. The tables read again read well under the old build too; taking them back is a second re-read.
 
