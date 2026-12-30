@@ -642,6 +642,16 @@ def test_a_free_further_item_is_priced_as_the_whole_deal(tmp_path):
     assert (row["promotions"][0]["kind"], row["promotions"][0]["buy"]) == ("percent_off", Decimal(2))
 
 
+def test_a_further_item_on_an_n_for_m_link_is_priced_as_the_whole_deal(tmp_path):
+    """The files' own form (docs/whole-deal.md, "The reading"): the link of the further item is of the "N for ₪M" kind,
+    `RewardType` 10, asks for 1 and carries the rate and the further item's price."""
+    link = _item(A, reward="10", min_qty="1", rate="50.00", price="2.50")
+    _, rows = _at_sheli(tmp_path, _sides("177", [_buy()], [link]))
+    row = rows[(SHELI, A)]
+    assert _priced(row) == [WHOLE]
+    assert (row["promotions"][0]["kind"], row["promotions"][0]["buy"]) == ("n_for_m", Decimal(2))
+
+
 def test_a_two_sided_deal_to_come_is_still_said_to_start(tmp_path):
     later = _sides("152", [_buy()], [_half()], start="2026-11-09", end="2026-11-30")
     _, rows = _at_sheli(tmp_path, later)
