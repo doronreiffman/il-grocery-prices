@@ -703,8 +703,8 @@ def test_every_page_links_the_one_stylesheet_at_its_depth():
 # property and content, in the design's table's order
 CARD = [("og:type", "website"),
         ("og:title", "Deal or No Deal: is it actually a deal?"),
-        ("og:description", "Look up the product: each sale is checked against what it usually costs at that store. "
-                           "Shufersal, Rami Levy, Osher Ad, Carrefour and Yochananof."),
+        ("og:description", "Find out if a sale is actually a deal. Shufersal, Rami Levy, Osher Ad, Carrefour and "
+                           "Yochananof."),
         ("og:url", "https://d153udx05irk2f.cloudfront.net/"),
         ("og:image", f"https://d153udx05irk2f.cloudfront.net/{CARD_IMAGE}"),
         ("og:image:alt", "Deal or No Deal. Is it actually a deal? "

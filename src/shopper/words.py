@@ -132,7 +132,7 @@ November"). A store's label on the front page carries the M of its store page's 
 ran past the label's box at 390 pixels; the store page's headline keeps "products on sale").
 
 The front page's link preview card (q45: docs/link-preview.md, "What changes"), the design's words: its title
-(CARD_TITLE), its one line, the end of the front page's own sentence, with the five chains (CARD_DESCRIPTION), and its
+(CARD_TITLE), its one line, the start of the front page's own sentence, with the five chains (CARD_DESCRIPTION), and its
 picture's alt text (CARD_ALT), the picture's words as it shows them: the site's name, the store pages' question and the
 chains' line.
 
@@ -183,8 +183,7 @@ ROOT_LINE = ("Find out if a sale is actually a deal: look up the product. Each s
 # the front page's link preview card (q45: docs/link-preview.md, "What changes"): its title, its one line, and its
 # picture's words as the picture shows them (src/shopper/static/card.png)
 CARD_TITLE = f"{SITE_NAME}: is it actually a deal?"
-CARD_DESCRIPTION = ("Look up the product: each sale is checked against what it usually costs at that store. "
-                    f"{joined([CHAIN_NAMES[slug] for slug in SLUGS])}.")
+CARD_DESCRIPTION = f"Find out if a sale is actually a deal. {joined([CHAIN_NAMES[slug] for slug in SLUGS])}."
 CARD_ALT = f"{SITE_NAME}. {FRONT_TITLE} {CHAINS_LINE}"
 # under the title on every store page, the fold-out's first line (FOLD_INTRO; the owner, 2026-11-11): READ_DAYS (90)
 # as 3 months, "up to" while the records hold fewer (they start on 1 November 2026)
