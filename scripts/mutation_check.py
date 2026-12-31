@@ -9899,6 +9899,8 @@ MUTATIONS = {
         '(found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list + (found.respelt ? "<p>" + TYPO_LINE + "</p>" : "")'),
     "the near line in the typo line's place (q69 page)": (
         SEARCH_JS_FOR_TYPOS, '"<p>" + TYPO_LINE + "</p>"', '"<p>" + NEAR_LINE + "</p>"'),
+    "the first draft's line above a close spelling's list (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, 'TYPO_LINE = "Nothing found. Closest matches:"', 'TYPO_LINE = "Nothing is spelled like that. These are one letter off."'),
     "a close spelling's English names by the words typed (q69 page)": (
         SEARCH_JS_FOR_TYPOS, '(found.respelt || query).split(" ")', "words"),
     "a looser match of a close spelling asked for every word as read (q69 page)": (

@@ -375,7 +375,7 @@ const FLAGGED = "There may be more matches. Type more letters to find them.";   
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
 const FLAGGED_NONE = "Nothing found yet. Type more of the name to find matches.";
 const NEAR_LINE = "Nothing has all of those words. These have all but one.";      // above near matches
-const TYPO_LINE = "Nothing is spelled like that. These are one letter off.";      // above a close spelling's list
+const TYPO_LINE = "Nothing found. Closest matches:";      // above a close spelling's list
 const CAUTION = "Going by product names, some written by AI. Check the label.";   // last, under a "without" list
 
 function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by code point

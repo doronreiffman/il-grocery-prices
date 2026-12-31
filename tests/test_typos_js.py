@@ -49,7 +49,7 @@ def test_a_word_every_object_knows_is_looked_for_in_the_list():
 
 # the search box
 
-TYPO_LINE = "<p>Nothing is spelled like that. These are one letter off.</p>"
+TYPO_LINE = "<p>Nothing found. Closest matches:</p>"
 
 
 def test_the_typo_line_stands_above_the_list():
