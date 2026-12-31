@@ -4610,7 +4610,8 @@ MUTATIONS = {
     'the card not shipped (q45 assets)': (SHOP_ASSETS, '    files[f"{FOLDER}/{hashed(CARD, card)}"] = card\n', ''),
     'the card under its plain name (q45 assets)': (SHOP_ASSETS, 'files[f"{FOLDER}/{hashed(CARD, card)}"] = card', 'files[f"{FOLDER}/{CARD}"] = card'),
     "the card's title in other words (q45 words)": (SHOP_WORDS, 'CARD_TITLE = f"{SITE_NAME}: is it actually a deal?"', 'CARD_TITLE = f"{SITE_NAME}: is it a deal?"'),
-    "the card's line without the chains (q45 words)": (SHOP_WORDS, 'f"there. {joined([CHAIN_NAMES[slug] for slug in SLUGS])}.")', '"there.")'),
+    "the card's line without the chains (q45 words)": (SHOP_WORDS, 'f"Find out if a sale is actually a deal. {joined([CHAIN_NAMES[slug] for slug in SLUGS])}."', '"Find out if a sale is actually a deal."'),
+    "the card's old line (q108 card)": (SHOP_WORDS, 'CARD_DESCRIPTION = f"Find out if a sale is actually a deal. ', 'CARD_DESCRIPTION = f"Pick the store you\'re in, look up the product: each sale is checked against what it usually costs there. '),
     "the card's alt text without the question (q45 words)": (SHOP_WORDS, 'CARD_ALT = f"{SITE_NAME}. {FRONT_TITLE} {CHAINS_LINE}"', 'CARD_ALT = f"{SITE_NAME}. {CHAINS_LINE}"'),
     "the card's picture served as text (q45 upload)": (SITE, '".png": "image/png"', '".png": "text/plain; charset=utf-8"'),
     "the card's picture of no known type (q45 upload)": (SITE, ', ".png": "image/png"}', '}'),
@@ -7848,6 +7849,7 @@ MUTATIONS = {
     "the held clause's old reason (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, 'because it did not pass "\n                     "a check")\n', 'because an AI check "\n                     "doubted it")\n'),
     "the English name not in the listed names' ink (q50 pages)": (LOOK, '.names .as-listed,.names .by-ai{', '.names .as-listed{'),
     'the line against the search box (q50 pages)': (LOOK, '.search>small{margin-top:.6rem}\n', ''),
+    "a link to the search box that leaves its label off the screen (q108 card)": (LOOK, "scroll-margin-top:3rem;", ""),
     # Task 19 (q50 rehearsal): the break of "a hash unchecked (q50 choose)", caught by the rehearsal's seventh morning,
     # whose newest release names a names file the archive holds other bytes for.
     'the newest release taken whatever its hashes (q50 rehearsal)': (RELEASE_FOR_REHEARSAL, '    if hashlib.sha256(body).hexdigest() != ref.sha256:\n', '    if False:\n'),

@@ -132,7 +132,7 @@ November"). A store's label on the front page carries the M of its store page's 
 ran past the label's box at 390 pixels; the store page's headline keeps "products on sale").
 
 The front page's link preview card (q45: docs/link-preview.md, "What changes"), the design's words: its title
-(CARD_TITLE), its one line, the front page's own sentence until q107, with the five chains (CARD_DESCRIPTION), and its
+(CARD_TITLE), its one line, the start of the front page's own sentence, with the five chains (CARD_DESCRIPTION), and its
 picture's alt text (CARD_ALT), the picture's words as it shows them: the site's name, the store pages' question and the
 chains' line.
 
@@ -145,17 +145,17 @@ T18-R9 and T18-R10; who translated them is said once a page, the owner, 2026-12-
 search box, and the front page's, on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for
 every search result, so a result says nothing of its own; the product page's label after the name, ENGLISH_LABEL,
 "(translated by AI)", in the form of the names above it, "(as Rami Levy lists it)"; the method page's section heading,
-NAMES_TITLE, and its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
-names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
-(NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December 2026 and checked
-and read on 21 December; names from a changed prompt need a new read, and new sentences with it. Where each figure comes
-from: the two reads, their records in the archive, filed under the day the names were written,
+NAMES_TITLE, and its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day
+(`english_counts`), how the names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ)
+and what they cost (NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December
+2026 and checked and read on 21 December; names from a changed prompt need a new read, and new sentences with it. Where
+each figure comes from: the two reads, their records in the archive, filed under the day the names were written,
 names/reads/2026-12-16/085112Z-batch-7cd0.json (the first: 6 wrong of 200, failed) and
 names/reads/2026-12-16/085112Z-batch-7cd0-2.json (the second: 2 wrong of 200, passed; the owner's 22 are the 2 a model
 flagged and 20 random ones); the limit of 4, docs/product-names.md, section 6, "The pass mark"; the $72, spent_usd in
 the records of the three runs behind the names, 32.108066 (the names), 15.101808 (the brands) and 25.2848755 (the
-check), 72.49 together; the $8 a month, an estimate, docs/product-names.md, section 10: 3.41, 1.72 and 2.70 for the
-same three.
+check), 72.49 together; the $8 a month, an estimate, docs/product-names.md, section 10: 3.41, 1.72 and 2.70 for the same
+three.
 """
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -183,8 +183,7 @@ ROOT_LINE = ("Find out if a sale is actually a deal: look up the product. Each s
 # the front page's link preview card (q45: docs/link-preview.md, "What changes"): its title, its one line, and its
 # picture's words as the picture shows them (src/shopper/static/card.png)
 CARD_TITLE = f"{SITE_NAME}: is it actually a deal?"
-CARD_DESCRIPTION = ("Pick the store you're in, look up the product: each sale is checked against what it usually costs "
-                    f"there. {joined([CHAIN_NAMES[slug] for slug in SLUGS])}.")
+CARD_DESCRIPTION = f"Find out if a sale is actually a deal. {joined([CHAIN_NAMES[slug] for slug in SLUGS])}."
 CARD_ALT = f"{SITE_NAME}. {FRONT_TITLE} {CHAINS_LINE}"
 # under the title on every store page, the fold-out's first line (FOLD_INTRO; the owner, 2026-11-11): READ_DAYS (90)
 # as 3 months, "up to" while the records hold fewer (they start on 1 November 2026)
