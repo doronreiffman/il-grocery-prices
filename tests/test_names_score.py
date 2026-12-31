@@ -333,6 +333,22 @@ def test_rows_b_and_c_score_the_looser_search(checkout):
         (row, searches[1], 'not among the 50: dropped: a "without" search it does not fit') for row in "BC"]
 
 
+def test_rows_b_and_c_score_the_close_spellings(checkout):
+    """A search with one word misspelt is run again with the word one letter off, as on the site. One whose product the
+    search as read does not find is a miss for its words, as a list of near matches has it."""
+    heinz, osem = _item(_code(1), "קטשופ היינץ"), _item(_code(2), "קטשופ אסם")
+    covered = _catalogue(heinz, osem)
+    searches = (_search(heinz.code, "קטשופ הייץ"), _search(heinz.code, "קשטופ אסם", n=1))
+    frozen = Frozen(DAY, (), {"1": tuple(covered)}, searches, dict.fromkeys(covered, "tuning"), {}, {})
+    scored = score(frozen, covered, "tuning", ["A", "B", "C"], checkout, {"C": {}})
+    assert {row: list(result.places.values()) for row, result in scored.items()} == {
+        "A": [None, None], "B": [1, None], "C": [1, None]}
+    assert row_b(covered, [search.text for search in searches]) == {
+        "קטשופ הייץ": [heinz.code], "קשטופ אסם": [osem.code]}
+    assert [(miss.row, miss.search, miss.cause) for row in "BC" for miss in scored[row].misses] == [
+        (row, searches[1], "not among the 50: a word starts no token of it") for row in "BC"]
+
+
 def _readings_line(barcode: str, answer) -> str:
     """A line of a run's readings.jsonl (`names.batch`): the answer as the batch wrote it, and four fingerprints."""
     marks = {"input": "a" * 64, "prompt": "b" * 64, "schema": "c" * 64, "model": "claude-opus-5-5"}

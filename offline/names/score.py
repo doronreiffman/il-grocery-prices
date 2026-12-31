@@ -13,14 +13,14 @@ and only their count on the held-out half: looking spends that half (docs/produc
 that stops records nothing. So no stop there names a search, by its text, its id or its product's barcode: row A's code
 failing is said without its stderr, and any other error by its type and its place in the code (HeldOutFailed); the
 command's own refusals keep the same rule. B and C are the search the site has
-(`shopper.looser.search`): today's list, then the word index, then the looser step, near matches included. B is that
-search over the published names alone, the baseline with no model; C is B with the model's names filed (`Extra`). Any
-other row is of C's kind, on names of its own: the held-out half, scored once, has five more, which the command names
-and gives their names (`names.__main__`): C2 and C3, the same model's later readings of the held-out products, and each
-of three models on a sample of products. Row A's lists are in today's order, every other row's in the site's search's.
-The script searches a text only from two characters, counted after normalising, so a shorter one shows nothing in every
-row. The test searches hold no barcode (8 to 14 digits), which the script answers with the product's page instead of a
-list.
+(`shopper.looser.search`): today's list, then the word index, then the looser step, a close spelling's list and near
+matches included. B is that search over the published names alone, the baseline with no model; C is B with the model's
+names filed (`Extra`). Any other row is of C's kind, on names of its own: the held-out half, scored once, has five
+more, which the command names and gives their names (`names.__main__`): C2 and C3, the same model's later readings of
+the held-out products, and each of three models on a sample of products. Row A's lists are in today's order, every
+other row's in the site's search's. The script searches a text only from two characters, counted after normalising, so
+a shorter one shows nothing in every row. The test searches hold no barcode (8 to 14 digits), which the script answers
+with the product's page instead of a list.
 
 Row C's names (the plan's Task 14). They come from a run's readings file (`names.batch.READINGS`), whose lines hold each
 answer as the model wrote it but its Hebrew names, those the batch kept, read as the build reads a names file's lines
@@ -58,7 +58,8 @@ it. In every other row (`_cause`), worked with that row's own names, the first o
     something and the search has no "without", when the search is sizes alone, and when a "without" list has room: had
     others been added to it, a product that fits and holds every part would be there. When the looser step ran, a part
     of the search in every form it may take, so a small word, an attached letter or a size word is then no cause; a
-    list of near matches comes here;
+    list of near matches comes here, and so does a close spelling's, asked by the search as typed: no name holds the
+    misspelt word;
   - 50 better matches fill the list: it holds 50, and the product ranks below every one the search added to today's
     products, which are kept whatever their rank. The order is `shopper.wordindex.order_key`'s, by the words typed or,
     when the looser step ran, by those each product holds of the parts, the search as typed telling whether it is an
@@ -207,9 +208,9 @@ def _today(read, text: str) -> list[list]:
 
 def _ranked_lists(covered: Mapping[str, Covered], extras: Mapping[str, Extra] | None,
                   texts: Sequence[str]) -> dict[str, list[str]]:
-    today, words = pieces(covered).get, dict(files(covered, extras)).get
-    return {text: [item[0] for item in site_search(words, text, _today(today, text)).shown] if _searched(text) else []
-            for text in _texts(texts)}
+    todays, words = partial(_today, pieces(covered).get), dict(files(covered, extras)).get
+    return {text: [item[0] for item in site_search(words, text, todays(text), todays=todays).shown]
+            if _searched(text) else [] for text in _texts(texts)}
 
 
 def row_b(covered: Mapping[str, Covered], texts: Sequence[str]) -> dict[str, list[str]]:

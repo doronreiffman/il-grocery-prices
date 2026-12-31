@@ -4520,7 +4520,7 @@ MUTATIONS = {
     "a model name ranked before a published one in the script (q50 script)": (SHOP_SEARCH_JS, "    if (first !== -1) return [step + 3, 0, first >= published ? 1 : 0];\n", "    if (first !== -1) return [step + 3, 0, first < published ? 1 : 0];\n"),
     "step 5 across two names in the script (q50 script)": (SHOP_SEARCH_JS, "    (name, i) => words.every((word) => tokens[i].includes(word)),\n", "    (name, i) => words.every((word) => tokens.some((held) => held.includes(word))),\n"),
     "the flagged sentence never shown (q50 script)": (SHOP_SEARCH_JS, '(found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "")', '""'),
-    "a flagged 50 ending with the cap's line (q50 script)": (SHOP_SEARCH_JS, "listing(root, found.shown, words, found.flagged, found.matched)", "listing(root, found.shown, words, false, found.matched)"),
+    "a flagged 50 ending with the cap's line (q50 script)": (SHOP_SEARCH_JS, "listing(root, found.shown, asRead, found.flagged, found.matched)", "listing(root, found.shown, asRead, false, found.matched)"),
     "a flagged 50 given the flagged line as well (q50 script)": (SHOP_SEARCH_JS, "found.flagged && found.shown.length < MAX_SHOWN ?", "found.flagged ?"),
     "a flagged list of none shown as nothing found (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : nothing)", "nothing"),
     "an unflagged list of none shown as nothing found yet (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : nothing)", "FLAGGED_NONE"),
@@ -4528,7 +4528,7 @@ MUTATIONS = {
     "a list under 50 ending with a line for 50 (q50 script)": (SHOP_SEARCH_JS, 'found.length !== MAX_SHOWN ? ""', 'found.length > MAX_SHOWN ? ""'),
     "a manifest of another version read in the script (q50 script)": (SHOP_SEARCH_JS, 'typeof manifest !== "object" || manifest.v !== WORD_VERSION)', 'typeof manifest !== "object")'),
     "true read as version 1 in the script (q50 script)": (SHOP_SEARCH_JS, "manifest.v !== WORD_VERSION", "manifest.v != WORD_VERSION"),
-    "a search with no piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      today = key === null ? [] : matches(", '      if (key === null) return "<p>" + NOTHING + "</p>";\n      today = matches('),
+    "a search with no piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      today = await todayOf(query);\n", '      if (pieceFor(query, await fetched(root + "search/pieces.json")) === null) return "<p>" + NOTHING + "</p>";\n      today = await todayOf(query);\n'),
     "a failed piece ending before the word step (q50 script)": (SHOP_SEARCH_JS, "      failed = true;   // today's list not known: the word step runs without it\n", "      throw error;\n"),
     "a today's entry shown in today's layout in the script (q50 script)": (SHOP_SEARCH_JS, "held.get(entry[0]) || asWordEntry(entry)", "held.get(entry[0]) || entry"),
     "a name walked by UTF-16 unit in the script (q50 script)": (SHOP_SEARCH_JS, "    const letters = Array.from(word);\n", '    const letters = word.split("");\n'),
@@ -6339,7 +6339,7 @@ MUTATIONS = {
     'a failed row A run not refused (q50 score)': (NAMES_SCORE, '    if done.returncode != 0:\n        raise RowAFailed(', '    if False:\n        raise RowAFailed('),
     "row A's pieces built by the scorer's own code (q50 score)": (NAMES_SCORE, '_PIECES, str(checkout / "src")]', '_PIECES, str(Path(__file__).parents[2] / "src")]'),
     "row A's script the scorer's own (q50 score)": (NAMES_SCORE, '    script = checkout / "src" / "shopper" / "static" / "search.js"\n', '    script = Path(__file__).parents[2] / "src" / "shopper" / "static" / "search.js"\n'),
-    "row B without today's list (q50 score)": (NAMES_SCORE, 'site_search(words, text, _today(today, text))', 'site_search(words, text, [])'),
+    "row B without today's list (q50 score)": (NAMES_SCORE, 'site_search(words, text, todays(text), todays=todays)', 'site_search(words, text, [], todays=todays)'),
     "the model's names left out of row C (q50 score)": (NAMES_SCORE, '    return _ranked_lists(covered, extras, texts)\n', '    return _ranked_lists(covered, None, texts)\n'),
     "a style's total with a band empty (q50 score)": (NAMES_SCORE, '            if all(by_band.values()):\n', '            if any(by_band.values()):\n'),
     "the interval the resamples' second least and most (q50 score)": (NAMES_SCORE, 'PERCENTILES = (25, 975)', 'PERCENTILES = (1, 1000)'),
@@ -8557,8 +8557,8 @@ MUTATIONS = {
     "a key read twice named twice in the script (q88 rules)": (
         SEARCH_JS_FOR_LOOSER, "near: false, matched, read: Array.from(read),",
         "near: false, matched, read: found.read.concat(Array.from(read)),"),
-    "the search box without the looser step in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed)", "await wordsFor(get, query, today)"),
-    "a looser file that fails said to be the network in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed)", "await looserFor(get, get, query, today, !failed)"),
+    "the search box without the looser step in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed, todayOf)", "await wordsFor(get, query, today)"),
+    "a looser file that fails said to be the network in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed, todayOf)", "await looserFor(get, get, query, today, !failed, todayOf)"),
     # near matches (q88, Task 4): when a search has them, what holds a word, which files are read, the order; then
     # the same in the script, and the page's lines and English names
     "near matches for two parts (q88 near)": (SHOP_LOOSER, "NEAR_PARTS = 3 ", "NEAR_PARTS = 2 "),
@@ -8646,7 +8646,7 @@ MUTATIONS = {
     "the caution in other words (q88 page)": (SEARCH_JS_FOR_LOOSER, "Check the label.", "Check our label."),
     "a looser match's English name held to the words typed (q88 page)": (SEARCH_JS_FOR_LOOSER, '(Object.prototype.hasOwnProperty.call(matched, code) ? matched[code] : words)', 'words'),
     "a listed product's English name held to no word (q88 page)": (SEARCH_JS_FOR_LOOSER, '? matched[code] : words)', '? matched[code] : [])'),
-    "near matches though today's files failed (q88 page)": (SEARCH_JS_FOR_LOOSER, "query, today, !failed)", "query, today, true)"),
+    "near matches though today's files failed (q88 page)": (SEARCH_JS_FOR_LOOSER, "query, today, !failed, todayOf)", "query, today, true, todayOf)"),
     "a slow looser answer over a newer one (q88 page)": (SEARCH_JS_FOR_LOOSER, "    if (mine === latest) results.innerHTML = html;", "    results.innerHTML = html;"),
     # more searches about a diet (q88, Task 4's fix round 1): short forms, whole words, more starts, half-typed ones
     "a short form of a thing given near matches (q88 near)": (SHOP_LOOSER, '        if not AS_TYPED.isdisjoint([*runs, letters]):\n            return False\n', ''),
@@ -9862,6 +9862,39 @@ MUTATIONS = {
         SHOP_LOOSER_FOR_TYPOS, "    if not WITHOUT_ELSE.isdisjoint(words):\n        return None\n", ""),
     "a word of without_else mended in the script (q69 avoid)": (
         SEARCH_JS_FOR_TYPOS, "  if (words.some((word) => LOOSER.without_else.includes(word))) return null;\n", ""),
+    # The page's line above a close spelling's list, and the scorer (q69: docs/typo-search-plan.md, Task 3)
+    "today's list of a close spelling asked from the page's own folder (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "today, !failed, todayOf)",
+        'today, !failed, async (text) => {\n'
+        '      const key = pieceFor(text, await fetched("search/pieces.json"));\n'
+        '      return key === null ? [] : matches(await fetched("search/" + key + ".json"), text);\n    })'),
+    "today's list asked of the search as typed (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "today, !failed, todayOf)", "today, !failed, () => todayOf(query))"),
+    "today's list of a close spelling that fails said to be the network (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "today, !failed, todayOf)",
+        "today, !failed, (text) => todayOf(text).catch((error) => {\n"
+        "      failed = true;\n      throw error;\n    }))"),
+    "the search box without the close spellings (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "today, !failed, todayOf)", "today, !failed)"),
+    "a list that fails said to be the network (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "await respeltFor(quietGet, ",
+        'await respeltFor((key) => (key.startsWith("search/w/spell/") ? get : quietGet)(key), '),
+    "a close spelling's word file that fails said to be the network (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "await respeltFor(quietGet, ",
+        'await respeltFor((key) => (key.startsWith("search/w/spell/") ? quietGet : get)(key), '),
+    "no line above a close spelling's list (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, '(found.respelt ? "<p>" + TYPO_LINE + "</p>" : "") + ', ""),
+    "the typo line above every list (q69 page)": (SEARCH_JS_FOR_TYPOS, '(found.respelt ? "<p>"', '(true ? "<p>"'),
+    "the typo line under the list (q69 page)": (
+        SEARCH_JS_FOR_TYPOS,
+        '(found.respelt ? "<p>" + TYPO_LINE + "</p>" : "") + (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list',
+        '(found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list + (found.respelt ? "<p>" + TYPO_LINE + "</p>" : "")'),
+    "the near line in the typo line's place (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, '"<p>" + TYPO_LINE + "</p>"', '"<p>" + NEAR_LINE + "</p>"'),
+    "a close spelling's English names by the words typed (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, '(found.respelt || query).split(" ")', "words"),
+    "rows B and C without the close spellings (q69 score)": (
+        NAMES_SCORE, "todays(text), todays=todays)", "todays(text))"),
 }
 
 

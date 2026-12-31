@@ -89,11 +89,11 @@
    The model's English name (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its ruling
    T18-R5). A result whose word entry holds an English name, its third field (the name as the product's page shows it,
    "" for none, and "" in every entry read from today's pieces, which asWordEntry puts in the word layout), shows that
-   name under the chain's when every word of the query (of a looser match, every word it matched on) starts one of its
-   words (tokensOf, startsOne): inside the result's link, so the row stays one tap, in the model's span with the name
-   escaped, and nothing after it: the page says once, under the search box, that AI translated the names
-   (shopper/pages.py). The span is in the JSON between the two ENGLISH markers below; a test holds it to
-   shopper/readings.py's MODEL_SPAN.
+   name under the chain's when every word of the query (of a looser match, every word it matched on; in a close
+   spelling's list, every word of the search as read) starts one of its words (tokensOf, startsOne): inside the
+   result's link, so the row stays one tap, in the model's span with the name escaped, and nothing after it: the page
+   says once, under the search box, that AI translated the names (shopper/pages.py). The span is in the JSON between
+   the two ENGLISH markers below; a test holds it to shopper/readings.py's MODEL_SPAN.
 
    A looser search (docs/looser-search.md), whose words and rules are shopper/looser.py's: partsOf cuts a search into
    the parts a product must hold, each in one of its forms, and the things it must be without (thingsOf), fitsWithout
@@ -106,9 +106,10 @@
    read after them, are read quietly: one that fails never brings the failure message. One of the looser step's that
    fails leaves the word index's answer, of which a "without" search keeps the products whose names, as shown, say they
    are without the thing. So it does when the index keeps only the first 50 of what its cheapest part is read from.
-   The page says NEAR_LINE above near matches, and CAUTION last under any list of a "without" search. A product the
-   looser step brought shows its English name when that holds every word the product matched on (looserFor's matched),
-   any other when it holds every word typed.
+   The page says TYPO_LINE above a close spelling's list, NEAR_LINE above near matches, and CAUTION last under any list
+   of a "without" search. A product the looser step brought shows its English name when that holds every word the
+   product matched on (looserFor's matched), any other when it holds every word typed or, in a close spelling's list,
+   every word of the search as read.
 
    One letter off (docs/search-order-and-typos.md, change 2; the rules are in shopper/looser.py's docstring, under that
    name). A search that finds nothing, and names nothing to be without, may hold one misspelt word: of four letters or
@@ -120,7 +121,7 @@
    "without" half typed (isHalfWithout) or a word of the table's without_else ("minus"), and a spelling that would make
    it such a search is refused. Nor is a misspelt "without" read as another word (isNearlyWithout), since the food
    beside it may be the one to avoid: "corn fere" never shows a corn named "Ferre". looserFor tries none unless it is
-   given todayOf, today's own list for another text; the page gives none yet.
+   given todayOf, today's own list for another text, which the page reads as it reads today's list for the search typed.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -373,6 +374,7 @@ const FLAGGED = "There may be more matches. Type more letters to find them.";   
 const FLAGGED_FULL = "Showing the first " + MAX_SHOWN + ". There may be more: type more of the name to narrow them.";
 const FLAGGED_NONE = "Nothing found yet. Type more of the name to find matches.";
 const NEAR_LINE = "Nothing has all of those words. These have all but one.";      // above near matches
+const TYPO_LINE = "Nothing is spelled like that. These are one letter off.";      // above a close spelling's list
 const CAUTION = "Going by product names, some written by AI. Check the label.";   // last, under a "without" list
 
 function textOrder(a, b) {   // -1, 0 or 1: two strings in Python's order, by code point
@@ -1348,7 +1350,12 @@ function startSearch(box, root, nothing) {   // nothing: the line under a search
     }
   }
 
-  async function withWords(query) {   // today's lookup, then the word index's and the looser step
+  async function todayOf(text) {   // today's own list for a text; rejects when a file it needs cannot be read
+    const key = pieceFor(text, await fetched(root + "search/pieces.json"));
+    return key === null ? [] : matches(await fetched(root + "search/" + key + ".json"), text);
+  }
+
+  async function withWords(query) {   // today's lookup, then the word index's and the steps that follow it
     if (hasWordOfTwo(query.split(" ")) && todayWaits(query)) {   // only then does an early start win time
       fetched(root + WORD_MANIFEST).then((manifest) => {   // the word index's first file asked for now, beside today's
         const first = firstWordKey(manifest, query);
@@ -1358,8 +1365,7 @@ function startSearch(box, root, nothing) {   // nothing: the line under a search
     let failed = false;
     let today = [];
     try {
-      const key = pieceFor(query, await fetched(root + "search/pieces.json"));
-      today = key === null ? [] : matches(await fetched(root + "search/" + key + ".json"), query);
+      today = await todayOf(query);
     } catch (error) {
       failed = true;   // today's list not known: the word step runs without it
     }
@@ -1368,12 +1374,13 @@ function startSearch(box, root, nothing) {   // nothing: the line under a search
       failed = true;
       throw error;
     });
-    const found = await looserFor(get, quietGet, query, today, !failed);
+    const found = await looserFor(get, quietGet, query, today, !failed, todayOf);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
     if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : nothing) + "</p>";
     const words = query.split(" ");
-    const list = listing(root, found.shown, words, found.flagged, found.matched);   // a full one ends with its line
-    return (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list +
+    const asRead = (found.respelt || query).split(" ");   // which the English names go by
+    const list = listing(root, found.shown, asRead, found.flagged, found.matched);   // a full one ends with its line
+    return (found.respelt ? "<p>" + TYPO_LINE + "</p>" : "") + (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list +
       (found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "") +
       (partsOf(words).parts.some((part) => part.without) ? "<p>" + CAUTION + "</p>" : "");
   }
