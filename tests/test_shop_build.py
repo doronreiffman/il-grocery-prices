@@ -53,7 +53,7 @@ from shopper.release import ArchiveNames, FolderNames
 from shopper.score import DaySummary, read_summary, summary_json, summary_path
 from shopper.search import PIECE_MAX, SCRIPT
 from shopper.siteday import site_day_path
-from shopper.wordindex import EMPTY_MANIFEST, Extra
+from shopper.wordindex import EMPTY_MANIFEST, EMPTY_SPELLINGS, SPELL_FOLDER, Extra
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from shopper.wordindex import files as real_word_files
@@ -1095,12 +1095,20 @@ def _word_files(site: Path) -> dict[str, bytes]:
             if path.is_file()}
 
 
+def _lists(held: dict[str, bytes]) -> dict[str, bytes]:
+    """The lists of words by first letter (q69) among the word files `held`."""
+    return {key: body for key, body in held.items() if key.startswith(f"{SPELL_FOLDER}/")}
+
+
 def _figures(held: dict[str, bytes], published=True) -> WordFigures:
-    """The figures of the word files `held`, its manifest's bytes and nodes given apart."""
-    nodes = {key: body for key, body in held.items() if key != WORD_MANIFEST}
+    """The figures of the word files `held`: its node files', its manifest's bytes and nodes, and, apart from the node
+    files, its lists of words by first letter (q69)."""
+    lists = _lists(held)
+    nodes = {key: body for key, body in held.items() if key != WORD_MANIFEST and key not in lists}
     return WordFigures(files=len(nodes), bytes=sum(map(len, nodes.values())),
                        largest=max(map(len, nodes.values())), manifest=len(held[WORD_MANIFEST]),
-                       nodes=len(json.loads(held[WORD_MANIFEST])["nodes"]), published=published)
+                       nodes=len(json.loads(held[WORD_MANIFEST])["nodes"]), published=published, lists=len(lists),
+                       lists_largest=max(map(len, lists.values())))
 
 
 def test_the_build_writes_the_word_index_beside_the_pieces(tmp_path, monkeypatch):
@@ -1134,13 +1142,14 @@ def test_the_build_takes_no_probe():
     product-names plan's Task 9): the build files the published names alone, and its figures name no probe."""
     assert "words_probe" not in inspect.signature(build_site).parameters
     assert [field.name for field in fields(WordFigures)] == ["files", "bytes", "largest", "manifest", "nodes",
-                                                             "published"]
+                                                             "published", "lists", "lists_largest"]
 
 
 def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys, monkeypatch):
     """The hand build's `pages` line counts the product pages and the others, the word index's files not among them;
     the word index has a line of its own: its node files, their bytes, the largest's, the manifest's bytes and nodes,
-    and its step's seconds (the Phase 1 review's F2; the figures the plan's Task 4 Step 4 reads)."""
+    the lists of words and the largest's bytes (q69), and its step's seconds (the Phase 1 review's F2; the figures the
+    plan's Task 4 Step 4 reads)."""
     data, site = tree(tmp_path), tmp_path / "site"
     outcomes = []
 
@@ -1155,10 +1164,12 @@ def test_the_command_prints_the_word_index_on_a_line_of_its_own(tmp_path, capsys
     [outcome] = outcomes
     out = capsys.readouterr().out
     words, figures = [key for key in outcome.pages if key.startswith("search/w/")], outcome.words
-    assert len(words) == figures.files + 1 > 1                                  # the node files and the manifest
+    assert len(words) == figures.files + figures.lists + 1                  # the node files, the lists, the manifest
+    assert figures.files > 0 and figures.lists > 0
     assert f"\npages: 5 product pages and {len(outcome.pages) - 5 - len(words):,} others\n" in out
     assert (f"\nword index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the "
-            f"manifest {figures.manifest:,} bytes, {figures.nodes:,} nodes; {outcome.seconds['words']:.1f} s\n") in out
+            f"manifest {figures.manifest:,} bytes, {figures.nodes:,} nodes; {figures.lists:,} lists of words, the "
+            f"largest {figures.lists_largest:,}; {outcome.seconds['words']:.1f} s\n") in out
 
 
 def test_the_words_step_is_timed_and_logged(tmp_path, caplog):
@@ -1244,6 +1255,26 @@ def test_a_manifest_over_its_cap_publishes_the_empty_manifest(tmp_path, monkeypa
     monkeypatch.setattr(shop_build, "MANIFEST_MAX", len(real))                # at its cap: published
     data, site = tree(tmp_path / "at"), tmp_path / "at" / "site"
     assert _build(data, site).words.published and _word_files(site)[WORD_MANIFEST] == real
+
+
+def test_a_list_over_its_limit_publishes_an_empty_list(tmp_path, monkeypatch):
+    """q69: a list of words over PIECE_MAX is not written; the empty list goes in its place, so no close spelling is
+    offered for that letter, and the figures give the list's bytes as made. Every other file is as it was, and the site
+    check passes. A list at the limit is written."""
+    data, site = tree(tmp_path / "whole"), tmp_path / "whole" / "site"
+    whole, real = _build(data, site), _word_files(site)
+    largest = whole.words.lists_largest
+    over = {key for key, body in _lists(real).items() if len(body) == largest}
+    assert len(over) == 2 < whole.words.lists                       # this tree's two largest lists are of one size
+    monkeypatch.setattr(shop_build, "PIECE_MAX", largest - 1)
+    data, site = tree(tmp_path / "over"), tmp_path / "over" / "site"
+    outcome = _build(data, site)
+    assert _word_files(site) == real | dict.fromkeys(over, EMPTY_SPELLINGS) and EMPTY_SPELLINGS == b"{}"
+    assert outcome.words == whole.words
+    assert not [problem for problem in check_site(site) if WORD_FOLDER in problem]
+    monkeypatch.setattr(shop_build, "PIECE_MAX", largest)                     # at its limit: written
+    data, site = tree(tmp_path / "at"), tmp_path / "at" / "site"
+    assert _build(data, site).words == whole.words and _word_files(site) == real
 
 
 # ---- the model's names (q50, the product-names plan's Task 17) ----

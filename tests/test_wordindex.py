@@ -14,9 +14,10 @@ import pytest
 
 from shopper.history import Covered
 from shopper.search import PIECE_MAX, normalize, pieces, today_lookup
-from shopper.wordindex import (EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, PHRASE, SHOWN, TOP, VERSION, Extra,
-                               Found, Node, as_word_entry, entry, files, in_english, lookup, main_phrase, node_key,
-                               order_key, pick, size_words, step, tokens)
+from shopper.wordindex import (EMPTY_MANIFEST, EMPTY_SPELLINGS, FOLDER, MANIFEST, MANIFEST_MAX, PHRASE, SHOWN,
+                               SPELL_FOLDER, SPELL_FROM, TOP, VERSION, Extra, Found, Node, _listed, as_word_entry,
+                               entry, files, in_english, lookup, main_phrase, node_key, order_key, pick, size_words,
+                               spell_key, step, tokens)
 from words_registry import brute, extras, matches, registry
 
 DAY = date(2026, 10, 1)
@@ -139,10 +140,55 @@ def test_node_key():
     assert node_key("\U0001d400l") == "search/w/1d400-006c.json"
 
 
+def test_spell_key():
+    """A letter's list is filed under its code point in four hex digits or more, in a folder of its own: no node's file
+    has a "/" after search/w/."""
+    assert SPELL_FOLDER == "search/w/spell" and SPELL_FROM == 4 and json.loads(EMPTY_SPELLINGS) == {}
+    assert spell_key("k") == "search/w/spell/006b.json"
+    assert spell_key("ק") == "search/w/spell/05e7.json"
+    assert spell_key("\U0001d400") == "search/w/spell/1d400.json"
+
+
 def test_the_manifest_constants():
     assert MANIFEST_MAX == PIECE_MAX
     assert json.loads(EMPTY_MANIFEST) == {"v": VERSION, "nodes": {}} and _encode(json.loads(EMPTY_MANIFEST)) == EMPTY_MANIFEST
     assert list(files({})) == [(MANIFEST, EMPTY_MANIFEST)]                    # no product, no node
+
+
+# the words by first letter (q69)
+
+LISTED_CASES = [("קטשופ", "קטשופ"), ("omega3", "omega"), ("abcd5efgh", "abcd"), ("coca-cola", "coca"), ("b12", None),
+                ("abc", None), ("500גרמ", None), ("3d", None), ("דאו.דריי", None)]      # a token, the word it is listed as
+
+
+@pytest.mark.parametrize("token, word", LISTED_CASES)
+def test_what_a_token_is_listed_as(token, word):
+    """A token's letters up to the first character that is none, when they are four or more; else nothing."""
+    assert _listed(token) == word
+
+
+def test_the_words_by_first_letter():
+    """Each word of four letters or more of a product's names, a chain's or the model's, under its first letter with
+    the count of products that hold it: a product counted once, however many of its names hold the word. The lists come
+    in the letters' order, their words in order, after every node file and before the manifest."""
+    covered = _catalogue(
+        _item("7290000000001", {"ramilevy": "קטשופ היינץ 570 גרם", "osherad": "קטשופ היינץ"}),
+        _item("7290000000002", {"ramilevy": "קטשופ אסם"}),
+        _item("7290000000003", {"ramilevy": "Omega3 capsules b12"}),
+        _item("7290000000004", {"ramilevy": "Strawberries"}))
+    built = list(files(covered, {"7290000000001": Extra("Heinz ketchup", ("Heinz ketchup", "קטשופ"))}))
+    expected = {"search/w/spell/0063.json": {"capsules": 1}, "search/w/spell/0068.json": {"heinz": 1},
+                "search/w/spell/006b.json": {"ketchup": 1}, "search/w/spell/006f.json": {"omega": 1},
+                "search/w/spell/0073.json": {"strawberries": 1, "strawberry": 1},
+                "search/w/spell/05d4.json": {"היינצ": 1}, "search/w/spell/05e7.json": {"קטשופ": 2}}
+    first = len(built) - 1 - len(expected)
+    lists = built[first:-1]
+    assert [key for key, _ in lists] == list(expected) and built[-1][0] == MANIFEST
+    assert not [key for key, _ in built[:first] if key.startswith(SPELL_FOLDER)] and first > 0
+    assert {key: json.loads(body) for key, body in lists} == expected
+    assert [body for _, body in lists] == [_encode(words) for words in expected.values()]      # the words in order too
+    assert lists[0][1] == b'{"capsules":1}'
+    assert list(files({})) == [(MANIFEST, EMPTY_MANIFEST)]                    # no product, no list
 
 
 # the files
@@ -161,8 +207,13 @@ def world():
 def test_files_are_pure_and_within_the_limit(world, limit):
     covered, extra, entries, built = world
     assert built[limit] == list(files(dict(reversed(covered.items())), dict(reversed(extra.items())), limit))
-    *nodes, (last, body) = built[limit]
+    *made, (last, body) = built[limit]
     assert last == MANIFEST
+    nodes = [(key, data) for key, data in made if not key.startswith(f"{SPELL_FOLDER}/")]
+    lists = made[len(nodes):]                              # the words by first letter, after every node file
+    assert lists and all(key.startswith(f"{SPELL_FOLDER}/") for key, _ in lists)
+    for _, data in lists:
+        assert list(json.loads(data)) == sorted(json.loads(data)) and _encode(json.loads(data)) == data
     manifest = json.loads(body)
     assert list(manifest) == ["v", "nodes"] and manifest["v"] == VERSION
     keys = [key for key, _ in nodes]

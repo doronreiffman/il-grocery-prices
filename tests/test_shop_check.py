@@ -1128,6 +1128,29 @@ def test_a_word_file_over_the_limit_is_refused(site, named_by_it, size, over):
                                 if over else [])
 
 
+KETCHUP_LIST = "search/w/spell/05e7.json"           # the words that start with "ק" (q69)
+
+
+@pytest.mark.parametrize("body, read", [
+    (b"[]", False), ('{"קטשופ": 0}'.encode(), False), ('{"קטשופ": true}'.encode(), False),
+    ('{"קטשופ": "2"}'.encode(), False), (b"not JSON", False), (b"\xff", False),
+    (b"{}", True), ('{"קטשופ": 2}'.encode(), True)])
+def test_a_list_of_words_the_search_cannot_read_is_refused(site, body, read):
+    """Each file under search/w/spell/ is a JSON object of words, each with the count of products that hold it, a whole
+    number of one or more (`true` is none); an empty one stands in for a list over the limit."""
+    (site / KETCHUP_LIST).write_bytes(body)
+    assert check_site(site) == ([] if read else [f"{KETCHUP_LIST}: not a list of words the search can read"])
+
+
+@pytest.mark.parametrize("size, over", [(150_000, False), (150_001, True)])
+def test_a_list_of_words_over_the_limit_is_refused(site, size, over):
+    """A list is held to the rule that holds every word file: at most 150,000 bytes (PIECE_MAX), however valid."""
+    body = '{"קטשופ": 2}'.encode()
+    (site / KETCHUP_LIST).write_bytes(body[:-1] + b" " * (size - len(body)) + b"}")
+    assert check_site(site) == ([f"{KETCHUP_LIST}: {size:,} bytes, over the 150,000 bytes a word file may hold"]
+                                if over else [])
+
+
 def test_a_file_the_manifest_names_missing_is_refused(site):
     """Every file the manifest names is in the build: a leaf's file, and each part of a big node, from 0 to its parts
     less one. One line, the count and the first missing."""

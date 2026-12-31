@@ -4570,7 +4570,7 @@ MUTATIONS = {
     "the word index left out of the build (q50 build)": (SHOP_BUILD, "    for key, body in word_files(covered_now, extras):\n", "    for key, body in []:\n"),
     "a manifest over its cap published (q50 build)": (SHOP_BUILD, "            if made > MANIFEST_MAX:\n", "            if False:\n"),
     "word files printed among the others (q50 build)": (SHOP_BUILD, "{len(outcome.pages) - products - words:,} others", "{len(outcome.pages) - products:,} others"),
-    "the word index's line not printed (q50 build)": (SHOP_BUILD, '    print(f"word index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the manifest "\n          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {outcome.seconds[\'words\']:.1f} s")\n', ""),
+    "the word index's line not printed (q50 build)": (SHOP_BUILD, '    print(f"word index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the manifest "\n          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {figures.lists:,} lists of words, the largest "\n          f"{figures.lists_largest:,}; {outcome.seconds[\'words\']:.1f} s")\n', ""),
     "the manifest uploaded with the JSON (q50 publish)": (PUBLISH_SCRIPT, "upload --include '*.json' --exclude 'search/w/manifest.json' --content-type", "upload --include '*.json' --content-type"),
     "the manifest's own upload dropped (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_MANIFEST, ""),
     "the manifest uploaded before the pages (q50 publish)": (PUBLISH_SCRIPT, _PUBLISH_PAGES + _PUBLISH_MANIFEST, _PUBLISH_MANIFEST + _PUBLISH_PAGES),
@@ -9511,6 +9511,42 @@ MUTATIONS = {
     "P4 without whose price it is where a deal spans several products (q101 method)": (
         SHOP_PAGES, 'Where such a deal spans "\n     "several products, the price shown is for buying this product alone. ', '"\n     "'),
     "S3 with the old words (q101 method)": (SHOP_PAGES, '\\"2 for ₪26.00\\"', '\\"When you buy 2\\"'),
+    # The words by first letter, for a search with one letter wrong (q69: docs/typo-search-plan.md, Task 1)
+    "a word of three letters listed (q69 lists)": (
+        SHOP_WORDINDEX, "SPELL_FROM = 4                                 #", "SPELL_FROM = 3                                 #"),
+    "a word listed with the digits after it (q69 lists)": (
+        SHOP_WORDINDEX, "    return token[:end] if end >= SPELL_FROM else None\n",
+        "    return token if end >= SPELL_FROM else None\n"),
+    "a word with digits after it not listed (q69 lists)": (
+        SHOP_WORDINDEX, "    return token[:end] if end >= SPELL_FROM else None\n",
+        "    return token if len(token) == end >= SPELL_FROM else None\n"),
+    "a product counted once for each name that holds the word (q69 lists)": (
+        SHOP_WORDINDEX, "        for word in {_listed(token) for name in names for token in name} - {None}:\n",
+        "        for word in [word for name in names for word in {_listed(token) for token in name} - {None}]:\n"),
+    "a word filed under its second letter (q69 lists)": (
+        SHOP_WORDINDEX, "groupby(sorted(counts), key=lambda word: word[0])",
+        "groupby(sorted(counts, key=lambda word: (word[1], word)), key=lambda word: word[1])"),
+    "a list after the manifest (q69 lists)": (
+        SHOP_WORDINDEX, '    yield from _spellings(toks)\n    yield MANIFEST, _encode({"v": VERSION, "nodes": dict(sorted(nodes.items()))})\n',
+        '    yield MANIFEST, _encode({"v": VERSION, "nodes": dict(sorted(nodes.items()))})\n    yield from _spellings(toks)\n'),
+    "the words out of order (q69 lists)": (
+        SHOP_WORDINDEX, "groupby(sorted(counts), key=", "groupby(sorted(counts, key=lambda word: (word[0], len(word))), key="),
+    "a key of fewer than four hex digits (q69 lists)": (SHOP_WORDINDEX, "{ord(letter):04x}", "{ord(letter):x}"),
+    "a list over its limit written (q69 lists)": (
+        SHOP_BUILD, "            if len(body) > PIECE_MAX:\n", "            if False:\n"),
+    "a list at its limit emptied (q69 lists)": (
+        SHOP_BUILD, "            if len(body) > PIECE_MAX:\n", "            if len(body) >= PIECE_MAX:\n"),
+    "the lists counted among the node files (q69 lists)": (
+        SHOP_BUILD, "            lists.append(len(body))\n", "            lists.append(len(body))\n            sizes.append(len(body))\n"),
+    "the largest list's bytes taken after the emptying (q69 lists)": (
+        SHOP_BUILD, "            lists.append(len(body))\n            if len(body) > PIECE_MAX:\n                body = EMPTY_SPELLINGS\n",
+        "            if len(body) > PIECE_MAX:\n                body = EMPTY_SPELLINGS\n            lists.append(len(body))\n"),
+    "a list of another shape passes (q69 lists)": (
+        SHOP_CHECK, "    return isinstance(words, dict) and all(type(count) is int and count >= 1 for count in words.values())\n",
+        "    return not isinstance(words, dict) or all(type(count) is int and count >= 1 for count in words.values())\n"),
+    "a count of zero passes (q69 lists)": (SHOP_CHECK, "type(count) is int and count >= 1", "type(count) is int and count >= 0"),
+    "true passes as a count (q69 lists)": (
+        SHOP_CHECK, "type(count) is int and count >= 1", "isinstance(count, int) and count >= 1"),
 }
 
 

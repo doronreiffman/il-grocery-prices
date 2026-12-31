@@ -28,11 +28,21 @@ longer tokens; a leaf has none, since it already holds every product below it. A
 `search/w/<hex>-<hex>...json`, each character's code point in at least four lower-case hex digits, and a part's
 `search/w/<hex>-...<hex>.<n>.json`. The manifest, `search/w/manifest.json`, is `{"v": 1, "nodes": {prefix: [count,
 parts, whole]}}`: the node's product count, its number of parts (0 for a leaf) and 1 when the prefix is a whole token.
-`files` yields each node file as it is made and the manifest last, so a build never holds the whole index; the
-manifest has its own cap, `MANIFEST_MAX`, which the build applies (Task 3). The node files carry no version of their
-own: only the manifest has `v`. The keys are fixed, so a change to the entry's layout needs new keys, not only a new
-`v`: an upload that stopped part-way would leave the morning before's manifest beside node files of the new layout,
-and a browser's cache can pair them either way.
+`files` yields each node file as it is made, then the words by first letter, and the manifest last, so a build never
+holds the whole index; the manifest has its own cap, `MANIFEST_MAX`, which the build applies (Task 3). The node files
+carry no version of their own: only the manifest has `v`. The keys are fixed, so a change to the entry's layout needs
+new keys, not only a new `v`: an upload that stopped part-way would leave the morning before's manifest beside node
+files of the new layout, and a browser's cache can pair them either way.
+
+The words by first letter (q69: docs/typo-search-plan.md), for a search with one letter wrong. Each token of each name
+of a product is listed as its letters up to the first character that is none (a letter: Unicode category L), when they
+are `SPELL_FROM` or more, counted by code point: "omega3" as "omega", "coca-cola" as "coca", "b12" not at all. So a
+typed word of `SPELL_FROM` letters or more, and of letters alone, starts a token exactly when it starts a listed word.
+Beside each word stands the count of products that hold it, a product counted once. One file for each first letter that
+has a word, `search/w/spell/<hex>.json`, the letter's code point in at least four hex digits, its words in code-point
+order: no node's file has a "/" after `search/w/`, so none has that key. The manifest does not name these files. `files`
+holds them to no limit: the build writes `EMPTY_SPELLINGS` in place of one over `PIECE_MAX`, and no close spelling is
+then offered for its letter.
 
 Picking a file. Each search word of two or more characters walks its starts from two characters: a start missing from
 the manifest means no product has a token starting with the word, so none matches; a leaf ends the walk; a big node
@@ -86,7 +96,9 @@ object whose "v" is the whole number 1 (`true` is not, though `True == 1` in Pyt
 node only when its value is three whole numbers, its parts not below zero and no more than its products (a damaged
 count of parts would have a reader ask for that many files); a word file only when it is a list of word entries, each a
 list of strings but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file
-that cannot be had: `today` ranked, never an error, in Python and in the script alike.
+that cannot be had: `today` ranked, never an error, in Python and in the script alike. A letter's words are a JSON
+object of words, each with a whole number of one or more (`true` is none); the site check (`shopper.check`) refuses
+anything else.
 """
 import json
 import re
@@ -104,6 +116,9 @@ from shopper.search import PIECE_MAX, normalize
 
 FOLDER = "search/w"
 MANIFEST = "search/w/manifest.json"
+SPELL_FOLDER = "search/w/spell"                # the words by first letter
+SPELL_FROM = 4                                 # the letters a word needs to be listed
+EMPTY_SPELLINGS = b"{}"                        # written in place of a letter's words over PIECE_MAX
 VERSION = 1          # the manifest's "v"
 SHOWN = 50           # the list's length, search.js's MAX_SHOWN
 TOP = 50             # what a part-typed start keeps
@@ -215,6 +230,11 @@ def node_key(prefix: str, part: int | None = None) -> str:
     """The site key of a node's file, or of one of its parts."""
     hexes = "-".join(f"{ord(char):04x}" for char in prefix)
     return f"{FOLDER}/{hexes}.json" if part is None else f"{FOLDER}/{hexes}.{part}.json"
+
+
+def spell_key(letter: str) -> str:
+    """The site key of the words that start with a letter."""
+    return f"{SPELL_FOLDER}/{ord(letter):04x}.json"
 
 
 def _name_tokens(item: list) -> list[tuple[str, ...]]:
@@ -354,10 +374,29 @@ def _cut(encoded: list[bytes], limit: int) -> Iterator[bytes]:
     yield _join(part)
 
 
+def _listed(token: str) -> str | None:
+    """The word a token is listed as: its letters up to the first character that is none, when they are SPELL_FROM or
+    more; else None."""
+    end = next((place for place, char in enumerate(token) if not char.isalpha()), len(token))
+    return token[:end] if end >= SPELL_FROM else None
+
+
+def _spellings(toks: list[list[tuple[str, ...]]]) -> Iterator[tuple[str, bytes]]:
+    """(site key, bytes) of each letter's words, in the letters' order: a JSON object of each listed word of the
+    products' tokens with the count of products that hold it, the words in order."""
+    counts = defaultdict(int)
+    for names in toks:
+        for word in {_listed(token) for name in names for token in name} - {None}:
+            counts[word] += 1
+    for letter, words in groupby(sorted(counts), key=lambda word: word[0]):
+        yield spell_key(letter), _encode({word: counts[word] for word in words})
+
+
 def files(covered: Mapping[str, Covered], extras: Mapping[str, Extra] | None = None,
           limit: int = PIECE_MAX) -> Iterator[tuple[str, bytes]]:
-    """(site key, bytes) of each node file as it is made, then the manifest (the module's docstring, "Nodes and
-    files"). The same products give the same bytes in any order."""
+    """(site key, bytes) of each node file as it is made, then each letter's words, then the manifest (the module's
+    docstring, "Nodes and files" and "The words by first letter"). The same products give the same bytes in any
+    order."""
     extras = extras or {}
     entries = sorted((entry(item, extras.get(item.code)) for item in covered.values()),
                      key=lambda item: (item[4], item[0]))
@@ -372,6 +411,7 @@ def files(covered: Mapping[str, Covered], extras: Mapping[str, Extra] | None = N
     nodes = {}
     for prefix in sorted(firsts):
         yield from _node(prefix, firsts[prefix], entries, encoded, toks, limit, nodes)
+    yield from _spellings(toks)
     yield MANIFEST, _encode({"v": VERSION, "nodes": dict(sorted(nodes.items()))})
 
 

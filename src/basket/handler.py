@@ -83,7 +83,8 @@ the record's key, the day's forecasts file as the freezer gave it (its status, "
 SHA-256 and whether on time), the days scored, each chain's promotions error, the alerts, each store type's count of
 products sold by weight today, in the site's order (`weighed`: None for a day whose items report came before the
 count; q81 W6), the word index's figures (`words`: `shopper.build.WordFigures`, its node files, their bytes, the
-largest's, the manifest's bytes and nodes, and whether the manifest went in), the model's names (`names`: the release
+largest's, the manifest's bytes and nodes, whether the manifest went in, and the lists of words by first letter, their
+count and the largest's bytes as made: q69), the model's names (`names`: the release
 file tried first and the one used, by key, and the cause, this run's own, from the build's outcome, since the site-day
 file holds no release tried and no cause (Task 17's ruling R15); the products with an English name and without, and
 those held, from the site-day file's names block, the one the run built; each null where there is none), the seconds

@@ -110,8 +110,10 @@ most its own cap (`MANIFEST_MAX`), and is JSON of version 1 whose nodes are each
 numbers, the parts from 0 to the count (`true` is neither 1 nor a whole number here, as in both twins of the lookup);
 every file it names (a leaf's file, or each part of a big node) is in the build, the files missing given in one line,
 their count and the first. A file the manifest does not name is allowed: a hand build's leftover, harmless since nothing
-names it, and every node file when the empty manifest stands in for one over its cap (call 28). A folder with no file at
-all is no word index, and no fault.
+names it, and every node file when the empty manifest stands in for one over its cap (call 28). Each file under
+`search/w/spell/`, a letter's words (q69), which the manifest never names, is a JSON object whose values are whole
+numbers of one or more (`true` is none), so an empty one passes. A folder with no file at all is no word index, and no
+fault.
 
 A malformed page is a problem line too, never a crash: a page that is not UTF-8, or a link `urlsplit` refuses (a host in
 brackets that is no IPv6 address). Exit 0 clean; 1 with problems, one a line on stderr naming the file and the rule; 2
@@ -143,7 +145,7 @@ from shopper.shell import ADDRESS, SCAN_TAG, SCRIPT_TAG
 from shopper.words import ALWAYS, CREDIT_START, NEVER, ODDS_WORDS, date_line, no_odds_yet, unreadable
 from shopper.wordindex import FOLDER as WORD_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
-from shopper.wordindex import MANIFEST_MAX, node_key
+from shopper.wordindex import MANIFEST_MAX, SPELL_FOLDER, node_key
 from shopper.wordindex import VERSION as WORD_VERSION
 
 __all__ = ["NoPages", "check_site", "main"]
@@ -561,11 +563,23 @@ def _named(body: bytes) -> list[str] | None:
     return named
 
 
+def _is_spellings(body: bytes) -> bool:
+    """Whether a file under SPELL_FOLDER is a letter's words as the search reads them (`shopper.wordindex`, "Shapes"):
+    a JSON object whose values are whole numbers of one or more (`true` is none)."""
+    try:
+        words = json.loads(body)
+    except ValueError:                       # not JSON, or not UTF-8
+        return False
+    return isinstance(words, dict) and all(type(count) is int and count >= 1 for count in words.values())
+
+
 def _word_problems(site_dir: Path, files: set[str]) -> list[str]:
     """The word index's problems (the module's docstring), `files` the build's."""
     held = sorted(key for key in files if key.startswith(f"{WORD_FOLDER}/"))
     problems = [f"{key}: {size:,} bytes, over the {PIECE_MAX:,} bytes a word file may hold" for key in held
                 if key != WORD_MANIFEST and (size := (site_dir / key).stat().st_size) > PIECE_MAX]
+    problems += [f"{key}: not a list of words the search can read" for key in held
+                 if key.startswith(f"{SPELL_FOLDER}/") and not _is_spellings((site_dir / key).read_bytes())]
     if not held:
         return problems
     if WORD_MANIFEST not in files:

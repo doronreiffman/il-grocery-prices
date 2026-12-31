@@ -58,7 +58,7 @@ from shopper.memory import MEMORY_LINE
 from shopper.product import page_path
 from shopper.readings import Reading, names_file
 from shopper.score import SCORE_FIELDS, UNSCORED
-from shopper.wordindex import EMPTY_MANIFEST
+from shopper.wordindex import EMPTY_MANIFEST, SPELL_FOLDER
 from shopper.wordindex import MANIFEST as WORD_MANIFEST
 from test_build import BASKET, DAY, EGGS, MILK, PASTA, PRICES, SLUGS, golden_tree, price_file_name, reprice, store_list
 from test_extract import TABLE_COLUMNS
@@ -741,7 +741,8 @@ def test_first_run_publishes_the_day_and_pings(morning, tmp_root, outcomes):
                        "promotions_errors": {}, "alerts": [], "weighed": dict(outcome.weighed),
                        "words": asdict(outcome.words), "names": NO_NAMES, "seconds": summary["seconds"],
                        "memory": summary["memory"]}
-    assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published"]   # no probe
+    assert list(summary["words"]) == ["files", "bytes", "largest", "manifest", "nodes", "published", "lists",
+                                      "lists_largest"]   # no probe
     assert summary["words"]["published"]
     assert list(summary["seconds"]) == list(STEPS)
     assert all(isinstance(took, float) and took >= 0 for took in summary["seconds"].values())
@@ -1555,21 +1556,26 @@ def pages_put(outcome) -> int:
 
 def test_pages_uploaded_counts_no_word_file(morning, tmp_root, outcomes):
     """`pages_uploaded` keeps its meaning (docs/operations.md): the pages and the assets put. The word index's files and
-    manifest, about 1,800 a morning, are the summary's `words` (the Phase 1 review's F2)."""
+    manifest, about 1,800 a morning, are the summary's `words` (the Phase 1 review's F2), its lists of words among them
+    (q69)."""
     deps = deps_of(morning)
     summary = run(CFG, BASKET_EVENT, deps, RUN_AT, tmp_root)
     [outcome] = outcomes
     words = [key for key in outcome.pages if key.startswith("search/w/")]
-    assert len(words) == summary["words"]["files"] + 1 > 1                      # the node files and the manifest
+    assert len(words) == summary["words"]["files"] + summary["words"]["lists"] + 1   # the node files, lists, manifest
+    assert summary["words"]["files"] > 0 and summary["words"]["lists"] > 0
     assert set(words) <= set(deps.site.objects)                                 # all put
     assert summary["pages_uploaded"] == len(outcome.pages) - len(words) > 0
 
 
 def figures_of(held: dict[str, bytes]) -> dict:
-    """The figures the summary gives of the word files `held`: the node files', then the manifest's bytes and nodes."""
-    nodes = [body for key, body in held.items() if key != WORD_MANIFEST]
+    """The figures the summary gives of the word files `held`: the node files', then the manifest's bytes and nodes,
+    then the lists of words by first letter, apart from the node files (q69)."""
+    lists = [body for key, body in held.items() if key.startswith(f"{SPELL_FOLDER}/")]
+    nodes = [body for key, body in held.items() if key != WORD_MANIFEST and not key.startswith(f"{SPELL_FOLDER}/")]
     return {"files": len(nodes), "bytes": sum(map(len, nodes)), "largest": max(map(len, nodes)),
-            "manifest": len(held[WORD_MANIFEST]), "nodes": len(json.loads(held[WORD_MANIFEST])["nodes"])}
+            "manifest": len(held[WORD_MANIFEST]), "nodes": len(json.loads(held[WORD_MANIFEST])["nodes"]),
+            "lists": len(lists), "lists_largest": max(map(len, lists))}
 
 
 @pytest.mark.parametrize("event, unknown", [
@@ -1615,7 +1621,7 @@ def test_each_modes_fields_are_the_scheduled_and_hand_sent_events():
 
 
 def test_the_summary_carries_the_word_figures_and_upload_steps(site_morning, tmp_root, outcomes, caplog):
-    """The summary's `words`: the word files', the manifest's bytes and nodes, published; and the seconds of
+    """The summary's `words`: the word files', the manifest's bytes and nodes, published, the lists'; and the seconds of
     the build's word step and of each of the upload's calls, each in the log as it ends."""
     deps = site_deps(site_morning)
     with caplog.at_level(logging.INFO):

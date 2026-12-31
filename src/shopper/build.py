@@ -98,8 +98,11 @@ In order:
     (2a). A manifest over its cap (`MANIFEST_MAX`) is
     not written: the empty manifest (`EMPTY_MANIFEST`) goes in its place, so the morning publishes today's search as
     it is and the script reads no word file (the plan's call 28); the node files are written all the same, named by
-    no manifest. Its figures (`WordFigures`): the node files' count, their bytes in all and the largest's, the
-    manifest's bytes as made (over the cap or not) and its nodes, and whether the manifest went in.
+    no manifest. A list of the words by first letter (q69) over `PIECE_MAX` is not written either: the empty list
+    (`EMPTY_SPELLINGS`) goes in its place, so no close spelling is offered for that letter. Its figures
+    (`WordFigures`): the node files' count, their bytes in all and the largest's, the manifest's bytes as made (over
+    the cap or not) and its nodes, whether the manifest went in, and the lists' count and the largest's bytes as made
+    (over the limit or not), apart from the node files' three, so those compare with the days before the lists.
 
 Each store type's front (store first, q33: docs/store-first.md, "The front page's list"). Of the covered products'
 verdicts at a column with its pair, a deal passing the 20-day bar is one of that store type's deals
@@ -179,11 +182,11 @@ from shopper.record import Gate, scorecard
 from shopper.release import FolderNames, NameSource, Release, block, choose, english, extras, pinned_by
 from shopper.score import (DaySummary, due, out_of_reach, read_summary, scores_csv, summarize, summary_json,
                            summary_path, window_history)
-from shopper.search import SCRIPT, browse_pages, pieces
+from shopper.search import PIECE_MAX, SCRIPT, browse_pages, pieces
 from shopper.siteday import Inputs, publish_site_day, site_day, site_day_path, write_site_day
 from shopper.verdict import (DealRow, Verdict, checked, column_days_tracked, counted_deal, front_list, on_list,
                              verdict)
-from shopper.wordindex import EMPTY_MANIFEST, FOLDER, MANIFEST, MANIFEST_MAX, Extra
+from shopper.wordindex import EMPTY_MANIFEST, EMPTY_SPELLINGS, FOLDER, MANIFEST, MANIFEST_MAX, SPELL_FOLDER, Extra
 from shopper.wordindex import files as word_files
 
 __all__ = ["LEDGER", "MARKER", "ForecastsDiffer", "NotFrozenYet", "NotSynced", "SiteOutcome", "WordFigures",
@@ -206,14 +209,17 @@ class NotSynced(Exception):
 @dataclass(frozen=True)
 class WordFigures:
     """The word index the build wrote (the module's docstring, 11): its node files' count, their bytes in all and the
-    largest's; the manifest's bytes as made, and its nodes; and whether the manifest went in, False when it passed
-    MANIFEST_MAX and the empty one went in its place."""
+    largest's; the manifest's bytes as made, and its nodes; whether the manifest went in, False when it passed
+    MANIFEST_MAX and the empty one went in its place; and the lists of words by first letter (q69), their count and the
+    largest's bytes as made, over PIECE_MAX or not."""
     files: int
     bytes: int
     largest: int
     manifest: int
     nodes: int
     published: bool
+    lists: int
+    lists_largest: int
 
 
 @dataclass(frozen=True)
@@ -544,19 +550,25 @@ def _write(site_dir: Path, path: str, body: bytes | str) -> str:
 def _words(site_dir: Path, covered_now: Mapping[str, Covered], extras: Mapping) -> tuple[list[str], WordFigures]:
     """The word index's files, the model's names `extras` among the covered products' (2a), written into the site
     folder each as `wordindex.files` makes it, never gathered first; the manifest over MANIFEST_MAX not written, the
-    empty one in its place (the module's docstring, 11). The keys written, in order, and the figures."""
-    written, sizes = [], []
+    empty one in its place, and so a list of words over PIECE_MAX (the module's docstring, 11). The keys written, in
+    order, and the figures."""
+    written, sizes, lists = [], [], []
     made, nodes, published = 0, 0, True
     for key, body in word_files(covered_now, extras):
         if key == MANIFEST:
             made, nodes = len(body), len(json.loads(body)["nodes"])
             if made > MANIFEST_MAX:
                 body, published = EMPTY_MANIFEST, False
+        elif key.startswith(f"{SPELL_FOLDER}/"):
+            lists.append(len(body))
+            if len(body) > PIECE_MAX:
+                body = EMPTY_SPELLINGS
         else:
             sizes.append(len(body))
         written.append(_write(site_dir, key, body))
     return written, WordFigures(files=len(sizes), bytes=sum(sizes), largest=max(sizes, default=0), manifest=made,
-                                nodes=nodes, published=published)
+                                nodes=nodes, published=published, lists=len(lists),
+                                lists_largest=max(lists, default=0))
 
 
 def _names_shown(used: Release | None, shown: dict) -> NamesShown | None:
@@ -784,7 +796,8 @@ def main(argv: list[str] | None = None, clock: Callable[[], datetime] = partial(
     words, figures = sum(path.startswith(f"{FOLDER}/") for path in outcome.pages), outcome.words
     print(f"pages: {products:,} product pages and {len(outcome.pages) - products - words:,} others")
     print(f"word index: {figures.files:,} files, {figures.bytes:,} bytes, the largest {figures.largest:,}; the manifest "
-          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {outcome.seconds['words']:.1f} s")
+          f"{figures.manifest:,} bytes, {figures.nodes:,} nodes; {figures.lists:,} lists of words, the largest "
+          f"{figures.lists_largest:,}; {outcome.seconds['words']:.1f} s")
     print(f"data files new to the site: {', '.join(outcome.data) or 'none'}")
     return 0
 
