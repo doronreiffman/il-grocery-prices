@@ -117,8 +117,10 @@
    and runs the search again with each close spelling in the word's place (oneOff: a word one letter away), the
    commonest first and three at most: the first that shows a product is the answer, its respelt the search as read.
    Never toward a thing to avoid: no list is read for a search that may not show near matches (takesNear) or has a
-   "without" half typed (isHalfWithout), and a spelling that would make it such a search is refused. looserFor tries
-   none unless it is given todayOf, today's own list for another text; the page gives none yet.
+   "without" half typed (isHalfWithout) or a word of the table's without_else ("minus"), and a spelling that would make
+   it such a search is refused. Nor is a misspelt "without" read as another word (isNearlyWithout), since the food
+   beside it may be the one to avoid: "corn fere" never shows a corn named "Ferre". looserFor tries none unless it is
+   given todayOf, today's own list for another text; the page gives none yet.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -185,6 +187,9 @@ const LOOSER = /*LOOSER*/{
   "named_in": [
     "\u05d0\u05d5\u05dc \u05d0\u05d9\u05e0", "\u05e7\u05dc\u05d9\u05e7 \u05d0\u05d9\u05e0",
     "\u05d1\u05d9\u05dc\u05d3 \u05d0\u05d9\u05e0"
+  ],
+  "without_else": [
+    "minus", "\u05de\u05d9\u05e0\u05d5\u05e1", "\u05d4\u05d9\u05e2\u05d3\u05e8", "\u05de\u05e9\u05d5\u05dc\u05dc"
   ],
   "said": {"he": ["\u05dc\u05dc\u05ea", "\u05dc\u05ea"], "en": ["non"]},
   "added": [
@@ -628,6 +633,7 @@ const NEAR_PARTS = 3;      // the parts a search needs to have any
 const SPELL_FROM = 4;      // the letters a typed word needs to be read as another: wordindex.py's SPELL_FROM
 const WRONG_FROM = 5;      // the letters a typed word needs for one wrong letter in it to be forgiven
 const SPELL_TRIES = 3;     // the close spellings a search is run again with, at most
+const RUN_ON_FROM = 3;     // the letters a "before" word needs to be known with the next word run on to it
 const FREE = "-free";
 const HALF_FREE = "fre";   // as a search's last word
 
@@ -1093,10 +1099,18 @@ function isHalfWithout(word) {   // but for "with", the beginning, two letters o
   return lengthOf(word) >= 2 && word !== "with" && WITHOUT.concat("free").some((whole) => whole.startsWith(word));
 }
 
+// Whether a typed word that no name has may be a "without" gone wrong: one letter off "free" or a word of WITHOUT, or
+// one that begins with a word of BEFORE of RUN_ON_FROM letters or more, the next word run on to it.
+function isNearlyWithout(word) {
+  return WITHOUT.concat("free").some((said) => oneOff(word, said)) ||
+    BEFORE.some((before) => lengthOf(before) >= RUN_ON_FROM && word.startsWith(before));
+}
+
 // The list of the first close spelling that finds products, or null. words: the search's, normalised; todayOf: today's
 // own list for another text, which rejects when its files cannot be read. The keys read are added to read.
 async function respeltFor(quietGet, words, todayOf, read) {
   if (!takesNear(words) || words.some(isHalfWithout)) return null;
+  if (words.some((word) => LOOSER.without_else.includes(word))) return null;
   const long = words.filter((word) =>
     lengthOf(word) >= SPELL_FROM && /^\p{L}+$/u.test(word) && unitOf(word) === undefined);
   const load = quietly(quietGet, read);
@@ -1110,6 +1124,7 @@ async function respeltFor(quietGet, words, todayOf, read) {
   const unknown = long.filter((word) => !listedWith(word).some((known) => known.startsWith(word)));
   if (unknown.length !== 1) return null;
   const [word] = unknown;
+  if (isNearlyWithout(word)) return null;
   const listed = lists.get(spellKey(word));
   const close = listedWith(word).filter((known) => oneOff(word, known))
     .sort((a, b) => listed[b] - listed[a] || textOrder(a, b));

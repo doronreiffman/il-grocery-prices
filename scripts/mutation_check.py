@@ -9830,7 +9830,38 @@ MUTATIONS = {
     '"אין" half typed not known (q69 avoid)': (
         SHOP_LOOSER_FOR_TYPOS, 'for whole in (*WITHOUT, "free"))', 'for whole in (*BEFORE, "free"))'),
     '"אין" half typed not known in the script (q69 avoid)': (
-        SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free")', 'BEFORE.concat("free")'),
+        SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free").some((whole)', 'BEFORE.concat("free").some((whole)'),
+    "a misspelt without mended into a word (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, '    return any(_one_off(word, said) for said in (*WITHOUT, "free")) or any(\n',
+        "    return any(\n"),
+    "a misspelt without mended into a word in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, '  return WITHOUT.concat("free").some((said) => oneOff(word, said)) ||\n    BEFORE',
+        "  return BEFORE"),
+    'a misspelt "free" mended into a word (q69 avoid)': (
+        SHOP_LOOSER_FOR_TYPOS, 'for said in (*WITHOUT, "free"))', "for said in WITHOUT)"),
+    'a misspelt "free" mended into a word in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free").some((said)', "WITHOUT.some((said)"),
+    'a misspelt "אין" mended into a word (q69 avoid)': (
+        SHOP_LOOSER_FOR_TYPOS, 'for said in (*WITHOUT, "free"))', 'for said in (*BEFORE, "free"))'),
+    'a misspelt "אין" mended into a word in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free").some((said)', 'BEFORE.concat("free").some((said)'),
+    "a without run on into the next word mended (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, " or any(\n        word.startswith(before) for before in BEFORE if len(before) >= RUN_ON_FROM)\n",
+        "\n"),
+    "a without run on into the next word mended in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, " ||\n    BEFORE.some((before) => lengthOf(before) >= RUN_ON_FROM && word.startsWith(before));",
+        ";"),
+    '"אין" run on taken for a without (q69 avoid)': (
+        SHOP_LOOSER_FOR_TYPOS, "for before in BEFORE if", "for before in WITHOUT if"),
+    '"אין" run on taken for a without in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, "    BEFORE.some((before)", "    WITHOUT.some((before)"),
+    '"no" run on taken for a without (q69 avoid)': (SHOP_LOOSER_FOR_TYPOS, "RUN_ON_FROM = 3 ", "RUN_ON_FROM = 2 "),
+    '"no" run on taken for a without in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, "const RUN_ON_FROM = 3;", "const RUN_ON_FROM = 2;"),
+    "a word of without_else mended (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if not WITHOUT_ELSE.isdisjoint(words):\n        return None\n", ""),
+    "a word of without_else mended in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "  if (words.some((word) => LOOSER.without_else.includes(word))) return null;\n", ""),
 }
 
 

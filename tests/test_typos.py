@@ -9,7 +9,8 @@ from dataclasses import replace
 from decimal import Decimal
 from functools import cache
 
-from shopper.looser import WITHOUT, _half_without, _one_off, _rules, parse, search, takes_near
+from shopper.looser import (BEFORE, WITHOUT, WITHOUT_ELSE, _half_without, _nearly_without, _one_off, _rules, parse,
+                            search, takes_near)
 from shopper.search import normalize, pieces, today_lookup
 from shopper.wordindex import MANIFEST, SHOWN, SPELL_FOLDER, entry, node_key, spell_key
 from test_looser import (AVOIDED, AVOIDING_ENGLISH, AVOIDING_HEBREW, BAGS, PART_CASES, TREATS, _first_world, _product,
@@ -420,6 +421,13 @@ def _no_rule(monkeypatch):
     """What keeps a close spelling from a thing to avoid, taken away."""
     monkeypatch.setattr("shopper.looser.takes_near", lambda words: True)
     monkeypatch.setattr("shopper.looser._half_without", lambda word: False)
+    _no_mending_rule(monkeypatch)
+
+
+def _no_mending_rule(monkeypatch):
+    """What keeps a "without" gone wrong from being read as a product's word, taken away."""
+    monkeypatch.setattr("shopper.looser.WITHOUT_ELSE", frozenset())
+    monkeypatch.setattr("shopper.looser._nearly_without", lambda word: False)
 
 
 def test_a_search_that_names_a_thing_to_avoid_gets_no_close_spelling():
@@ -564,6 +572,76 @@ def test_a_half_typed_without_gets_no_close_spelling(monkeypatch):
         assert answer.respelt and name in HALF.shown(answer), typed
 
 
+# Products each named by a word that a "without" gone wrong is one letter off, and by a food that `takes_near` lets by.
+MENDED = _shelf({
+    "natural": _product("יוגורט נטורל"),
+    "spread": _product("ממרח שוקולד נוטלה"),
+    "salad": _product("סלט גזר בלימון"),
+    "honey": _product("דבש אייזן"),
+    "flakes": _product("Ferre corn flakes"),
+    "wafers": _product("Minis strawberry wafers"),
+    "mayonnaise": _product("מיונס עגבניות"),
+    "corn": _product("חטיף היעד תירס"),
+    "berries": _product("משולב תות ובננה"),
+})
+MISSAID = {"נטולל יוגורט": "natural",                 # each shows this with the rule away: "נטול", a letter doubled,
+           "נוטלת שוקולד": "spread",                   # "נטולת", two letters swapped,
+           "סלט בלילמון": "salad",                     # "בלי לימון" run together, a letter missing,
+           "איין דבש": "honey", "corn fere": "flakes"}
+SAID_ELSE = {"minus strawberry": "wafers", "מינוס עגבניות": "mayonnaise", "היעדר תירס": "corn",
+             "משולל תות": "berries"}                   # and these say it in a word no other rule knows
+MENDED_ALLOWED = {"נטורל יוגורטט": ("נטורל יוגורט", ["natural"]),      # only the word no name has is asked about
+                  "strawbery minis": ("strawberry minis", ["wafers"])}
+STILL_MENDED = _shelf({"mayonnaise": _product("מיונז אסלי"), "coffee": _product("קפה אינסטנט"),
+                       "noodles": _product("Egg noodles")})
+STILL_SEARCHES = {"מינוז": ("מיונז", ["mayonnaise"]),          # one letter off "מינוס" as well
+                  "אינסטנטט": ("אינסטנט", ["coffee"]),         # begins with "אין",
+                  "noodels": ("noodles", ["noodles"])}         # and with "no"
+
+
+def test_a_without_gone_wrong_is_never_read_as_another_word(monkeypatch):
+    """Misspelt, run on into the next word, or said in a word of `without_else`: the food named beside it may be the one
+    to avoid. No letter's words are read for the last."""
+    assert {word for typed in SAID_ELSE for word in _words(typed)} >= WITHOUT_ELSE
+    for typed in (*MISSAID, *SAID_ELSE):
+        _is_left(MENDED, typed)
+        assert (_lists(ask(MENDED, typed)) == []) is (typed in SAID_ELSE), typed
+    _reads_as(MENDED, MENDED_ALLOWED)
+    _reads_as(STILL_MENDED, STILL_SEARCHES)
+    for shelf, searches in ((MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)), (STILL_MENDED, STILL_SEARCHES)):
+        for typed in searches:
+            answer = ask(shelf, typed)
+            brute = brute_respelt(list(shelf.entries.values()), typed, shelf.today)
+            assert (answer.respelt, [item[0] for item in answer.shown]) == brute, typed
+    _no_mending_rule(monkeypatch)
+    for typed, name in {**MISSAID, **SAID_ELSE}.items():
+        answer = ask(MENDED, typed)
+        assert answer.respelt and name in MENDED.shown(answer), typed
+
+
+def _every_slip(word):
+    """Every spelling one letter away from a word by a letter dropped, a letter doubled or two neighbours swapped, at
+    every place, and, for one of five letters or more, by one wrong letter."""
+    letters = "abcdefghijklmnopqrstuvwxyz" if word.isascii() else "אבגדהוזחטיכלמנסעפצקרשת"
+    made = [word[:at] + word[at + 1:] for at in range(len(word))]
+    made += [word[:at] + word[at] + word[at:] for at in range(len(word))]
+    made += [word[:at] + word[at + 1] + word[at] + word[at + 2:] for at in range(len(word) - 1)]
+    if len(word) >= 5:
+        made += [word[:at] + letter + word[at + 1:] for at in range(len(word)) for letter in letters]
+    return [slip for slip in dict.fromkeys(made) if slip != word]
+
+
+def test_every_slip_of_a_without_is_nearly_one():
+    """So is one with a food run on to it, but for "no" and "אין", which many words begin with."""
+    for whole in (*(word for word in WITHOUT if len(word) >= 3), "free"):
+        for slip in _every_slip(whole):
+            assert _nearly_without(slip), (whole, slip)
+    for whole in BEFORE:
+        assert _nearly_without(f"{whole}לימונ") is _nearly_without(f"{whole}corn") is (len(whole) >= 3), whole
+    for word in ("מינוז", "מינוס", "אינסטנטט", "noodels", "ketchop", "freezer"):
+        assert not _nearly_without(word), word
+
+
 def asked():
     """Every search above with the files it is asked of, for the script's twin: [(files, [[search, today's list, whether
     today's files were read (true when left out)], ...], today's pieces, {} for files that cannot be read), ...]. The
@@ -573,7 +651,8 @@ def asked():
                (FLOWERS, (FLOWERS_SEARCH, "בפרחי קופ")), (INSIDE_A_WORD, (INSIDE_SEARCH,)), (BAGS, BAG_TYPOS),
                (SIZES, SIZE_SEARCHES), (SPLIT, (SPLIT_SEARCH,)), (GUARDED, (*NAMED, *READ_AS, *ALLOWED)),
                (WHEELS, WHEEL_SEARCHES), (DANISH, (DANISH_SEARCH,)), (HALF, (*HALF_TYPED, *HALF_ALLOWED)),
-               (BOUNDS, BOUND_SEARCHES), *((shelf, WITHOUT_SEARCHES) for shelf in (KETCHUP, GUARDED, TREATS)),
+               (BOUNDS, BOUND_SEARCHES), (MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)),
+               (STILL_MENDED, STILL_SEARCHES), *((shelf, WITHOUT_SEARCHES) for shelf in (KETCHUP, GUARDED, TREATS)),
                *((_with(KETCHUP, spell_key("p"), body), (LIST_SEARCH,))
                  for body in (None, b'{"pure": 2.0}', *WRONG_LISTS[:-3])),
                *((_with(KETCHUP, key, None), ("קטשופ הייץ",)) for key in (node_key("קט"), MANIFEST))]

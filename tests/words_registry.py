@@ -18,7 +18,7 @@ from functools import cache
 from itertools import takewhile
 
 from shopper.history import Covered
-from shopper.looser import NEAR, NEAR_PARTS, UNIT, WITHOUT, Part, fits_without, parse, takes_near
+from shopper.looser import BEFORE, NEAR, NEAR_PARTS, UNIT, WITHOUT, WORDS, Part, fits_without, parse, takes_near
 from shopper.search import normalize
 from shopper.wordindex import SHOWN, Extra, order_key, tokens
 
@@ -268,10 +268,15 @@ def brute_respelt(entries: list[list], query: str, todays: Callable[[str], list[
     half = {word for word in words if len(word) >= 2 and any(whole.startswith(word) for whole in (*WITHOUT, "free"))}
     if parsed.things or half - {"with"} or not takes_near(words) or all(part.size for part in parsed.parts):
         return "", []
+    if set(words) & set(WORDS["without_else"]):
+        return "", []
     count, letters = _spelt(tuple(tuple(entry[4:]) for entry in entries))
     long = [word for word in words if len(word) >= 4 and word.isalpha() and word not in UNIT]
     unknown = [word for word in long if not any(known.startswith(word) for known in count)]
     if len(unknown) != 1 or {word[0] for word in long} - {known[0] for known in count}:    # a letter with no word
+        return "", []
+    said, starts = {*WITHOUT, "free"}, {unknown[0][:end] for end in range(3, len(unknown[0]))}
+    if _made(unknown[0], sorted(set("".join(said)))) & said or starts & BEFORE:                # a "without" gone wrong
         return "", []
     close = [word for word in _made(unknown[0], letters) if word in count and word[0] == unknown[0][0]]
     for word in sorted(close, key=lambda word: (-count[word], word))[:3]:

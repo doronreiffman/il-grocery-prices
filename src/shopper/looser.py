@@ -135,10 +135,16 @@ another text.
     near matches of its own and no second close spelling. The first that shows a product is the answer, as that search
     shows it, and `respelt` says what the search was read as.
   - Never toward a thing to avoid. No list is read for a search that may not show near matches (`takes_near`), nor for
-    one with a word, "with" aside, that is the beginning, of two letters or more, of "free" or of a word of `WITHOUT`:
-    "rasin fre" may be on its way to "free", "אי שמנתת" to "אין". A search that names a thing to be without never comes
-    so far. And a spelling with which the search as read may not show near matches is refused, though it counts among
-    the three: "vegn burger" is not read as vegan.
+    one with a word, "with" aside, that is the beginning, of two letters or more, of "free" or of a word of `WITHOUT`
+    ("rasin fre" may be on its way to "free", "אי שמנתת" to "אין"), nor for one with a word of `without_else`, a row the
+    other rules do not know: "minus strawberry". A search that names a thing to be without never comes so far. And a
+    spelling with which the search as read may not show near matches is refused, though it counts among the three:
+    "vegn burger" is not read as vegan.
+  - A "without" gone wrong is not read as another word (`_nearly_without`): the food beside it may be the one to avoid.
+    "נטולל יוגורט", "free of yogurt" with a letter doubled, would be read as "נטורל יוגורט", natural yogurt. So no
+    spelling is tried when the misspelt word is one letter off "free" or a word of `WITHOUT`, or begins with a word of
+    `BEFORE` of `RUN_ON_FROM` letters or more, as when the next word is run on to it ("בלילימון"). Not so with "אין" or
+    "no", which many words begin with: "אינסטנטט" is instant.
   - What is read. The list of each long word's first letter, in the words' order, each once, then what each close
     spelling's search reads. A list that cannot be read, or is of another shape, ends the step with nothing shown by it,
     and so does today's own list when its files cannot be read.
@@ -175,6 +181,7 @@ WORDS: dict = {
     "there_is_no": ["אינ", "ואינ"],                      # "without" too, in a search only,
     "inside": ["בו", "בה", "בהמ"],                       # with "in it" after it or not,
     "named_in": ["אול אינ", "קליק אינ", "בילד אינ"],     # but not in these: "All In", "Klik In", "built in"
+    "without_else": ["minus", "מינוס", "היעדר", "משולל"],     # other ways to say it, which `_respelt` alone knows
     "said": {"he": ["ללת", "לת"], "en": ["non"]},        # beside the "before" words, in a product's name only
     "added": ["תוספת", "תוספ", "תוס", "תו", "ת", "added"],
     "also": ["או", "and", "or", "nor"],
@@ -234,6 +241,7 @@ WORDS: dict = {
 }
 BEFORE = frozenset(WORDS["before"]["he"] + WORDS["before"]["en"])
 WITHOUT = BEFORE | frozenset(WORDS["there_is_no"])                  # in a search
+WITHOUT_ELSE = frozenset(WORDS["without_else"])                     # and these, for `_respelt` alone
 CUT = frozenset(WORDS["before"]["he"] + WORDS["said"]["he"])        # after which a name may be cut in the thing
 SAID = CUT | BEFORE | frozenset(WORDS["said"]["en"])
 UNIT = {word: unit for unit, words in WORDS["units"].items() for word in words}
@@ -260,6 +268,7 @@ NEAR = 10                            # the near matches shown, at most
 NEAR_PARTS = 3                       # the parts a search needs to have any
 WRONG_FROM = 5                       # the letters a typed word needs for one wrong letter in it to be forgiven
 SPELL_TRIES = 3                      # the close spellings a search is run again with, at most
+RUN_ON_FROM = 3                      # the letters a "before" word needs to be known with the next word run on to it
 AMOUNT = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)")           # and what is joined to it
 LATIN = re.compile(r"[a-z0-9-]+")
 ENGLISH = re.compile(r"[a-z]+")
@@ -732,11 +741,20 @@ def _half_without(word: str) -> bool:
     return len(word) >= 2 and word != "with" and any(whole.startswith(word) for whole in (*WITHOUT, "free"))
 
 
+def _nearly_without(word: str) -> bool:
+    """Whether a typed word that no name has may be a "without" gone wrong: one letter off "free" or a word of
+    `WITHOUT`, or one that begins with a word of `BEFORE` of RUN_ON_FROM letters or more, the next word run on to it."""
+    return any(_one_off(word, said) for said in (*WITHOUT, "free")) or any(
+        word.startswith(before) for before in BEFORE if len(before) >= RUN_ON_FROM)
+
+
 def _respelt(read: Callable[[str], bytes | None], words: Sequence[str], todays: Callable[[str], list[list] | None],
              keys: list[str]) -> Answer | None:
     """The list of the first close spelling that finds products (the module's docstring, "One letter off"), or None.
     The keys read are added to `keys`."""
     if not takes_near(words) or any(_half_without(word) for word in words):
+        return None
+    if not WITHOUT_ELSE.isdisjoint(words):
         return None
     long = [word for word in words if len(word) >= SPELL_FROM and word.isalpha() and word not in UNIT]
     lists = {}
@@ -748,6 +766,8 @@ def _respelt(read: Callable[[str], bytes | None], words: Sequence[str], todays: 
     if len(unknown) != 1:
         return None
     [word], listed = unknown, lists[spell_key(unknown[0][0])]
+    if _nearly_without(word):
+        return None
     close = sorted((known for known in listed if _one_off(word, known)), key=lambda known: (-listed[known], known))
     for known in close[:SPELL_TRIES]:
         respelt = [known if typed == word else typed for typed in words]
