@@ -1,6 +1,6 @@
 "use strict";
-/* Loads src/shopper/static/search.js under Node and prints its answers as JSON, for tests/test_search_js.py and
-   tests/test_looser_js.py.
+/* Loads src/shopper/static/search.js under Node and prints its answers as JSON, for tests/test_search_js.py,
+   tests/test_looser_js.py and tests/test_typos_js.py.
 
    node tests/search_harness.js <op>     the op's JSON on stdin, its answer as JSON on stdout
 
@@ -30,11 +30,13 @@
                ...]
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
-   looser      {files: {key: json}, queries: [[query, today, todayRead?], ...]}
+   oneOff      [[typed, word], ...]                         -> [bool, ...]: oneOff, whether typed is one letter off
+   looser      {files: {key: json}, queries: [[query, today, todayRead?], ...], todays?: {key: json} or false}
                                                             -> [{shown: [word entry, ...], flagged, near, matched:
-               {barcode: [word, ...]}, read}, ...]: looserFor, both its gets as the op words' one, todayRead true when
-               left out. A list of such payloads gives the list of their answers, so that many indexes need one start
-               of Node
+               {barcode: [word, ...]}, read, respelt}, ...]: looserFor, both its gets as the op words' one, todayRead
+               true when left out. With todays, today's pieces, looserFor is given today's own list for another text,
+               pieceFor and matches over those files: it rejects for a file that is not there, and for any with false.
+               A list of such payloads gives the list of their answers, so that many indexes need one start of Node
 
    The picker, one op per function, each over a list of calls. A storage is described as null (none: reading
    localStorage threw), {value} (getItem gives the value; null is a missing key) or {throws: true} (getItem and setItem
@@ -397,11 +399,20 @@ async function wordIndex(op, payload, script) {
   return looser(op, payload, script);
 }
 
-async function looserSearches({ files, queries }, script) {
+function todayOfFiles(files, script) {   // today's own list for a text, as the page has it from today's pieces
+  const get = getOf(files || {});
+  return async (text) => {
+    const key = script.pieceFor(text, await get("search/pieces.json"));
+    return key === null ? [] : script.matches(await get("search/" + key + ".json"), text);
+  };
+}
+
+async function looserSearches({ files, queries, todays }, script) {
   const get = getOf(files);
+  const todayOf = todays === undefined ? undefined : todayOfFiles(todays, script);
   const found = [];
-  for (const [query, todays, todayRead = true] of queries) {
-    found.push(await script.looserFor(get, get, query, todays, todayRead));
+  for (const [query, list, todayRead = true] of queries) {
+    found.push(await script.looserFor(get, get, query, list, todayRead, todayOf));
   }
   return found;
 }
@@ -412,6 +423,7 @@ function looser(op, payload, script) {
   if (op === "parts") return payload.map((terms) => script.partsOf(terms));
   if (op === "fits") return payload.map(([entry, thing]) => script.fitsWithout(entry, thing));
   if (op === "near") return payload.map((terms) => script.takesNear(terms));
+  if (op === "oneOff") return payload.map(([typed, word]) => script.oneOff(typed, word));
   return picker(op, payload, script);
 }
 

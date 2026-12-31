@@ -565,7 +565,8 @@ def _named(body: bytes) -> list[str] | None:
 
 def _is_spellings(body: bytes) -> bool:
     """Whether a file under SPELL_FOLDER is a letter's words as the search reads them (`shopper.wordindex`, "Shapes"):
-    a JSON object whose values are whole numbers of one or more (`true` is none)."""
+    a JSON object whose values are whole numbers of one or more (`true` is none). 2.0, which the search reads as 2, is
+    refused all the same: the build writes none."""
     try:
         words = json.loads(body)
     except ValueError:                       # not JSON, or not UTF-8

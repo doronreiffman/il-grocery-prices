@@ -50,11 +50,12 @@ def test_a_search_about_a_diet_gets_no_near_match():
     assert _differ(NEAR_CASES, found, [near for _, near in NEAR_CASES]) == []
 
 
-def _python(built, typed, today, today_read=True):
+def _python(built, typed, today, today_read=True, todays=None):
     """`search`'s answer as the script's JSON has it."""
-    answer = search(built.get, typed, today, today_read)
+    answer = search(built.get, typed, today, today_read, todays)
     return {"shown": answer.shown, "flagged": answer.flagged, "near": answer.near,
-            "matched": {code: list(words) for code, words in answer.matched.items()}, "read": answer.read}
+            "matched": {code: list(words) for code, words in answer.matched.items()}, "read": answer.read,
+            "respelt": answer.respelt}
 
 
 def test_the_script_answers_as_python():

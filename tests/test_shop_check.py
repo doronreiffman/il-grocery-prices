@@ -1133,11 +1133,11 @@ KETCHUP_LIST = "search/w/spell/05e7.json"           # the words that start with 
 
 @pytest.mark.parametrize("body, read", [
     (b"[]", False), ('{"קטשופ": 0}'.encode(), False), ('{"קטשופ": true}'.encode(), False),
-    ('{"קטשופ": "2"}'.encode(), False), (b"not JSON", False), (b"\xff", False),
+    ('{"קטשופ": "2"}'.encode(), False), ('{"קטשופ": 2.0}'.encode(), False), (b"not JSON", False), (b"\xff", False),
     (b"{}", True), ('{"קטשופ": 2}'.encode(), True)])
 def test_a_list_of_words_the_search_cannot_read_is_refused(site, body, read):
     """Each file under search/w/spell/ is a JSON object of words, each with the count of products that hold it, a whole
-    number of one or more (`true` is none); an empty one stands in for a list over the limit."""
+    number of one or more (`true` is none, nor is 2.0); an empty one stands in for a list over the limit."""
     (site / KETCHUP_LIST).write_bytes(body)
     assert check_site(site) == ([] if read else [f"{KETCHUP_LIST}: not a list of words the search can read"])
 

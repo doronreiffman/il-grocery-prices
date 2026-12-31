@@ -7,14 +7,18 @@ word of a list the most common), Hebrew mostly and Latin now and then, with punc
 "3%", "coca-cola", "1.5L"), quotes the normalising drops ("קוטג'", 'בד"צ'), final letters, a Hebrew point (category Mn)
 and a letter outside the basic plane (U+1D400), and some with a size. `extras(covered, seed)` gives about half of them
 model names. `brute(entries, query, today)` is what the word index must add to today's list, worked from every entry
-with no index at all."""
+with no index at all; `brute_looser`, `brute_near` and `brute_respelt` are the same for the looser search, its near
+matches and its close spellings."""
 import random
+from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from functools import cache
+from itertools import takewhile
 
 from shopper.history import Covered
-from shopper.looser import NEAR, NEAR_PARTS, Part, fits_without, parse, takes_near
+from shopper.looser import NEAR, NEAR_PARTS, UNIT, WITHOUT, Part, fits_without, parse, takes_near
 from shopper.search import normalize
 from shopper.wordindex import SHOWN, Extra, order_key, tokens
 
@@ -231,3 +235,50 @@ def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tu
         groups.append((not lacked.size, len(group), place, [entry[0] for entry in group]))
     shown = [code for *_, codes in sorted(groups) for code in codes][:NEAR]
     return shown, {code: matched[code] for code in shown}
+
+
+def _made(word: str, letters: list[str]) -> set[str]:
+    """Every spelling one letter away from a typed word: a letter taken out, one of `letters` put in at each place, two
+    neighbours swapped and, from five letters, a letter replaced by one of `letters`."""
+    made = {word[:at] + word[at + 1:] for at in range(len(word))}
+    made |= {word[:at] + letter + word[at:] for at in range(len(word) + 1) for letter in letters}
+    made |= {word[:at] + word[at + 1] + word[at] + word[at + 2:] for at in range(len(word) - 1)}
+    if len(word) >= 5:
+        made |= {word[:at] + letter + word[at + 1:] for at in range(len(word)) for letter in letters}
+    return made - {word}
+
+
+@cache
+def _spelt(names: tuple[tuple[str, ...], ...]) -> tuple[Counter, list[str]]:
+    """The words a close spelling may be, each with the count of products that hold it, and every letter they are made
+    of. `names` is each product's names."""
+    count = Counter()
+    for held in names:
+        words = {"".join(takewhile(str.isalpha, token)) for name in held for token in tokens(name)}
+        count.update(word for word in words if len(word) >= 4)
+    return count, sorted({letter for word in count for letter in word})
+
+
+def brute_respelt(entries: list[list], query: str, todays: Callable[[str], list[list]]) -> tuple[str, list[str]]:
+    """What a search that shows nothing, or near matches, is read as and the barcodes that search shows, worked from
+    every entry with no index and no list of words: ("", []) when no close spelling finds a product, or the search may
+    have none. The close spellings are made from the typed word, none is compared with it."""
+    words = normalize(query).split(" ")
+    parsed = parse(words)
+    half = {word for word in words if len(word) >= 2 and any(whole.startswith(word) for whole in (*WITHOUT, "free"))}
+    if parsed.things or half - {"with"} or not takes_near(words) or all(part.size for part in parsed.parts):
+        return "", []
+    count, letters = _spelt(tuple(tuple(entry[4:]) for entry in entries))
+    long = [word for word in words if len(word) >= 4 and word.isalpha() and word not in UNIT]
+    unknown = [word for word in long if not any(known.startswith(word) for known in count)]
+    if len(unknown) != 1 or {word[0] for word in long} - {known[0] for known in count}:    # a letter with no word
+        return "", []
+    close = [word for word in _made(unknown[0], letters) if word in count and word[0] == unknown[0][0]]
+    for word in sorted(close, key=lambda word: (-count[word], word))[:3]:
+        respelt = [word if typed == unknown[0] else typed for typed in words]
+        if takes_near(respelt):
+            text = " ".join(respelt)
+            shown, _ = brute_looser(entries, text, todays(text))
+            if shown:
+                return text, shown
+    return "", []

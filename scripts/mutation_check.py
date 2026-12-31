@@ -207,6 +207,9 @@ SHOP_WORDINDEX = ("src/shopper/wordindex.py", ["tests/test_wordindex.py"])
 # SHOP_SEARCH_JS).
 SHOP_LOOSER = ("src/shopper/looser.py", ["tests/test_looser.py"])
 SEARCH_JS_FOR_LOOSER = ("src/shopper/static/search.js", ["tests/test_looser_js.py"])
+# One word misspelt (q69), in the same two files, each with tests of its own.
+SHOP_LOOSER_FOR_TYPOS = ("src/shopper/looser.py", ["tests/test_typos.py"])
+SEARCH_JS_FOR_TYPOS = ("src/shopper/static/search.js", ["tests/test_typos_js.py"])
 # The site's look (q36): the stylesheet, the site's shared files made from it and the fonts, and the fonts' maker.
 LOOK = ("src/shopper/static/look.css", ["tests/test_look.py"])
 # The stylesheet is the design's appendix byte for byte: a test of its own, which no other stylesheet mutation runs.
@@ -8423,12 +8426,19 @@ MUTATIONS = {
     "a diet's word given near matches in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, 'NOT_NEAR.includes(form) || begins(form, DIET);', 'NOT_NEAR.includes(form);'),
     "a diet's word read whole only in the script (q88 without)": (SEARCH_JS_FOR_LOOSER, 'begins(form, DIET)', 'DIET.includes(form)'),
     # the looser search itself (q88, Task 3): when it runs, which files it reads, its matches, its list, a failure
-    "a list shown with no \"without\" searched on (q88 rules)": (SHOP_LOOSER, "    if (found.shown and not things) or all(", "    if all("),
-    "a size alone searched on (q88 rules)": (SHOP_LOOSER, '    if (found.shown and not things) or all(part.size for part in parts):\n', '    if found.shown and not things:\n'),
-    "the manifest read for one-character words (q88 rules)": (SHOP_LOOSER, '    if not filed:                                            # "ללא ג"; but "g free" is a brand, and stands\n        return answer() if WITHOUT.isdisjoint(words) else failed()\n', ''),
-    "a search that could show nothing read on (q88 rules)": (SHOP_LOOSER, "    if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add\n        return answer()\n", ""),
+    'a list shown with no "without" searched on (q88 rules)': (
+        SHOP_LOOSER, "    if found.shown and not things:\n        return last(answer())\n", ""),
+    "a size alone searched on (q88 rules)": (
+        SHOP_LOOSER, "    if all(part.size for part in parts):                     # no word of it is misspelt\n        return answer(), False, None\n",
+        ""),
+    "the manifest read for one-character words (q88 rules)": (
+        SHOP_LOOSER, "        return last(answer() if WITHOUT.isdisjoint(words) else failed())\n", "        pass\n"),
+    "a search that could show nothing read on (q88 rules)": (
+        SHOP_LOOSER, "    if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add\n        return last(answer())\n",
+        ""),
     "a list beside a second thing left unjudged (q88 rules)": (SHOP_LOOSER, "    if not found.shown and not parsed.adds: ", "    if not parsed.adds: "),
-    "a \"without\" search with a list left as it is (q88 rules)": (SHOP_LOOSER, "(found.shown and not things)", "found.shown"),
+    'a "without" search with a list left as it is (q88 rules)': (
+        SHOP_LOOSER, "    if found.shown and not things:\n", "    if found.shown:\n"),
     "a form of one-character words walked (q88 rules)": (SHOP_LOOSER, "        if all(len(word) < 2 for word in form):\n            return []\n", ""),
     "a part of one character held by nobody (q88 rules)": (SHOP_LOOSER, "        if all(len(word) < 2 for word in form):\n            return []\n", "        if all(len(word) < 2 for word in form):\n            return None\n"),
     "a part with one form out held by nobody (q88 rules)": (SHOP_LOOSER, "        if node:\n            found[node] = None\n", "        if not node:\n            return None\n        found[node] = None\n"),
@@ -8440,7 +8450,8 @@ MUTATIONS = {
     "the kinds not compared (q88 rules)": (SHOP_LOOSER, "    return max((KINDS.index(node.kind) for node in nodes), default=0), sum(", "    return 0, sum("),
     "the products not counted (q88 rules)": (SHOP_LOOSER, "default=0), sum(node.count for node in nodes)", "default=0), 0"),
     "a tie to the last part (q88 rules)": (SHOP_LOOSER, "min(filter(None, nodes), key", "min(filter(None, nodes[::-1]), key"),
-    "a \"without\" search over a start's first 50 (q88 rules)": (SHOP_LOOSER, '    if first_only and things:\n        return failed()\n', ''),
+    "a \"without\" search over a start's first 50 (q88 rules)": (
+        SHOP_LOOSER, "    if first_only and things:\n        return last(failed())\n", ""),
     "a start of just 50 taken as cut short (q88 rules)": (SHOP_LOOSER, "node.count > TOP for node in picked", "node.count >= TOP for node in picked"),
     "a whole word's files taken as cut short (q88 rules)": (SHOP_LOOSER, "any(node.kind == \"start\" and node.count > TOP", "any(node.count > TOP"),
     "a part's two starts held to 50 together (q88 rules)": (SHOP_LOOSER, "any(node.kind == \"start\" and node.count > TOP for node in picked)", "_cost(picked) > (KINDS.index(\"start\"), TOP)"),
@@ -8456,7 +8467,8 @@ MUTATIONS = {
     "more than 50 shown (q88 rules)": (SHOP_LOOSER, "[:SHOWN - len(kept)]", "[:SHOWN]"),
     "a dropped product kept (q88 rules)": (SHOP_LOOSER, " for item in found.shown) if _fits(item, things)]\n", " for item in found.shown)]\n"),
     "the first thing alone asked for (q88 rules)": (SHOP_LOOSER, "    return all(fits_without(item, thing) for thing in things)\n", "    return all(fits_without(item, thing) for thing in list(things)[:1])\n"),
-    "a kept product reordered (q88 rules)": (SHOP_LOOSER, "    return answer(kept + [", "    return answer(sorted(kept, key=lambda item: item[4]) + ["),
+    "a kept product reordered (q88 rules)": (
+        SHOP_LOOSER, "last(answer(kept + [", "last(answer(sorted(kept, key=lambda item: item[4]) + ["),
     "today's products judged by today's names (q88 rules)": (SHOP_LOOSER, "(held.get(item[0], item) for item in found.shown)", "found.shown"),
     "a kept product shown by today's entry (q88 rules)": (SHOP_LOOSER, "[item for item in (held.get(item[0], item) for item in found.shown) if _fits(item, things)]", "[item for item in found.shown if _fits(held.get(item[0], item), things)]"),
     "a product the files read do not hold dropped (q88 rules)": (SHOP_LOOSER, "(held.get(item[0], item) for item in found.shown)", "(held[item[0]] for item in found.shown if item[0] in held)"),
@@ -8464,20 +8476,32 @@ MUTATIONS = {
     "a second thing added to (q88 rules)": (SHOP_LOOSER, " if parsed.adds else ()\n", "\n"),
     "the others before today's products (q88 rules)": (SHOP_LOOSER, "answer(kept + [held[code] for code in brought],", "answer([held[code] for code in brought] + kept,"),
     "today's product shown twice (q88 rules)": (SHOP_LOOSER, "matched.keys() - {item[0] for item in found.shown} if", "matched.keys() if"),
-    "the words matched on left out (q88 rules)": (SHOP_LOOSER, "                  {code: matched[code] for code in brought})\n", "                  {})\n"),
-    "a failed manifest emptying the list (q88 rules)": (SHOP_LOOSER, "    if manifest is None:\n        return failed()\n", "    if manifest is None:\n        return answer([])\n"),
-    "a failed word file emptying the list (q88 rules)": (SHOP_LOOSER, "    if held is None:\n        return failed()\n", "    if held is None:\n        return answer([])\n"),
+    "the words matched on left out (q88 rules)": (SHOP_LOOSER, "{code: matched[code] for code in brought})", "{})"),
+    "a failed manifest emptying the list (q88 rules)": (
+        SHOP_LOOSER, "    if manifest is None:\n        return failed(),",
+        "    if manifest is None:\n        return answer([]),"),
+    "a failed word file emptying the list (q88 rules)": (
+        SHOP_LOOSER, "    if held is None:\n        return failed(),",
+        "    if held is None:\n        return answer([]),"),
     "a failed word file passed over (q88 rules)": (SHOP_LOOSER, "for item in items):\n                return None\n", "for item in items):\n                continue\n"),
     "a word file of another shape read (q88 rules)": (SHOP_LOOSER, "            if not isinstance(items, list) or not all(_is_entry(item) for item in items):\n", "            if not isinstance(items, list):\n"),
     "a manifest of another version read (q88 rules)": (SHOP_LOOSER, " is not int or manifest[\"v\"] != VERSION:", " is not int:"),
     "true read as version 1 (q88 rules)": (SHOP_LOOSER, "type(manifest.get(\"v\")) is not int or manifest[\"v\"] != VERSION", "manifest.get(\"v\") != VERSION"),
     "a manifest with no nodes read (q88 rules)": (SHOP_LOOSER, "    if not isinstance(nodes, dict):\n        return None\n    starts", "    starts"),
     "a damaged node read as a word nobody has (q88 rules)": (SHOP_LOOSER, "    return manifest if all(_is_node(nodes[start]) for start in starts if start in nodes) else None\n", "    return manifest\n"),
-    "a key read twice named twice (q88 rules)": (SHOP_LOOSER, "list(dict.fromkeys(keys))", "keys"),
-    "a list shown with no \"without\" searched on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (found.shown.length > 0 && things.length === 0) return answer();\n", ""),
-    "a size alone searched on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, '  if (parts.every((part) => part.size)) return answer();\n', ''),
-    "the manifest read for one-character words in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', ''),
-    "a search that could show nothing read on in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add\n", ""),
+    "a key read twice named twice (q88 rules)": (
+        SHOP_LOOSER, "matched or {}, list(dict.fromkeys(keys)))", "matched or {}, keys)"),
+    'a list shown with no "without" searched on in the script (q88 rules)': (
+        SEARCH_JS_FOR_LOOSER, "  if (found.shown.length > 0 && things.length === 0) return last(answer());\n", ""),
+    "a size alone searched on in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "  if (parts.every((part) => part.size)) return stopped(answer());   // no word of it is misspelt\n",
+        ""),
+    "the manifest read for one-character words in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "    return last(typed.some((word) => WITHOUT.includes(word)) ? failed() : answer());\n",
+        ""),
+    "a search that could show nothing read on in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "  if (found.shown.length === 0 && !adds) return last(answer());   // nothing to judge, and nothing to add\n",
+        ""),
     "a list beside a second thing left unjudged in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "found.shown.length === 0 && !adds", "!adds"),
     "a \"without\" search with a list left as it is in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "found.shown.length > 0 && things.length === 0", "found.shown.length > 0"),
     "a form of one-character words walked in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "    if (!hasWordOfTwo(form)) return [];   // no file to read for it: the part only filters\n", ""),
@@ -8491,7 +8515,8 @@ MUTATIONS = {
     "the kinds not compared in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "return kind - otherKind || count - otherCount;", "return count - otherCount;"),
     "the products not counted in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "return kind - otherKind || count - otherCount;", "return kind - otherKind;"),
     "a tie to the last part in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "some.sort(byCost)[0]", "some.reverse().sort(byCost)[0]"),
-    "a \"without\" search over a start's first 50 in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, '  if (firstOnly && things.length > 0) return failed();\n', ''),
+    "a \"without\" search over a start's first 50 in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "  if (firstOnly && things.length > 0) return last(failed());\n", ""),
     "a start of just 50 taken as cut short in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "kind === \"start\" && count > WORD_TOP", "kind === \"start\" && count >= WORD_TOP"),
     "a whole word's files taken as cut short in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "kind === \"start\" && count > WORD_TOP", "count > WORD_TOP"),
     "a part's two starts held to 50 together in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "picked.some(({ kind, count }) => kind === \"start\" && count > WORD_TOP)", "costOf(picked)[0] === 2 && costOf(picked)[1] > WORD_TOP"),
@@ -8516,8 +8541,12 @@ MUTATIONS = {
     "the others before today's products in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "kept.concat(brought)", "brought.concat(kept)"),
     "today's product shown twice in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "    if (listed.has(entry[0]) || forms", "    if (forms"),
     "the words matched on left out in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "[code, matched.get(code)]", "[code, []]"),
-    "a failed manifest emptying the list in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (!canWalk(manifest, filed)) return failed();\n", "  if (!canWalk(manifest, filed)) return answer([]);\n"),
-    "a failed word file emptying the list in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (held === null) return failed();\n", "  if (held === null) return answer([]);\n"),
+    "a failed manifest emptying the list in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "  if (!canWalk(manifest, filed)) return stopped(failed());\n",
+        "  if (!canWalk(manifest, filed)) return stopped(answer([]));\n"),
+    "a failed word file emptying the list in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "  if (held === null) return stopped(failed());\n",
+        "  if (held === null) return stopped(answer([]));\n"),
     "a failed word file passed over in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "    if (!Array.isArray(part) || !part.every(isWordEntry)) return null;\n", "    if (!Array.isArray(part) || !part.every(isWordEntry)) continue;\n"),
     "a word file of another shape read in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "    if (!Array.isArray(part) || !part.every(isWordEntry)) return null;\n", "    if (!Array.isArray(part)) return null;\n"),
     "a manifest of another version read in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "manifest?.v === WORD_VERSION ? manifest.nodes : null", "(manifest?.nodes ?? null)"),
@@ -8525,17 +8554,22 @@ MUTATIONS = {
     "a manifest with no nodes read in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "  if (nodes === null || typeof nodes !== \"object\" || Array.isArray(nodes)) return false;\n", "  if (nodes === null || typeof nodes !== \"object\" || Array.isArray(nodes)) return true;\n"),
     "a damaged node read as a word nobody has in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, " || isNode(nodes[start]);\n", " || true;\n"),
     "a word every object inherits taken for a damaged node in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "!Object.prototype.hasOwnProperty.call(nodes, start)", "!(start in nodes)"),
-    "a key read twice named twice in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "Array.from(read) });\n  const load", "found.read.concat(Array.from(read)) });\n  const load"),
+    "a key read twice named twice in the script (q88 rules)": (
+        SEARCH_JS_FOR_LOOSER, "near: false, matched, read: Array.from(read),",
+        "near: false, matched, read: found.read.concat(Array.from(read)),"),
     "the search box without the looser step in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed)", "await wordsFor(get, query, today)"),
     "a looser file that fails said to be the network in the script (q88 rules)": (SEARCH_JS_FOR_LOOSER, "await looserFor(get, quietGet, query, today, !failed)", "await looserFor(get, get, query, today, !failed)"),
     # near matches (q88, Task 4): when a search has them, what holds a word, which files are read, the order; then
     # the same in the script, and the page's lines and English names
     "near matches for two parts (q88 near)": (SHOP_LOOSER, "NEAR_PARTS = 3 ", "NEAR_PARTS = 2 "),
     "no near match for three parts (q88 near)": (SHOP_LOOSER, "NEAR_PARTS = 3 ", "NEAR_PARTS = 4 "),
-    "near matches for a diet (q88 near)": (SHOP_LOOSER, " and takes_near(words):", ":"),
-    "near matches beside a list never read (q88 near)": (SHOP_LOOSER, " and today_read and", " and"),
-    "near matches after a start's first 50 (q88 near)": (SHOP_LOOSER, "if not matched and not first_only and", "if not matched and"),
-    "near matches in place of the rules' own (q88 near)": (SHOP_LOOSER, "if not matched and not first_only", "if not first_only"),
+    "near matches for a diet (q88 near)": (SHOP_LOOSER, ">= NEAR_PARTS and takes_near(words) ", ">= NEAR_PARTS "),
+    "near matches beside a list never read (q88 near)": (
+        SHOP_LOOSER, "    if not nothing or not today_read:\n", "    if not nothing:\n"),
+    "near matches after a start's first 50 (q88 near)": (
+        SHOP_LOOSER, "given.shown or given.flagged or things", "given.shown or things"),
+    "near matches in place of the rules' own (q88 near)": (
+        SHOP_LOOSER, "given.shown or given.flagged or things", "given.flagged or things"),
     "a near word that is only a start looked up (q88 near)": (SHOP_LOOSER, "_nodes(manifest, part, whole=True)", "_nodes(manifest, part)"),
     "the rules' words asked for whole (q88 near)": (SHOP_LOOSER, "node = None if whole and any(", "node = None if any("),
     "a near form judged by its best word (q88 near)": (SHOP_LOOSER, "        node = None if whole and any(_starts_only(manifest, word) for word in form) else pick(manifest, form)\n        if node:\n", "        node = pick(manifest, form)\n        if node and not (whole and node.kind == \"start\"):\n"),
@@ -8556,17 +8590,21 @@ MUTATIONS = {
     "a near group in name order (q88 near)": (SHOP_LOOSER, "_order_key(\" \".join(by), by, item, toks, _asked(by, english))\n", "(item[4], item[0])\n"),
     "eleven near matches (q88 near)": (SHOP_LOOSER, "NEAR = 10 ", "NEAR = 11 "),
     "nine near matches (q88 near)": (SHOP_LOOSER, "NEAR = 10 ", "NEAR = 9 "),
-    "the words a near match holds left out (q88 near)": (SHOP_LOOSER, "{item[0]: by for item, by in near}", "{}"),
+    "the words a near match holds left out (q88 near)": (SHOP_LOOSER, "{item[0]: by for item, by in close}", "{}"),
     "the words a near match holds out of order (q88 near)": (SHOP_LOOSER, "for form in forms if form for word", "for form in forms[::-1] if form for word"),
-    "near matches not called near (q88 near)": (SHOP_LOOSER, "in near}, bool(near))", "in near}, False)"),
-    "an empty list called near (q88 near)": (SHOP_LOOSER, "in near}, bool(near))", "in near}, True)"),
-    "near matches flagged (q88 near)": (SHOP_LOOSER, "for item, _ in near], False,", "for item, _ in near], True,"),
+    "near matches not called near (q88 near)": (
+        SHOP_LOOSER, "in close], False, bool(close),", "in close], False, False,"),
+    "an empty list called near (q88 near)": (SHOP_LOOSER, "in close], False, bool(close),", "in close], False, True,"),
+    "near matches flagged (q88 near)": (SHOP_LOOSER, "in close], False, bool(close),", "in close], True, bool(close),"),
     "near matches for two parts in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR_PARTS = 3;", "NEAR_PARTS = 2;"),
     "no near match for three parts in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR_PARTS = 3;", "NEAR_PARTS = 4;"),
-    "near matches for a diet in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, ' &&\n      takesNear(typed)) {', ') {'),
-    "near matches beside a list never read in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, " && todayRead &&", " &&"),
-    "near matches after a start's first 50 in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "matched.size === 0 && !firstOnly &&", "matched.size === 0 &&"),
-    "near matches in place of the rules' own in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "if (matched.size === 0 && !firstOnly", "if (!firstOnly"),
+    "near matches for a diet in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, " && takesNear(typed);", ";"),
+    "near matches beside a list never read in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "  if (!nothing || !todayRead) return found;\n", "  if (!nothing) return found;\n"),
+    "near matches after a start's first 50 in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, " && !given.flagged && ", " && "),
+    "near matches in place of the rules' own in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "nothing: given.shown.length === 0 && ", "nothing: "),
     "a near word that is only a start looked up in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "nodesOf(manifest, part, true)", "nodesOf(manifest, part)"),
     "the rules' words asked for whole in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "const node = whole && form.some(", "const node = form.some("),
     "a near form judged by its best word in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "    const node = whole && form.some((word) => startsOnly(manifest, word)) ? null : pickNode(manifest, form);\n    if (node !== null)", "    const node = pickNode(manifest, form);\n    if (node !== null && !(whole && node.kind === \"start\"))"),
@@ -8587,11 +8625,15 @@ MUTATIONS = {
     "a near group in name order in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "inOrder(groups[place])", "groups[place].map(([, entry]) => entry)"),
     "eleven near matches in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR = 10;", "NEAR = 11;"),
     "nine near matches in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "NEAR = 10;", "NEAR = 9;"),
-    "the words a near match holds left out in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "Object.fromEntries(near.map(([[code], words]) => [code, words]))", "{}"),
+    "the words a near match holds left out in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "Object.fromEntries(close.map(([[code], words]) => [code, words]))", "{}"),
     "the words a near match holds out of order in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "forms.flatMap((form) => form || [])", "forms.slice().reverse().flatMap((form) => form || [])"),
-    "near matches not called near in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, ", near.length > 0);", ", false);"),
-    "an empty list called near in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, ", near.length > 0);", ", true);"),
-    "near matches flagged in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, "near.map(([entry]) => entry), false,", "near.map(([entry]) => entry), true,"),
+    "near matches not called near in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "near: close.length > 0,", "near: false,"),
+    "an empty list called near in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "near: close.length > 0,", "near: true,"),
+    "near matches flagged in the script (q88 near)": (
+        SEARCH_JS_FOR_LOOSER, "flagged: false, near: close", "flagged: true, near: close"),
     "no line above near matches (q88 page)": (SEARCH_JS_FOR_LOOSER, "(found.near ? \"<p>\" + NEAR_LINE + \"</p>\" : \"\") + list", "list"),
     "the near line above every list (q88 page)": (SEARCH_JS_FOR_LOOSER, "found.near ?", "true ?"),
     "the near line under the list (q88 page)": (SEARCH_JS_FOR_LOOSER, "(found.near ? \"<p>\" + NEAR_LINE + \"</p>\" : \"\") + list", "list + (found.near ? \"<p>\" + NEAR_LINE + \"</p>\" : \"\")"),
@@ -8627,13 +8669,21 @@ MUTATIONS = {
     "three letters of a diet's word enough in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, '(lengthOf(run) >= START_FROM &&', '(lengthOf(run) >= 3 &&'),
     "four letters of a diet's word too few in the script (q88 near)": (SEARCH_JS_FOR_LOOSER, '(lengthOf(run) >= START_FROM &&', '(lengthOf(run) > START_FROM &&'),
     # a file that fails on a "without" search (q88, Task 4b): today's list judged by the names it shows, nothing added
-    "a failed manifest leaving a \"without\" list unjudged (q88 failure)": (SHOP_LOOSER, "    if manifest is None:\n        return failed()\n", "    if manifest is None:\n        return answer()\n"),
-    "a failed word file leaving a \"without\" list unjudged (q88 failure)": (SHOP_LOOSER, "    if held is None:\n        return failed()\n", "    if held is None:\n        return answer()\n"),
+    'a failed manifest leaving a "without" list unjudged (q88 failure)': (
+        SHOP_LOOSER, "    if manifest is None:\n        return failed(),",
+        "    if manifest is None:\n        return answer(),"),
+    'a failed word file leaving a "without" list unjudged (q88 failure)': (
+        SHOP_LOOSER, "    if held is None:\n        return failed(),",
+        "    if held is None:\n        return answer(),"),
     "a product added on a failure (q88 failure)": (SHOP_LOOSER, "for item in items):\n                return None\n", "for item in items):\n                return held\n"),
     "an ordinary search judged on a failure (q88 failure)": (SHOP_LOOSER, "return answer(judged({}), False) if things else answer()", "return answer(judged({}), False)"),
     "a list judged on a failure left flagged (q88 failure)": (SHOP_LOOSER, "answer(judged({}), False) if", "answer(judged({})) if"),
-    "a failed manifest leaving a \"without\" list unjudged in the script (q88 failure)": (SEARCH_JS_FOR_LOOSER, "  if (!canWalk(manifest, filed)) return failed();\n", "  if (!canWalk(manifest, filed)) return answer();\n"),
-    "a failed word file leaving a \"without\" list unjudged in the script (q88 failure)": (SEARCH_JS_FOR_LOOSER, "  if (held === null) return failed();\n", "  if (held === null) return answer();\n"),
+    'a failed manifest leaving a "without" list unjudged in the script (q88 failure)': (
+        SEARCH_JS_FOR_LOOSER, "  if (!canWalk(manifest, filed)) return stopped(failed());\n",
+        "  if (!canWalk(manifest, filed)) return stopped(answer());\n"),
+    'a failed word file leaving a "without" list unjudged in the script (q88 failure)': (
+        SEARCH_JS_FOR_LOOSER, "  if (held === null) return stopped(failed());\n",
+        "  if (held === null) return stopped(answer());\n"),
     "a product added on a failure in the script (q88 failure)": (SEARCH_JS_FOR_LOOSER, "    if (!Array.isArray(part) || !part.every(isWordEntry)) return null;\n", "    if (!Array.isArray(part) || !part.every(isWordEntry)) return held;\n"),
     "an ordinary search judged on a failure in the script (q88 failure)": (SEARCH_JS_FOR_LOOSER, "(things.length > 0 ? answer(judged(new Map()), false) : answer())", "answer(judged(new Map()), false)"),
     "a list judged on a failure left flagged in the script (q88 failure)": (SEARCH_JS_FOR_LOOSER, "answer(judged(new Map()), false) :", "answer(judged(new Map())) :"),
@@ -8712,8 +8762,12 @@ MUTATIONS = {
     '"and" bringing no "without" to salt in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '"unsalted"],\n      "carried": true', '"unsalted"]'),
     '"and" bringing no "without" to sugar (q88 wave)': (SHOP_LOOSER, '"unsweetened"], "carried": True}', '"unsweetened"]}'),
     '"and" bringing no "without" to sugar in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '"unsweetened"\n      ],\n      "carried": true', '"unsweetened"\n      ]'),
-    'a start\'s first 50 leaving a "without" list unjudged (q88 wave)': (SHOP_LOOSER, '    if first_only and things:\n        return failed()\n', '    if first_only and things:\n        return answer()\n'),
-    'a start\'s first 50 leaving a "without" list unjudged in the script (q88 wave)': (SEARCH_JS_FOR_LOOSER, '  if (firstOnly && things.length > 0) return failed();\n', '  if (firstOnly && things.length > 0) return answer();\n'),
+    "a start's first 50 leaving a \"without\" list unjudged (q88 wave)": (
+        SHOP_LOOSER, "    if first_only and things:\n        return last(failed())\n",
+        "    if first_only and things:\n        return last(answer())\n"),
+    "a start's first 50 leaving a \"without\" list unjudged in the script (q88 wave)": (
+        SEARCH_JS_FOR_LOOSER, "  if (firstOnly && things.length > 0) return last(failed());\n",
+        "  if (firstOnly && things.length > 0) return last(answer());\n"),
     "a short form of two letters read at a name's end (q88 wave)": (SHOP_LOOSER, 'LAST_ENOUGH = 3 ', 'LAST_ENOUGH = 2 '),
     "a short form of two letters read at a name's end in the script (q88 wave)": (SEARCH_JS_FOR_LOOSER, 'LAST_ENOUGH = 3;', 'LAST_ENOUGH = 2;'),
     "a short form of three letters unread at a name's end (q88 wave)": (SHOP_LOOSER, 'LAST_ENOUGH = 3 ', 'LAST_ENOUGH = 4 '),
@@ -9223,14 +9277,26 @@ MUTATIONS = {
     'a second "without" half typed after a glued mark shown a list in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '.some((word) => word.startsWith(end[0]))) {', '.some((word) => word.startsWith(words[words.length - 1]))) {'),
     'almonds before a comma and "gluten free" let through (q102 words)': (SHOP_LOOSER, 'AVOIDED if wanted else LISTED)', '() if wanted else LISTED)'),
     'almonds before a comma and "gluten free" let through in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'wanted ? AVOIDED : LISTED', 'wanted ? [] : LISTED'),
-    'a "without" search of one letter left unjudged (q102 words)': (SHOP_LOOSER, '        return answer() if WITHOUT.isdisjoint(words) else failed()\n', '        return answer()\n'),
-    'a "without" search of one letter left unjudged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', '  if (!hasWordOfTwo(filed)) return answer();\n'),
-    'a brand of one letter and "free" judged (q102 words)': (SHOP_LOOSER, '        return answer() if WITHOUT.isdisjoint(words) else failed()\n', '        return failed()\n'),
-    'a brand of one letter and "free" judged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"\n', '  if (!hasWordOfTwo(filed)) return failed();\n'),
-    'a "without" search of one letter and a size left unjudged (q102 words)': (SHOP_LOOSER, '    if picked is None:\n        return failed()\n', '    if picked is None:\n        return answer()\n'),
-    'a "without" search of one letter and a size left unjudged in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '  if (picked === null) return failed();\n', '  if (picked === null) return answer();\n'),
-    'a "without" search given near matches (q102 words)': (SHOP_LOOSER, 'not first_only and not things and today_read', 'not first_only and today_read'),
-    'a "without" search given near matches in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, '!firstOnly && things.length === 0 && todayRead', '!firstOnly && todayRead'),
+    'a "without" search of one letter left unjudged (q102 words)': (
+        SHOP_LOOSER, "last(answer() if WITHOUT.isdisjoint(words) else failed())", "last(answer())"),
+    'a "without" search of one letter left unjudged in the script (q102 words)': (
+        SEARCH_JS_FOR_LOOSER, "last(typed.some((word) => WITHOUT.includes(word)) ? failed() : answer())",
+        "last(answer())"),
+    'a brand of one letter and "free" judged (q102 words)': (
+        SHOP_LOOSER, "last(answer() if WITHOUT.isdisjoint(words) else failed())", "last(failed())"),
+    'a brand of one letter and "free" judged in the script (q102 words)': (
+        SEARCH_JS_FOR_LOOSER, "last(typed.some((word) => WITHOUT.includes(word)) ? failed() : answer())",
+        "last(failed())"),
+    'a "without" search of one letter and a size left unjudged (q102 words)': (
+        SHOP_LOOSER, "# no part has a file to read\n        return last(failed())\n",
+        "# no part has a file to read\n        return last(answer())\n"),
+    'a "without" search of one letter and a size left unjudged in the script (q102 words)': (
+        SEARCH_JS_FOR_LOOSER, "  if (picked === null) return last(failed());",
+        "  if (picked === null) return last(answer());"),
+    'a "without" search given near matches (q102 words)': (
+        SHOP_LOOSER, "given.flagged or things), near", "given.flagged), near"),
+    'a "without" search given near matches in the script (q102 words)': (
+        SEARCH_JS_FOR_LOOSER, " && things.length === 0, near });", ", near });"),
     '"there is no" unread (q102 words)': (SHOP_LOOSER, 'WITHOUT = BEFORE | frozenset(WORDS["there_is_no"])', 'WITHOUT = BEFORE'),
     '"there is no" unread in the script (q102 words)': (SEARCH_JS_FOR_LOOSER, 'const WITHOUT = BEFORE.concat(LOOSER.there_is_no);', 'const WITHOUT = BEFORE;'),
     '"there is no" with a vav in front unread (q102 words)': (SHOP_LOOSER, '"there_is_no": ["אינ", "ואינ"]', '"there_is_no": ["אינ"]'),
@@ -9547,6 +9613,224 @@ MUTATIONS = {
     "a count of zero passes (q69 lists)": (SHOP_CHECK, "type(count) is int and count >= 1", "type(count) is int and count >= 0"),
     "true passes as a count (q69 lists)": (
         SHOP_CHECK, "type(count) is int and count >= 1", "isinstance(count, int) and count >= 1"),
+    "a file that is no JSON passes (q69 lists)": (
+        SHOP_CHECK, "    except ValueError:                       # not JSON, or not UTF-8\n        return False\n",
+        "    except ValueError:                       # not JSON, or not UTF-8\n        return True\n"),
+    # One letter off (q69: docs/typo-search-plan.md, Task 2), each in Python and in the script
+    "a size's unit respelt (q69 step)": (SHOP_LOOSER_FOR_TYPOS, " and word not in UNIT]", "]"),
+    "a size's unit respelt in the script (q69 step)": (SEARCH_JS_FOR_TYPOS, " && unitOf(word) === undefined);", ");"),
+    "a search of sizes alone respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        return answer(), False, None\n", "        return last(answer())\n"),
+    "a search of sizes alone respelt in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "return stopped(answer());", "return last(answer());"),
+    "a close spelling though the manifest failed (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if manifest is None:\n        return failed(), False, None\n",
+        "    if manifest is None:\n        return last(failed())\n"),
+    "a close spelling though the manifest failed in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (!canWalk(manifest, filed)) return stopped(failed());\n",
+        "  if (!canWalk(manifest, filed)) return last(failed());\n"),
+    "the next spelling tried after today's list of one failed (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        if today is None:\n            return None\n",
+        "        if today is None:\n            continue\n"),
+    "the next spelling tried after today's list of one failed in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "      today = await todayOf(text);\n    } catch (error) {\n      return null;\n",
+        "      today = await todayOf(text);\n    } catch (error) {\n      continue;\n"),
+    "a word of three letters respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "len(word) >= SPELL_FROM and", "len(word) >= 3 and"),
+    "a word of three letters respelt in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "const SPELL_FROM = 4; ", "const SPELL_FROM = 3; "),
+    "a word with a digit respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "SPELL_FROM and word.isalpha() and", "SPELL_FROM and word.isalnum() and"),
+    "a word with a digit respelt in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "/^\\p{L}+$/u.test(word)", "/^[\\p{L}\\p{N}]+$/u.test(word)"),
+    "two unknown words respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if len(unknown) != 1:\n", "    unknown = unknown[:1]\n    if not unknown:\n"),
+    "two unknown words respelt in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (unknown.length !== 1) return null;\n",
+        "  if (unknown.length === 0) return null;\n"),
+    "a word typed twice counted once (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if len(unknown) != 1:\n",
+        "    unknown = list(dict.fromkeys(unknown))\n    if len(unknown) != 1:\n"),
+    "a word typed twice counted once in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (unknown.length !== 1) return null;\n",
+        "  if (new Set(unknown).size !== 1) return null;\n"),
+    "a word that starts a rare word respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "any(known.startswith(word) for known in lists[spell_key(word[0])])",
+        "word in lists[spell_key(word[0])]"),
+    "a word that starts a rare word respelt in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, ".some((known) => known.startsWith(word)));\n  if (unknown",
+        ".includes(word));\n  if (unknown"),
+    "one wrong letter forgiven in a word of four (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= WRONG_FROM\n",
+        "        return len(typed) >= WRONG_FROM - 1\n"),
+    "one wrong letter forgiven in a word of four in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "return a.length >= WRONG_FROM;", "return a.length >= WRONG_FROM - 1;"),
+    "one wrong letter never forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= WRONG_FROM\n", "        return False\n"),
+    "one wrong letter never forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "return a.length >= WRONG_FROM;", "return false;"),
+    "a missing letter not forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if len(long) - len(short) == 1:\n", "    if len(typed) - len(word) == 1:\n"),
+    "a missing letter not forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (long.length - short.length === 1) {\n", "  if (a.length - b.length === 1) {\n"),
+    "an extra letter not forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if len(long) - len(short) == 1:\n", "    if len(word) - len(typed) == 1:\n"),
+    "an extra letter not forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (long.length - short.length === 1) {\n", "  if (b.length - a.length === 1) {\n"),
+    "swapped neighbours not forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    return len(differ) == 2 and differ[1]", "    return False and differ[1]"),
+    "swapped neighbours not forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  return differ.length === 2 && differ[1]", "  return false && differ[1]"),
+    "a swap of letters that are not neighbours forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "len(differ) == 2 and differ[1] == differ[0] + 1 and", "len(differ) == 2 and"),
+    "a swap of letters that are not neighbours forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "differ.length === 2 && differ[1] === differ[0] + 1 &&", "differ.length === 2 &&"),
+    "two wrong letters forgiven (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if len(differ) == 1:\n", "    if len(differ) in (1, 2):\n"),
+    "two wrong letters forgiven in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (differ.length === 1) return",
+        "  if (differ.length === 1 || differ.length === 2) return"),
+    "the rarest spelling first (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "key=lambda known: (-listed[known], known))",
+        "key=lambda known: (listed[known], known))"),
+    "the rarest spelling first in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "listed[b] - listed[a] ||", "listed[a] - listed[b] ||"),
+    "a tie in the file's order (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "key=lambda known: (-listed[known], known))", "key=lambda known: -listed[known])"),
+    "a tie in the file's order in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "listed[b] - listed[a] || textOrder(a, b)", "listed[b] - listed[a]"),
+    "a fourth spelling tried (q69 step)": (SHOP_LOOSER_FOR_TYPOS, "SPELL_TRIES = 3 ", "SPELL_TRIES = 4 "),
+    "a fourth spelling tried in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "const SPELL_TRIES = 3;", "const SPELL_TRIES = 4;"),
+    "only two tried (q69 step)": (SHOP_LOOSER_FOR_TYPOS, "SPELL_TRIES = 3 ", "SPELL_TRIES = 2 "),
+    "only two tried in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "const SPELL_TRIES = 3;", "const SPELL_TRIES = 2;"),
+    "the first spelling's empty list ends the step (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        if found.shown:\n            return replace(",
+        "        if not found.shown:\n            return None\n        else:\n            return replace("),
+    "the first spelling's empty list ends the step in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "    if (found.shown.length > 0) return { ...found, read",
+        "    if (found.shown.length === 0) return null;\n    return { ...found, read"),
+    "the close spelling searched alone, the other words dropped (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, '        text = " ".join(respelt)\n', "        text = known\n"),
+    "the close spelling searched alone, the other words dropped in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, '    const text = respelt.join(" ");\n', "    const text = known;\n"),
+    "a flagged search respelt (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "given.shown or given.flagged or things", "given.shown or things"),
+    "a flagged search respelt in the script (q69 step)": (SEARCH_JS_FOR_TYPOS, " && !given.flagged && ", " && "),
+    "the lists read on after one could not be (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        if not _is_spellings(lists[key]):\n            return None\n",
+        "        if not _is_spellings(lists[key]):\n            lists[key] = {}\n"),
+    "the lists read on after one could not be in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "    if (!isSpellings(lists.get(key))) return null;\n",
+        "    if (!isSpellings(lists.get(key))) lists.set(key, {});\n"),
+    "a list of another shape read (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    return isinstance(value, dict) and all(type(count) is int and count >= 1 for count in value.values())\n",
+        "    return isinstance(value, dict)\n"),
+    "a list of another shape read in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, " && !Array.isArray(value) &&\n    Object.values(value).every((count) => Number.isInteger(count) && count >= 1);",
+        ";"),
+    "today's list of the search as read not asked for (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        today = todays(text)\n", "        today = []\n"),
+    "today's list of the search as read not asked for in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "      today = await todayOf(text);\n", "      today = [];\n"),
+    "near matches before a close spelling (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if todays is not None:\n", "    if todays is not None and near is None:\n"),
+    "near matches before a close spelling in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (todayOf !== undefined) {\n", "  if (todayOf !== undefined && near === null) {\n"),
+    "a close spelling though today's files failed (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if not nothing or not today_read:\n",
+        "    if not nothing or not today_read and todays is None:\n"),
+    "a close spelling though today's files failed in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (!nothing || !todayRead) return found;\n",
+        "  if (!nothing || (!todayRead && todayOf === undefined)) return found;\n"),
+    "a close spelling after a file of the rules failed (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if held is None:\n        return failed(), False, None\n",
+        "    if held is None:\n        return last(failed())\n"),
+    "a close spelling after a file of the rules failed in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  if (held === null) return stopped(failed());\n",
+        "  if (held === null) return last(failed());\n"),
+    "the search as read given near matches of its own (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        found, _, _ = _rules(read, text, today, keys)\n",
+        "        found = search(read, text, today)\n"),
+    "the search as read given near matches of its own in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "    const { found } = await rulesFor(quietGet, quietGet, text, today, read);\n",
+        "    const found = await looserFor(quietGet, quietGet, text, today, true);\n"),
+    "the search respelt before it is normalised (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, '_respelt(read, normalize(query).split(" "), todays, keys)',
+        '_respelt(read, query.split(" "), todays, keys)'),
+    "the search respelt before it is normalised in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, 'respeltFor(quietGet, normalize(query).split(" "), todayOf, read)',
+        'respeltFor(quietGet, query.split(" "), todayOf, read)'),
+    "the answer of a close spelling not marked as one (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "read=list(dict.fromkeys(keys)), respelt=text)", "read=list(dict.fromkeys(keys)))"),
+    "the answer of a close spelling not marked as one in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "read: Array.from(read), respelt: text };", "read: Array.from(read) };"),
+    "close spellings of another first letter (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    [word], listed = unknown, lists[spell_key(unknown[0][0])]\n",
+        "    [word], listed = unknown, {known: count for held in lists.values() for known, count in held.items()}\n"),
+    "close spellings of another first letter in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "  const listed = lists.get(spellKey(word));\n  const close = listedWith(word).filter(",
+        "  const listed = Object.assign({}, ...lists.values());\n  const close = Object.keys(listed).filter("),
+    "a close spelling's list not flagged (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "            return replace(found, read=",
+        "            return replace(found, flagged=False, read="),
+    "a close spelling's list not flagged in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "return { ...found, read: Array.from(read), respelt: text };",
+        "return { ...found, flagged: false, read: Array.from(read), respelt: text };"),
+    "a count of zero read (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    return isinstance(value, dict) and all(type(count) is int and count >= 1 for",
+        "    return isinstance(value, dict) and all(type(count) is int and count >= 0 for"),
+    "a count of zero read in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "Number.isInteger(count) && count >= 1", "Number.isInteger(count) && count >= 0"),
+    "true read as a count (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "all(type(count) is int and count >= 1 for",
+        "all(isinstance(count, int) and count >= 1 for"),
+    "an array read as a letter's words in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, " && !Array.isArray(value) &&\n    Object.values(value)", " &&\n    Object.values(value)"),
+    "the keys of a step that found nothing left out (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "        return replace(found, read=list(dict.fromkeys(keys)))\n",
+        "        return found\n"),
+    "the keys of a step that found nothing left out in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "return { ...found, read: Array.from(read) };", "return found;"),
+    "letters counted in UTF-16 units in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "[Array.from(typed), Array.from(word)]", '[typed.split(""), word.split("")]'),
+    "a listed word looked up by name in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "!listedWith(word).some((known) => known.startsWith(word))",
+        "lists.get(spellKey(word))[word] === undefined && !listedWith(word).some((known) => known.startsWith(word))"),
+    '"with" taken for a half-typed without (q69 avoid)': (
+        SHOP_LOOSER_FOR_TYPOS, ' and word != "with" and any(', " and any("),
+    '"with" taken for a half-typed without in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, ' && word !== "with" && WITHOUT.concat', " && WITHOUT.concat"),
+    "one letter taken for a half-typed without (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, '    return len(word) >= 2 and word != "with"',
+        '    return len(word) >= 1 and word != "with"'),
+    "one letter taken for a half-typed without in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, '  return lengthOf(word) >= 2 && word !== "with"',
+        '  return lengthOf(word) >= 1 && word !== "with"'),
+    "the lists read for a search that names a thing to avoid (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if not takes_near(words) or any(", "    if any("),
+    "the lists read for a search that names a thing to avoid in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "  if (!takesNear(words) || words.some(isHalfWithout)) return null;\n",
+        "  if (words.some(isHalfWithout)) return null;\n"),
+    "a word read as a thing to avoid (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "        if not takes_near(respelt): ", "        if False: "),
+    "a word read as a thing to avoid in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "    if (!takesNear(respelt)) continue;   // never read as a thing to avoid\n", ""),
+    "a refused spelling replaced by a fourth (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "    for known in close[:SPELL_TRIES]:\n",
+        "    for known in [known for known in close if takes_near([known])][:SPELL_TRIES]:\n"),
+    "a refused spelling replaced by a fourth in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "  for (const known of close.slice(0, SPELL_TRIES)) {\n",
+        "  for (const known of close.filter((known) => takesNear([known])).slice(0, SPELL_TRIES)) {\n"),
+    "a half-typed without respelt (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, " or any(_half_without(word) for word in words):", ":"),
+    "a half-typed without respelt in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, " || words.some(isHalfWithout)) return null;", ") return null;"),
+    '"אין" half typed not known (q69 avoid)': (
+        SHOP_LOOSER_FOR_TYPOS, 'for whole in (*WITHOUT, "free"))', 'for whole in (*BEFORE, "free"))'),
+    '"אין" half typed not known in the script (q69 avoid)': (
+        SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free")', 'BEFORE.concat("free")'),
 }
 
 

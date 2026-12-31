@@ -98,7 +98,7 @@ count of parts would have a reader ask for that many files); a word file only wh
 list of strings but for a whole number `p` in its fourth place, with one name or more. Anything else reads as a file
 that cannot be had: `today` ranked, never an error, in Python and in the script alike. A letter's words are a JSON
 object of words, each with a whole number of one or more (`true` is none); the site check (`shopper.check`) refuses
-anything else.
+anything else, and a whole number written with a point besides, which the readers take here too.
 """
 import json
 import re

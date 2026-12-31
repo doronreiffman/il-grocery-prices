@@ -1,7 +1,8 @@
 """A looser search: what a search that finds nothing, or says "without", is cut into, which products may be said to be
 without a thing, and what the search then shows (docs/looser-search.md, "The design"; the looser-search plan's Tasks 2
-to 4). The Python twin of `static/search.js`'s `partsOf`, `fitsWithout`, `takesNear` and `looserFor`, which
-tests/test_looser_js.py holds to it.
+to 4), one misspelt word forgiven (docs/search-order-and-typos.md, change 2; the typo plan's Task 2). The Python twin of
+`static/search.js`'s `partsOf`, `fitsWithout`, `takesNear`, `oneOff` and `looserFor`, which tests/test_looser_js.py and
+tests/test_typos_js.py hold to it.
 
 The table. `WORDS` is every word the rules know, normalised (`shopper.search.normalize`: final letters plain, no quotes)
 and split into Hebrew ("he") and English ("en") where a rule asks which. The script holds the same JSON between two
@@ -90,11 +91,12 @@ someone, and "Nothing found" cannot, so the rule is wide. It is a search with on
 A run begins so (`_begins`) when it starts with the start or, from four characters, is itself the beginning of it
 ("vega", "hazel"): so near matches do not come and go while such a word is typed.
 
-The search (`search`). The word index's own lookup runs first (`shopper.wordindex.lookup`). Its answer stands, and
-nothing more is read, when it shows something and the search has no "without"; when it shows nothing and `adds` is
-False, so that nothing could be shown; when the search is sizes alone; and when no word of a part has the two characters
-the index files, unless the "without" stands before its thing ("ללא ג"): that search is answered as after a failure,
-below, while "g free" is a brand. Else the looser step reads more of the same files, the manifest first.
+The search (`search`, and `_rules` for all but what follows "Nothing found", below). The word index's own lookup runs
+first (`shopper.wordindex.lookup`). Its answer stands, and the looser step reads nothing, when it shows something and
+the search has no "without"; when it shows nothing and `adds` is False, so that nothing could be shown; when the search
+is sizes alone; and when no word of a part has the two characters the index files, unless the "without" stands before
+its thing ("ללא ג"): that search is answered as after a failure, below, while "g free" is a brand. Else the looser step
+reads more of the same files, the manifest first.
   - Which files. A form is looked up by its best word (`shopper.wordindex.pick`), and is out when no product has one of
     its words; a part with every form out is held by nobody. A part is read from the files of all its forms, each file
     once; its kind is the worst of theirs and its count the sum. The one part read is the best by kind, then count, then
@@ -116,9 +118,33 @@ still judged, each by the entry the lookup showed, and those that fit are the li
 a list a product that fits; it never leaves one that does not. So the one "without" list left unjudged is that of a
 brand of one letter ("g free").
 
-Near matches (`_near`). When the step above has nothing to show and is not flagged, today's own files were read, and the
-search has `NEAR_PARTS` parts or more and `takes_near` (a "without" search never does), the products that hold every
-part but one are shown, the first `NEAR` of them.
+Nothing found. The above has found nothing when it shows no product and is not flagged, every file the looser step asked
+for was read, and the search is not sizes alone and names nothing to be without. Only then, and only when today's own
+files were read, does a close spelling follow and, when that shows nothing, near matches.
+
+One letter off (`_respelt`). One misspelt word is forgiven, when `search` is given `todays`, today's own list for
+another text.
+  - The word. A typed word of `SPELL_FROM` letters or more, letters only, that is no unit of a size and starts no listed
+    word ("The words by first letter" in `shopper.wordindex`, which says what a letter is). The search must hold exactly
+    one; the same word typed twice is two. As misspelt words, the units would find chicken livers for "10 liters".
+  - Close spellings. The listed words of that word's own first letter that it is one letter off (`_one_off`): a letter
+    of the word missing, a letter extra, two neighbours swapped, or, when the typed word has `WRONG_FROM` letters or
+    more, one letter wrong.
+  - Tried. The commonest first, a tie to the earlier word by code point; the first `SPELL_TRIES`. Each takes the typed
+    word's place, and the search is run again whole: today's own list for that text, the lookup, the looser step; no
+    near matches of its own and no second close spelling. The first that shows a product is the answer, as that search
+    shows it, and `respelt` says what the search was read as.
+  - Never toward a thing to avoid. No list is read for a search that may not show near matches (`takes_near`), nor for
+    one with a word, "with" aside, that is the beginning, of two letters or more, of "free" or of a word of `WITHOUT`:
+    "rasin fre" may be on its way to "free", "אי שמנתת" to "אין". A search that names a thing to be without never comes
+    so far. And a spelling with which the search as read may not show near matches is refused, though it counts among
+    the three: "vegn burger" is not read as vegan.
+  - What is read. The list of each long word's first letter, in the words' order, each once, then what each close
+    spelling's search reads. A list that cannot be read, or is of another shape, ends the step with nothing shown by it,
+    and so does today's own list when its files cannot be read.
+
+Near matches (`_near`). When nothing is found, no close spelling shows a product, and the search has `NEAR_PARTS` parts
+or more and `takes_near`, the products that hold every part but one are shown, the first `NEAR` of them.
   - Here a word is held only as a whole token: as a start, "tub" would find Tuborg. So a word that ends on a part-typed
     start is held by nobody. One that ends on a leaf may be, too, which only the leaf's file tells.
   - Which files. A product that lacks one part holds at least one of any two, so those of the best two parts are read,
@@ -130,15 +156,15 @@ part but one are shown, the first `NEAR` of them.
 """
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import groupby
 
 from basket.units import plain
 from shopper.search import normalize
-from shopper.wordindex import (KINDS, MANIFEST, SHOWN, TOP, VERSION, Node, _asked, _is_entry, _is_node,
+from shopper.wordindex import (KINDS, MANIFEST, SHOWN, SPELL_FROM, TOP, VERSION, Node, _asked, _is_entry, _is_node,
                                _letter_or_digit, _load, _matches, _name_tokens, _order_key, in_english, lookup,
-                               node_key, pick)
+                               node_key, pick, spell_key)
 
 WORDS: dict = {
     "small": ["של", "עמ"],
@@ -232,6 +258,8 @@ LEFT_ENOUGH = 3                      # the letters of the thing a cut name needs
 LAST_ENOUGH = 3                      # the letters a short form needs to say it as a name's last run
 NEAR = 10                            # the near matches shown, at most
 NEAR_PARTS = 3                       # the parts a search needs to have any
+WRONG_FROM = 5                       # the letters a typed word needs for one wrong letter in it to be forgiven
+SPELL_TRIES = 3                      # the close spellings a search is run again with, at most
 AMOUNT = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)(.*)")           # and what is joined to it
 LATIN = re.compile(r"[a-z0-9-]+")
 ENGLISH = re.compile(r"[a-z]+")
@@ -586,29 +614,60 @@ class Answer:
     flagged: bool                        # a start's first 50 only, with more that may match
     near: bool                           # the list is near matches: each product lacks one part of the search
     matched: dict[str, tuple[str, ...]]  # barcode -> the words it matched on, for a product the looser step brought
-    read: list[str]                      # the lookup's keys, then the looser step's, each once
+    read: list[str]                      # every key read, in order, each once: the lookup's, then the looser step's
+    respelt: str = ""                    # the search it is of, a word in a close spelling, normalised; "": as typed
 
 
-def search(read: Callable[[str], bytes | None], query: str, today: list[list], today_read: bool = True) -> Answer:
+def search(read: Callable[[str], bytes | None], query: str, today: list[list], today_read: bool = True,
+           todays: Callable[[str], list[list] | None] | None = None) -> Answer:
     """The list a search shows, the looser step included (the module's docstring, "The search"). `read` gives a site
     key's bytes, or None when the file cannot be had. `today_read` is False when today's own files could not be read:
-    then there is no near match."""
+    then there is neither a close spelling nor a near match. `todays` gives the list today's search shows for another
+    text, or None when its files cannot be read; without it no close spelling is tried."""
+    keys: list[str] = []
+    found, nothing, near = _rules(read, query, today, keys)
+    if not nothing or not today_read:
+        return found
+    if todays is not None:
+        respelt = _respelt(read, normalize(query).split(" "), todays, keys)
+        if respelt is not None:
+            return respelt
+    if near is None:
+        return replace(found, read=list(dict.fromkeys(keys)))
+    close = _near(read, *near, keys)
+    return Answer([item for item, _ in close], False, bool(close), {item[0]: by for item, by in close},
+                  list(dict.fromkeys(keys)))
+
+
+def _rules(read: Callable[[str], bytes | None], query: str, today: list[list],
+           keys: list[str]) -> tuple[Answer, bool, tuple | None]:
+    """What the lookup and the looser step show for a search, near matches aside; whether that is nothing found, which
+    a close spelling or near matches may then follow (`last`, below); and what `_near` takes when the search may have
+    near matches: the manifest, the parts and whether the search is an English one. The keys read are added to
+    `keys`."""
     found = lookup(read, query, today)
     typed = normalize(query)
     words, english = typed.split(" "), in_english(typed)
-    parsed, keys = parse(words), list(found.read)
+    parsed = parse(words)
     parts = parsed.parts
     things = parsed.things
+    keys += found.read
 
-    def answer(shown: list[list] = found.shown, flagged: bool = found.flagged, matched: dict | None = None,
-               near: bool = False) -> Answer:
-        return Answer(shown, flagged, near, matched or {}, list(dict.fromkeys(keys)))
+    def answer(shown: list[list] = found.shown, flagged: bool = found.flagged, matched: dict | None = None) -> Answer:
+        return Answer(shown, flagged, False, matched or {}, list(dict.fromkeys(keys)))
+
+    def last(given: Answer, near: tuple | None = None) -> tuple[Answer, bool, tuple | None]:
+        """An answer no read failed on. It is nothing found when it has no product, is not flagged, and the search names
+        nothing to be without: a search that does gets neither a close spelling nor near matches."""
+        return given, not (given.shown or given.flagged or things), near
 
     filed = {word for part in parts for form in part.forms for word in form if len(word) >= 2}
-    if (found.shown and not things) or all(part.size for part in parts):
-        return answer()
+    if all(part.size for part in parts):                     # no word of it is misspelt
+        return answer(), False, None
+    if found.shown and not things:
+        return last(answer())
     if not found.shown and not parsed.adds:                  # nothing to judge, and nothing to add
-        return answer()
+        return last(answer())
 
     def judged(held: Mapping[str, list]) -> list[list]:
         """The lookup's products that fit, each by its entry in the files read, else by the one the lookup showed."""
@@ -619,20 +678,20 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         return answer(judged({}), False) if things else answer()
 
     if not filed:                                            # "ללא ג"; but "g free" is a brand, and stands
-        return answer() if WITHOUT.isdisjoint(words) else failed()
+        return last(answer() if WITHOUT.isdisjoint(words) else failed())
     manifest = _manifest(read, filed, keys)
     if manifest is None:
-        return failed()
+        return failed(), False, None
     nodes = [_nodes(manifest, part) for part in parts]
     picked = [] if None in nodes else min(filter(None, nodes), key=_cost, default=None)
-    if picked is None:
-        return failed()
+    if picked is None:                                       # no part has a file to read
+        return last(failed())
     first_only = any(node.kind == "start" and node.count > TOP for node in picked)
     if first_only and things:
-        return failed()
+        return last(failed())
     held = _entries(read, picked, keys)
     if held is None:
-        return failed()
+        return failed(), False, None
 
     toks = {code: _name_tokens(item) for code, item in held.items()}
     matched = {}
@@ -640,9 +699,6 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
         forms = [next((form for form in part.forms if _matches(form, toks[code])), None) for part in parts]
         if None not in forms and _fits(item, things):
             matched[code] = tuple(word for form in forms for word in form)
-    if not matched and not first_only and not things and today_read and len(parts) >= NEAR_PARTS and takes_near(words):
-        near = _near(read, manifest, parts, english, keys)
-        return answer([item for item, _ in near], False, {item[0]: by for item, by in near}, bool(near))
     kept = judged(held)
 
     def place(code: str) -> tuple:
@@ -651,8 +707,66 @@ def search(read: Callable[[str], bytes | None], query: str, today: list[list], t
 
     others = matched.keys() - {item[0] for item in found.shown} if parsed.adds else ()
     brought = sorted(others, key=place)[:SHOWN - len(kept)]
-    return answer(kept + [held[code] for code in brought], first_only and len(parts) > 1,
-                  {code: matched[code] for code in brought})
+    may_near = len(parts) >= NEAR_PARTS and takes_near(words)      # beside what `last` asks: nothing shown or flagged
+    return last(answer(kept + [held[code] for code in brought], first_only and len(parts) > 1,
+                       {code: matched[code] for code in brought}),
+                (manifest, parts, english) if may_near else None)
+
+
+def _one_off(typed: str, word: str) -> bool:
+    """Whether a typed word is one letter away from a word: a letter of it missing, a letter extra, two neighbours
+    swapped or, in a typed word of WRONG_FROM letters or more, one letter wrong."""
+    short, long = sorted((typed, word), key=len)
+    if len(long) - len(short) == 1:
+        return any(long[:at] + long[at + 1:] == short for at in range(len(long)))
+    differ = [at for at in range(len(typed)) if typed[at] != word[at]] if len(typed) == len(word) else []
+    if len(differ) == 1:
+        return len(typed) >= WRONG_FROM
+    return len(differ) == 2 and differ[1] == differ[0] + 1 and typed[differ[0]] == word[differ[1]] and (
+        typed[differ[1]] == word[differ[0]])
+
+
+def _half_without(word: str) -> bool:
+    """Whether a typed word is the beginning, two letters or more, of "free" or of a word of `WITHOUT`; "with" is a
+    word."""
+    return len(word) >= 2 and word != "with" and any(whole.startswith(word) for whole in (*WITHOUT, "free"))
+
+
+def _respelt(read: Callable[[str], bytes | None], words: Sequence[str], todays: Callable[[str], list[list] | None],
+             keys: list[str]) -> Answer | None:
+    """The list of the first close spelling that finds products (the module's docstring, "One letter off"), or None.
+    The keys read are added to `keys`."""
+    if not takes_near(words) or any(_half_without(word) for word in words):
+        return None
+    long = [word for word in words if len(word) >= SPELL_FROM and word.isalpha() and word not in UNIT]
+    lists = {}
+    for key in dict.fromkeys(spell_key(word[0]) for word in long):
+        lists[key] = _load(read, key, keys)
+        if not _is_spellings(lists[key]):
+            return None
+    unknown = [word for word in long if not any(known.startswith(word) for known in lists[spell_key(word[0])])]
+    if len(unknown) != 1:
+        return None
+    [word], listed = unknown, lists[spell_key(unknown[0][0])]
+    close = sorted((known for known in listed if _one_off(word, known)), key=lambda known: (-listed[known], known))
+    for known in close[:SPELL_TRIES]:
+        respelt = [known if typed == word else typed for typed in words]
+        if not takes_near(respelt):                          # never read as a thing to avoid
+            continue
+        text = " ".join(respelt)
+        today = todays(text)
+        if today is None:
+            return None
+        found, _, _ = _rules(read, text, today, keys)
+        if found.shown:
+            return replace(found, read=list(dict.fromkeys(keys)), respelt=text)
+    return None
+
+
+def _is_spellings(value) -> bool:
+    """A letter's words: an object of whole numbers of one or more (`true` is none), as "Shapes" in
+    `shopper.wordindex` has them."""
+    return isinstance(value, dict) and all(type(count) is int and count >= 1 for count in value.values())
 
 
 def _near(read: Callable[[str], bytes | None], manifest: Mapping, parts: Sequence[Part], english: bool,

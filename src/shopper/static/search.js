@@ -101,13 +101,24 @@
    table is the JSON between the two LOOSER
    markers below; a test reads it back. looserFor is what every search of a name shows: the word index's answer when it
    holds something and the search has no "without", else what the looser step makes of the word files of the search's
-   cheapest part, and when that is nothing, the near matches (nearOf), the products that hold every part but one. That
-   step's files are read quietly: one that fails never brings the failure message, and leaves the word index's answer,
-   of which a "without" search keeps the products whose names, as shown, say they are without the thing. So it does
-   when the index keeps only the first 50 of what its cheapest part is read from.
+   cheapest part (rulesFor, both), and when that is nothing found, the list of a close spelling (respeltFor, below) or
+   else the near matches (nearOf), the products that hold every part but one. The looser step's files, and every file
+   read after them, are read quietly: one that fails never brings the failure message. One of the looser step's that
+   fails leaves the word index's answer, of which a "without" search keeps the products whose names, as shown, say they
+   are without the thing. So it does when the index keeps only the first 50 of what its cheapest part is read from.
    The page says NEAR_LINE above near matches, and CAUTION last under any list of a "without" search. A product the
    looser step brought shows its English name when that holds every word the product matched on (looserFor's matched),
    any other when it holds every word typed.
+
+   One letter off (docs/search-order-and-typos.md, change 2; the rules are in shopper/looser.py's docstring, under that
+   name). A search that finds nothing, and names nothing to be without, may hold one misspelt word: of four letters or
+   more, letters only, no unit of a size, and the start of no word listed. search/w/spell/<hex>.json lists the words of
+   one first letter, each with the count of products that hold it. respeltFor reads the lists of the search's long words
+   and runs the search again with each close spelling in the word's place (oneOff: a word one letter away), the
+   commonest first and three at most: the first that shows a product is the answer, its respelt the search as read.
+   Never toward a thing to avoid: no list is read for a search that may not show near matches (takesNear) or has a
+   "without" half typed (isHalfWithout), and a spelling that would make it such a search is refused. looserFor tries
+   none unless it is given todayOf, today's own list for another text; the page gives none yet.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -116,7 +127,7 @@
    nothing offers the browse pages where the page links them, which the root does not (NOTHING_AT_ROOT). It exports
    normalize, pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and
    FAILED, the word index's tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor and firstWordKey, the looser
-   search's partsOf, fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when
+   search's partsOf, fitsWithout, takesNear, looserFor and oneOff, and the picker's NAMES, PICK_KEY and functions, when
    `module` exists, for tests/search_harness.js. */
 "use strict";
 
@@ -614,6 +625,9 @@ const LEFT_ENOUGH = 3;     // the letters of the thing a cut name needs to say i
 const LAST_ENOUGH = 3;     // the letters a short form needs to say it as a name's last run
 const NEAR = 10;           // the near matches shown, at most
 const NEAR_PARTS = 3;      // the parts a search needs to have any
+const SPELL_FROM = 4;      // the letters a typed word needs to be read as another: wordindex.py's SPELL_FROM
+const WRONG_FROM = 5;      // the letters a typed word needs for one wrong letter in it to be forgiven
+const SPELL_TRIES = 3;     // the close spellings a search is run again with, at most
 const FREE = "-free";
 const HALF_FREE = "fre";   // as a search's last word
 
@@ -987,38 +1001,51 @@ async function nearOf(load, manifest, parts, english) {
   return places.flatMap((place) => inOrder(groups[place])).slice(0, NEAR).map((entry) => [entry, matched.get(entry)]);
 }
 
-// wordsFor's answer, or what the looser step makes of it. wordsFor reads through get, the looser step through quietGet;
-// todayRead is false when today's own files could not be read: then there is no near match. A manifest wordsFor could
-// not read is asked for once more by the looser step, which makes up for a single failure.
-async function looserFor(get, quietGet, query, today, todayRead) {
+function quietly(quietGet, read) {   // gives a key's JSON, or null when it cannot be read; the key is added to read
+  return (key) => {
+    read.add(key);
+    return quietGet(key).catch(() => null);
+  };
+}
+
+// What the word index and the looser step show for a search, near matches aside (found); whether that is nothing found,
+// which a close spelling or near matches may then follow (nothing: last, below); and what nearOf takes when the search
+// may have near matches, else null (near). wordsFor reads through get, the looser step through quietGet, and the keys
+// read are added to read, a set. A manifest wordsFor could not read is asked for once more by the looser step, which
+// makes up for a single failure.
+async function rulesFor(get, quietGet, query, today, read) {
   const found = await wordsFor(get, query, today);
   const typed = normalize(query).split(" ");
   const english = inEnglish(normalize(query));   // of the search as typed, whatever words a product is ranked by
   const { parts, adds, things } = partsOf(typed);
-  const read = new Set(found.read);
-  const answer = (shown = found.shown, flagged = found.flagged, matched = {}, near = false) =>
-    ({ shown, flagged, near, matched, read: Array.from(read) });
-  const load = (key) => {   // the key's JSON, or null when it cannot be read
-    read.add(key);
-    return quietGet(key).catch(() => null);
-  };
+  for (const key of found.read) read.add(key);
+  const answer = (shown = found.shown, flagged = found.flagged, matched = {}) =>
+    ({ shown, flagged, near: false, matched, read: Array.from(read), respelt: "" });
+  // An answer no read failed on. It is nothing found when it has no product, is not flagged, and the search names
+  // nothing to be without: a search that does gets neither a close spelling nor near matches.
+  const last = (given, near = null) =>
+    ({ found: given, nothing: given.shown.length === 0 && !given.flagged && things.length === 0, near });
+  const stopped = (given) => ({ found: given, nothing: false, near: null });   // nothing may follow it
+  const load = quietly(quietGet, read);
   const filed = parts.flatMap(({ forms }) => forms.flat());
-  if (found.shown.length > 0 && things.length === 0) return answer();
-  if (found.shown.length === 0 && !adds) return answer();   // nothing to judge, and nothing to add
-  if (parts.every((part) => part.size)) return answer();
+  if (parts.every((part) => part.size)) return stopped(answer());   // no word of it is misspelt
+  if (found.shown.length > 0 && things.length === 0) return last(answer());
+  if (found.shown.length === 0 && !adds) return last(answer());   // nothing to judge, and nothing to add
   const fits = (entry) => things.every((thing) => fitsWithout(entry, thing));
   const judged = (held) => found.shown.map((entry) => held.get(entry[0]) || entry).filter(fits);
   // what is left when there is no file to read, or it cannot be had, or holds a start's first 50 and no more
   const failed = () => (things.length > 0 ? answer(judged(new Map()), false) : answer());
-  if (!hasWordOfTwo(filed)) return typed.some((word) => WITHOUT.includes(word)) ? failed() : answer();   // "g free"
+  if (!hasWordOfTwo(filed)) {   // "g free" is a brand, and stands
+    return last(typed.some((word) => WITHOUT.includes(word)) ? failed() : answer());
+  }
   const manifest = await load(WORD_MANIFEST);
-  if (!canWalk(manifest, filed)) return failed();
+  if (!canWalk(manifest, filed)) return stopped(failed());
   const picked = cheapest(parts.map((part) => nodesOf(manifest, part)));
-  if (picked === null) return failed();
+  if (picked === null) return last(failed());   // no part has a file to read
   const firstOnly = picked.some(({ kind, count }) => kind === "start" && count > WORD_TOP);
-  if (firstOnly && things.length > 0) return failed();
+  if (firstOnly && things.length > 0) return last(failed());
   const held = await entriesOf(load, picked);
-  if (held === null) return failed();
+  if (held === null) return stopped(failed());
 
   const kept = judged(held);
   const listed = new Set(found.shown.map((entry) => entry[0]));
@@ -1031,15 +1058,92 @@ async function looserFor(get, quietGet, query, today, todayRead) {
     matched.set(entry[0], words);
     others.push([stepIn(words.join(" "), words, entry, askedOf(words, english)), entry]);
   }
-  if (matched.size === 0 && !firstOnly && things.length === 0 && todayRead && parts.length >= NEAR_PARTS &&
-      takesNear(typed)) {
-    const near = await nearOf(load, manifest, parts, english);
-    return answer(near.map(([entry]) => entry), false,
-      Object.fromEntries(near.map(([[code], words]) => [code, words])), near.length > 0);
-  }
   const brought = inOrder(others).slice(0, MAX_SHOWN - kept.length);
-  return answer(kept.concat(brought), firstOnly && parts.length > 1,
-    Object.fromEntries(brought.map(([code]) => [code, matched.get(code)])));
+  const mayNear = parts.length >= NEAR_PARTS && takesNear(typed);   // beside what last asks: nothing shown or flagged
+  return last(answer(kept.concat(brought), firstOnly && parts.length > 1,
+    Object.fromEntries(brought.map(([code]) => [code, matched.get(code)]))),
+  mayNear ? { manifest, parts, english } : null);
+}
+
+function spellKey(word) {   // the file of the words that start with a word's first letter: wordindex.py's spell_key
+  return "search/w/spell/" + hex(word) + ".json";
+}
+
+function isSpellings(value) {   // a letter's words: an object of whole numbers of one or more
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    Object.values(value).every((count) => Number.isInteger(count) && count >= 1);
+}
+
+// Whether a typed word is one letter away from a word: a letter of it missing, a letter extra, two neighbours swapped
+// or, in a typed word of WRONG_FROM letters or more, one letter wrong. A letter is a code point, as Python counts.
+function oneOff(typed, word) {
+  const [a, b] = [Array.from(typed), Array.from(word)];
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (long.length - short.length === 1) {
+    return long.some((_, at) => long.slice(0, at).concat(long.slice(at + 1)).join("") === short.join(""));
+  }
+  if (a.length !== b.length) return false;
+  const differ = a.flatMap((letter, at) => (letter === b[at] ? [] : [at]));
+  if (differ.length === 1) return a.length >= WRONG_FROM;
+  return differ.length === 2 && differ[1] === differ[0] + 1 && a[differ[0]] === b[differ[1]] &&
+    a[differ[1]] === b[differ[0]];
+}
+
+function isHalfWithout(word) {   // but for "with", the beginning, two letters or more, of "free" or a word of WITHOUT
+  return lengthOf(word) >= 2 && word !== "with" && WITHOUT.concat("free").some((whole) => whole.startsWith(word));
+}
+
+// The list of the first close spelling that finds products, or null. words: the search's, normalised; todayOf: today's
+// own list for another text, which rejects when its files cannot be read. The keys read are added to read.
+async function respeltFor(quietGet, words, todayOf, read) {
+  if (!takesNear(words) || words.some(isHalfWithout)) return null;
+  const long = words.filter((word) =>
+    lengthOf(word) >= SPELL_FROM && /^\p{L}+$/u.test(word) && unitOf(word) === undefined);
+  const load = quietly(quietGet, read);
+  const lists = new Map();
+  for (const key of new Set(long.map(spellKey))) {
+    lists.set(key, await load(key));
+    if (!isSpellings(lists.get(key))) return null;
+  }
+  // a list's words are its own keys, never looked up by name: every object has a "constructor"
+  const listedWith = (word) => Object.keys(lists.get(spellKey(word)));
+  const unknown = long.filter((word) => !listedWith(word).some((known) => known.startsWith(word)));
+  if (unknown.length !== 1) return null;
+  const [word] = unknown;
+  const listed = lists.get(spellKey(word));
+  const close = listedWith(word).filter((known) => oneOff(word, known))
+    .sort((a, b) => listed[b] - listed[a] || textOrder(a, b));
+  for (const known of close.slice(0, SPELL_TRIES)) {
+    const respelt = words.map((typed) => (typed === word ? known : typed));
+    if (!takesNear(respelt)) continue;   // never read as a thing to avoid
+    const text = respelt.join(" ");
+    let today;
+    try {
+      today = await todayOf(text);
+    } catch (error) {
+      return null;
+    }
+    const { found } = await rulesFor(quietGet, quietGet, text, today, read);
+    if (found.shown.length > 0) return { ...found, read: Array.from(read), respelt: text };
+  }
+  return null;
+}
+
+// What a search of a name shows: rulesFor's answer or, when that is nothing found, the list of a close spelling
+// (respeltFor), else the near matches (nearOf). todayRead is false when today's own files could not be read: then there
+// is neither. todayOf gives today's own list for another text; without it no close spelling is tried.
+async function looserFor(get, quietGet, query, today, todayRead, todayOf) {
+  const read = new Set();
+  const { found, nothing, near } = await rulesFor(get, quietGet, query, today, read);
+  if (!nothing || !todayRead) return found;
+  if (todayOf !== undefined) {
+    const respelt = await respeltFor(quietGet, normalize(query).split(" "), todayOf, read);
+    if (respelt !== null) return respelt;
+  }
+  if (near === null) return { ...found, read: Array.from(read) };
+  const close = await nearOf(quietly(quietGet, read), near.manifest, near.parts, near.english);
+  return { shown: close.map(([entry]) => entry), flagged: false, near: close.length > 0,
+    matched: Object.fromEntries(close.map(([[code], words]) => [code, words])), read: Array.from(read), respelt: "" };
 }
 
 function escapeHtml(text) {
@@ -1372,7 +1476,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
     tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor, firstWordKey,
-    partsOf, fitsWithout, takesNear, looserFor,
+    partsOf, fitsWithout, takesNear, looserFor, oneOff,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }
