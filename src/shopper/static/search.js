@@ -118,10 +118,11 @@
    and runs the search again with each close spelling in the word's place (oneOff: a word one letter away), the
    commonest first and three at most: the first that shows a product is the answer, its respelt the search as read.
    Never toward a thing to avoid: no list is read for a search that may not show near matches (takesNear) or has a
-   "without" half typed (isHalfWithout) or a word of the table's without_else ("minus"), and a spelling that would make
-   it such a search is refused. Nor is a misspelt "without" read as another word (isNearlyWithout), since the food
-   beside it may be the one to avoid: "corn fere" never shows a corn named "Ferre". looserFor tries none unless it is
-   given todayOf, today's own list for another text, which the page reads as it reads today's list for the search typed.
+   "without" half typed (isHalfWithout) or a word of the table's without_else ("minus"), and no spelling is tried when
+   any close one, past the third too, would make it such a search: "vegn" may be "vegan", so it is read as no other
+   word. Nor is a misspelt "without" read as another word (isNearlyWithout), since the food beside it may be the one to
+   avoid: "corn fere" never shows a corn named "Ferre". looserFor tries none unless it is given todayOf, today's own
+   list for another text, which the page reads as it reads today's list for the search typed.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -1130,9 +1131,9 @@ async function respeltFor(quietGet, words, todayOf, read) {
   const listed = lists.get(spellKey(word));
   const close = listedWith(word).filter((known) => oneOff(word, known))
     .sort((a, b) => listed[b] - listed[a] || textOrder(a, b));
-  for (const known of close.slice(0, SPELL_TRIES)) {
-    const respelt = words.map((typed) => (typed === word ? known : typed));
-    if (!takesNear(respelt)) continue;   // never read as a thing to avoid
+  const searches = close.map((known) => words.map((typed) => (typed === word ? known : typed)));
+  if (!searches.every((respelt) => takesNear(respelt))) return null;   // the word may be a thing to avoid, misspelt
+  for (const respelt of searches.slice(0, SPELL_TRIES)) {
     const text = respelt.join(" ");
     let today;
     try {

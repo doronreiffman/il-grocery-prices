@@ -279,11 +279,11 @@ def brute_respelt(entries: list[list], query: str, todays: Callable[[str], list[
     if _made(unknown[0], sorted(set("".join(said)))) & said or starts & BEFORE:                # a "without" gone wrong
         return "", []
     close = [word for word in _made(unknown[0], letters) if word in count and word[0] == unknown[0][0]]
+    if any(not takes_near([word]) for word in close):                  # it may be a thing to avoid, or a diet's word
+        return "", []
     for word in sorted(close, key=lambda word: (-count[word], word))[:3]:
-        respelt = [word if typed == unknown[0] else typed for typed in words]
-        if takes_near(respelt):
-            text = " ".join(respelt)
-            shown, _ = brute_looser(entries, text, todays(text))
-            if shown:
-                return text, shown
+        text = " ".join(word if typed == unknown[0] else typed for typed in words)
+        shown, _ = brute_looser(entries, text, todays(text))
+        if shown:
+            return text, shown
     return "", []

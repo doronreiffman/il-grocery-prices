@@ -9712,9 +9712,11 @@ MUTATIONS = {
         SEARCH_JS_FOR_TYPOS, "    if (found.shown.length > 0) return { ...found, read",
         "    if (found.shown.length === 0) return null;\n    return { ...found, read"),
     "the close spelling searched alone, the other words dropped (q69 step)": (
-        SHOP_LOOSER_FOR_TYPOS, '        text = " ".join(respelt)\n', "        text = known\n"),
+        SHOP_LOOSER_FOR_TYPOS, '        text = " ".join(respelt)\n',
+        "        text = next(read_as for read_as, typed in zip(respelt, words) if read_as != typed)\n"),
     "the close spelling searched alone, the other words dropped in the script (q69 step)": (
-        SEARCH_JS_FOR_TYPOS, '    const text = respelt.join(" ");\n', "    const text = known;\n"),
+        SEARCH_JS_FOR_TYPOS, '    const text = respelt.join(" ");\n',
+        "    const text = respelt.find((readAs, at) => readAs !== words[at]);\n"),
     "a flagged search respelt (q69 step)": (
         SHOP_LOOSER_FOR_TYPOS, "given.shown or given.flagged or things", "given.shown or things"),
     "a flagged search respelt in the script (q69 step)": (SEARCH_JS_FOR_TYPOS, " && !given.flagged && ", " && "),
@@ -9814,15 +9816,20 @@ MUTATIONS = {
         SEARCH_JS_FOR_TYPOS, "  if (!takesNear(words) || words.some(isHalfWithout)) return null;\n",
         "  if (words.some(isHalfWithout)) return null;\n"),
     "a word read as a thing to avoid (q69 avoid)": (
-        SHOP_LOOSER_FOR_TYPOS, "        if not takes_near(respelt): ", "        if False: "),
+        SHOP_LOOSER_FOR_TYPOS, "    if not all(takes_near(respelt) for respelt in searches): ", "    if False: "),
     "a word read as a thing to avoid in the script (q69 avoid)": (
-        SEARCH_JS_FOR_TYPOS, "    if (!takesNear(respelt)) continue;   // never read as a thing to avoid\n", ""),
-    "a refused spelling replaced by a fourth (q69 avoid)": (
-        SHOP_LOOSER_FOR_TYPOS, "    for known in close[:SPELL_TRIES]:\n",
-        "    for known in [known for known in close if takes_near([known])][:SPELL_TRIES]:\n"),
-    "a refused spelling replaced by a fourth in the script (q69 avoid)": (
-        SEARCH_JS_FOR_TYPOS, "  for (const known of close.slice(0, SPELL_TRIES)) {\n",
-        "  for (const known of close.filter((known) => takesNear([known])).slice(0, SPELL_TRIES)) {\n"),
+        SEARCH_JS_FOR_TYPOS, "  if (!searches.every((respelt) => takesNear(respelt))) return null; ", "  if (false) return null; "),
+    "a refused spelling passed over for the next one (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "    if not all(takes_near(respelt) for respelt in searches): ",
+        "    searches = [respelt for respelt in searches if takes_near(respelt)]\n    if not searches: "),
+    "a refused spelling passed over for the next one in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "  const searches = close.map((known) => words.map((typed) => (typed === word ? known : typed)));\n",
+        "  const searches = close.map((known) => words.map((typed) => (typed === word ? known : typed))).filter(takesNear);\n"),
+    "only the first three spellings asked whether they may be read (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "takes_near(respelt) for respelt in searches): ",
+        "takes_near(respelt) for respelt in searches[:SPELL_TRIES]): "),
+    "only the first three spellings asked whether they may be read in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "!searches.every((respelt) =>", "!searches.slice(0, SPELL_TRIES).every((respelt) =>"),
     "a half-typed without respelt (q69 avoid)": (
         SHOP_LOOSER_FOR_TYPOS, " or any(_half_without(word) for word in words):", ":"),
     "a half-typed without respelt in the script (q69 avoid)": (

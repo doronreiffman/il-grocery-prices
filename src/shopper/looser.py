@@ -137,9 +137,10 @@ another text.
   - Never toward a thing to avoid. No list is read for a search that may not show near matches (`takes_near`), nor for
     one with a word, "with" aside, that is the beginning, of two letters or more, of "free" or of a word of `WITHOUT`
     ("rasin fre" may be on its way to "free", "אי שמנתת" to "אין"), nor for one with a word of `without_else`, a row the
-    other rules do not know: "minus strawberry". A search that names a thing to be without never comes so far. And a
-    spelling with which the search as read may not show near matches is refused, though it counts among the three:
-    "vegn burger" is not read as vegan.
+    other rules do not know: "minus strawberry". A search that names a thing to be without never comes so far. And no
+    spelling is tried when any close spelling, one past the first `SPELL_TRIES` too, would make it a search that may
+    not show near matches: the word may be that one, misspelt. "טבעני" is one letter off "טבעוני", vegan, so it is not
+    read as "טבעי", natural, either.
   - A "without" gone wrong is not read as another word (`_nearly_without`): the food beside it may be the one to avoid.
     "נטולל יוגורט", "free of yogurt" with a letter doubled, would be read as "נטורל יוגורט", natural yogurt. So no
     spelling is tried when the misspelt word is one letter off "free" or a word of `WITHOUT`, or begins with a word of
@@ -769,10 +770,10 @@ def _respelt(read: Callable[[str], bytes | None], words: Sequence[str], todays: 
     if _nearly_without(word):
         return None
     close = sorted((known for known in listed if _one_off(word, known)), key=lambda known: (-listed[known], known))
-    for known in close[:SPELL_TRIES]:
-        respelt = [known if typed == word else typed for typed in words]
-        if not takes_near(respelt):                          # never read as a thing to avoid
-            continue
+    searches = [[known if typed == word else typed for typed in words] for known in close]
+    if not all(takes_near(respelt) for respelt in searches):     # the word may be a thing to avoid, misspelt
+        return None
+    for respelt in searches[:SPELL_TRIES]:
         text = " ".join(respelt)
         today = todays(text)
         if today is None:

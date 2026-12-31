@@ -407,7 +407,7 @@ NAMED = ["חטיף בוטנים קראנצץ", "peanut cruch snack", "חטיף �
          "date free cruch", "דל תמרים קראנצץ", "חטיף תמרים קראנצץ 0%", "non date cruch"]
 READ_AS = {"חטיף בטנים": ("", []), "vegn burger": ("", []), "crust withuot": ("", []),
            "bread withuot crust": ("", ["garlic bread"]),          # its near match, as today: never read as "without"
-           "wheet cracker": ("wheel cracker", ["wheel"])}          # "wheat" is refused; the next spelling is tried
+           "wheet cracker": ("", [])}                              # "wheel" is not tried in place of "wheat"
 ALLOWED = {"חטיף תמרים קראנצץ": ("חטיפ תמרימ קראנצ", ["date bar"]),
            "date cruch snack": ("date crunch snack", ["date bar"])}
 AWAY = {"חטיף בוטנים קראנצץ": "peanut bar", "peanut cruch snack": "peanut bar", "חטיף בוטנימם": "peanut bar",
@@ -455,14 +455,45 @@ WHEELS = _shelf({
     **{f"pad {n}": _product(f"whelt pad {n}") for n in range(2)},
     "museum": _product("wheft museum"),
 })
-WHEEL_SEARCHES = {"wheet cover": ("wheel cover", ["cover 0", "cover 1", "cover 2"]),
-                  "wheet pad": ("whelt pad", ["pad 0", "pad 1"]), "wheet museum": ("", [])}
+WHEEL_SEARCHES = ("wheet cover", "wheet pad", "wheet museum")
+WHEEL_NEAR = "wheet cover 1"                                       # of three parts, which has a near match
+WHEAT_LAST = _shelf({                                              # "wheat" is the fourth of the four, so never tried
+    **{f"cover {n}": _product(f"wheel cover {n}") for n in range(4)},
+    **{f"pad {n}": _product(f"whelt pad {n}") for n in range(3)},
+    **{f"museum {n}": _product(f"wheft museum {n}") for n in range(2)},
+    "biscuit": _product("wheat biscuit"),
+})
+NATURAL = _shelf({
+    "yogurt": _product("יוגורט טבעי"), "cheese": _product("גבינת שמנת טבעי"),
+    "chocolate": _product("שוקולד טוני"), "caramel": _product("טוני קרמל"),
+    "vegan burger": _product("המבורגר טבעוני"),
+})
+# "טבעוני", vegan, with a letter missing, and what each shows when the next spelling is read instead
+NATURAL_SEARCHES = {"טבעני": "yogurt", "יוגורט טבעני": "yogurt", "טעוני": "chocolate", "שוקולד טעוני": "chocolate"}
+NATURAL_ALLOWED = {"יוגורטט טבעי": ("יוגורט טבעי", ["yogurt"]), "שוקלד טוני": ("שוקולד טוני", ["chocolate"])}
 
 
-def test_a_refused_spelling_takes_one_of_the_three():
-    """"wheat", the commonest, is refused, and the fourth is not tried in its place."""
-    _reads_as(WHEELS, WHEEL_SEARCHES)
-    assert WHEELS.shown(ask(WHEELS, "wheft museum")) == ["museum"] and _one_off("wheet", "wheft")
+def test_a_refused_spelling_ends_the_step(monkeypatch):
+    """A word one letter off a thing to avoid, or a diet's, is not read as the next word along, wherever the refused one
+    stands: the step reads its letters' lists and no more, and asks today's own list for no other text."""
+    for shelf, searches in ((WHEELS, WHEEL_SEARCHES), (WHEAT_LAST, WHEEL_SEARCHES), (NATURAL, NATURAL_SEARCHES)):
+        for typed in searches:
+            texts = []
+            answer = search(shelf.built.get, typed, shelf.today(typed), True, texts.append)
+            assert (answer.shown, answer.respelt, texts) == ([], "", []), typed
+            letters = dict.fromkeys(spell_key(word[0]) for word in _words(typed) if len(word) >= 4)
+            assert answer.read == [*shelf.ask(typed).read, *letters], typed
+            assert brute_respelt(list(shelf.entries.values()), typed, shelf.today) == ("", []), typed
+    answer, whole = ask(WHEELS, WHEEL_NEAR), WHEELS.ask(WHEEL_NEAR).read
+    rules = search(WHEELS.built.get, WHEEL_NEAR, [], today_read=False).read
+    assert (WHEELS.shown(answer), answer.near, answer.respelt) == (["cover 1"], True, "")
+    assert len(whole) > len(rules) and answer.read == [*rules, spell_key("w"), spell_key("c"), *whole[len(rules):]]
+    _reads_as(NATURAL, NATURAL_ALLOWED)
+    _no_rule(monkeypatch)
+    assert ask(WHEAT_LAST, "wheet cover").respelt == "wheel cover"
+    for typed, name in NATURAL_SEARCHES.items():
+        answer = ask(NATURAL, typed)
+        assert answer.respelt and name in NATURAL.shown(answer), typed
 
 
 def _ways(word):
@@ -650,7 +681,9 @@ def asked():
                (TRIES, TRY_CASES), (ROLLS, ROLLS_SEARCH), (ROLLS_LISTED, ROLLS_SEARCH),
                (FLOWERS, (FLOWERS_SEARCH, "בפרחי קופ")), (INSIDE_A_WORD, (INSIDE_SEARCH,)), (BAGS, BAG_TYPOS),
                (SIZES, SIZE_SEARCHES), (SPLIT, (SPLIT_SEARCH,)), (GUARDED, (*NAMED, *READ_AS, *ALLOWED)),
-               (WHEELS, WHEEL_SEARCHES), (DANISH, (DANISH_SEARCH,)), (HALF, (*HALF_TYPED, *HALF_ALLOWED)),
+               (WHEELS, (*WHEEL_SEARCHES, WHEEL_NEAR)), (WHEAT_LAST, WHEEL_SEARCHES),
+               (NATURAL, (*NATURAL_SEARCHES, *NATURAL_ALLOWED)), (DANISH, (DANISH_SEARCH,)),
+               (HALF, (*HALF_TYPED, *HALF_ALLOWED)),
                (BOUNDS, BOUND_SEARCHES), (MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)),
                (STILL_MENDED, STILL_SEARCHES), *((shelf, WITHOUT_SEARCHES) for shelf in (KETCHUP, GUARDED, TREATS)),
                *((_with(KETCHUP, spell_key("p"), body), (LIST_SEARCH,))
