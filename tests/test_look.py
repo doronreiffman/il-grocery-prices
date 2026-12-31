@@ -565,7 +565,7 @@ HEADLINE = [
     (TABLET, "h1", "font-size:3.75rem"),
     (TABLET, ".hero", "padding:4rem 0 3.5rem"),
     (TABLET, ".hero h1", "font-size:8.25rem"),
-    (TABLET, ".hero .lede", "max-width:34rem"),
+    (TABLET, ".hero .lede", "max-width:35rem"),
     (TABLET, ".hero .lede", "margin-top:2rem"),
     (TABLET, ".hero .lede", "font-size:1.3125rem"),
     (TABLET, ".yours+.hero", "padding-top:2.5rem"),
@@ -1417,7 +1417,7 @@ def test_the_english_name_wears_the_listed_names_ink():
 
 
 def test_the_note_under_the_search_box_is_small_print():
-    """A store page's one line on the English names (the owner, 2026-12-22; src/shopper/pages.py's `_search`), a
+    """A search section's one line on the English names (the owner, 2026-12-22; src/shopper/pages.py's `_search`), a
     `<small>` of the search section itself: small print on a line of its own in the second ink, as every section's
     (`small`, `section small`), so the button starts under it at every width; .6rem under the box, clear of the 6 pixels
     the box's focus ring takes there while a shopper types, and the button's own 1rem over the button. No other rule

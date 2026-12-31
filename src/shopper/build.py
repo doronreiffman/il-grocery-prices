@@ -44,8 +44,8 @@ In order:
    for the site run's summary (Task 17's ruling R15). Each product page shows its English name as shown
    (`shopper.release.english`: none when it has no reading, is held, or the release is search-only or has names off;
    the plan's Task 18 and its ruling T18-R2), on the one pass (5) and when drawn again (10); the method page counts
-   them from the names block of the site-day file the pages show, and each store page says under its search box that
-   AI translated them, both only when the release used has names on and is shown (T18-R4; the owner, 2026-12-22).
+   them from the names block of the site-day file the pages show, and the root and each store page say under the
+   search box that AI translated them, all only when the release used has names on and is shown (T18-R4; the owner, 2026-12-22).
 3. Scoring, only when `freezer.writes`: each due day (`shopper.score.due`: frozen, its window closed, no summary, its
    window within the read), oldest first, is scored from the history's tables of its window (`window_history`,
    `scores_csv`), its scores file put once through the freezer, and the bytes the archive then holds published; its
@@ -562,7 +562,7 @@ def _words(site_dir: Path, covered_now: Mapping[str, Covered], extras: Mapping) 
 def _names_shown(used: Release | None, shown: dict) -> NamesShown | None:
     """The method page's counts of the English names the pages show (T18-R4 and T18-R10): from the names block of the
     site-day file the pages show, as every figure on the pages; None unless the release used has names on and is
-    shown. The store pages' line under the search box goes by the same."""
+    shown. The line under the search box, the root's and the store pages', goes by the same."""
     if used is None or not used.names_on or not used.shown:
         return None
     found = shown["names"]

@@ -2507,7 +2507,7 @@ MUTATIONS = {
     "the header without its change link (q33 script)": (SHOP_SEARCH_JS, "  pickLink.textContent = CHANGE;\n", ""),
     "a store page not remembering (q33 script)": (SHOP_SEARCH_JS, "    writePick(storage, pick);\n", ""),
     "a store page's header not naming its own store (q33 script)": (SHOP_SEARCH_JS, '    pick = store.getAttribute("data-store");   // this page is the store type\'s, remembered or not\n    writePick(storage, pick);\n', '    writePick(storage, store.getAttribute("data-store"));\n'),
-    "search asking from the page's folder (q33 script)": (SHOP_SEARCH_JS, "  if (box !== null) startSearch(box, root);", '  if (box !== null) startSearch(box, "");'),
+    "search asking from the page's folder (q33 script)": (SHOP_SEARCH_JS, "  if (box !== null) startSearch(box, root, ", '  if (box !== null) startSearch(box, "", '),
     "the names table a key short (q33 script)": (SHOP_SEARCH_JS, ', ["yochananof", "Yochananof"]', ""),
     "nothing marked js (q33 script)": (SHOP_SEARCH_JS, '  document.documentElement.classList.add("js");\n', ""),
     "with no pick, the first part opened over the first badge (q33 script)": (SHOP_SEARCH_JS, "open: badges[0] ?? parts[0] ?? null", "open: parts[0] ?? null"),
@@ -4519,8 +4519,8 @@ MUTATIONS = {
     "the flagged sentence never shown (q50 script)": (SHOP_SEARCH_JS, '(found.flagged && found.shown.length < MAX_SHOWN ? "<p>" + FLAGGED + "</p>" : "")', '""'),
     "a flagged 50 ending with the cap's line (q50 script)": (SHOP_SEARCH_JS, "listing(root, found.shown, words, found.flagged, found.matched)", "listing(root, found.shown, words, false, found.matched)"),
     "a flagged 50 given the flagged line as well (q50 script)": (SHOP_SEARCH_JS, "found.flagged && found.shown.length < MAX_SHOWN ?", "found.flagged ?"),
-    "a flagged list of none shown as nothing found (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : NOTHING)", "NOTHING"),
-    "an unflagged list of none shown as nothing found yet (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : NOTHING)", "FLAGGED_NONE"),
+    "a flagged list of none shown as nothing found (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : nothing)", "nothing"),
+    "an unflagged list of none shown as nothing found yet (q50 script)": (SHOP_SEARCH_JS, "(found.flagged ? FLAGGED_NONE : nothing)", "FLAGGED_NONE"),
     "an unflagged 50 given the flagged 50's line (q50 script)": (SHOP_SEARCH_JS, ': flagged ? "<p>" + FLAGGED_FULL + "</p>"', ': true ? "<p>" + FLAGGED_FULL + "</p>"'),
     "a list under 50 ending with a line for 50 (q50 script)": (SHOP_SEARCH_JS, 'found.length !== MAX_SHOWN ? ""', 'found.length > MAX_SHOWN ? ""'),
     "a manifest of another version read in the script (q50 script)": (SHOP_SEARCH_JS, 'typeof manifest !== "object" || manifest.v !== WORD_VERSION)', 'typeof manifest !== "object")'),
@@ -5836,8 +5836,16 @@ MUTATIONS = {
         SHOP_SEARCH_JS, '      giveBack(box);\n',
         '      giveBack(button);\n'),
     "the failure line's link not the picked store's (q35 scanner script)": (
-        SHOP_SEARCH_JS, 'const target = header === null ? root + PICKER : header.href;',
-        'const target = root + PICKER;'),
+        SHOP_SEARCH_JS, 'const target = header === null ? root + ROOT_SEARCH : header.href;',
+        'const target = root + ROOT_SEARCH;'),
+    "the failure line's link past the front page's search box (q107 front search)": (
+        SHOP_SEARCH_JS, 'const target = header === null ? root + ROOT_SEARCH : header.href;',
+        'const target = header === null ? root + PICKER : header.href;'),
+    "the front page offering browse pages it does not link (q107 front search)": (
+        SHOP_SEARCH_JS, 'startSearch(box, root, atRoot ? NOTHING_AT_ROOT : NOTHING);', 'startSearch(box, root, NOTHING);'),
+    "a store page no longer offering its browse pages (q107 front search)": (
+        SHOP_SEARCH_JS, 'startSearch(box, root, atRoot ? NOTHING_AT_ROOT : NOTHING);',
+        'startSearch(box, root, NOTHING_AT_ROOT);'),
     'a failure on a page with no search box without its link (q35 scanner script)': (
         SHOP_SEARCH_JS, '    results.innerHTML = "<p>" + escapeHtml(reason) + " <a href=\\"" + escapeHtml(target) + "\\">" + TYPE_INSTEAD +\n      "</a></p>";\n',
         '    results.innerHTML = "<p>" + escapeHtml(reason + " " + TYPE_INSTEAD) + "</p>";\n'),
@@ -8592,7 +8600,7 @@ MUTATIONS = {
     "the caution under every list (q88 page)": (SEARCH_JS_FOR_LOOSER, "partsOf(words).parts.some((part) => part.without) ?", "true ?"),
     "the caution before the line on more matches (q88 page)": (SEARCH_JS_FOR_LOOSER, "(found.flagged && found.shown.length < MAX_SHOWN ? \"<p>\" + FLAGGED + \"</p>\" : \"\") +\n      (partsOf(words).parts.some((part) => part.without) ? \"<p>\" + CAUTION + \"</p>\" : \"\")", "(partsOf(words).parts.some((part) => part.without) ? \"<p>\" + CAUTION + \"</p>\" : \"\") +\n      (found.flagged && found.shown.length < MAX_SHOWN ? \"<p>\" + FLAGGED + \"</p>\" : \"\")"),
     "the caution only where the looser step adds (q88 page)": (SEARCH_JS_FOR_LOOSER, "(partsOf(words).parts.some(", "(Object.keys(found.matched).length > 0 && partsOf(words).parts.some("),
-    "the caution under an empty list (q88 page)": (SEARCH_JS_FOR_LOOSER, "(found.flagged ? FLAGGED_NONE : NOTHING) + \"</p>\";", "(found.flagged ? FLAGGED_NONE : NOTHING) + \"</p>\" +\n      (partsOf(query.split(\" \")).parts.some((part) => part.without) ? \"<p>\" + CAUTION + \"</p>\" : \"\");"),
+    "the caution under an empty list (q88 page)": (SEARCH_JS_FOR_LOOSER, "(found.flagged ? FLAGGED_NONE : nothing) + \"</p>\";", "(found.flagged ? FLAGGED_NONE : nothing) + \"</p>\" +\n      (partsOf(query.split(\" \")).parts.some((part) => part.without) ? \"<p>\" + CAUTION + \"</p>\" : \"\");"),
     "the caution in other words (q88 page)": (SEARCH_JS_FOR_LOOSER, "Check the label.", "Check our label."),
     "a looser match's English name held to the words typed (q88 page)": (SEARCH_JS_FOR_LOOSER, '(Object.prototype.hasOwnProperty.call(matched, code) ? matched[code] : words)', 'words'),
     "a listed product's English name held to no word (q88 page)": (SEARCH_JS_FOR_LOOSER, '? matched[code] : words)', '? matched[code] : [])'),

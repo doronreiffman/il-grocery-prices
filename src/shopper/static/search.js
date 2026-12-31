@@ -49,15 +49,16 @@
 
    The scan button (docs/barcode-scanner.md), button[data-scan]: under the search box of the root and of each store
    type's front page, with the results box between the two, and on every product page, which has no search box. The
-   build writes it hidden; the script shows it and asks for nothing of the scanner before a tap. A tap turns it off
-   and opens the scanner, scan.js's scanBarcode(handoff); the first tap adds scan.js's script element to the head, its src the button's data-scan as written. A file that does not load counts for nothing, so
-   the next tap asks again; one that loads with no scanBarcode, or a scanBarcode that throws, could not start. The
-   handoff is {codeOf, lookup, failed, closed}: codeOf is barcodeOf; lookup(code) asks for the code's page as a typed
-   barcode does (pageFor) and resolves, never rejecting, to {page} on a 200, {none: NO_PAGE} on any other answer and
-   {unreached: FAILED} with none; failed(reason) writes the reason and TYPE_INSTEAD in the results box and focuses the
-   search box, or, on a page with none (the results box then added right after the button), links TYPE_INSTEAD to a
-   search, the picked store type's front page or else the picker, and focuses the button; closed() focuses the button.
-   Both turn it back on.
+   build writes it hidden; the script shows it and asks for nothing of the scanner before a tap. A tap turns it off and
+   opens the scanner, scan.js's scanBarcode(handoff); the first tap adds scan.js's script element to the head, its src
+   the button's data-scan as written. A file that does not load counts for nothing, so the next tap asks again; one
+   that loads with no scanBarcode, or a scanBarcode that throws, could not start. The handoff is {codeOf, lookup,
+   failed, closed}: codeOf is barcodeOf; lookup(code) asks for the code's page as a typed barcode does (pageFor) and
+   resolves, never rejecting, to {page} on a 200, {none: NO_PAGE} on any other answer and {unreached: FAILED} with
+   none; failed(reason) writes the reason and TYPE_INSTEAD in the results box and focuses the search box, or, on a page
+   with none (the results box then added right after the button), links TYPE_INSTEAD to a search, the picked store
+   type's front page or else the root's search box, and focuses the button; closed() focuses the button. Both turn it
+   back on.
 
    The word index (docs/product-names.md, section 5), read by every search of a name; shopper/wordindex.py is its
    Python twin, and the tests hold the two together. Every name is walked by code point, and strings are ordered by
@@ -111,11 +112,12 @@
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
    answer that arrives after the query changed is not shown. Results are written as text the script has escaped; they
-   go in a box it adds after the search box, or after the scan button where the page has one. It exports normalize,
-   pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and FAILED, the
-   word index's tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor and firstWordKey, the looser search's
-   partsOf, fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when `module` exists,
-   for tests/search_harness.js. */
+   go in a box it adds right before the scan button, under the search box and its small print. A search that finds
+   nothing offers the browse pages where the page links them, which the root does not (NOTHING_AT_ROOT). It exports
+   normalize, pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and
+   FAILED, the word index's tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor and firstWordKey, the looser
+   search's partsOf, fitsWithout, takesNear and looserFor, and the picker's NAMES, PICK_KEY and functions, when
+   `module` exists, for tests/search_harness.js. */
 "use strict";
 
 const NORMALIZE = /*NORMALIZE*/{
@@ -126,6 +128,7 @@ const NORMALIZE = /*NORMALIZE*/{
 const MAX_SHOWN = 50;
 const NO_PAGE = "This site has no page for that barcode.";
 const NOTHING = "Nothing found. Try fewer letters, or browse by first letter.";
+const NOTHING_AT_ROOT = "Nothing found. Try fewer letters.";   // the root links no browse page
 const FAILED = "Could not reach the site just now. Try again.";
 const SCAN_FAILED = "The scanner could not start.";
 const TYPE_INSTEAD = "Type the numbers under the barcode instead.";
@@ -137,6 +140,7 @@ const NAMES = /*COLUMNS*/[
 ]/*COLUMNS*/;
 const PICK_KEY = "store";
 const PICKER = "index.html#pick";   // the picker, from the site's root
+const ROOT_SEARCH = "index.html#q";   // the root's search box, from the site's root
 const CHANGE = "change";
 const YOURS = "Your store";          // the root's shortcut to the picked store type, before its name
 const ENGLISH = /*ENGLISH*/{
@@ -1193,7 +1197,7 @@ function resultsBox() {   // the box results and failure lines go in, read out a
   return results;
 }
 
-function startSearch(box, root) {
+function startSearch(box, root, nothing) {   // nothing: the line under a search that finds nothing
   const scan = document.querySelector("button[data-scan]");
   const results = resultsBox();
   if (scan === null) box.after(results);
@@ -1247,7 +1251,7 @@ function startSearch(box, root) {
     });
     const found = await looserFor(get, quietGet, query, today, !failed);
     if (found.shown.length === 0 && failed) throw new Error("nothing could be read");   // the failure message
-    if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : NOTHING) + "</p>";
+    if (found.shown.length === 0) return "<p>" + (found.flagged ? FLAGGED_NONE : nothing) + "</p>";
     const words = query.split(" ");
     const list = listing(root, found.shown, words, found.flagged, found.matched);   // a full one ends with its line
     return (found.near ? "<p>" + NEAR_LINE + "</p>" : "") + list +
@@ -1305,8 +1309,8 @@ function startScan(button, root) {
       giveBack(box);
       return;
     }
-    const header = headerFor(readPick(storageOf()), root);   // a search: the picked store type's, else the picker
-    const target = header === null ? root + PICKER : header.href;
+    const header = headerFor(readPick(storageOf()), root);   // a search: the picked store type's, else the root's
+    const target = header === null ? root + ROOT_SEARCH : header.href;
     results.innerHTML = "<p>" + escapeHtml(reason) + " <a href=\"" + escapeHtml(target) + "\">" + TYPE_INSTEAD +
       "</a></p>";
     giveBack(button);
@@ -1359,7 +1363,7 @@ function start() {
   const nav = document.querySelector("nav.badges");
   if (nav !== null) arrangeProduct(nav, pick, storage);
   const box = document.getElementById("q");
-  if (box !== null) startSearch(box, root);
+  if (box !== null) startSearch(box, root, atRoot ? NOTHING_AT_ROOT : NOTHING);
   const scan = document.querySelector("button[data-scan]");
   if (scan !== null) startScan(scan, root);
 }

@@ -740,7 +740,18 @@ def test_the_scanners_code_is_the_typed_searchs():
     assert found["coded"] == [GOOD, "12345678", None, None]
 
 
-@pytest.mark.parametrize("kind, href", [("store", None), ("product", "../index.html#pick"), ("root", None)])
+@pytest.mark.parametrize("kind", WITH_A_BOX)
+def test_a_search_that_finds_nothing_offers_the_browse_pages_only_where_they_are_linked(kind):
+    """A store page's section links the browse pages; the root links none (test_shop_pages holds both), so its line
+    leaves them out."""
+    dom, up = _scanning(kind)
+    found = _site(dom, inputs=[{"value": "שק"}], responses={
+        f"{up}search/pieces.json": {"status": 200, "body": []}, f"{up}{MANIFEST}": NO_WORDS})
+    assert found["html"] == (NOTHING_LINE if kind == "store" else "<p>Nothing found. Try fewer letters.</p>")
+    assert ("browse/" in found["page"]) is ("browse" in found["html"]) is (kind == "store")
+
+
+@pytest.mark.parametrize("kind, href", [("store", None), ("product", "../index.html#q"), ("root", None)])
 def test_a_scanner_that_does_not_load_could_not_start(kind, href):
     found = _scan(kind, taps=1, scanner={"loads": [False]})
     assert found["html"] == _failure_line(SCAN_FAILED, kind, href)
@@ -777,12 +788,12 @@ def test_a_failure_on_a_page_with_a_search_box_shows_under_it(kind):
 
 
 @pytest.mark.parametrize("up, storage, href", [
-    ("../", {"store": "osherad"}, "../store/osherad.html"), ("../", {}, "../index.html#pick"),
-    ("../", {"store": "garbage"}, "../index.html#pick"), ("../", "blocked", "../index.html#pick"),
-    ("", {"store": "osherad"}, "store/osherad.html"), ("", {}, "index.html#pick"),   # a depth no build gives the page
+    ("../", {"store": "osherad"}, "../store/osherad.html"), ("../", {}, "../index.html#q"),
+    ("../", {"store": "garbage"}, "../index.html#q"), ("../", "blocked", "../index.html#q"),
+    ("", {"store": "osherad"}, "store/osherad.html"), ("", {}, "index.html#q"),   # a depth no build gives the page
 ])
 def test_a_failure_on_a_page_with_no_search_box_links_a_search(up, storage, href):
-    # The picked store type's front page, where the search box is, or the picker with none.
+    # The picked store type's front page, or the root's own search box with none picked.
     found = _scan("product", storage, up, taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
     assert (f'<div class="scan">{_shown_button(up)}<div id="results" aria-live="polite"><p>{NO_CAMERA} '
             f'<a href="{href}">{TYPE_INSTEAD}</a></p></div></div>') in found["page"]
@@ -795,7 +806,7 @@ def test_a_failures_line_is_escaped():
     store = _scan("store", taps=1, scanner={"does": [[{"failed": reason}]]})
     assert store["html"] == f"<p>{escaped} {TYPE_INSTEAD}</p>"
     product = _scan("product", up="a\"b&/", taps=1, scanner={"does": [[{"failed": reason}]]})   # a root no build writes
-    assert product["html"] == f'<p>{escaped} <a href="a&quot;b&amp;/index.html#pick">{TYPE_INSTEAD}</a></p>'
+    assert product["html"] == f'<p>{escaped} <a href="a&quot;b&amp;/index.html#q">{TYPE_INSTEAD}</a></p>'
 
 
 @pytest.mark.parametrize("status", [403, 404, 500, 204, 301, 200, "reject"])
@@ -1461,8 +1472,8 @@ def test_a_new_piece_still_brings_the_word_file_early():
 
 
 def test_the_early_word_file_on_a_store_page_asks_from_the_root():
-    """Every search box is on a store page, one folder down: the early manifest and word file are asked for from the
-    site's root, each once, and the word file before the late piece is answered."""
+    """A store page's search box is one folder down: the early manifest and word file are asked for from the site's
+    root, each once, and the word file before the late piece is answered."""
     covered, todays, built = _small_index()
     expected = _python(built, "חלב", today_lookup(todays.get, "חלב"))
     responses = _from_store(_late(_served(todays, built), "search/05d7.json"))

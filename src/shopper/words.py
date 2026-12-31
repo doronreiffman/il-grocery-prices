@@ -143,9 +143,9 @@ to the design's table.
 The model's English names (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its rulings
 T18-R9 and T18-R10; who translated them is said once a page, the owner, 2026-12-22): the line under a store page's
 search box, and the front page's, on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for
-every search result, so a result says nothing of its own; the product page's label after the name, ENGLISH_LABEL, "(translated by AI)", in the
-form of the names above it, "(as Rami Levy lists it)"; the method page's section heading, NAMES_TITLE, and
-its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
+every search result, so a result says nothing of its own; the product page's label after the name, ENGLISH_LABEL,
+"(translated by AI)", in the form of the names above it, "(as Rami Levy lists it)"; the method page's section heading,
+NAMES_TITLE, and its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
 names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
 (NAMES_COST). The figures of the last three are fixed text, true of the names written on 16 December 2026 and checked
 and read on 21 December; names from a changed prompt need a new read, and new sentences with it. Where each figure comes
