@@ -729,7 +729,8 @@ def test_the_front_page_carries_the_card_after_its_title():
 def test_the_cards_words_are_written_escaped(monkeypatch):
     """No word of the card needs it today, so a value that does is given: a quote would end the attribute early."""
     monkeypatch.setattr(shell_module, "CARD_TAGS", (("og:title", """Is "it" a deal & isn't <b>"""),))
-    assert shell_module.card() == '<meta property="og:title" content="Is &quot;it&quot; a deal &amp; isn&#x27;t &lt;b&gt;">'
+    written = "Is &quot;it&quot; a deal &amp; isn&#x27;t &lt;b&gt;"
+    assert shell_module.card() == f'<meta property="og:title" content="{written}">'
 
 
 def test_no_other_page_carries_the_card():

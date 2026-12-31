@@ -1436,11 +1436,12 @@ def test_the_note_under_the_search_box_is_small_print():
 def test_a_link_to_the_search_box_stops_with_its_label_in_view():
     """A failed scan on a product page can link the front page's search box (search.js's ROOT_SEARCH, `index.html#q`),
     and a browser scrolls a linked element to the top of the screen: 3rem kept over the box, clear of its label, a line
-    of 1.5rem and .4rem under it, so that the words saying what to type are on the screen (q108)."""
+    of 1.5rem and .4rem under it, so that the words saying what to type are on the screen (q108). The label has no size
+    or space of its own beside those, so a taller one means measuring again."""
     boxes = [(rule.media, dict(rule.declarations).get("scroll-margin-top")) for rule in _rules()
              if ".search input" in split(rule.selector, ",") and "scroll-margin-top" in dict(rule.declarations)]
     assert boxes == [("", "3rem")]
-    assert _declared(".search label")["margin-bottom"] == ".4rem"
+    assert _declared(".search label") == {"display": "block", "margin-bottom": ".4rem", "font-weight": "700"}
 
 
 def test_the_headers_no_deal_is_the_yellow_label():
