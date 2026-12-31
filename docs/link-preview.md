@@ -20,7 +20,7 @@ The front page alone (the owner, 2026-11-23: the post links the front page; a sh
 | `og:image:alt` | the picture's words, as the picture shows them |
 | `og:image:width`, `og:image:height` | `1200`, `630` |
 
-The words above are a draft for the owner; the description takes the front page's own sentence. The Open Graph protocol names `og:title`, `og:type`, `og:image` and `og:url` as required on every page that uses it, and says a page with `og:image` should give `og:image:alt` (https://ogp.me/). LinkedIn's help page names `og:title`, `og:image`, `og:description` and `og:url`, and asks for a picture of at least 1200 × 627 pixels, a 1.91:1 ratio, at most 5 MB (https://www.linkedin.com/help/linkedin/answer/a521928). Both read 2026-11-23.
+The words above are a draft for the owner; the description takes the front page's own sentence of the time (the page's changed on 31 December 2026, when it got a search box; the card's did not). The Open Graph protocol names `og:title`, `og:type`, `og:image` and `og:url` as required on every page that uses it, and says a page with `og:image` should give `og:image:alt` (https://ogp.me/). LinkedIn's help page names `og:title`, `og:image`, `og:description` and `og:url`, and asks for a picture of at least 1200 × 627 pixels, a 1.91:1 ratio, at most 5 MB (https://www.linkedin.com/help/linkedin/answer/a521928). Both read 2026-11-23.
 
 **The site's address** is one constant in the code, `https://d153udx05irk2f.cloudfront.net/`, the address the README already links. Both sources' examples give full addresses, so a path from the site's root is not enough here. A new distribution means a one-line change.
 

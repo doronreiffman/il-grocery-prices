@@ -47,10 +47,10 @@
    and the script asks for that page with HEAD. Anything but 200 means the site has no page for it (the bucket answers a
    missing page with 403), and the script says so.
 
-   The scan button (docs/barcode-scanner.md), button[data-scan]: under a store type's search box, and on every product
-   page and the root. The build writes it hidden; the script shows it and asks for nothing of the scanner before a
-   tap. A tap turns it off and opens the scanner, scan.js's scanBarcode(handoff); the first tap adds scan.js's script
-   element to the head, its src the button's data-scan as written. A file that does not load counts for nothing, so
+   The scan button (docs/barcode-scanner.md), button[data-scan]: under the search box of the root and of each store
+   type's front page, with the results box between the two, and on every product page, which has no search box. The
+   build writes it hidden; the script shows it and asks for nothing of the scanner before a tap. A tap turns it off
+   and opens the scanner, scan.js's scanBarcode(handoff); the first tap adds scan.js's script element to the head, its src the button's data-scan as written. A file that does not load counts for nothing, so
    the next tap asks again; one that loads with no scanBarcode, or a scanBarcode that throws, could not start. The
    handoff is {codeOf, lookup, failed, closed}: codeOf is barcodeOf; lookup(code) asks for the code's page as a typed
    barcode does (pageFor) and resolves, never rejecting, to {page} on a 200, {none: NO_PAGE} on any other answer and
@@ -1186,17 +1186,18 @@ function arrangeProduct(nav, pick, storage) {
   }
 }
 
-function resultsAfter(element) {   // the box results and failure lines go in, read out as it changes
+function resultsBox() {   // the box results and failure lines go in, read out as it changes
   const results = document.createElement("div");
   results.id = "results";
   results.setAttribute("aria-live", "polite");
-  element.after(results);
   return results;
 }
 
 function startSearch(box, root) {
   const scan = document.querySelector("button[data-scan]");
-  const results = resultsAfter(scan === null ? box : scan);   // under the scan button, which follows the box
+  const results = resultsBox();
+  if (scan === null) box.after(results);
+  else scan.before(results);   // under the box and its small print, never past the button (the owner, 2026-12-31)
   const kept = {};
   const answered = new Map();   // url -> JSON, for each kept request answered
   let latest = 0;
@@ -1286,7 +1287,8 @@ function startSearch(box, root) {
 
 function startScan(button, root) {
   const box = document.getElementById("q");
-  const results = box === null ? resultsAfter(button) : document.getElementById("results");
+  const results = box === null ? resultsBox() : document.getElementById("results");
+  if (box === null) button.after(results);
   const handoff = { codeOf: barcodeOf, lookup, failed, closed };
 
   function lookup(code) {   // never rejects

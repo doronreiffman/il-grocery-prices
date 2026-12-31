@@ -3802,7 +3802,7 @@ MUTATIONS = {
     # the site's look: the front page's headline, line and labels; a store page's title, lead, table and badge
     "the headline's DEAL off its label (q36 front)": (SHOP_PAGES, '<h1><span class="yes">{text(yes)}</span> or ', '<h1>{text(yes)} or '),
     "the headline's NO DEAL on the deal's label (q36 front)": (SHOP_PAGES, ' or <span class="no">{text(no)}</span>?</h1>', ' or <span class="yes">{text(no)}</span>?</h1>'),
-    'the old line under the headline (q36 front)': (SHOP_PAGES, '{text(ROOT_LINE)}</p>{scan_block("")}</div>', '{text("Pick the store you\'re in, then look up a product: each sale is checked against what it usually costs there.")}</p>{scan_block("")}</div>'),
+    'the old line under the headline (q36 front)': (SHOP_PAGES, '{text(ROOT_LINE)}</p>{_search("", None, english)}</div>', '{text("Pick the store you\'re in, then look up a product: each sale is checked against what it usually costs there.")}</p>{_search("", None, english)}</div>'),
     "the root's tab title the question (q36 front)": (SHOP_PAGES, '    return page(SITE_NAME, ', '    return page(f"{FRONT_TITLE} - {SITE_NAME}", '),
     'a count on a store type not read (q36 front)': (SHOP_PAGES, '    return front.promotions if read else None\n', '    return front.promotions\n'),
     # shopper: the front page's label carries its store page's headline's M (q40, the owner's word of 2026-11-22)
@@ -3819,7 +3819,7 @@ MUTATIONS = {
     'a row badge naming its store type (q36 front)': (SHOP_PAGES, '{text(verdict_words(found))}</span>{said}</td>', '{text(badge(found))}</span>{said}</td>'),
     'a table row without its role (q36 front)': (SHOP_PAGES, '<tr data-column="{row.column}"{marks} role="row">', '<tr data-column="{row.column}"{marks}>'),
     'a cell without its role (q36 front)': (SHOP_PAGES, '            f\'<td role="cell">{text(price_text(found, found.usual))}</td></tr>\')\n', '            f\'<td>{text(price_text(found, found.usual))}</td></tr>\')\n'),
-    'the root without the fronts (q36 front)': (SHOP_BUILD, '"index.html": render_root(day, shown_by, fronts, history.column_days),', '"index.html": render_root(day, shown_by, {key: StoreFront(key, False, (), 0, 0, 0, 0, 0) for key in fronts}, history.column_days),'),
+    'the root without the fronts (q36 front)': (SHOP_BUILD, '"index.html": render_root(day, shown_by, fronts, history.column_days, ', '"index.html": render_root(day, shown_by, {key: StoreFront(key, False, (), 0, 0, 0, 0, 0) for key in fronts}, history.column_days, '),
     "the site-day rows not the page's (q33 siteday)": (SHOP_SITEDAY, '"rows": [_row(row) for row in shown_rows(front, today)]}}', '"rows": [_row(row) for row in front.rows]}}'),
     "a revision dropping a column's numbers (q33 siteday)": (SHOP_SITEDAY, 'for key, block in previous["columns"].items()}}', 'for key, block in previous["columns"].items() if block["front"]["deals"]}}'),
     'a revision of a day published before the store pages keeping nothing (q33 siteday)': (SHOP_SITEDAY, '        return {"counts": previous["counts"]}\n', '        return {}\n'),
@@ -5841,9 +5841,11 @@ MUTATIONS = {
     'a failure on a page with no search box without its link (q35 scanner script)': (
         SHOP_SEARCH_JS, '    results.innerHTML = "<p>" + escapeHtml(reason) + " <a href=\\"" + escapeHtml(target) + "\\">" + TYPE_INSTEAD +\n      "</a></p>";\n',
         '    results.innerHTML = "<p>" + escapeHtml(reason + " " + TYPE_INSTEAD) + "</p>";\n'),
-    'the results box before the scan button (q35 scanner script)': (
-        SHOP_SEARCH_JS, 'resultsAfter(scan === null ? box : scan)',
-        'resultsAfter(box)'),
+    # q107 (the owner, 2026-12-31): the results between the search box and the scan button; before it, the other way
+    "the scan button between the search box and the results (q107 front search)": (
+        SHOP_SEARCH_JS, '  else scan.before(results);', '  else scan.after(results);'),
+    "the results above the line on the English names (q107 front search)": (
+        SHOP_SEARCH_JS, '  else scan.before(results);', '  else box.after(results);'),
     "the scanner's lookup reading a 403 as a page (q35 scanner script)": (
         SHOP_SEARCH_JS, '(found) => (found ? { page } : { none: NO_PAGE })',
         '() => ({ page })'),
@@ -5898,11 +5900,12 @@ MUTATIONS = {
         SHOP_SEARCH_JS, '  if (scan !== null) startScan(scan, root);',
         '  startScan(scan, root);'),
     'the results box not right after the scan button on a page with no search box (q35 scanner script)': (
-        SHOP_SEARCH_JS, 'box === null ? resultsAfter(button) :',
-        'box === null ? resultsAfter(button.parentElement) :'),
+        SHOP_SEARCH_JS, '  if (box === null) button.after(results);',
+        '  if (box === null) button.parentElement.after(results);'),
     'a store page given a second results box (q35 scanner script)': (
-        SHOP_SEARCH_JS, 'box === null ? resultsAfter(button) : document.getElementById("results")',
-        'resultsAfter(button)'),
+        SHOP_SEARCH_JS, '  const results = box === null ? resultsBox() : document.getElementById("results");\n'
+        '  if (box === null) button.after(results);\n',
+        '  const results = resultsBox();\n  button.after(results);\n'),
     'the type-instead line in words the pages refuse (q35 scanner script)': (
         SHOP_SEARCH_JS, 'const TYPE_INSTEAD = "Type the numbers under the barcode instead.";',
         'const TYPE_INSTEAD = "We need the numbers under the barcode.";'),
@@ -6022,22 +6025,28 @@ MUTATIONS = {
         SHOP_SHELL, 'SCAN_TAG = \'<button data-scan="{up}\' + SCANNER',
         'SCAN_TAG = \'<button data-scan="\' + SCANNER'),
     "a store page without the button (q35 scanner pages)": (
-        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(UP)}{link}</section>',
+        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(up)}{link}</section>',
         'autocomplete="off">{note}{link}</section>'),
     "the store page's button after the browse link (q35 scanner pages)": (
-        SHOP_PAGES, '{scan_button(UP)}{link}</section>',
-        '{link}{scan_button(UP)}</section>'),
-    "the front page without the button (q35 scanner pages)": (
-        SHOP_PAGES, '</p>{scan_block("")}</div>\')',
+        SHOP_PAGES, '{scan_button(up)}{link}</section>',
+        '{link}{scan_button(up)}</section>'),
+    "the front page without its search section (q107 front search)": (
+        SHOP_PAGES, '</p>{_search("", None, english)}</div>\')',
         "</p></div>')"),
-    "the front page's button above its headline (q35 scanner pages)": (
+    "the front page's button alone, without the search box (q107 front search)": (
+        SHOP_PAGES, '</p>{_search("", None, english)}</div>\')',
+        '</p>{scan_button("")}</div>\')'),
+    "the front page's box silent on who translated the names (q107 front search)": (
+        SHOP_PAGES, '</p>{_search("", None, english)}</div>\')',
+        '</p>{_search("", None, False)}</div>\')'),
+    "the front page's search section above its headline (q107 front search)": (
         SHOP_PAGES, '    hero = (f\'<div class="hero"><h1><span class="yes">{text(yes)}</span> or <span class="no">{text(no)}</span>?</h1>\'\n'
-        '            f\'\\n<p class="lede">{text(ROOT_LINE)}</p>{scan_block("")}</div>\')\n',
-        '    hero = (f\'<div class="hero">{scan_block("")}<h1><span class="yes">{text(yes)}</span> or \'\n'
+        '            f\'\\n<p class="lede">{text(ROOT_LINE)}</p>{_search("", None, english)}</div>\')\n',
+        '    hero = (f\'<div class="hero">{_search("", None, english)}<h1><span class="yes">{text(yes)}</span> or \'\n'
         '            f\'<span class="no">{text(no)}</span>?</h1>\\n<p class="lede">{text(ROOT_LINE)}</p></div>\')\n'),
     "the method page holding a button (q35 scanner pages)": (
         SHOP_PAGES, 'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', _section_links(sections),',
-        'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', scan_block(""), _section_links(sections),'),
+        'f\'<p class="lede">{text(METHOD_LEDE)}</p>\', scan_button(""), _section_links(sections),'),
     "the method page silent on scanning (q35 scanner pages)": (   # re-pointed in the final fix round
         SHOP_PAGES,
         '        ("Scanning a barcode.",\n'
@@ -6066,11 +6075,11 @@ MUTATIONS = {
     # beyond the brief's list, one for each page kind's depth, which the brief's markup states: the button names
     # the scanner from the site's root at its own page's depth
     "a store page's button named from the root's depth (q35 scanner pages)": (
-        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(UP)}',
+        SHOP_PAGES, 'autocomplete="off">{note}{scan_button(up)}',
         'autocomplete="off">{note}{scan_button("")}'),
     "the front page's button named from a folder down (q35 scanner pages)": (
-        SHOP_PAGES, '</p>{scan_block("")}</div>\')',
-        '</p>{scan_block("../")}</div>\')'),
+        SHOP_PAGES, '</p>{_search("", None, english)}</div>\')',
+        '</p>{_search(UP, None, english)}</div>\')'),
     "a product page's button named from the root's depth (q35 scanner pages)": (
         SHOP_PRODUCT, '                      scan_block("../"),\n',
         '                      scan_block(""),\n'),
@@ -7821,9 +7830,11 @@ MUTATIONS = {
     # held clause's reason. "a result's note put back" and "the label before the name" stand above with their page's.
     'a store page without the line on the English names (q50 pages)': (SHOP_PAGES, '    note = f"<small>{text(ENGLISH_NOTE)}</small>" if english else ""\n', '    note = ""\n'),
     'the line on the English names on a page told of none (q50 pages)': (SHOP_PAGES, '{text(ENGLISH_NOTE)}</small>" if english else ""\n', '{text(ENGLISH_NOTE)}</small>"\n'),
-    'the line on the English names below the button and the results (q50 pages)': (SHOP_PAGES, '{note}{scan_button(UP)}{link}</section>', '{scan_button(UP)}{note}{link}</section>'),
-    'the store pages not told that the names show (q50 pages)': (SHOP_BUILD, 'english=names_shown is not None)', 'english=False)'),
-    'the store pages told that names show on every day (q50 pages)': (SHOP_BUILD, 'english=names_shown is not None)', 'english=True)'),
+    'the line on the English names below the button and the results (q50 pages)': (SHOP_PAGES, '{note}{scan_button(up)}{link}</section>', '{scan_button(up)}{note}{link}</section>'),
+    'the store pages not told that the names show (q50 pages)': (SHOP_BUILD, 'next(iter(browse), None), english=names_shown is not None)', 'next(iter(browse), None), english=False)'),
+    'the store pages told that names show on every day (q50 pages)': (SHOP_BUILD, 'next(iter(browse), None), english=names_shown is not None)', 'next(iter(browse), None), english=True)'),
+    'the front page not told that the names show (q107 front search)': (SHOP_BUILD, 'fronts, history.column_days, english=names_shown is not None)', 'fronts, history.column_days, english=False)'),
+    'the front page told that names show on every day (q107 front search)': (SHOP_BUILD, 'fronts, history.column_days, english=names_shown is not None)', 'fronts, history.column_days, english=True)'),
     "the line's words not the owner's (q50 pages)": (SHOP_WORDS, 'ENGLISH_NOTE = "English translations done by AI"', 'ENGLISH_NOTE = "English names done by AI"'),
     "the label without its brackets (q50 pages)": (SHOP_WORDS, 'ENGLISH_LABEL = "(translated by AI)"', 'ENGLISH_LABEL = "translated by AI"'),
     "the held clause's old reason (q50 pages)": (SHOP_WORDS_FOR_SHOP_PAGES, 'because it did not pass "\n                     "a check")\n', 'because an AI check "\n                     "doubted it")\n'),

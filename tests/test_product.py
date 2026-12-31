@@ -1306,8 +1306,8 @@ def test_the_product_page_and_the_browse_pages_share_one_shell():
 def test_the_scan_button_names_the_scanner_from_the_pages_depth():
     """"Scan a barcode", written hidden (a browser without the script shows no dead button; search.js shows it), its
     `data-scan` the scanner's script, `scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's root
-    at the page's depth, which search.js loads as written on the first tap; on the root and a product page in its block,
-    `div.scan`, where a failure's line shows."""
+    at the page's depth, which search.js loads as written on the first tap; on a product page in its block, `div.scan`,
+    where a failure's line shows."""
     assert SCANNER.startswith("assets/scan.") and SCANNER.endswith(".js")
     assert shell.scan_button("../") == '<button data-scan="../' + SCANNER + '" hidden>Scan a barcode</button>'
     assert shell.scan_button("") == '<button data-scan="' + SCANNER + '" hidden>Scan a barcode</button>'

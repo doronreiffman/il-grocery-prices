@@ -11,13 +11,14 @@ The root page, `index.html`, also the portfolio's landing page, its tab titled w
 (`shopper.words.SITE_NAME`): the hero, the headline "Deal or No Deal?" (`shopper.words.ROOT_TITLE`, set in capitals by
 the stylesheet) with "Deal" on the green label (`class="yes"`) and "No Deal" on the yellow one (`class="no"`), "or" and
 the question mark plain, and under it, after a line break, the owner's line on what the site does
-(`shopper.words.ROOT_LINE`), then the barcode scanner's button in its block (`shopper.shell.scan_block`, q35), which
-ends the hero; the picker; then the hiring line (question M (f)), its four links side by side, a single
-space between them, which the stylesheet's flex row does not draw (it draws no text of white space alone), so without
-the stylesheet the four do not run together. The picker is `<section id="pick" data-page="root">`, the pick link's
-target and search.js's mark for the root (with a remembered pick it shows "Your store" above the headline, a link to
-that store type's front page; it never sends the shopper on: the owner, 2026-11-16): "Which store are you in?"
-(PICK_TITLE), then each chain as `<div class="chain">`, its name as a heading the stylesheet hides from sight alone
+(`shopper.words.ROOT_LINE`), then the search section, a store page's below but for the browse link (`_search`; q107,
+the owner, 2026-12-31: a search works with no store picked), which ends the hero; the picker; then the hiring line
+(question M (f)), its four links side by side, a single space between them, which the stylesheet's flex row does not
+draw (it draws no text of white space alone), so without the stylesheet the four do not run together. The picker is
+`<section id="pick" data-page="root">`, the pick link's target and search.js's mark for the root (with a remembered
+pick it shows "Your store" above the headline, a link to that store type's front page; it never sends the shopper on:
+the owner, 2026-11-16): "Which store are you in?" (PICK_TITLE), then each chain as `<div class="chain">`, its name as a
+heading the stylesheet hides from sight alone
 (every label carries its chain's name), over a label linking to each of its store types' front pages (`store_path`), in
 the design's order by chain (PICK_GROUPS), never COLUMNS' order by name. A label is the store type's name and the M
 of its store page's headline, the products checked, the figure in bold ("3,659 on sale today", one "1 on sale today",
@@ -45,9 +46,9 @@ last word on the green label (`class="yes"`); the line under it (`shopper.words.
 `<input id="q">` (`shopper.words.SEARCH_LABEL`), directly under it, on a day whose pages show the model's English
 names (`english`: the release used has names on and is shown), one line of small print saying who translated them
 (`shopper.words.ENGLISH_NOTE`, q50, the owner, 2026-12-22), then the barcode scanner's button
-(`shopper.shell.scan_button`, q35), after which search.js puts the results, and a link to the browse pages, which need
-no script; the lead line (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line, "None yet"
-until `column_ready`,
+(`shopper.shell.scan_button`, q35), before which search.js puts the results (q107), and a link to the browse pages,
+which need no script; the lead line (`shopper.words.store_lead`: the too-few line on a hole, the promotion hole's line,
+"None yet" until `column_ready`,
 else the headline, "At Osher Ad today: 533 of 2,340 products on sale are actually deals. Based on 37 days of prices.",
 whose N is the front's `deals`, listed or not, its two numbers, "533 of 2,340", in bold); the filters,
 CSS only: two checkboxes,
@@ -135,7 +136,7 @@ from shopper.items import HORIZON, by_number
 from shopper.measures import MIN_FRONT_DAYS, RECENT_DAYS, whole
 from shopper.product import CHAIN_SPAN, badge_class, page_path
 from shopper.record import BIN_OFF, BIN_SHARE, BLOCK, CAL_MAX, DRAWS, GATE_DAYS, LEVEL, MIN_DAYS, SEED, holds_share
-from shopper.shell import band, head, page, scan_block, scan_button, text
+from shopper.shell import band, head, page, scan_button, text
 from shopper.verdict import (DEAL_MIN, FEW_JUDGED_FROM, FRONT_LIMIT, JUDGED_FROM, SHADES, TWO_SIDED_UNREAD_FROM,
                              DealRow)
 from shopper.words import (ALWAYS_SENTENCE, ARRIVAL, BROWSE_LINK, ELSEWHERE, ENGLISH_NOTE, FINE_PRINT, FOLD_INTRO,
@@ -285,14 +286,14 @@ def checked_shown(front: StoreFront, today: ColumnDay) -> int | None:
     return None
 
 
-def _search(browse: str | None, english: bool) -> str:
+def _search(up: str, browse: str | None, english: bool) -> str:
     """The search box (search.js, the shell's one script, finds it), directly under it the line on the English names
-    when the pages show any (`english`), the scanner's button (q35), after which the script puts the results, and the
-    browse link, the last two from the site's root."""
+    when the pages show any (`english`), the scanner's button (q35), before which the script puts the results, and the
+    browse link, the last two from the site's root (`up`)."""
     note = f"<small>{text(ENGLISH_NOTE)}</small>" if english else ""
-    link = f'<p><a href="{UP}{escape(browse)}">{text(BROWSE_LINK)}</a></p>' if browse else ""
+    link = f'<p><a href="{up}{escape(browse)}">{text(BROWSE_LINK)}</a></p>' if browse else ""
     return (f'<section class="search"><label for="q">{text(SEARCH_LABEL)}</label>'
-            f'<input id="q" type="search" autocomplete="off">{note}{scan_button(UP)}{link}</section>')
+            f'<input id="q" type="search" autocomplete="off">{note}{scan_button(up)}{link}</section>')
 
 
 def _filters() -> str:
@@ -380,12 +381,12 @@ def _picker(fronts: Mapping[str, StoreFront], column_days: Mapping[tuple[str, da
 
 
 def render_root(day: date, collected_by: str, fronts: Mapping[str, StoreFront],
-                column_days: Mapping[tuple[str, date], ColumnDay]) -> str:
+                column_days: Mapping[tuple[str, date], ColumnDay], english: bool = False) -> str:
     """`index.html` (the module's docstring): `fronts` each store type's front, as the build hands them in;
-    `column_days` holding each store type's day, for its label's count."""
+    `column_days` holding each store type's day, for its label's count; `english` as a store page's."""
     yes, no = ROOT_TITLE.removesuffix("?").split(" or ")
     hero = (f'<div class="hero"><h1><span class="yes">{text(yes)}</span> or <span class="no">{text(no)}</span>?</h1>'
-            f'\n<p class="lede">{text(ROOT_LINE)}</p>{scan_block("")}</div>')
+            f'\n<p class="lede">{text(ROOT_LINE)}</p>{_search("", None, english)}</div>')
     parts = [hero, _picker(fronts, column_days, day)]
     parts.append(_hiring())
     links = [(BASKET_TITLE, "basket.html"), (RECORD_TITLE, "record.html"), (METHOD_TITLE, "method.html")]
@@ -414,7 +415,7 @@ def render_store(front: StoreFront, column_days: Mapping[tuple[str, date], Colum
     asked, last = FRONT_TITLE.rsplit(" ", 1)          # its last word on the green label
     parts = [f'<p class="at">{text(name)}</p>',
              f'<h1 id="deals">{text(asked)} <span class="yes">{text(last)}</span></h1>',
-             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(browse, english),
+             f'<p class="sub">{text(FRONT_SUBTITLE)}</p>', _search(UP, browse, english),
              f'<p class="lede">{_lead(front, today)}</p>', _deals(shown),
              _rules(front, today, shown, marking_none)]
     links = [(BROWSE_LINK, browse)] if browse else []

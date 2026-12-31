@@ -132,9 +132,9 @@ November"). A store's label on the front page carries the M of its store page's 
 ran past the label's box at 390 pixels; the store page's headline keeps "products on sale").
 
 The front page's link preview card (q45: docs/link-preview.md, "What changes"), the design's words: its title
-(CARD_TITLE), its one line, the front page's own sentence with the five chains (CARD_DESCRIPTION), and its picture's
-alt text (CARD_ALT), the picture's words as it shows them: the site's name, the store pages' question and the chains'
-line.
+(CARD_TITLE), its one line, the front page's own sentence until q107, with the five chains (CARD_DESCRIPTION), and its
+picture's alt text (CARD_ALT), the picture's words as it shows them: the site's name, the store pages' question and the
+chains' line.
 
 The barcode scanner (q35: docs/barcode-scanner.md, "What the shopper sees"): the button's words (SCAN_BUTTON), which
 are also the title of the camera view; the view's other words are scan.js's own, and tests/test_scan_js.py holds both
@@ -142,8 +142,8 @@ to the design's table.
 
 The model's English names (q50: docs/product-names.md, section 6; the product-names plan's Task 18 and its rulings
 T18-R9 and T18-R10; who translated them is said once a page, the owner, 2026-12-22): the line under a store page's
-search box on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for every search result, so a
-result says nothing of its own; the product page's label after the name, ENGLISH_LABEL, "(translated by AI)", in the
+search box, and the front page's, on a day whose pages show them, ENGLISH_NOTE, the owner's words, which stands for
+every search result, so a result says nothing of its own; the product page's label after the name, ENGLISH_LABEL, "(translated by AI)", in the
 form of the names above it, "(as Rami Levy lists it)"; the method page's section heading, NAMES_TITLE, and
 its four sentences, the owner's of 2026-12-22: the names the pages show, counted each day (`english_counts`), how the
 names were read before any showed (NAMES_READ), the read before that one (NAMES_FIRST_READ) and what they cost
@@ -178,8 +178,8 @@ CHAINS_LINE = " · ".join(CHAIN_NAMES[slug] for slug in SLUGS)              # th
 FRONT_TITLE = "Is it actually a deal?"           # Q4, the owner's final framing of 2026-11-10; the store pages' (q36)
 # the front page's headline and the line under it (the owner, 2026-11-15: site-look.md, "Word changes" 1 and 2)
 ROOT_TITLE = "Deal or No Deal?"
-ROOT_LINE = ("Find out if a sale is actually a deal: pick the store you're in, then look up the product. Each sale is "
-             "checked against what it usually costs there.")
+ROOT_LINE = ("Find out if a sale is actually a deal: look up the product. Each sale is checked against what it usually "
+             "costs at that store.")   # "pick the store you're in, then" until q107: a search needs no store picked
 # the front page's link preview card (q45: docs/link-preview.md, "What changes"): its title, its one line, and its
 # picture's words as the picture shows them (src/shopper/static/card.png)
 CARD_TITLE = f"{SITE_NAME}: is it actually a deal?"
@@ -226,7 +226,7 @@ NUMBER_WORDS = ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "
 # together, never a sentence of their own
 BARCODE = "Barcode"
 ENGLISH_LABEL = "(translated by AI)"                        # after the model's name on a product page (q50)
-ENGLISH_NOTE = "English translations done by AI"            # under a store page's search box, when names show
+ENGLISH_NOTE = "English translations done by AI"            # under every search box, when names show
 NAMES_TITLE = "English names written by AI"                 # the method page's section on them
 # the section's sentences after the counts: fixed text, true of the names read in December 2026 (the module's docstring)
 NAMES_READ = ("Before any showed, two other AI models each read the same 200 of them. The site's owner judged 22: the "

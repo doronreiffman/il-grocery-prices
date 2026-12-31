@@ -694,7 +694,7 @@ def build_site(day: date, data_dir: Path, site_dir: Path, now: datetime, collect
     browse = browse_pages(covered_now, day, shown_by)
     names_shown = _names_shown(chosen.used, shown)
     fixed = {
-        "index.html": render_root(day, shown_by, fronts, history.column_days),
+        "index.html": render_root(day, shown_by, fronts, history.column_days, english=names_shown is not None),
         **{store_path(key): render_store(front, history.column_days, day, shown_by, pages.marking_none(),
                                          next(iter(browse), None), english=names_shown is not None)
            for key, front in fronts.items()},

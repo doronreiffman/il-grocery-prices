@@ -98,8 +98,15 @@ def _root_fronts(checked: dict[str, int] | None = None,
                         products=3 * count) for key, count in counts.items()}
 
 
-def _root(fronts=None, days=None) -> str:
-    return render_root(DAY, "12:03", _root_fronts() if fronts is None else fronts, _days() if days is None else days)
+def _root(fronts=None, days=None, english: bool = False) -> str:
+    return render_root(DAY, "12:03", _root_fronts() if fronts is None else fronts, _days() if days is None else days,
+                       english=english)
+
+
+def _root_search(note: str = "") -> str:
+    """The root's search section: a store page's, from the site's root and with no browse link."""
+    return ('<section class="search"><label for="q">Type a product name or the barcode</label>'
+            f'<input id="q" type="search" autocomplete="off">{note}{shell_module.scan_button("")}</section>')
 
 
 def _read(markup: str) -> str:
@@ -119,8 +126,8 @@ def _header(page: str) -> str:
 def test_the_root_is_the_picker_grouped_by_chain():
     """The design's "What a visitor sees" 1 and 3, in the site's look (q36): the headline and the owner's line, the
     picker ("Which store are you in?", the nine store types grouped by chain, each a label linking to its front page),
-    and the hiring line kept from the old front page; no deal, no table, no search box, and the one script; the
-    scanner's block ends the hero (q35). The same bytes whatever order the fronts and the column-days come in."""
+    and the hiring line kept from the old front page; no deal, no table, and the one script; the search section ends
+    the hero (q107). The same bytes whatever order the fronts and the column-days come in."""
     assert PICK_TITLE == "Which store are you in?"
     assert PICK_GROUPS == (("shufersal", ("shufersal-deal", "shufersal-express", "shufersal-sheli",
                                           "shufersal-universe")),
@@ -133,9 +140,9 @@ def test_the_root_is_the_picker_grouped_by_chain():
     links = re.findall(r'<li><a href="([^"]+)">([^<]+?)(?: <small>.*?</small>)?</a></li>', picker)
     assert links == [(f"store/{key}.html", BY_KEY[key].name) for key in PICK_ORDER]
     assert sorted(PICK_ORDER) == sorted(column.key for column in COLUMNS)              # each of the nine, once
-    # the hero, ending with the scanner's block, then the picker
-    assert f'</p>{shell_module.scan_block("")}</div>\n<section id="pick" data-page="root">' in page
-    for absent in ("<table", "<tr", 'class="deals"', '<input id="q"', "data-store", "data-column", "<details"):
+    # the hero, ending with the search section, then the picker
+    assert f'</p>{_root_search()}</div>\n<section id="pick" data-page="root">' in page
+    for absent in ("<table", "<tr", 'class="deals"', "browse/", "data-store", "data-column", "<details"):
         assert absent not in page, absent
     assert page.count("<script") == 1 and SCRIPT in page
     footer = re.search(r"<footer>(.*?)</footer>", page, re.DOTALL).group(1)
@@ -151,13 +158,13 @@ def test_the_front_headline_is_deal_or_no_deal():
     site's name alone. The store pages' question is not on the root (the link preview card's alt text names it, in a
     tag the page does not show: q45)."""
     assert ROOT_TITLE == "Deal or No Deal?" and SITE_NAME == "Deal or No Deal"
-    assert ROOT_LINE == ("Find out if a sale is actually a deal: pick the store you're in, then look up the product. "
-                         "Each sale is checked against what it usually costs there.")
+    assert ROOT_LINE == ("Find out if a sale is actually a deal: look up the product. Each sale is checked against "
+                         "what it usually costs at that store.")
     page = _root()
     hero, = re.findall(r'<div class="hero">(.*?)</div>\n<section id="pick"', page, re.DOTALL)
     h1, = re.findall(r"<h1>(.*?)</h1>", page)
     assert h1 == '<span class="yes">Deal</span> or <span class="no">No Deal</span>?' and _read(h1) == ROOT_TITLE
-    assert hero == f'<h1>{h1}</h1>\n<p class="lede">{ROOT_LINE}</p>{shell_module.scan_block("")}'
+    assert hero == f'<h1>{h1}</h1>\n<p class="lede">{ROOT_LINE}</p>{_root_search()}'
     assert page.count("<title>") == 1 and "<title>Deal or No Deal</title>" in page
     assert FRONT_TITLE not in page.replace(_card_tags(page), "")    # the card's alt text alone names the question
 
@@ -215,15 +222,21 @@ def test_the_chains_headings_stay_for_screen_readers():
             in asset_files()[STYLESHEET].decode("utf-8"))
 
 
-def test_the_root_offers_a_scan_under_its_line():
-    """The barcode scanner on the root (q35, the owner, 2026-11-27: the page a post links; docs/barcode-scanner.md,
-    "Where the button sits"): the button in its block, `div.scan`, right under the owner's line, at the hero's end, so
-    the picker follows it; once."""
-    page = _root()
-    hero, = re.findall(r'<div class="hero">(.*?)</div>\n<section id="pick" data-page="root">', page, re.DOTALL)
-    assert hero == ('<h1><span class="yes">Deal</span> or <span class="no">No Deal</span>?</h1>\n'
-                    f'<p class="lede">{ROOT_LINE}</p>{shell_module.scan_block("")}')
-    assert page.count("data-scan") == 1
+def test_the_root_searches_and_scans_under_its_line():
+    """The search box on the root (q107, the owner, 2026-12-31: "just above "scan a barcode". and search should work
+    right away"): a store page's search section with no browse link, right under the owner's line, at the hero's end, so
+    the picker follows it, on any morning, a hole everywhere too; the scanner's button in it (q35, the owner,
+    2026-11-27), once. On a day whose pages show English names, the line saying who translated them stands under the
+    box, as on the store pages, and nothing else of the page moves."""
+    line = "<small>English translations done by AI</small>"
+    for days in (_days(), _days(holes={(column.key, DAY) for column in COLUMNS})):
+        plain, page = _root(days=days), _root(days=days, english=True)
+        hero, = re.findall(r'<div class="hero">(.*?)</div>\n<section id="pick" data-page="root">', page, re.DOTALL)
+        assert hero == ('<h1><span class="yes">Deal</span> or <span class="no">No Deal</span>?</h1>\n'
+                        f'<p class="lede">{ROOT_LINE}</p>{_root_search(line)}')
+        assert page.count("data-scan") == 1 and page.count('id="q"') == 1
+        assert page.count(words_module.ENGLISH_NOTE) == 1 and page.replace(line, "") == plain
+        _no_never_phrase_and_no_pronoun(page)
 
 
 def test_the_hiring_links_stand_alone():
