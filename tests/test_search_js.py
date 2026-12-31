@@ -363,8 +363,8 @@ def _header(up):
 
 
 def _root_page(up="", search=False):
-    """The root page: the hero (the headline's block), then the picker. `up` and `search` make a root page no build
-    writes, one in a folder with a search box, to show what the script reads its root from."""
+    """The root page: the hero (the headline's block), then the picker. `search` puts a bare search box after them;
+    `up` makes a root page no build writes, one in a folder, to show what the script reads its root from."""
     links = [_el("a", {"href": f"{up}store/{column.key}.html"}, column.name) for column in COLUMNS]
     box = [_el("input", {"id": "q"})] if search else []
     return [_header(up), _el("main", {}, _el("div", {"class": "hero"}, _el("h1", {}, "Deal or No Deal?")),
@@ -586,6 +586,7 @@ TYPE_INSTEAD = "Type the numbers under the barcode instead."
 UNREACHED = "Could not reach the site just now. Try again."   # FAILED above, whole
 NO_CAMERA = "No camera found."
 SCAN_KINDS = ["store", "product", "root"]
+WITH_A_BOX = ("store", "root")   # the pages with a search box; a product page has the button alone
 
 
 def _scan_button(up):
@@ -599,16 +600,21 @@ def _shown_button(up):
 
 def _scanning(kind, up=None):
     """A page with the scan button: a store page's search section holds the label, the box, the button and the browse
-    link; a product page and the root hold `div.scan` with the button. Returns the page and its `up`."""
-    if kind == "store":
-        section = _el("section", {"class": "search"}, _el("label", {"for": "q"}, "Find a product"), _el("input", {"id": "q"}),
-                      _scan_button("../"), _el("p", {}, _el("a", {"href": "../browse/index.html"}, "Browse")))
-        return [_header("../"), _el("main", {"data-store": "osherad"}, section)], "../"
-    up = ("../" if kind == "product" else "") if up is None else up
-    dom = _product_page(PARTS, BADGES) if kind == "product" else _root_page(up)
+    link; the root's, at the end of the headline's block, the same but the link; a product page holds `div.scan` with
+    the button. Returns the page and its `up`."""
+    up = ("" if kind == "root" else "../") if up is None else up
     if kind == "product":
+        dom = _product_page(PARTS, BADGES)
         dom[0] = _header(up)
-    dom[1][2].insert(1, _el("div", {"class": "scan"}, _scan_button(up)))   # after the name, or the headline's block
+        dom[1][2].insert(1, _el("div", {"class": "scan"}, _scan_button(up)))   # after the name
+        return dom, up
+    section = _el("section", {"class": "search"}, _el("label", {"for": "q"}, "Find a product"), _el("input", {"id": "q"}),
+                  _scan_button(up))
+    if kind == "store":
+        section[2].append(_el("p", {}, _el("a", {"href": f"{up}browse/index.html"}, "Browse")))
+        return [_header(up), _el("main", {"data-store": "osherad"}, section)], up
+    dom = _root_page(up)
+    dom[1][2][0][2].append(section)   # the hero's last part
     return dom, up
 
 
@@ -620,7 +626,7 @@ def _scan(kind, storage=None, up=None, **more):
 def _failure_line(reason, kind, href=None):
     """The results box's line after a failure: under the search box, the reason and TYPE_INSTEAD as text; on a page
     with none, TYPE_INSTEAD links to a search."""
-    if kind == "store":
+    if kind in WITH_A_BOX:
         return f"<p>{reason} {TYPE_INSTEAD}</p>"
     return f'<p>{reason} <a href="{href}">{TYPE_INSTEAD}</a></p>'
 
@@ -655,29 +661,41 @@ def test_nothing_of_the_scanner_is_asked_before_a_tap(kind):
 
 
 @pytest.mark.parametrize("kind, follows", [
-    ("store", '<input id="q"></input>' + _shown_button("../") + '<div id="results" aria-live="polite"></div>'
+    ("store", '<input id="q"></input><div id="results" aria-live="polite"></div>' + _shown_button("../") +
               '<p><a href="../browse/index.html">Browse</a></p></section>'),
     ("product", '<div class="scan">' + _shown_button("../") + '<div id="results" aria-live="polite"></div></div>'),
-    ("root", '<div class="scan">' + _shown_button("") + '<div id="results" aria-live="polite"></div></div>'),
+    ("root", '<input id="q"></input><div id="results" aria-live="polite"></div>' + _shown_button("") + '</section></div>'),
 ], ids=SCAN_KINDS)
-def test_the_results_box_follows_the_scan_button(kind, follows):
-    """On a store page the section reads the box, the button, the results box and the browse link; on a page with no
-    search box the script adds the results box right after the button. One results box on every page."""
+def test_the_results_go_between_the_search_box_and_the_scan_button(kind, follows):
+    """The owner, 2026-12-31: "I don't think "scan a barcode" should come between the search box and the results". On a
+    store page and the root the section reads the box, the results box and the button; on a page with no search box the
+    script adds the results box, for a failure's line, right after the button. One results box on every page."""
     page = _scan(kind)["page"]
     assert follows in page
     assert page.count('id="results"') == 1
 
 
-def test_the_note_on_the_english_names_stays_between_the_box_and_the_results():
-    """On a day whose pages show English names, a store page's search section holds one more line, right under the box
-    (`shopper.words.ENGLISH_NOTE`; the owner, 2026-12-22): the results box still goes after the scan button, so the
-    line stays above the button and the results."""
-    dom, _ = _scanning("store")
-    (section,) = dom[1][2]                                           # the main part's one child
-    section[2].insert(2, _el("small", {}, shop_words.ENGLISH_NOTE))  # after the label and the box
+@pytest.mark.parametrize("kind", WITH_A_BOX)
+def test_the_note_on_the_english_names_stays_between_the_box_and_the_results(kind):
+    """On a day whose pages show English names, the search section holds one more line, right under the box
+    (`shopper.words.ENGLISH_NOTE`; the owner, 2026-12-22): the results go under it, still above the scan button."""
+    dom, up = _scanning(kind)
+    section = dom[1][2][0] if kind == "store" else dom[1][2][0][2][-1]   # main's one child; the hero's last
+    section[2].insert(2, _el("small", {}, shop_words.ENGLISH_NOTE))      # after the label and the box
     page = _site(dom)["page"]
-    assert (f'<input id="q"></input><small>English translations done by AI</small>{_shown_button("../")}'
-            '<div id="results" aria-live="polite"></div>') in page
+    assert ('<input id="q"></input><small>English translations done by AI</small>'
+            f'<div id="results" aria-live="polite"></div>{_shown_button(up)}') in page
+
+
+@pytest.mark.parametrize("storage", [{}, {"store": "ramilevy"}], ids=["none-picked", "a-store-picked"])
+def test_a_search_on_the_root_works_with_or_without_a_store_picked(storage):
+    """The owner, 2026-12-31: "search should work right away". The root's search asks from the site's root and links the
+    product's page there, where the pick, or having none, arranges it; it picks no store of its own."""
+    found = _scan("root", storage, inputs=[{"value": "שמר"}],
+                  responses={"search/pieces.json": {"status": 200, "body": ["05e9"]},
+                             "search/05e9.json": {"status": 200, "body": [_entry("7290000000008", "שמרים")]}})
+    assert '<a href="p/7290000000008.html">' in found["html"]
+    assert found["stored"] == storage
 
 
 @pytest.mark.parametrize("rapid", [False, True], ids=["taps-apart", "a-double-tap"])
@@ -722,11 +740,22 @@ def test_the_scanners_code_is_the_typed_searchs():
     assert found["coded"] == [GOOD, "12345678", None, None]
 
 
-@pytest.mark.parametrize("kind, href", [("store", None), ("product", "../index.html#pick"), ("root", "index.html#pick")])
+@pytest.mark.parametrize("kind", WITH_A_BOX)
+def test_a_search_that_finds_nothing_offers_the_browse_pages_only_where_they_are_linked(kind):
+    """A store page's section links the browse pages; the root links none (test_shop_pages holds both), so its line
+    leaves them out."""
+    dom, up = _scanning(kind)
+    found = _site(dom, inputs=[{"value": "שק"}], responses={
+        f"{up}search/pieces.json": {"status": 200, "body": []}, f"{up}{MANIFEST}": NO_WORDS})
+    assert found["html"] == (NOTHING_LINE if kind == "store" else "<p>Nothing found. Try fewer letters.</p>")
+    assert ("browse/" in found["page"]) is ("browse" in found["html"]) is (kind == "store")
+
+
+@pytest.mark.parametrize("kind, href", [("store", None), ("product", "../index.html#q"), ("root", None)])
 def test_a_scanner_that_does_not_load_could_not_start(kind, href):
     found = _scan(kind, taps=1, scanner={"loads": [False]})
     assert found["html"] == _failure_line(SCAN_FAILED, kind, href)
-    assert (found["disabled"], found["focused"]) == (False, "q" if kind == "store" else "button")
+    assert (found["disabled"], found["focused"]) == (False, "q" if kind in WITH_A_BOX else "button")
     assert found["handoffs"] == 0
 
 
@@ -751,20 +780,21 @@ def test_a_scanner_file_that_defined_no_scanner_is_asked_for_again_on_the_next_t
     assert found["disabled"] is False
 
 
-def test_a_failure_on_a_store_page_shows_under_the_search_box():
-    found = _scan("store", taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
+@pytest.mark.parametrize("kind", WITH_A_BOX)
+def test_a_failure_on_a_page_with_a_search_box_shows_under_it(kind):
+    found = _scan(kind, taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
     assert found["html"] == f"<p>{NO_CAMERA} {TYPE_INSTEAD}</p>"
     assert (found["disabled"], found["focused"]) == (False, "q")
 
 
 @pytest.mark.parametrize("up, storage, href", [
-    ("../", {"store": "osherad"}, "../store/osherad.html"), ("../", {}, "../index.html#pick"),
-    ("../", {"store": "garbage"}, "../index.html#pick"), ("../", "blocked", "../index.html#pick"),
-    ("", {"store": "osherad"}, "store/osherad.html"), ("", {}, "index.html#pick"),
+    ("../", {"store": "osherad"}, "../store/osherad.html"), ("../", {}, "../index.html#q"),
+    ("../", {"store": "garbage"}, "../index.html#q"), ("../", "blocked", "../index.html#q"),
+    ("", {"store": "osherad"}, "store/osherad.html"), ("", {}, "index.html#q"),   # a depth no build gives the page
 ])
 def test_a_failure_on_a_page_with_no_search_box_links_a_search(up, storage, href):
-    # The picked store type's front page, where the search box is, or the picker with none.
-    found = _scan("product" if up else "root", storage, taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
+    # The picked store type's front page, or the root's own search box with none picked.
+    found = _scan("product", storage, up, taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]})
     assert (f'<div class="scan">{_shown_button(up)}<div id="results" aria-live="polite"><p>{NO_CAMERA} '
             f'<a href="{href}">{TYPE_INSTEAD}</a></p></div></div>') in found["page"]
     assert (found["disabled"], found["focused"]) == (False, "button")
@@ -775,8 +805,8 @@ def test_a_failures_line_is_escaped():
     escaped = "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;"
     store = _scan("store", taps=1, scanner={"does": [[{"failed": reason}]]})
     assert store["html"] == f"<p>{escaped} {TYPE_INSTEAD}</p>"
-    root = _scan("root", up="a\"b&/", taps=1, scanner={"does": [[{"failed": reason}]]})   # a root no build writes
-    assert root["html"] == f'<p>{escaped} <a href="a&quot;b&amp;/index.html#pick">{TYPE_INSTEAD}</a></p>'
+    product = _scan("product", up="a\"b&/", taps=1, scanner={"does": [[{"failed": reason}]]})   # a root no build writes
+    assert product["html"] == f'<p>{escaped} <a href="a&quot;b&amp;/index.html#q">{TYPE_INSTEAD}</a></p>'
 
 
 @pytest.mark.parametrize("status", [403, 404, 500, 204, 301, 200, "reject"])
@@ -1442,8 +1472,8 @@ def test_a_new_piece_still_brings_the_word_file_early():
 
 
 def test_the_early_word_file_on_a_store_page_asks_from_the_root():
-    """Every search box is on a store page, one folder down: the early manifest and word file are asked for from the
-    site's root, each once, and the word file before the late piece is answered."""
+    """A store page's search box is one folder down: the early manifest and word file are asked for from the site's
+    root, each once, and the word file before the late piece is answered."""
     covered, todays, built = _small_index()
     expected = _python(built, "חלב", today_lookup(todays.get, "חלב"))
     responses = _from_store(_late(_served(todays, built), "search/05d7.json"))
@@ -1486,9 +1516,11 @@ def test_a_scanner_failure_under_the_search_box_brings_the_index_lists():
         assert (found["focused"], found["html"]) == ("q", _failure_line(SCAN_FAILED, "store")), taps
     found = _scan("store", taps=1, scanner={"does": [[{"failed": NO_CAMERA}]]}, responses=lists)
     assert [r["url"] for r in found["requests"]] == ["../search/pieces.json", f"../{MANIFEST}"]
-    for kind in ("product", "root"):
-        found = _scan(kind, taps=1, scanner={"loads": [False]})
-        assert (found["requests"], found["focused"]) == ([], "button"), kind
+    found = _scan("root", taps=1, scanner={"loads": [False]},
+                  responses={"search/pieces.json": {"status": 200, "body": []}, MANIFEST: NO_WORDS})
+    assert ([r["url"] for r in found["requests"]], found["focused"]) == (["search/pieces.json", MANIFEST], "q")
+    found = _scan("product", taps=1, scanner={"loads": [False]})
+    assert (found["requests"], found["focused"]) == ([], "button")
 
 
 def test_a_list_of_pieces_of_another_shape_answers_as_before():

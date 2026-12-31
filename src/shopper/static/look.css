@@ -278,7 +278,7 @@ h1{font-size:3.75rem}
 .dateline{flex-basis:auto}
 .hero{padding:4rem 0 3.5rem}
 .hero h1{font-size:8.25rem}
-.hero .lede{max-width:34rem;margin-top:2rem;font-size:1.3125rem}
+.hero .lede{max-width:35rem;margin-top:2rem;font-size:1.3125rem}
 .yours a{display:inline-flex}
 .yours+.hero{padding-top:2.5rem}
 #pick{grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;padding-top:1.1rem}

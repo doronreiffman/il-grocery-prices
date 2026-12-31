@@ -853,8 +853,8 @@ def test_the_front_pages_words():
     """The front page's headline and the line under it, the owner's (site-look.md, "Word changes" 1 and 2): "Deal"
     and "No Deal" each set on its label."""
     assert words.ROOT_TITLE == "Deal or No Deal?" and f'(written "{words.ROOT_TITLE}"' in SITE_LOOK
-    assert words.ROOT_LINE == ("Find out if a sale is actually a deal: pick the store you're in, then look up the "
-                               "product. Each sale is checked against what it usually costs there.")
+    assert words.ROOT_LINE == ("Find out if a sale is actually a deal: look up the product. Each sale is checked "
+                               "against what it usually costs at that store.")
     assert f'"{words.ROOT_LINE}"' in SITE_LOOK
     assert words.ROOT_TITLE.removesuffix("?").split(" or ") == ["Deal", "No Deal"]
 

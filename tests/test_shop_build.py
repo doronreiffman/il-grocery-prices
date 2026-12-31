@@ -1482,10 +1482,10 @@ def test_the_product_pages_show_the_release_s_english_names(tmp_path):
             assert check_site(site) == []
 
 
-def test_the_store_pages_say_ai_translated_the_names_only_when_names_show(tmp_path):
-    """The owner's read of 2026-12-22: each store type's front page carries the line under its search box, once, on a
-    day whose release has names on and is shown; with a search-only release, one with names off or no release every
-    store page is the one without it, byte for byte."""
+def test_the_pages_with_a_search_box_say_ai_translated_the_names_only_when_names_show(tmp_path):
+    """The owner's read of 2026-12-22: the root (q107) and each store type's front page carry the line under the search
+    box, once, on a day whose release has names on and is shown; with a search-only release, one with names off or no
+    release every one of them is the one without it, byte for byte."""
     line = f"<small>{words.ENGLISH_NOTE}</small>"
     drawn = {}
     for case, fields_ in {"no release": None, "search-only": dict(shown=False), "names off": dict(names_on=False),
@@ -1495,7 +1495,8 @@ def test_the_store_pages_say_ai_translated_the_names_only_when_names_show(tmp_pa
         if fields_ is not None:
             _put(store, NEWER, NAMES_FILE, **fields_)
         _build(data, site, names=ArchiveNames(store))
-        drawn[case] = {column.key: (site / store_path(column.key)).read_text(encoding="utf-8") for column in COLUMNS}
+        drawn[case] = {path: (site / path).read_text(encoding="utf-8")
+                       for path in ("index.html", *(store_path(column.key) for column in COLUMNS))}
     for key, plain in drawn["no release"].items():
         assert words.ENGLISH_NOTE not in plain, key
         assert drawn["search-only"][key] == drawn["names off"][key] == plain, key

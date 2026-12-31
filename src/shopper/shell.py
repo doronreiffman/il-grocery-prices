@@ -23,9 +23,9 @@ scanner's button (below). `up` is the path from the page's folder to the site's 
 `store/` and "" for the root pages, so every link, the stylesheet and the script resolve in the build.
 
 The barcode scanner's button (q35: docs/barcode-scanner.md, "Where the button sits" and "How it loads"), "Scan a
-barcode" (`shopper.words.SCAN_BUTTON`), goes on three page kinds and no other: each store type's front page, under
-its search box and the line `shopper.pages` may write there (`scan_button`), and every product page and the root, each
-in its block, `<div class="scan">`, where search.js puts a failure's line (`scan_block`). The build writes it with the
+barcode" (`shopper.words.SCAN_BUTTON`), goes on three page kinds and no other: the root and each store type's front page,
+under the search box and the line `shopper.pages` may write there (`scan_button`), and every product page, in its block,
+`<div class="scan">`, where search.js puts a failure's line (`scan_block`). The build writes it with the
 `hidden` attribute (SCAN_TAG), so a browser without the script shows no dead button; search.js shows it. Its
 `data-scan` names the scanner's script, `scan.js` under its hashed name (`shopper.assets.SCANNER`), from the site's
 root at the page's depth (`up`), which search.js loads as written on the first tap: nothing of the scanner loads before
@@ -66,12 +66,12 @@ def text(value: str) -> str:
 
 def scan_button(up: str) -> str:
     """The scanner's button (the module's docstring), hidden until search.js shows it, naming `scan.js` from the site's
-    root (`up`): a store page's, under its search box."""
+    root (`up`): the root's and a store page's, under the search box."""
     return SCAN_TAG.format(up=up) + text(SCAN_BUTTON) + "</button>"
 
 
 def scan_block(up: str) -> str:
-    """The scanner's button in its block, where search.js puts a failure's line: a product page's and the root's."""
+    """The scanner's button in its block, where search.js puts a failure's line: a product page's."""
     return '<div class="scan">' + scan_button(up) + "</div>"
 
 
