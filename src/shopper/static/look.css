@@ -92,7 +92,7 @@ h1 .no{margin-left:0;border-color:var(--nd-edge);background:var(--nd);color:var(
 .search{margin-top:1.75rem}
 .search label{display:block;margin-bottom:.4rem;font-weight:700}
 .search>small{margin-top:.6rem}
-.search input{width:100%;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
+.search input{width:100%;scroll-margin-top:3rem;padding:.8rem .9rem;border:2.5px solid var(--ink);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:1.0625rem}
 .search p{font-size:.9375rem}
 .search p a{display:inline-block;padding:.7rem 0 0}
 [data-scan]{width:100%;min-height:3rem;margin-top:1rem;padding:0 1rem;border:var(--rule);border-radius:5px;background:var(--bg);color:var(--ink);font:700 1.0625rem var(--text);cursor:pointer}
