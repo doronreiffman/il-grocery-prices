@@ -703,8 +703,8 @@ def test_every_page_links_the_one_stylesheet_at_its_depth():
 # property and content, in the design's table's order
 CARD = [("og:type", "website"),
         ("og:title", "Deal or No Deal: is it actually a deal?"),
-        ("og:description", "Pick the store you're in, look up the product: each sale is checked against what it "
-                           "usually costs there. Shufersal, Rami Levy, Osher Ad, Carrefour and Yochananof."),
+        ("og:description", "Look up the product: each sale is checked against what it usually costs at that store. "
+                           "Shufersal, Rami Levy, Osher Ad, Carrefour and Yochananof."),
         ("og:url", "https://d153udx05irk2f.cloudfront.net/"),
         ("og:image", f"https://d153udx05irk2f.cloudfront.net/{CARD_IMAGE}"),
         ("og:image:alt", "Deal or No Deal. Is it actually a deal? "
@@ -724,7 +724,12 @@ def test_the_front_page_carries_the_card_after_its_title():
     lines = _card_tags(_root()).split("\n")
     assert [re.fullmatch(r'<meta property="[^"]+" content="[^"]*">', line) is not None for line in lines] == [True] * 8
     assert [(found["property"], found["content"]) for line in lines for _, found in _tags(line)] == CARD
-    assert "'" not in "".join(lines) and 'content="Pick the store you&#x27;re in, ' in lines[2]    # written escaped
+
+
+def test_the_cards_words_are_written_escaped(monkeypatch):
+    """No word of the card needs it today, so a value that does is given: a quote would end the attribute early."""
+    monkeypatch.setattr(shell_module, "CARD_TAGS", (("og:title", """Is "it" a deal & isn't <b>"""),))
+    assert shell_module.card() == '<meta property="og:title" content="Is &quot;it&quot; a deal &amp; isn&#x27;t &lt;b&gt;">'
 
 
 def test_no_other_page_carries_the_card():

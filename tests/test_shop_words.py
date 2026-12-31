@@ -1035,9 +1035,8 @@ def test_the_cards_words_are_the_designs():
     spec = (ROOT / "docs" / "link-preview.md").read_text(encoding="utf-8")
     assert words.CARD_TITLE == "Deal or No Deal: is it actually a deal?"
     assert f"| `og:title` | {words.CARD_TITLE} |" in spec
-    assert words.CARD_DESCRIPTION == ("Pick the store you're in, look up the product: each sale is checked against "
-                                      "what it usually costs there. Shufersal, Rami Levy, Osher Ad, Carrefour and "
-                                      "Yochananof.")
+    assert words.CARD_DESCRIPTION == ("Look up the product: each sale is checked against what it usually costs at that "
+                                      "store. Shufersal, Rami Levy, Osher Ad, Carrefour and Yochananof.")
     assert f"| `og:description` | {words.CARD_DESCRIPTION} |" in spec
     assert words.CARD_ALT == ("Deal or No Deal. Is it actually a deal? "
                               "Shufersal · Rami Levy · Osher Ad · Carrefour · Yochananof")

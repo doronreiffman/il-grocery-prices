@@ -1433,6 +1433,16 @@ def test_the_note_under_the_search_box_is_small_print():
     assert _declared("[data-scan]")["margin-top"] == "1rem"
 
 
+def test_a_link_to_the_search_box_stops_with_its_label_in_view():
+    """A failed scan on a product page can link the front page's search box (search.js's ROOT_SEARCH, `index.html#q`),
+    and a browser scrolls a linked element to the top of the screen: 3rem kept over the box, clear of its label, a line
+    of 1.5rem and .4rem under it, so that the words saying what to type are on the screen (q108)."""
+    boxes = [(rule.media, dict(rule.declarations).get("scroll-margin-top")) for rule in _rules()
+             if ".search input" in split(rule.selector, ",") and "scroll-margin-top" in dict(rule.declarations)]
+    assert boxes == [("", "3rem")]
+    assert _declared(".search label")["margin-bottom"] == ".4rem"
+
+
 def test_the_headers_no_deal_is_the_yellow_label():
     """The owner (2026-11-16): the header's name drawn as the front page's headline, "No Deal" on the yellow label,
     with the yellow label's three tokens, so light and dark follow."""
