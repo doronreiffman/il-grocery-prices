@@ -191,8 +191,8 @@ class Start:
         """A range, drained, as the page sends it from a browser in Israel in winter: `first` and `last` are the UTC
         times its two days begin and end at. Not before Airflow has written down the end of the range before it, a look
         it takes every 30 seconds: until then it refuses another. Its database, one file, may be locked by another part
-        of Airflow just then: it takes back what it had made and says so, and the range is asked for again. Any other
-        refusal fails at once."""
+        of Airflow just then: it says so, having tried to take back what it had made, and the range is asked for again.
+        Any other refusal fails at once, a range it could not take back included."""
         wait("the range before it written down as done", 60, lambda: all(
             range_["completed_at"] for range_ in
             self.ask("GET", "/api/v2/backfills", params={"dag_id": "rebuild_days"})["backfills"]))

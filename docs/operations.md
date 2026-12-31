@@ -1051,7 +1051,7 @@ cp ../il-grocery-prices/scripts/local.env scripts/
 
 ### Reading a range
 
-Sign in to AWS afresh first: sign out of the AWS console in the browser, then `aws login --profile flights` and the account check ([Deploy](#deploy), step 1). The sign-in must last the whole range, and one made over an old browser session can run out within minutes. Plug the Mac in, and leave its lid open: the script keeps the Mac awake, but a closed lid still puts it to sleep.
+Sign in to AWS afresh first: sign out of the AWS console in the browser, then `aws login --profile flights` and the account check ([Deploy](#deploy), step 1). The sign-in must last the whole range, and one made over an old browser session can run out within minutes. One lasted 3 hours 50 minutes on 30 December 2026: split a longer range, or sign in again while it runs, which the next day's `fetch` picks up. Plug the Mac in, and leave its lid open: the script keeps the Mac awake, but a closed lid still puts it to sleep.
 
 1. `sh scripts/airflow.sh`, from that checkout. It prints an address on this Mac, a user and a password. Open the address and sign in.
 2. Open `rebuild_days`. It shows as paused, and stays so. Press **Trigger**, then choose **Backfill**, Airflow's word for running past dates.
