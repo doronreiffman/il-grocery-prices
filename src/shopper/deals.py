@@ -45,8 +45,17 @@ kilogram. By the link's kind (`shopper.promotions.kind`):
   Rami Levy writes "the second at half" so on two products, with no condition side (8410376044393, promotion
   0001424319; 4014400923711, promotion 0001430496); every other judged percent-off link of the 25 days read asked for
   1 or, by weight, 0.01. The rule's first test, a promotion whose condition side names a product, needs the
-  promotion's other links, so `shopper.items` holds it and takes the price away with `needs_more`.
+  promotion's other links, so `shopper.items` holds it: it gives the whole deal's price where the fields hold it
+  (`whole_deal`, below) and takes the price away where they do not (`needs_more`).
 - A `RewardType` 0 link has no kind and no deal (S2).
+
+A deal on a further item ("the second at half price", "1 + 1"; q101: docs/whole-deal.md, "The reading") is read as the
+whole deal: when Z items are asked for, N = Z + 1 items for Z × the listed price + what the further one costs, written
+as "N for ₪M" is, the quantity N and the price each. `whole_deal` reads it from the priced link when that is by the
+unit, asks for exactly 1 and carries a rate that agrees with its price: the carrying stores' median `DiscountedPrice`,
+as percent off takes it. At a rate of 100 the further item is free, ₪0.00 at every store; under 100 the price is held
+to the rate by percent off's own check (`rate_agrees`). What the promotion asks for, and of which product, is
+`shopper.items`' to say.
 
 Then, for every kind, the deal is valid only when its price is above ₪0.01 and below twice the listed price (both
 ends exclusive; per kilogram when weighed). With no listed price there is nothing to check against, so no deal is
@@ -88,7 +97,7 @@ class Deal:
     """A link's deal (the module's docstring)."""
     price: Fraction | None   # a unit's price (a kilogram's when weighed) when buying the least that qualifies; exact
     per: str                 # "unit" or "kg" (bIsWeighted 1)
-    buy: Decimal             # N for "N for ₪M" (1.5 for a weighed 1.5 for ₪75), else 1
+    buy: Decimal             # N for "N for ₪M" (1.5 for a weighed 1.5 for ₪75) and for a whole deal, else 1
     low: Decimal | None      # percent off: the stores' DiscountedPrice range; else None
     high: Decimal | None
     valid: bool
@@ -178,10 +187,36 @@ def deal(slug: str, item: Mapping[str, str], listed: Decimal | None, stores: Sto
     return _checked(Fraction(amount) / Fraction(quantity), per, quantity, None, None, listed, False)
 
 
+def whole_deal(item: Mapping[str, str], asked: Decimal, listed: Decimal | None,
+               stores: StorePrices | None) -> Deal | None:
+    """The deal of `asked` items at the listed price and a further one at the priced link's (`item`, at the carrying
+    stores' `stores`): the price each of all `asked` + 1 (the module's docstring); None when the fields do not give
+    what the further one costs."""
+    if listed is None or stores is None or item["bIsWeighted"] == "1" or number(item["MinQty"]) != 1:
+        return None
+    rate = item["DiscountRate"]
+    agreed = stores.low == stores.high == 0 if number(rate) == 100 else rate_agrees(rate, stores.median, listed)
+    if not agreed:
+        return None
+    total = Fraction(asked) * Fraction(listed) + Fraction(stores.median)
+    return _checked(total / Fraction(asked + 1), "unit", asked + 1, None, None, listed, False)
+
+
 def needs_more(found: Deal) -> Deal:
-    """The deal of a link whose promotion needs another item for its price (q101; `shopper.items`): no price, no range,
-    not valid; what it is for (`per`) and its quantity (`buy`) kept."""
+    """The deal of a link whose promotion needs another item for its price, where the fields do not give the whole
+    deal's (q101; `shopper.items`): no price, no range, not valid; what it is for (`per`) and its quantity (`buy`)
+    kept."""
     return replace(found, price=None, low=None, high=None, valid=False, why=_NEEDS_MORE)
+
+
+def total(found: Deal) -> Decimal | None:
+    """What the N of an "N for ₪M" cost together (q71: docs/whole-deal.md, "The line"): the exact price times N, for a
+    deal by the unit whose N is a whole number of 2 or more; None for any other, with no price, or when that is not
+    whole agorot, so a page never says a total no till would ask."""
+    if found.price is None or found.per != "unit" or found.buy < 2 or found.buy != found.buy.to_integral_value():
+        return None
+    together = found.price * Fraction(found.buy)
+    return to_agora(together) if (together * 100).denominator == 1 else None
 
 
 def to_agora(price: Fraction) -> Decimal:

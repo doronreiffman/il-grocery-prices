@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, needs_more, to_agora
+from shopper.deals import Deal, StorePrices, agrees, deal, deal_from_row, needs_more, to_agora, total, whole_deal
 from shopper.promofile import PromotionFormatChanged, Tally, read_promotions
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -88,6 +88,79 @@ def test_a_deal_that_needs_another_item_keeps_only_what_is_not_its_price():
     assert needs_more(percent) == Deal(None, "unit", ONE, None, None, False, "needs more than one item")
     six_for = deal("ramilevy", _item(RAMI_LEVY, "900001"), Decimal("2.00"))   # 6 for 8.72: the 6 stays
     assert needs_more(six_for) == Deal(None, "unit", Decimal(6), None, None, False, "needs more than one item")
+
+
+def _further(reward="10", minimum="1", rate="50.00", price="2.50", **changes):
+    """The priced link of a deal on a further item: what one more costs, at a rate off the listed price."""
+    return _item(CARREFOUR, "900002", RewardType=reward, MinQty=minimum, DiscountRate=rate, DiscountedPrice=price,
+                 **changes)
+
+
+@pytest.mark.parametrize("link, asked, listed, each, whole", [
+    (_further(price="49.95"), "1", "99.90", Fraction("74.925"), "2"),       # the second at 50% off: 2 for 149.85
+    (_further(rate="100", price="0.00"), "1", "7.90", Fraction("3.95"), "2"),                                # "1 + 1"
+    (_further("1", rate="100", price="0.00"), "2", "35.90", Fraction("71.80") / 3, "3"),    # "2 + 1", a fraction kept
+    (_further("2"), "1", "5.00", Fraction(15, 4), "2"),                         # the link's kind makes no difference
+], ids=["the second at half price", "1 + 1", "2 + 1", "a percent-off link"])
+def test_a_deal_on_a_further_item_is_the_whole_deals_price_each(link, asked, listed, each, whole):
+    """q101, docs/whole-deal.md, "The reading": the items asked for at the listed price and one more at the link's,
+    over them all; exact, with no range."""
+    found = whole_deal(link, Decimal(asked), Decimal(listed), _same(link["DiscountedPrice"]))
+    assert found == Deal(each, "unit", Decimal(whole), None, None, True, None)
+    assert type(found.price) is Fraction
+
+
+def test_a_further_item_costs_the_stores_median_not_the_links_own_price():
+    found = whole_deal(_further(price="9.99"), ONE, Decimal("5.00"), _same("2.50"))
+    assert found == Deal(Fraction(15, 4), "unit", Decimal(2), None, None, True, None)
+
+
+@pytest.mark.parametrize("link, stores", [
+    (_further(minimum="2"), _same("2.50")),                 # each at half, or the second at half: the fields cannot say
+    (_further(minimum=""), _same("2.50")),
+    (_further(bIsWeighted="1"), _same("2.50")),
+    (_further(rate="", price="5.00"), _same("5.00")),       # "1 + 1" written with the full price and no rate
+    (_further(rate="100", price="0.00"), StorePrices(Decimal(0), Decimal(0), ONE)),
+    (_further(rate="100", price="0.00"), StorePrices(Decimal("-0.50"), Decimal("-1.00"), Decimal("0.00"))),
+    (_further(price="2.40"), _same("2.40")),
+    (_further(), None),
+], ids=["asks for 2", "no quantity", "weighed", "no rate", "free, with a price at a store",
+        "free, with a price below zero at a store", "the rate disagrees", "no store's price"])
+def test_a_further_item_whose_fields_do_not_give_its_price_makes_no_whole_deal(link, stores):
+    assert whole_deal(link, ONE, Decimal("5.00"), stores) is None
+
+
+def test_a_whole_deal_has_no_price_without_a_listed_price():
+    assert whole_deal(_further(), ONE, None, _same("2.50")) is None
+
+
+def test_a_whole_deals_price_is_held_to_the_range_of_every_deal():
+    # "1 + 1" on a product listed at 0.02: 0.01 each, which is not above the floor
+    assert whole_deal(_further(rate="100", price="0.00"), ONE, Decimal("0.02"), _same("0.00")) == Deal(
+        Fraction(1, 100), "unit", Decimal(2), None, None, False, "not above ₪0.01")
+
+
+@pytest.mark.parametrize("price, buy, together", [
+    (Fraction(13), "2", "26.00"),
+    (Fraction(10, 3), "3", "10.00"),                   # from the exact price: three of the ₪3.33 shown would be ₪9.99
+    (Fraction("74.925"), "2.000", "149.85"),           # a whole deal's, the quantity as the items table holds it
+], ids=["a pair", "a total that does not divide", "a whole deal"])
+def test_the_n_of_n_for_m_cost_their_total_together(price, buy, together):
+    """q71, docs/whole-deal.md, "The line": T, the exact price each times N, with its two places."""
+    found = total(Deal(price, "unit", Decimal(buy), None, None, True, None))
+    assert (found, str(found)) == (Decimal(together), together)
+
+
+@pytest.mark.parametrize("price, per, buy", [
+    (Fraction(13), "unit", "1"),
+    (Fraction(50), "unit", "2.5"),
+    (Fraction(50), "kg", "2"),                         # the shopper pays by the scale, whatever the quantity
+    (Fraction(50), "kg", "1.5"),
+    (Fraction(1, 3), "unit", "2"),
+    (None, "unit", "2"),
+], ids=["one", "a part quantity", "two kilograms", "1.5 kilograms", "not whole agorot", "no price"])
+def test_a_deal_with_no_total_to_say_gives_none(price, per, buy):
+    assert total(Deal(price, per, Decimal(buy), None, None, price is not None, None)) is None
 
 
 def test_n_for_m_is_m_over_n():

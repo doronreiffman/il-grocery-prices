@@ -81,8 +81,8 @@ layer's var `judged_from` (dbt/dbt_project.yml), from which day on its product_d
 verdict no deal.
 FEW_JUDGED_FROM, the first page day built without S9's other test, on the number of stores (below), dates the same
 note. So does TWO_SIDED_UNREAD_FROM, the first page day on which the price of a deal that needs a second item is not
-read (q101: docs/two-sided-deals.md), so the first with no such sale in N or M; the rule itself is the items table's
-(`shopper.items`), with no day in it.
+read (q101: docs/two-sided-deals.md), so the first with no such sale in N or M; one whose fields give the whole deal's
+price is counted again (docs/whole-deal.md); the rule itself is the items table's (`shopper.items`), with no day in it.
 
 The counts of a product few stores sell (q99: docs/few-stores.md, which took S9's other test, on the number of stores,
 away: price alone decides). When a promotion counts today and the product's own point is not wide (`Point.wide`, B6:
