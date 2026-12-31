@@ -140,12 +140,15 @@ another text.
     other rules do not know: "minus strawberry". A search that names a thing to be without never comes so far. And no
     spelling is tried when any close spelling, one past the first `SPELL_TRIES` too, would make it a search that may
     not show near matches: the word may be that one, misspelt. "טבעני" is one letter off "טבעוני", vegan, so it is not
-    read as "טבעי", natural, either.
+    read as "טבעי", natural, either. Nor is one when the misspelt word is one letter off one of the table's starts and
+    whole words that keep a search from near matches, of `SPELL_FROM` letters or more (`REFUSED`; those known as typed
+    alone, such as "zero", are not among them), whether a name holds it that day or not: "halla" may be "halal".
   - A "without" gone wrong is not read as another word (`_nearly_without`): the food beside it may be the one to avoid.
     "נטולל יוגורט", "free of yogurt" with a letter doubled, would be read as "נטורל יוגורט", natural yogurt. So no
-    spelling is tried when the misspelt word is one letter off "free" or a word of `WITHOUT`, or begins with a word of
-    `BEFORE` of `RUN_ON_FROM` letters or more, as when the next word is run on to it ("בלילימון"). Not so with "אין" or
-    "no", which many words begin with: "אינסטנטט" is instant.
+    spelling is tried when the misspelt word is one letter off "free" or a word of `WITHOUT`, a wrong letter counting in
+    a word of four letters too ("onion fred"), or begins with a word of `BEFORE` of `RUN_ON_FROM` letters or more, as
+    when the next word is run on to it ("בלילימון"). Not so with "אין" or "no", which many words begin with: "אינסטנטט"
+    is instant.
   - What is read. The list of each long word's first letter, in the words' order, each once, then what each close
     spelling's search reads. A list that cannot be read, or is of another shape, ends the step with nothing shown by it,
     and so does today's own list when its files cannot be read.
@@ -182,7 +185,8 @@ WORDS: dict = {
     "there_is_no": ["אינ", "ואינ"],                      # "without" too, in a search only,
     "inside": ["בו", "בה", "בהמ"],                       # with "in it" after it or not,
     "named_in": ["אול אינ", "קליק אינ", "בילד אינ"],     # but not in these: "All In", "Klik In", "built in"
-    "without_else": ["minus", "מינוס", "היעדר", "משולל"],     # other ways to say it, which `_respelt` alone knows
+    "without_else": ["minus", "מינוס", "היעדר", "משולל", "משוללת", "משוללי", "בלעדי",
+                     "חסרימ"],                           # other ways to say it, which `_respelt` alone knows
     "said": {"he": ["ללת", "לת"], "en": ["non"]},        # beside the "before" words, in a product's name only
     "added": ["תוספת", "תוספ", "תוס", "תו", "ת", "added"],
     "also": ["או", "and", "or", "nor"],
@@ -261,6 +265,7 @@ APART = re.compile(f"({MARK.pattern})")                             # as MARK, t
 OTHERS = tuple(WORDS["others"])
 NOT_NEAR = BEFORE | frozenset(WORDS["low"]) | frozenset(WORDS["diet_words"])
 DIET = (*WORDS["diet"], *WORDS["diet_inside"])
+REFUSED = tuple(word for word in (*DIET, *AVOIDED, *WHOLE, *NOT_NEAR) if len(word) >= SPELL_FROM)   # known misspelt
 ATTACHED_FROM = 4                    # the characters a word needs for its first letter to come off
 START_FROM = 4                       # the characters a half-typed thing, or word of a diet, needs to be known
 LEFT_ENOUGH = 3                      # the letters of the thing a cut name needs to say it alone
@@ -723,15 +728,15 @@ def _rules(read: Callable[[str], bytes | None], query: str, today: list[list],
                 (manifest, parts, english) if may_near else None)
 
 
-def _one_off(typed: str, word: str) -> bool:
+def _one_off(typed: str, word: str, wrong_from: int = WRONG_FROM) -> bool:
     """Whether a typed word is one letter away from a word: a letter of it missing, a letter extra, two neighbours
-    swapped or, in a typed word of WRONG_FROM letters or more, one letter wrong."""
+    swapped or, in a typed word of `wrong_from` letters or more, one letter wrong."""
     short, long = sorted((typed, word), key=len)
     if len(long) - len(short) == 1:
         return any(long[:at] + long[at + 1:] == short for at in range(len(long)))
     differ = [at for at in range(len(typed)) if typed[at] != word[at]] if len(typed) == len(word) else []
     if len(differ) == 1:
-        return len(typed) >= WRONG_FROM
+        return len(typed) >= wrong_from
     return len(differ) == 2 and differ[1] == differ[0] + 1 and typed[differ[0]] == word[differ[1]] and (
         typed[differ[1]] == word[differ[0]])
 
@@ -744,8 +749,9 @@ def _half_without(word: str) -> bool:
 
 def _nearly_without(word: str) -> bool:
     """Whether a typed word that no name has may be a "without" gone wrong: one letter off "free" or a word of
-    `WITHOUT`, or one that begins with a word of `BEFORE` of RUN_ON_FROM letters or more, the next word run on to it."""
-    return any(_one_off(word, said) for said in (*WITHOUT, "free")) or any(
+    `WITHOUT`, a wrong letter counting from SPELL_FROM letters here, or one that begins with a word of `BEFORE` of
+    RUN_ON_FROM letters or more, the next word run on to it."""
+    return any(_one_off(word, said, SPELL_FROM) for said in (*WITHOUT, "free")) or any(
         word.startswith(before) for before in BEFORE if len(before) >= RUN_ON_FROM)
 
 
@@ -767,7 +773,7 @@ def _respelt(read: Callable[[str], bytes | None], words: Sequence[str], todays: 
     if len(unknown) != 1:
         return None
     [word], listed = unknown, lists[spell_key(unknown[0][0])]
-    if _nearly_without(word):
+    if _nearly_without(word) or any(_one_off(word, refused) for refused in REFUSED):
         return None
     close = sorted((known for known in listed if _one_off(word, known)), key=lambda known: (-listed[known], known))
     searches = [[known if typed == word else typed for typed in words] for known in close]

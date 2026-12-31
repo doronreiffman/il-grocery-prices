@@ -31,6 +31,8 @@
    fits        [[word entry, thing], ...]                   -> [bool, ...]: fitsWithout
    near        [[word, ...], ...]                           -> [bool, ...]: takesNear
    oneOff      [[typed, word], ...]                         -> [bool, ...]: oneOff, whether typed is one letter off
+   halfWithout [word, ...]                                  -> [bool, ...]: isHalfWithout
+   nearlyWithout [word, ...]                                -> [bool, ...]: isNearlyWithout
    looser      {files: {key: json}, queries: [[query, today, todayRead?], ...], todays?: {key: json} or false}
                                                             -> [{shown: [word entry, ...], flagged, near, matched:
                {barcode: [word, ...]}, read, respelt}, ...]: looserFor, both its gets as the op words' one, todayRead
@@ -424,6 +426,8 @@ function looser(op, payload, script) {
   if (op === "fits") return payload.map(([entry, thing]) => script.fitsWithout(entry, thing));
   if (op === "near") return payload.map((terms) => script.takesNear(terms));
   if (op === "oneOff") return payload.map(([typed, word]) => script.oneOff(typed, word));
+  if (op === "halfWithout") return payload.map((word) => script.isHalfWithout(word));
+  if (op === "nearlyWithout") return payload.map((word) => script.isNearlyWithout(word));
   return picker(op, payload, script);
 }
 

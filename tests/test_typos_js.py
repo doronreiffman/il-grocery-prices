@@ -5,14 +5,16 @@ tests/test_search_js.py."""
 from dataclasses import replace
 
 from basket.check import PRONOUNS, flatten
+from shopper.looser import _half_without, _nearly_without
 from shopper.words import NEVER
 from shopper.wordindex import SPELL_FOLDER, node_key, spell_key
 from test_looser import BAGS, _product, _shelf
 from test_looser_js import NEAR_LINE, _asked_for, _differ, _lines, _page, _python
 from test_search_js import (FLAGGED, FLAGGED_50, NOTHING_LINE, _from_store, _late, _listed_codes, _parsed, _root_page,
                             _row, _rows, _run, _served, _site, _store_page)
-from test_typos import (CAPSULES, CAPSULES_SEARCH, GUARDED, INSIDE_A_WORD, INSIDE_SEARCH, KETCHUP, ONE_OFF_CASES, SPLIT,
-                        SPLIT_SEARCH, SPLIT_TODAYS, _lists, _today_of, ask, asked)
+from test_typos import (BEGINNINGS, CAPSULES, CAPSULES_SEARCH, EMPTIED, EMPTIED_SEARCHES, GUARDED, INSIDE_A_WORD,
+                        INSIDE_SEARCH, KETCHUP, ONE_OFF_CASES, SLIPS, SPLIT, SPLIT_SEARCH, SPLIT_TODAYS, _lists,
+                        _today_of, ask, asked)
 
 
 def _script(everything):
@@ -24,6 +26,17 @@ def _script(everything):
 def test_one_letter_off_as_python():
     found = _run("oneOff", [[typed, word] for typed, word, _ in ONE_OFF_CASES])
     assert _differ(ONE_OFF_CASES, found, [off for _, _, off in ONE_OFF_CASES]) == []
+
+
+def test_a_without_half_typed_or_gone_wrong_as_python():
+    """Each of the two rules by itself, on every beginning and every slip of the words that say "without", a food run on
+    to them, and words that are neither."""
+    run_on = [half + food for half in BEGINNINGS for food in ("לימונ", "corn")]
+    words = [*BEGINNINGS, *SLIPS, *run_on, "מינוז", "ketchop"]
+    for op, rule in (("halfWithout", _half_without), ("nearlyWithout", _nearly_without)):
+        expected = [rule(word) for word in words]
+        assert set(expected) == {True, False}
+        assert _differ(words, _run(op, words), expected) == [], op
 
 
 def test_the_script_answers_as_python():
@@ -117,6 +130,13 @@ def test_a_list_that_fails_says_nothing_found():
     html = with_no_lists(BAGS, "שקיות זיפ תלמה")
     assert _listed_codes(html) == [BAGS.codes[name] for name in ("zip bags", "c zip bags", "large zip bags")]
     assert _lines(html) == [NEAR_LINE]
+
+
+def test_an_emptied_list_says_nothing_found():
+    """The words of ק, over their limit, are written as `{}`: no error, and no line about the network."""
+    for typed in EMPTIED_SEARCHES:
+        page = _page(EMPTIED, typed)
+        assert page["html"] == NOTHING_LINE and spell_key("ק") in _asked_for(page), typed
 
 
 def test_a_name_to_avoid_says_nothing_found():

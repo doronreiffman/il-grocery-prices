@@ -120,9 +120,11 @@
    Never toward a thing to avoid: no list is read for a search that may not show near matches (takesNear) or has a
    "without" half typed (isHalfWithout) or a word of the table's without_else ("minus"), and no spelling is tried when
    any close one, past the third too, would make it such a search: "vegn" may be "vegan", so it is read as no other
-   word. Nor is a misspelt "without" read as another word (isNearlyWithout), since the food beside it may be the one to
-   avoid: "corn fere" never shows a corn named "Ferre". looserFor tries none unless it is given todayOf, today's own
-   list for another text, which the page reads as it reads today's list for the search typed.
+   word. Nor is a word one letter off one of the table's that takesNear refuses a search by (REFUSED), held by a name
+   that day or not: "halla" may be "halal". Nor is a misspelt "without" read as another word (isNearlyWithout, by which
+   "fred" may be "free"), since the food beside it may be the one to avoid: "corn fere" never shows a corn named
+   "Ferre". looserFor tries none unless it is given todayOf, today's own list for another text, which the page reads as
+   it reads today's list for the search typed.
 
    One request per piece, once: answers are kept, and a failed request is dropped from the keep so the next key asks
    again. The search box's first focus asks for search/pieces.json and the manifest, before a key is typed (q70). An
@@ -131,8 +133,8 @@
    nothing offers the browse pages where the page links them, which the root does not (NOTHING_AT_ROOT). It exports
    normalize, pieceFor, matches, barcodeOf and pageFor, the scanner's lines SCAN_FAILED, TYPE_INSTEAD, NO_PAGE and
    FAILED, the word index's tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor and firstWordKey, the looser
-   search's partsOf, fitsWithout, takesNear, looserFor and oneOff, and the picker's NAMES, PICK_KEY and functions, when
-   `module` exists, for tests/search_harness.js. */
+   search's partsOf, fitsWithout, takesNear, looserFor, oneOff, isHalfWithout and isNearlyWithout, and the picker's
+   NAMES, PICK_KEY and functions, when `module` exists, for tests/search_harness.js. */
 "use strict";
 
 const NORMALIZE = /*NORMALIZE*/{
@@ -191,7 +193,9 @@ const LOOSER = /*LOOSER*/{
     "\u05d1\u05d9\u05dc\u05d3 \u05d0\u05d9\u05e0"
   ],
   "without_else": [
-    "minus", "\u05de\u05d9\u05e0\u05d5\u05e1", "\u05d4\u05d9\u05e2\u05d3\u05e8", "\u05de\u05e9\u05d5\u05dc\u05dc"
+    "minus", "\u05de\u05d9\u05e0\u05d5\u05e1", "\u05d4\u05d9\u05e2\u05d3\u05e8", "\u05de\u05e9\u05d5\u05dc\u05dc",
+    "\u05de\u05e9\u05d5\u05dc\u05dc\u05ea", "\u05de\u05e9\u05d5\u05dc\u05dc\u05d9", "\u05d1\u05dc\u05e2\u05d3\u05d9",
+    "\u05d7\u05e1\u05e8\u05d9\u05de"
   ],
   "said": {"he": ["\u05dc\u05dc\u05ea", "\u05dc\u05ea"], "en": ["non"]},
   "added": [
@@ -639,6 +643,8 @@ const SPELL_TRIES = 3;     // the close spellings a search is run again with, at
 const RUN_ON_FROM = 3;     // the letters a "before" word needs to be known with the next word run on to it
 const FREE = "-free";
 const HALF_FREE = "fre";   // as a search's last word
+const REFUSED = DIET.concat(AVOIDED, WHOLE, NOT_NEAR)   // which respeltFor knows misspelt
+  .filter((word) => lengthOf(word) >= SPELL_FROM);
 
 function lengthOf(text) {   // in code points, as Python counts
   return Array.from(text).length;
@@ -1084,8 +1090,8 @@ function isSpellings(value) {   // a letter's words: an object of whole numbers 
 }
 
 // Whether a typed word is one letter away from a word: a letter of it missing, a letter extra, two neighbours swapped
-// or, in a typed word of WRONG_FROM letters or more, one letter wrong. A letter is a code point, as Python counts.
-function oneOff(typed, word) {
+// or, in a typed word of wrongFrom letters or more, one letter wrong. A letter is a code point, as Python counts.
+function oneOff(typed, word, wrongFrom = WRONG_FROM) {
   const [a, b] = [Array.from(typed), Array.from(word)];
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   if (long.length - short.length === 1) {
@@ -1093,7 +1099,7 @@ function oneOff(typed, word) {
   }
   if (a.length !== b.length) return false;
   const differ = a.flatMap((letter, at) => (letter === b[at] ? [] : [at]));
-  if (differ.length === 1) return a.length >= WRONG_FROM;
+  if (differ.length === 1) return a.length >= wrongFrom;
   return differ.length === 2 && differ[1] === differ[0] + 1 && a[differ[0]] === b[differ[1]] &&
     a[differ[1]] === b[differ[0]];
 }
@@ -1102,10 +1108,11 @@ function isHalfWithout(word) {   // but for "with", the beginning, two letters o
   return lengthOf(word) >= 2 && word !== "with" && WITHOUT.concat("free").some((whole) => whole.startsWith(word));
 }
 
-// Whether a typed word that no name has may be a "without" gone wrong: one letter off "free" or a word of WITHOUT, or
-// one that begins with a word of BEFORE of RUN_ON_FROM letters or more, the next word run on to it.
+// Whether a typed word that no name has may be a "without" gone wrong: one letter off "free" or a word of WITHOUT, a
+// wrong letter counting from SPELL_FROM letters here, or one that begins with a word of BEFORE of RUN_ON_FROM letters
+// or more, the next word run on to it.
 function isNearlyWithout(word) {
-  return WITHOUT.concat("free").some((said) => oneOff(word, said)) ||
+  return WITHOUT.concat("free").some((said) => oneOff(word, said, SPELL_FROM)) ||
     BEFORE.some((before) => lengthOf(before) >= RUN_ON_FROM && word.startsWith(before));
 }
 
@@ -1127,7 +1134,7 @@ async function respeltFor(quietGet, words, todayOf, read) {
   const unknown = long.filter((word) => !listedWith(word).some((known) => known.startsWith(word)));
   if (unknown.length !== 1) return null;
   const [word] = unknown;
-  if (isNearlyWithout(word)) return null;
+  if (isNearlyWithout(word) || REFUSED.some((refused) => oneOff(word, refused))) return null;
   const listed = lists.get(spellKey(word));
   const close = listedWith(word).filter((known) => oneOff(word, known))
     .sort((a, b) => listed[b] - listed[a] || textOrder(a, b));
@@ -1500,7 +1507,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalize, pieceFor, matches, barcodeOf, pageFor, SCAN_FAILED, TYPE_INSTEAD, NO_PAGE, FAILED,
     tokensOf, asWordEntry, mainPhrase, stepOf, pickNode, wordsFor, firstWordKey,
-    partsOf, fitsWithout, takesNear, looserFor, oneOff,
+    partsOf, fitsWithout, takesNear, looserFor, oneOff, isHalfWithout, isNearlyWithout,
     NAMES, PICK_KEY, readPick, writePick, rootOf, headerFor, arrange, notSoldLine, onBadge,
   };
 }

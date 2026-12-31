@@ -9664,14 +9664,14 @@ MUTATIONS = {
         SEARCH_JS_FOR_TYPOS, ".some((known) => known.startsWith(word)));\n  if (unknown",
         ".includes(word));\n  if (unknown"),
     "one wrong letter forgiven in a word of four (q69 step)": (
-        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= WRONG_FROM\n",
-        "        return len(typed) >= WRONG_FROM - 1\n"),
+        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= wrong_from\n",
+        "        return len(typed) >= wrong_from - 1\n"),
     "one wrong letter forgiven in a word of four in the script (q69 step)": (
-        SEARCH_JS_FOR_TYPOS, "return a.length >= WRONG_FROM;", "return a.length >= WRONG_FROM - 1;"),
+        SEARCH_JS_FOR_TYPOS, "return a.length >= wrongFrom;", "return a.length >= wrongFrom - 1;"),
     "one wrong letter never forgiven (q69 step)": (
-        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= WRONG_FROM\n", "        return False\n"),
+        SHOP_LOOSER_FOR_TYPOS, "        return len(typed) >= wrong_from\n", "        return False\n"),
     "one wrong letter never forgiven in the script (q69 step)": (
-        SEARCH_JS_FOR_TYPOS, "return a.length >= WRONG_FROM;", "return false;"),
+        SEARCH_JS_FOR_TYPOS, "return a.length >= wrongFrom;", "return false;"),
     "a missing letter not forgiven (q69 step)": (
         SHOP_LOOSER_FOR_TYPOS, "    if len(long) - len(short) == 1:\n", "    if len(typed) - len(word) == 1:\n"),
     "a missing letter not forgiven in the script (q69 step)": (
@@ -9803,6 +9803,12 @@ MUTATIONS = {
     "a listed word looked up by name in the script (q69 step)": (
         SEARCH_JS_FOR_TYPOS, "!listedWith(word).some((known) => known.startsWith(word))",
         "lists.get(spellKey(word))[word] === undefined && !listedWith(word).some((known) => known.startsWith(word))"),
+    "an emptied list read as one that cannot be (q69 step)": (
+        SHOP_LOOSER_FOR_TYPOS, "    return isinstance(value, dict) and all(type(count)",
+        "    return isinstance(value, dict) and value != {} and all(type(count)"),
+    "an emptied list read as one that cannot be in the script (q69 step)": (
+        SEARCH_JS_FOR_TYPOS, "    Object.values(value).every((count) =>",
+        "    Object.values(value).length > 0 && Object.values(value).every((count) =>"),
     '"with" taken for a half-typed without (q69 avoid)': (
         SHOP_LOOSER_FOR_TYPOS, ' and word != "with" and any(', " and any("),
     '"with" taken for a half-typed without in the script (q69 avoid)': (
@@ -9842,10 +9848,11 @@ MUTATIONS = {
     '"אין" half typed not known in the script (q69 avoid)': (
         SEARCH_JS_FOR_TYPOS, 'WITHOUT.concat("free").some((whole)', 'BEFORE.concat("free").some((whole)'),
     "a misspelt without mended into a word (q69 avoid)": (
-        SHOP_LOOSER_FOR_TYPOS, '    return any(_one_off(word, said) for said in (*WITHOUT, "free")) or any(\n',
+        SHOP_LOOSER_FOR_TYPOS, '    return any(_one_off(word, said, SPELL_FROM) for said in (*WITHOUT, "free")) or any(\n',
         "    return any(\n"),
     "a misspelt without mended into a word in the script (q69 avoid)": (
-        SEARCH_JS_FOR_TYPOS, '  return WITHOUT.concat("free").some((said) => oneOff(word, said)) ||\n    BEFORE',
+        SEARCH_JS_FOR_TYPOS,
+        '  return WITHOUT.concat("free").some((said) => oneOff(word, said, SPELL_FROM)) ||\n    BEFORE',
         "  return BEFORE"),
     'a misspelt "free" mended into a word (q69 avoid)': (
         SHOP_LOOSER_FOR_TYPOS, 'for said in (*WITHOUT, "free"))', "for said in WITHOUT)"),
@@ -9872,6 +9879,19 @@ MUTATIONS = {
         SHOP_LOOSER_FOR_TYPOS, "    if not WITHOUT_ELSE.isdisjoint(words):\n        return None\n", ""),
     "a word of without_else mended in the script (q69 avoid)": (
         SEARCH_JS_FOR_TYPOS, "  if (words.some((word) => LOOSER.without_else.includes(word))) return null;\n", ""),
+    "a wrong letter in a four-letter without not known (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "_one_off(word, said, SPELL_FROM)", "_one_off(word, said)"),
+    "a wrong letter in a four-letter without not known in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "oneOff(word, said, SPELL_FROM)", "oneOff(word, said)"),
+    "a misspelt word of the table that no name holds not known (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, " or any(_one_off(word, refused) for refused in REFUSED):", ":"),
+    "a misspelt word of the table that no name holds not known in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, " || REFUSED.some((refused) => oneOff(word, refused))) return null;", ") return null;"),
+    "a word one letter off a table word of three letters refused (q69 avoid)": (
+        SHOP_LOOSER_FOR_TYPOS, "*NOT_NEAR) if len(word) >= SPELL_FROM)", "*NOT_NEAR) if len(word) >= 3)"),
+    "a word one letter off a table word of three letters refused in the script (q69 avoid)": (
+        SEARCH_JS_FOR_TYPOS, "  .filter((word) => lengthOf(word) >= SPELL_FROM);\n",
+        "  .filter((word) => lengthOf(word) >= 3);\n"),
     # The page's line above a close spelling's list, and the scorer (q69: docs/typo-search-plan.md, Task 3)
     "today's list of a close spelling asked from the page's own folder (q69 page)": (
         SEARCH_JS_FOR_TYPOS, "today, !failed, todayOf)",

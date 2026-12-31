@@ -341,6 +341,19 @@ def test_a_list_that_cannot_be_read_ends_the_step():
     assert len(KETCHUP.today("קטשופ היינץ")) == 1                 # which a failed read taken for no match would show
 
 
+EMPTIED = _with(KETCHUP, spell_key("ק"), b"{}")
+EMPTIED_SEARCHES = {"קשטופ": "ק", "קשטופ היינץ": "קה", "קטשופ הייץ": "קה"}      # and the letters whose words are read
+
+
+def test_an_emptied_list_gives_no_help():
+    """`{}` stands for a list over its limit. No word of that letter has a close spelling then, and a right one counts
+    as unknown, so beside a misspelt word it is the second. It is a list all the same: the next letter's is read."""
+    for typed, letters in EMPTIED_SEARCHES.items():
+        assert ask(KETCHUP, typed).respelt, typed
+        _is_left(EMPTIED, typed)
+        assert _lists(ask(EMPTIED, typed)) == [spell_key(letter) for letter in letters], typed
+
+
 def _misspelt(word, rng, letters):
     """A word with one letter after its first missing, extra, swapped with the next or wrong, any new letter one of
     `letters` in the word's own script."""
@@ -425,7 +438,9 @@ def _no_rule(monkeypatch):
 
 
 def _no_mending_rule(monkeypatch):
-    """What keeps a "without" gone wrong from being read as a product's word, taken away."""
+    """What keeps a "without" gone wrong, or a misspelt word of the table, from being read as a product's word, taken
+    away."""
+    monkeypatch.setattr("shopper.looser.REFUSED", ())
     monkeypatch.setattr("shopper.looser.WITHOUT_ELSE", frozenset())
     monkeypatch.setattr("shopper.looser._nearly_without", lambda word: False)
 
@@ -449,19 +464,21 @@ def test_with_the_rule_away_the_very_thing_shows(monkeypatch):
         assert answer.respelt and name in GUARDED.shown(answer), typed
 
 
-WHEELS = _shelf({
-    **{f"biscuit {n}": _product(f"wheat biscuit {n}") for n in range(4)},
-    **{f"cover {n}": _product(f"wheel cover {n}") for n in range(3)},
-    **{f"pad {n}": _product(f"whelt pad {n}") for n in range(2)},
-    "museum": _product("wheft museum"),
+# "slated" is one letter off "salted", which is refused for its start, "salt": a word of the table, and two letters off
+# "slated", so that only the close spelling tells
+SLATES = _shelf({
+    **{f"biscuit {n}": _product(f"salted biscuit {n}") for n in range(4)},
+    **{f"cover {n}": _product(f"slate cover {n}") for n in range(3)},
+    **{f"pad {n}": _product(f"slater pad {n}") for n in range(2)},
+    "museum": _product("seated museum"),
 })
-WHEEL_SEARCHES = ("wheet cover", "wheet pad", "wheet museum")
-WHEEL_NEAR = "wheet cover 1"                                       # of three parts, which has a near match
-WHEAT_LAST = _shelf({                                              # "wheat" is the fourth of the four, so never tried
-    **{f"cover {n}": _product(f"wheel cover {n}") for n in range(4)},
-    **{f"pad {n}": _product(f"whelt pad {n}") for n in range(3)},
-    **{f"museum {n}": _product(f"wheft museum {n}") for n in range(2)},
-    "biscuit": _product("wheat biscuit"),
+SLATE_SEARCHES = ("slated cover", "slated pad", "slated museum")
+SLATE_NEAR = "slated cover 1"                                      # of three parts, which has a near match
+SALTED_LAST = _shelf({                                             # "salted" is the fourth of the four, so never tried
+    **{f"cover {n}": _product(f"slate cover {n}") for n in range(4)},
+    **{f"pad {n}": _product(f"slater pad {n}") for n in range(3)},
+    **{f"museum {n}": _product(f"seated museum {n}") for n in range(2)},
+    "biscuit": _product("salted biscuit"),
 })
 NATURAL = _shelf({
     "yogurt": _product("יוגורט טבעי"), "cheese": _product("גבינת שמנת טבעי"),
@@ -476,7 +493,7 @@ NATURAL_ALLOWED = {"יוגורטט טבעי": ("יוגורט טבעי", ["yogurt
 def test_a_refused_spelling_ends_the_step(monkeypatch):
     """A word one letter off a thing to avoid, or a diet's, is not read as the next word along, wherever the refused one
     stands: the step reads its letters' lists and no more, and asks today's own list for no other text."""
-    for shelf, searches in ((WHEELS, WHEEL_SEARCHES), (WHEAT_LAST, WHEEL_SEARCHES), (NATURAL, NATURAL_SEARCHES)):
+    for shelf, searches in ((SLATES, SLATE_SEARCHES), (SALTED_LAST, SLATE_SEARCHES), (NATURAL, NATURAL_SEARCHES)):
         for typed in searches:
             texts = []
             answer = search(shelf.built.get, typed, shelf.today(typed), True, texts.append)
@@ -484,16 +501,49 @@ def test_a_refused_spelling_ends_the_step(monkeypatch):
             letters = dict.fromkeys(spell_key(word[0]) for word in _words(typed) if len(word) >= 4)
             assert answer.read == [*shelf.ask(typed).read, *letters], typed
             assert brute_respelt(list(shelf.entries.values()), typed, shelf.today) == ("", []), typed
-    answer, whole = ask(WHEELS, WHEEL_NEAR), WHEELS.ask(WHEEL_NEAR).read
-    rules = search(WHEELS.built.get, WHEEL_NEAR, [], today_read=False).read
-    assert (WHEELS.shown(answer), answer.near, answer.respelt) == (["cover 1"], True, "")
-    assert len(whole) > len(rules) and answer.read == [*rules, spell_key("w"), spell_key("c"), *whole[len(rules):]]
+    answer, whole = ask(SLATES, SLATE_NEAR), SLATES.ask(SLATE_NEAR).read
+    rules = search(SLATES.built.get, SLATE_NEAR, [], today_read=False).read
+    assert (SLATES.shown(answer), answer.near, answer.respelt) == (["cover 1"], True, "")
+    assert len(whole) > len(rules) and answer.read == [*rules, spell_key("s"), spell_key("c"), *whole[len(rules):]]
     _reads_as(NATURAL, NATURAL_ALLOWED)
     _no_rule(monkeypatch)
-    assert ask(WHEAT_LAST, "wheet cover").respelt == "wheel cover"
+    assert ask(SALTED_LAST, "slated cover").respelt == "slate cover"
     for typed, name in NATURAL_SEARCHES.items():
         answer = ask(NATURAL, typed)
         assert answer.respelt and name in NATURAL.shown(answer), typed
+
+
+UNLISTED = _shelf({
+    "halva": _product("Halva snack bites"),
+    "grill net": _product("רשת צלייה"),
+    "plain dressing": _product("Plain salad dressing"),
+    "sardine salad": _product("סלט סרדין"),
+    "pear cake": _product("עוגת אגסים"),
+    "reducer": _product("Foam reducer"),
+    "family snack": _product("חטיף משפחתי"),
+    "spicy snack": _product("חטיף חריף"),
+})
+TABLE_SLIPS = {                                         # each a word of the table misspelt, and what it shows with the
+    "halla snack": "halva", "רשת צליאה": "grill net",   # rule away: "halal", "צליאק", a diet
+    "prain salad": "plain dressing", "סלט סרטין": "sardine salad",     # "prawn", "סרטן", a food
+    "עוגת אגזסים": "pear cake",                         # "אגזים", nuts as a label misspells them
+    "reduces foam": "reducer", "מפחתי חטיף": "family snack",     # "reduced", "מופחתי", low
+    "חסריף חטיף": "spicy snack",                        # "חסרי", lacking
+}
+
+
+def test_a_misspelt_word_of_the_table_that_no_name_holds_is_known(monkeypatch):
+    """The lists tell only of the words of the day's names. The table's own are asked too, so a diet's word, a food or
+    a "low" word that no name holds that day is not read as the next word along."""
+    assert takes_near([word for item in UNLISTED.entries.values() for name in item[4:] for word in name.split(" ")])
+    for typed in TABLE_SLIPS:
+        _is_left(UNLISTED, typed)
+        assert _lists(ask(UNLISTED, typed)) != [], typed
+        assert brute_respelt(list(UNLISTED.entries.values()), typed, UNLISTED.today) == ("", []), typed
+    monkeypatch.setattr("shopper.looser.REFUSED", ())
+    for typed, name in TABLE_SLIPS.items():
+        answer = ask(UNLISTED, typed)
+        assert answer.respelt and UNLISTED.shown(answer) == [name], typed
 
 
 def _ways(word):
@@ -594,9 +644,8 @@ def test_a_half_typed_without_gets_no_close_spelling(monkeypatch):
         assert _lists(ask(HALF, typed)) == [], typed
     _reads_as(HALF, HALF_ALLOWED)
     _reads_as(BOUNDS, BOUND_SEARCHES)
-    for whole in (*WITHOUT, "free"):
-        for end in range(1, len(whole) + 1):
-            assert _half_without(whole[:end]) is (end >= 2 and whole[:end] != "with"), whole[:end]
+    for half in BEGINNINGS:
+        assert _half_without(half) is (len(half) >= 2 and half != "with"), half
     monkeypatch.setattr("shopper.looser._half_without", lambda word: False)
     for typed, name in HALF_TYPED.items():
         answer = ask(HALF, typed)
@@ -614,59 +663,89 @@ MENDED = _shelf({
     "mayonnaise": _product("מיונס עגבניות"),
     "corn": _product("חטיף היעד תירס"),
     "berries": _product("משולב תות ובננה"),
+    "onion": _product("Fried onion rings"),
+    "ricotta": _product("Fresh ricotta cheese"),
+    "baladi": _product("קציצות בלאדי עגבניות"),
+    "cake": _product("עוגה משולבת תות"),
+    "triangles": _product("משולשי תות"),
+    "friends": _product("עוגיות חברים שוקולד"),
 })
 MISSAID = {"נטולל יוגורט": "natural",                 # each shows this with the rule away: "נטול", a letter doubled,
            "נוטלת שוקולד": "spread",                   # "נטולת", two letters swapped,
            "סלט בלילמון": "salad",                     # "בלי לימון" run together, a letter missing,
-           "איין דבש": "honey", "corn fere": "flakes"}
+           "איין דבש": "honey", "corn fere": "flakes",
+           "onion fred": "onion", "cheese freh": "ricotta",     # "free", a letter wrong,
+           "נטרל יוגורט": "natural"}                   # and "נטול", the same
 SAID_ELSE = {"minus strawberry": "wafers", "מינוס עגבניות": "mayonnaise", "היעדר תירס": "corn",
-             "משולל תות": "berries"}                   # and these say it in a word no other rule knows
+             "משולל תות": "berries", "משוללת תות": "cake", "משוללי תות": "triangles", "בלעדי עגבניות": "baladi",
+             "חסרים שוקולד": "friends"}                # and these say it in a word no other rule knows
+ELSE_WORDS = [typed.split(" ")[0] for typed in SAID_ELSE]
+# The same words where a name holds them, so that the food is the misspelt one. Here "חסרים" has only its row to stop it:
+# above, where it is the misspelt word, it is also one letter off "חסרי", a word of the table
+ELSE_NAMED = _shelf({word: _product(f"{word} תירס") for word in ELSE_WORDS})
+ELSE_SEARCHES = {f"{word} תירסס": word for word in ELSE_WORDS}
 MENDED_ALLOWED = {"נטורל יוגורטט": ("נטורל יוגורט", ["natural"]),      # only the word no name has is asked about
                   "strawbery minis": ("strawberry minis", ["wafers"])}
 STILL_MENDED = _shelf({"mayonnaise": _product("מיונז אסלי"), "coffee": _product("קפה אינסטנט"),
-                       "noodles": _product("Egg noodles")})
+                       "noodles": _product("Egg noodles"), "milk": _product("Fresh milk"),
+                       "salami": _product("Milan salami"), "sausage": _product("נקניק הודו")})
 STILL_SEARCHES = {"מינוז": ("מיונז", ["mayonnaise"]),          # one letter off "מינוס" as well
                   "אינסטנטט": ("אינסטנט", ["coffee"]),         # begins with "אין",
-                  "noodels": ("noodles", ["noodles"])}         # and with "no"
+                  "noodels": ("noodles", ["noodles"]),         # and with "no"
+                  "miln salami": ("milan salami", ["salami"]),      # one wrong letter off "milk", in a word of four
+                  "mil frsh": ("mil fresh", ["milk"]),              # two letters off "free"
+                  "נקיק": ("נקניק", ["sausage"])}                   # one letter off "נקי", of three
 
 
 def test_a_without_gone_wrong_is_never_read_as_another_word(monkeypatch):
     """Misspelt, run on into the next word, or said in a word of `without_else`: the food named beside it may be the one
-    to avoid. No letter's words are read for the last."""
-    assert {word for typed in SAID_ELSE for word in _words(typed)} >= WITHOUT_ELSE
+    to avoid. No letter's words are read for the last, whether a name holds that word or not."""
+    assert {normalize(word) for word in ELSE_WORDS} == WITHOUT_ELSE
     for typed in (*MISSAID, *SAID_ELSE):
         _is_left(MENDED, typed)
         assert (_lists(ask(MENDED, typed)) == []) is (typed in SAID_ELSE), typed
+    for typed in ELSE_SEARCHES:
+        _is_left(ELSE_NAMED, typed)
+        assert _lists(ask(ELSE_NAMED, typed)) == [], typed
     _reads_as(MENDED, MENDED_ALLOWED)
     _reads_as(STILL_MENDED, STILL_SEARCHES)
-    for shelf, searches in ((MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)), (STILL_MENDED, STILL_SEARCHES)):
+    for shelf, searches in ((MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)), (STILL_MENDED, STILL_SEARCHES),
+                            (ELSE_NAMED, ELSE_SEARCHES)):
         for typed in searches:
             answer = ask(shelf, typed)
             brute = brute_respelt(list(shelf.entries.values()), typed, shelf.today)
             assert (answer.respelt, [item[0] for item in answer.shown]) == brute, typed
     _no_mending_rule(monkeypatch)
-    for typed, name in {**MISSAID, **SAID_ELSE}.items():
-        answer = ask(MENDED, typed)
-        assert answer.respelt and name in MENDED.shown(answer), typed
+    for shelf, searches in ((MENDED, {**MISSAID, **SAID_ELSE}), (ELSE_NAMED, ELSE_SEARCHES)):
+        for typed, name in searches.items():
+            answer = ask(shelf, typed)
+            assert answer.respelt and name in shelf.shown(answer), typed
 
 
 def _every_slip(word):
     """Every spelling one letter away from a word by a letter dropped, a letter doubled or two neighbours swapped, at
-    every place, and, for one of five letters or more, by one wrong letter."""
+    every place, and, for one of four letters or more, by one wrong letter."""
     letters = "abcdefghijklmnopqrstuvwxyz" if word.isascii() else "אבגדהוזחטיכלמנסעפצקרשת"
     made = [word[:at] + word[at + 1:] for at in range(len(word))]
     made += [word[:at] + word[at] + word[at:] for at in range(len(word))]
     made += [word[:at] + word[at + 1] + word[at] + word[at + 2:] for at in range(len(word) - 1)]
-    if len(word) >= 5:
+    if len(word) >= 4:
         made += [word[:at] + letter + word[at + 1:] for at in range(len(word)) for letter in letters]
     return [slip for slip in dict.fromkeys(made) if slip != word]
 
 
+# Every beginning, and every slip, of each word that says "without", for the script's half of the two rules too
+SAYING = (*sorted(WITHOUT), "free")
+BEGINNINGS = [whole[:end] for whole in SAYING for end in range(1, len(whole) + 1)]
+SLIPS = [slip for whole in SAYING if len(whole) >= 3 for slip in _every_slip(whole)]
+
+
 def test_every_slip_of_a_without_is_nearly_one():
-    """So is one with a food run on to it, but for "no" and "אין", which many words begin with."""
-    for whole in (*(word for word in WITHOUT if len(word) >= 3), "free"):
-        for slip in _every_slip(whole):
-            assert _nearly_without(slip), (whole, slip)
+    """One wrong letter in a word of four too, which no other word is forgiven. So is a "without" with a food run on to
+    it, but for "no" and "אין", which many words begin with."""
+    assert {"fred", "freh", "נטרל", "ואיל", "ובלו", "וללה", "ובלה"} <= set(SLIPS)
+    for slip in SLIPS:
+        assert _nearly_without(slip), slip
     for whole in BEFORE:
         assert _nearly_without(f"{whole}לימונ") is _nearly_without(f"{whole}corn") is (len(whole) >= 3), whole
     for word in ("מינוז", "מינוס", "אינסטנטט", "noodels", "ketchop", "freezer"):
@@ -681,11 +760,12 @@ def asked():
                (TRIES, TRY_CASES), (ROLLS, ROLLS_SEARCH), (ROLLS_LISTED, ROLLS_SEARCH),
                (FLOWERS, (FLOWERS_SEARCH, "בפרחי קופ")), (INSIDE_A_WORD, (INSIDE_SEARCH,)), (BAGS, BAG_TYPOS),
                (SIZES, SIZE_SEARCHES), (SPLIT, (SPLIT_SEARCH,)), (GUARDED, (*NAMED, *READ_AS, *ALLOWED)),
-               (WHEELS, (*WHEEL_SEARCHES, WHEEL_NEAR)), (WHEAT_LAST, WHEEL_SEARCHES),
+               (SLATES, (*SLATE_SEARCHES, SLATE_NEAR)), (SALTED_LAST, SLATE_SEARCHES), (UNLISTED, TABLE_SLIPS),
                (NATURAL, (*NATURAL_SEARCHES, *NATURAL_ALLOWED)), (DANISH, (DANISH_SEARCH,)),
                (HALF, (*HALF_TYPED, *HALF_ALLOWED)),
                (BOUNDS, BOUND_SEARCHES), (MENDED, (*MISSAID, *SAID_ELSE, *MENDED_ALLOWED)),
-               (STILL_MENDED, STILL_SEARCHES), *((shelf, WITHOUT_SEARCHES) for shelf in (KETCHUP, GUARDED, TREATS)),
+               (STILL_MENDED, STILL_SEARCHES), (ELSE_NAMED, ELSE_SEARCHES), (EMPTIED, EMPTIED_SEARCHES),
+               *((shelf, WITHOUT_SEARCHES) for shelf in (KETCHUP, GUARDED, TREATS)),
                *((_with(KETCHUP, spell_key("p"), body), (LIST_SEARCH,))
                  for body in (None, b'{"pure": 2.0}', *WRONG_LISTS[:-3])),
                *((_with(KETCHUP, key, None), ("קטשופ הייץ",)) for key in (node_key("קט"), MANIFEST))]

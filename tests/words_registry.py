@@ -11,7 +11,7 @@ with no index at all; `brute_looser`, `brute_near` and `brute_respelt` are the s
 matches and its close spellings."""
 import random
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date
 from decimal import Decimal
 from functools import cache
@@ -237,13 +237,13 @@ def brute_near(entries: list[list], query: str) -> tuple[list[str], dict[str, tu
     return shown, {code: matched[code] for code in shown}
 
 
-def _made(word: str, letters: list[str]) -> set[str]:
+def _made(word: str, letters: Iterable[str], wrong_from: int = 5) -> set[str]:
     """Every spelling one letter away from a typed word: a letter taken out, one of `letters` put in at each place, two
-    neighbours swapped and, from five letters, a letter replaced by one of `letters`."""
+    neighbours swapped and, from `wrong_from` letters, a letter replaced by one of `letters`."""
     made = {word[:at] + word[at + 1:] for at in range(len(word))}
     made |= {word[:at] + letter + word[at:] for at in range(len(word) + 1) for letter in letters}
     made |= {word[:at] + word[at + 1] + word[at] + word[at + 2:] for at in range(len(word) - 1)}
-    if len(word) >= 5:
+    if len(word) >= wrong_from:
         made |= {word[:at] + letter + word[at + 1:] for at in range(len(word)) for letter in letters}
     return made - {word}
 
@@ -257,6 +257,12 @@ def _spelt(names: tuple[tuple[str, ...], ...]) -> tuple[Counter, list[str]]:
         words = {"".join(takewhile(str.isalpha, token)) for name in held for token in tokens(name)}
         count.update(word for word in words if len(word) >= 4)
     return count, sorted({letter for word in count for letter in word})
+
+
+# The words of the table, of four letters or more, that keep a search from near matches: a diet's, a food's, a "low" one
+AVOIDING = {word for row in ("diet", "diet_inside", "diet_words", "diet_things", "things_whole", "spelled_whole", "low")
+            for word in WORDS[row] if len(word) >= 4}
+AVOIDING |= {start for row in WORDS["things"] for start in row["starts"] if len(start) >= 4}
 
 
 def brute_respelt(entries: list[list], query: str, todays: Callable[[str], list[list]]) -> tuple[str, list[str]]:
@@ -276,7 +282,9 @@ def brute_respelt(entries: list[list], query: str, todays: Callable[[str], list[
     if len(unknown) != 1 or {word[0] for word in long} - {known[0] for known in count}:    # a letter with no word
         return "", []
     said, starts = {*WITHOUT, "free"}, {unknown[0][:end] for end in range(3, len(unknown[0]))}
-    if _made(unknown[0], sorted(set("".join(said)))) & said or starts & BEFORE:                # a "without" gone wrong
+    if _made(unknown[0], set("".join(said)), 4) & said or starts & BEFORE:                     # a "without" gone wrong
+        return "", []
+    if _made(unknown[0], set("".join(AVOIDING))) & AVOIDING:           # a word of the table, held by a name or not
         return "", []
     close = [word for word in _made(unknown[0], letters) if word in count and word[0] == unknown[0][0]]
     if any(not takes_near([word]) for word in close):                  # it may be a thing to avoid, or a diet's word
