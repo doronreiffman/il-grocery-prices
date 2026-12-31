@@ -2,7 +2,7 @@
 
 **Grade:** production, a live public portfolio site: test-first, a planted bug for every rule, a fresh review before anything ships.
 
-**Status:** approved by the owner on 28 December 2026, the three questions answered as recommended (the end of this document); measured the same day. The order is built and not yet live; the typos come after it.
+**Status:** approved by the owner on 28 December 2026, the three questions answered as recommended (the end of this document); measured the same day. The order is live since the site run of 31 December 2026, read clean; the typos come after it.
 
 ## The problem, as a shopper meets it
 
