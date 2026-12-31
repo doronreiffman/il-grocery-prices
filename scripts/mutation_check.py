@@ -723,10 +723,11 @@ NAMES_PROMPT = ("offline/names/prompt.py", ["tests/test_names_batch.py"])
 PROMPT_FOR_SHOP_WORDS = ("offline/names/prompt.py", ["tests/test_shop_words.py"])
 NAMES_BATCH = ("offline/names/batch.py", ["tests/test_names_batch.py"])
 NAMES_MAIN_FOR_BATCH = ("offline/names/__main__.py", ["tests/test_names_batch.py"])
-# The tuning report (q50 Task 14): its module, and the tune command's rules in __main__.py, which the same tests must
-# catch.
+# The tuning report (q50 Task 14): its module, and the tune command's rules in __main__.py and row C's search in
+# score.py, which the same tests must catch.
 NAMES_TUNE = ("offline/names/tune.py", ["tests/test_names_tune.py"])
 NAMES_MAIN_FOR_TUNE = ("offline/names/__main__.py", ["tests/test_names_tune.py"])
+NAMES_SCORE_FOR_TUNE = ("offline/names/score.py", ["tests/test_names_tune.py"])
 # Releases (q50 Task 15): the module, the release commands' rules in __main__.py, and the names file's order, which
 # the release tests must catch too, since a merge's names file rests on it.
 NAMES_RELEASE = ("offline/names/release.py", ["tests/test_names_release.py"])
@@ -9900,8 +9901,19 @@ MUTATIONS = {
         SEARCH_JS_FOR_TYPOS, '"<p>" + TYPO_LINE + "</p>"', '"<p>" + NEAR_LINE + "</p>"'),
     "a close spelling's English names by the words typed (q69 page)": (
         SEARCH_JS_FOR_TYPOS, '(found.respelt || query).split(" ")', "words"),
+    "a looser match of a close spelling asked for every word as read (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "listing(root, found.shown, asRead, found.flagged, found.matched)",
+        "listing(root, found.shown, asRead, found.flagged, found.respelt ? {} : found.matched)"),
+    "a close spelling's flagged 50 ending with the cap's line (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "listing(root, found.shown, asRead, found.flagged, found.matched)",
+        "listing(root, found.shown, asRead, found.flagged && !found.respelt, found.matched)"),
+    "a close spelling's flagged list without the flagged line (q69 page)": (
+        SEARCH_JS_FOR_TYPOS, "(found.flagged && found.shown.length < MAX_SHOWN ?",
+        "(found.flagged && !found.respelt && found.shown.length < MAX_SHOWN ?"),
     "rows B and C without the close spellings (q69 score)": (
         NAMES_SCORE, "todays(text), todays=todays)", "todays(text))"),
+    "a result a close spelling finds listed as the Hebrew name's (q69 score)": (
+        NAMES_SCORE_FOR_TUNE, "todays(text), todays=todays)", "todays(text))"),
 }
 
 

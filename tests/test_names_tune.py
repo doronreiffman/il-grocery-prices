@@ -8,6 +8,7 @@ The run is made by the batch's own code (`names.batch.run`) against the batch te
 readings file are as a paid pass writes them. Products, names, sizes and answers are synthetic."""
 import hashlib
 import json
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -19,12 +20,14 @@ from names import searches as names_searches
 from names.__main__ import main
 from names.batch import MODELS, run
 from names.inputs import MAKER, NAME, Seen, Snapshot
+from names.score import row_c
 from names.searches import Frozen, Search, freeze_body
 from names.tune import (AGREE, COUNT_WEIGHT, DIFFER, NEITHER, NONE_READ, NONE_REGISTERED, SIZE_ROWS, as_registry,
-                        size_row, size_table, tuning_searches)
+                        hebrew_only, size_row, size_table, tuning_searches)
 from shopper.columns import COLUMNS
 from shopper.history import REGISTRY, REGISTRY_NULLABLE, Covered, covered_path, read_covered
 from shopper.readings import Reading
+from shopper.wordindex import Extra
 from test_names_batch import NOW, FakeClient, Sleeps, message, succeeded
 
 DAY = date(2026, 11, 23)                     # the freeze's registry day
@@ -41,7 +44,7 @@ SNACK, CHEESE, TORTILLA, WAFER, CRACKER, CHIPS, MILK = (_code(n) for n in range(
 NAMES = {                                    # each product's published names, one a store type, and its size
     SNACK: (("חטיף בוטנים 80 גרם", "חטיף בוטנים"), (Decimal(80), GML)),
     CHEESE: (("גבינה לבנה תנובה 5% 250 גרם",), (Decimal(250), GML)),
-    TORTILLA: (("טורטיה מקמח מלא 6 יח",), (Decimal(390), GML)),
+    TORTILLA: (("לאפה מקמח מלא 6 יח",), (Decimal(390), GML)),      # no word one letter off the model's "טורטייה"
     WAFER: (("ופל שוקולד",), None),
     CRACKER: (("קרקר מלוח",), None),
     CHIPS: (("צ'יפס מלוח 50 גרם",), (Decimal(50), GML)),
@@ -160,12 +163,12 @@ def test_the_report_of_a_tuning_run(tmp_path, monkeypatch, capsys):
         "brands: given 1, left out 2",
         "sizes against the registry's: agree 2; no size where the registry has one 0; a size where the registry has "
         "none 0; neither has a size 0; a count against a weight 1; a real difference 0",
-        "results of tuning searches found only through a model's Hebrew name: 3",
+        "results of tuning searches found only through a model's Hebrew name, its own or another product's: 3",
         f"  {SNACK}-everyday 'במבה': {CHEESE} at 1, 'גבינה לבנה תנובה 5% 250 גרם', its Hebrew names 'גבינה רזה', "
         "'במבה'",
         f"  {SNACK}-everyday 'במבה': {SNACK} at 2, 'חטיף בוטנים 80 גרם', its Hebrew names 'במבה' (the product "
         "searched for)",
-        f"  {TORTILLA}-everyday 'טורטייה': {TORTILLA} at 1, 'טורטיה מקמח מלא 6 יח', its Hebrew names 'טורטייה' (the "
+        f"  {TORTILLA}-everyday 'טורטייה': {TORTILLA} at 1, 'לאפה מקמח מלא 6 יח', its Hebrew names 'טורטייה' (the "
         "product searched for)",
     ]
 
@@ -182,13 +185,24 @@ def test_the_report_lists_results_found_only_through_a_model_hebrew_name(tmp_pat
     assert not [line for line in found if "peanut snack" in line or "גבינה לבנה'" in line.split(":")[0]]
 
 
+def test_a_result_a_close_spelling_finds_is_not_the_hebrew_name_s():
+    """The page shows it without the model's name, as the word one letter off, so it is not listed. The same name is
+    listed for a product published under another word."""
+    search, extras = SEARCHES[3], {TORTILLA: Extra("Whole wheat tortillas", ("Whole wheat tortillas", "טורטייה"))}
+    for title, without, listed in (("טורטיה מקמח מלא", [TORTILLA], []), ("לאפה מקמח מלא", [], [(TORTILLA, 1)])):
+        covered = {TORTILLA: replace(_covered()[TORTILLA], title=title, names={STORE_TYPES[0]: title})}
+        assert row_c(covered, extras, [search.text]) == {search.text: [TORTILLA]}, title
+        assert row_c(covered, {}, [search.text]) == {search.text: without}, title
+        assert [(result.code, result.place) for result in hebrew_only([search], covered, extras)] == listed, title
+
+
 def test_the_report_reads_the_tuning_half_alone(tmp_path, monkeypatch, capsys):
     """A held-out search is never read: the milk's search would find the cheese only through its Hebrew name, and
     nothing of it is listed."""
     data, folder = _data(tmp_path, monkeypatch)
     out = "\n".join(_report(data, folder, capsys))
     assert f"{MILK}-everyday" not in out and "'גבינה רזה':" not in out
-    assert "found only through a model's Hebrew name: 3" in out
+    assert "found only through a model's Hebrew name, its own or another product's: 3" in out
 
 
 @pytest.mark.parametrize("read, registered, row", [

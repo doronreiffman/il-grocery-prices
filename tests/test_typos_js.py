@@ -9,10 +9,10 @@ from shopper.words import NEVER
 from shopper.wordindex import SPELL_FOLDER, node_key, spell_key
 from test_looser import BAGS, _product, _shelf
 from test_looser_js import NEAR_LINE, _asked_for, _differ, _lines, _page, _python
-from test_search_js import (NOTHING_LINE, _from_store, _late, _listed_codes, _parsed, _root_page, _row, _rows, _run,
-                            _served, _site, _store_page)
-from test_typos import (GUARDED, INSIDE_A_WORD, INSIDE_SEARCH, KETCHUP, ONE_OFF_CASES, SPLIT, SPLIT_SEARCH,
-                        SPLIT_TODAYS, _lists, _today_of, ask, asked)
+from test_search_js import (FLAGGED, FLAGGED_50, NOTHING_LINE, _from_store, _late, _listed_codes, _parsed, _root_page,
+                            _row, _rows, _run, _served, _site, _store_page)
+from test_typos import (CAPSULES, CAPSULES_SEARCH, GUARDED, INSIDE_A_WORD, INSIDE_SEARCH, KETCHUP, ONE_OFF_CASES, SPLIT,
+                        SPLIT_SEARCH, SPLIT_TODAYS, _lists, _today_of, ask, asked)
 
 
 def _script(everything):
@@ -64,9 +64,29 @@ def test_the_typo_line_stands_above_the_list():
 
 
 def test_the_english_name_goes_by_the_search_as_read():
+    """Or, for a product the looser step brought, by the words it matched on: "של", "of", is none of them."""
     code, title, english, *_ = KETCHUP.entries["heinz"]
     assert english == "Heinz ketchup"
-    assert _rows(_page(KETCHUP, "ketchop heinz")["html"]) == {code: _row(code, title, english)}
+    assert ask(KETCHUP, "ketchop של heinz").matched == {code: ("ketchup", "heinz")}
+    for typed in ("ketchop heinz", "ketchop של heinz"):
+        assert _rows(_page(KETCHUP, typed)["html"]) == {code: _row(code, title, english)}, typed
+
+
+# "omega" and "cap" each start more than 50 products, of which the index keeps 50; five hold both
+OILS = _shelf({
+    **{f"oil {number}": _product(f"Omega3 oil {number}") for number in range(10, 70)},
+    **{f"mint {number}": _product(f"Capsules mint {number}") for number in range(10, 70)},
+    **{f"both {number}": _product(f"Omega3 capsules {number}") for number in range(5)},
+}, 2000)
+
+
+def test_a_flagged_list_of_a_close_spelling_says_so():
+    """As any flagged list does: 50 end with their own line, fewer with the one on more matches."""
+    for shelf, count, line in ((CAPSULES, 50, FLAGGED_50), (OILS, 5, FLAGGED)):
+        answer, html = ask(shelf, CAPSULES_SEARCH), _page(shelf, CAPSULES_SEARCH)["html"]
+        assert (answer.respelt, answer.flagged, len(answer.shown)) == ("omega cap", True, count)
+        assert _listed_codes(html) == [item[0] for item in answer.shown]
+        assert html.endswith("</ul>" + line) and _lines(html) == [TYPO_LINE, line], count
 
 
 def test_a_search_that_shows_a_list_asks_for_no_list_of_words():

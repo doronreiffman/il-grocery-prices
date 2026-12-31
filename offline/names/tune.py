@@ -14,11 +14,15 @@ read, to guide the next change to the prompt. A tuning pass reads the frozen tes
   like with like (`as_registry`): kilos and litres times 1,000, grams and millilitres against the registry's one kind
   of the two ("gml"), a count of units against its "unit", and one unit read as no size, as the registry reads it
   (`basket.units`); a count against a weight or a volume, either way, is a row of its own, never a real difference;
-- every result of a tuning search found only through a model's Hebrew name (`hebrew_only`): shown by row C over the
-  run's names (`names.score.run_extras`), and not by row C with the Hebrew names taken out. The product searched for is
-  marked; any other is a name for the next prompt change to fix (nothing holds back a single name). Only a product with
-  Hebrew names of its own is listed: another product could differ between the two lists only because other products'
-  names changed which word file a search reads.
+- every result of a tuning search found only through a model's Hebrew name, its own or another product's
+  (`hebrew_only`): shown by row C over the run's names (`names.score.run_extras`), and not by row C with the Hebrew
+  names taken out. One that a close spelling finds without them (`shopper.looser`, "One letter off") is not listed, as
+  the page shows it all the same: "טורטייה", the model's name of a product published as "טורטיה". The product searched
+  for is marked; any other is a name for the next prompt change to fix (nothing holds back a single name). Only a
+  product with Hebrew names of its own is listed, since any other differs between the two lists through other products'
+  names alone. Those can change which word file a search reads, and which words are listed by first letter and how many
+  products hold each, and so which close spelling of a misspelt word is tried first. A product with Hebrew names of its
+  own may be listed for either of these too, its own names not at fault.
 
 It reads the tuning half alone: the freeze's tuning searches (`tuning_searches`, from `read_freeze`), and a run
 (`refuse_run`, NotATuningRun) whose record's products are the tuning products, that ended with every product sent, and
@@ -53,8 +57,8 @@ class NotATuningRun(Exception):
 
 @dataclass(frozen=True)
 class HebrewOnly:
-    """A result of a tuning search found only through a model's Hebrew name: the search, the product shown, its place
-    in row C's list, and the model's Hebrew names of that product."""
+    """A result of a tuning search found only through a model's Hebrew name, its own or another product's: the search,
+    the product shown, its place in row C's list, and the model's Hebrew names of that product."""
     search: Search
     code: str
     place: int
@@ -165,6 +169,7 @@ def report(folder: Path, record: Mapping, readings: Mapping[str, Reading], faili
         f"readings: {len(readings)}; lines of its readings file failing a check, left out: {failing}",
         f"brands: given {given}, left out {len(readings) - given}",
         f"sizes against the registry's: {sizes}",
-        f"results of tuning searches found only through a model's Hebrew name: {len(found)}",
+        "results of tuning searches found only through a model's Hebrew name, its own or another product's: "
+        f"{len(found)}",
         *(_found(result, covered) for result in found),
     ])

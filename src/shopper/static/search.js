@@ -1181,7 +1181,8 @@ function englishLine(english, words) {   // a word entry's English name under th
   return "<span class=\"english\">" + open + escapeHtml(english) + close + "</span>";
 }
 
-// words: the query's; flagged: the 50 end with FLAGGED_FULL; matched: barcode -> the words a looser match goes by
+// words: the search's, as read; flagged: the 50 end with FLAGGED_FULL; matched: barcode -> the words a looser match
+// goes by
 function listing(root, found, words, flagged, matched) {
   const wordsOf = (code) => (Object.prototype.hasOwnProperty.call(matched, code) ? matched[code] : words);
   const rows = found.map(([code, title, english]) =>
